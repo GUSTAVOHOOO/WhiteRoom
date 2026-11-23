@@ -46,6 +46,13 @@ import Base from '../layouts/Base.astro';
 	<!-- Camada de fundo da splash (faz fade para revelar o site) -->
 	<div id="splash-bg" class="fixed inset-0 z-20 bg-papel"></div>
 
+	<!-- Linhas de construção e asteriscos em SVG (vetoriais, sem sobreposição) -->
+	<svg
+		id="construction-svg"
+		class="pointer-events-none fixed inset-0 z-25 h-full w-full origin-center"
+		aria-hidden="true"
+	></svg>
+
 	<!-- Canvas 3D da splash -->
 	<canvas
 		id="splash-canvas"
@@ -109,7 +116,7 @@ import Base from '../layouts/Base.astro';
 				id="time-slider"
 				type="range"
 				min="0"
-				max="2.8"
+				max="3.1"
 				step="0.01"
 				value="0"
 				aria-label="Linha do tempo da animação"
