@@ -1,0 +1,128 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base
+	titulo="Protótipo T0 — Splash WhiteRoom"
+	descricao="Protótipo de coreografia da splash 3D com caixas simples."
+>
+	<!-- Header falso (64px) -->
+	<header class="sticky top-0 z-10 flex h-16 items-center border-b border-parede bg-papel px-6">
+		<div class="flex items-center gap-3">
+			<div
+				id="logo-placeholder"
+				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xs border border-sombra bg-parede text-[11px] font-semibold tracking-wider text-carbono/60 select-none"
+				aria-label="Placeholder da logo WhiteRoom"
+			>
+				WR
+			</div>
+			<span class="text-base font-semibold tracking-tight text-carbono">WhiteRoom</span>
+		</div>
+	</header>
+
+	<!-- Conteúdo de mentira para representar o site -->
+	<main class="mx-auto max-w-5xl px-6 py-12">
+		<div class="max-w-xl space-y-3">
+			<p class="text-xs font-medium tracking-widest text-carbono/50 uppercase">
+				Estúdio de Arquitetura &amp; Visualização
+			</p>
+			<h1 class="text-3xl font-semibold tracking-tight text-carbono sm:text-4xl">
+				Espaços desenhados com precisão geométrica.
+			</h1>
+			<p class="text-sm leading-relaxed text-carbono/65">
+				Conteúdo ilustrativo para validar a transição da splash 3D para o cabeçalho do site.
+			</p>
+		</div>
+
+		<section class="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
+			<div class="aspect-4/3 rounded-sm bg-parede"></div>
+			<div class="aspect-4/3 rounded-sm bg-parede"></div>
+			<div class="aspect-4/3 rounded-sm bg-parede"></div>
+			<div class="aspect-4/3 rounded-sm bg-parede sm:col-span-2"></div>
+			<div class="aspect-4/3 rounded-sm bg-parede"></div>
+		</section>
+	</main>
+
+	<!-- Camada de fundo da splash (faz fade para revelar o site) -->
+	<div id="splash-bg" class="fixed inset-0 z-20 bg-papel"></div>
+
+	<!-- Canvas 3D da splash -->
+	<canvas
+		id="splash-canvas"
+		class="pointer-events-none fixed inset-0 z-30 h-full w-full"
+		aria-hidden="true"
+	></canvas>
+
+	<!-- Painel de controles do protótipo -->
+	<div
+		id="proto-controls"
+		class="fixed right-4 bottom-4 left-4 z-50 mx-auto flex max-w-md flex-col gap-2.5 rounded-md border border-sombra bg-papel/95 p-3 shadow-sm backdrop-blur-xs sm:left-auto sm:mx-0 sm:w-88"
+	>
+		<div class="flex items-center justify-between gap-2">
+			<div class="flex items-center gap-1.5">
+				<button
+					id="btn-replay"
+					type="button"
+					class="cursor-pointer rounded-xs bg-carbono px-2.5 py-1 text-xs font-medium text-papel hover:opacity-90"
+				>
+					Repetir
+				</button>
+				<button
+					id="btn-toggle"
+					type="button"
+					class="cursor-pointer rounded-xs bg-parede px-2.5 py-1 text-xs font-medium text-carbono hover:bg-sombra/60"
+				>
+					Pausar
+				</button>
+			</div>
+
+			<div class="flex items-center gap-1" role="group" aria-label="Velocidade da animação">
+				<button
+					type="button"
+					data-speed="0.25"
+					aria-pressed="false"
+					class="cursor-pointer rounded-xs px-2 py-1 text-xs font-medium transition-colors"
+				>
+					0,25×
+				</button>
+				<button
+					type="button"
+					data-speed="0.5"
+					aria-pressed="false"
+					class="cursor-pointer rounded-xs px-2 py-1 text-xs font-medium transition-colors"
+				>
+					0,5×
+				</button>
+				<button
+					type="button"
+					data-speed="1"
+					aria-pressed="true"
+					class="cursor-pointer rounded-xs px-2 py-1 text-xs font-medium transition-colors"
+				>
+					1×
+				</button>
+			</div>
+		</div>
+
+		<div class="flex items-center gap-2.5">
+			<input
+				id="time-slider"
+				type="range"
+				min="0"
+				max="2.8"
+				step="0.01"
+				value="0"
+				aria-label="Linha do tempo da animação"
+				class="h-1.5 w-full cursor-pointer accent-carbono"
+			/>
+			<span
+				id="time-readout"
+				class="w-14 shrink-0 text-right font-mono text-xs text-carbono/80 tabular-nums"
+			>
+				0,00 s
+			</span>
+		</div>
+	</div>
+
+	<script src="../scripts/prototipo-t0/main.ts"></script>
+</Base>
