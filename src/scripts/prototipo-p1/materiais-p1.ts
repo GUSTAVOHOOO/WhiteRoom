@@ -748,9 +748,12 @@ export function criarMaterialPisoP1(direcaoLuz: THREE.Vector3): THREE.MeshLamber
  * Material simples para os pedestais cinza da régua de Vitrines (?vitrines),
  * usando o mesmo modelo unificado de luz + PCSS para pousarem no piso com sombra coerente.
  */
-export function criarMaterialPedestalP1(direcaoLuz: THREE.Vector3): THREE.MeshLambertMaterial {
+export function criarMaterialPedestalP1(
+	direcaoLuz: THREE.Vector3,
+	corHex = '#B4B3AD',
+): THREE.MeshLambertMaterial {
 	const uniformes: UniformesMaterialPedestalP1 = {
-		uCorBase: { value: new THREE.Color('#B4B3AD') },
+		uCorBase: { value: new THREE.Color(corHex) },
 		uDirLuz: { value: direcaoLuz.clone().normalize() },
 		uSalaBounds: { value: new THREE.Vector4(-0.365, 0.365, -0.365, 0.365) },
 		uPortaZ: { value: new THREE.Vector2(-0.105, 0.155) },

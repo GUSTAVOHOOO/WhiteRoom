@@ -1,0 +1,432 @@
+---
+// Protótipo descartável P2 — Três composições do Quarto em blocos cinza (WhiteRoom)
+// Reaproveita P1 aprovada (sala=planta, borda=macia, projetor=espesso) sem alterar splash, home ou layout.
+---
+
+<!doctype html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Protótipo P2 — Composições do Quarto (WhiteRoom)</title>
+		<style>
+			:root {
+				color-scheme: light;
+				--papel: #fafaf8;
+				--carbono: #171717;
+				--suave: #5a5955;
+				--borda: rgba(23, 23, 23, 0.14);
+				--painel: rgba(250, 250, 248, 0.9);
+				--sombra: 0 2px 14px rgba(23, 23, 23, 0.07);
+			}
+			* {
+				box-sizing: border-box;
+			}
+			html,
+			body {
+				margin: 0;
+				padding: 0;
+				width: 100%;
+				height: 100%;
+				overflow: hidden;
+				overscroll-behavior: none;
+				background: var(--papel);
+				color: var(--carbono);
+				font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+				-webkit-font-smoothing: antialiased;
+			}
+			.p2-palco {
+				position: fixed;
+				inset: 0;
+				width: 100%;
+				height: 100dvh;
+				background: var(--papel);
+				/* Impede rolagem acidental com 1 dedo mas preserva pinça de zoom nativa */
+				touch-action: pinch-zoom;
+				user-select: none;
+				overflow: hidden;
+			}
+			.p2-camada {
+				position: absolute;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+			}
+			.p2-canvas,
+			.p2-linhas {
+				position: absolute;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+				display: block;
+			}
+			.p2-linhas {
+				pointer-events: none;
+			}
+
+			/* Foco visível em todos os controles */
+			button:focus-visible {
+				outline: 2px solid var(--carbono);
+				outline-offset: 2px;
+			}
+
+			/* Botão Voltar — sempre no mesmo lugar (topo esquerdo) */
+			.p2-voltar {
+				position: fixed;
+				top: max(14px, env(safe-area-inset-top));
+				left: max(14px, env(safe-area-inset-left));
+				z-index: 20;
+				display: inline-flex;
+				align-items: center;
+				gap: 6px;
+				min-height: 44px;
+				min-width: 44px;
+				padding: 0 16px;
+				border-radius: 999px;
+				border: 1px solid var(--borda);
+				background: var(--painel);
+				backdrop-filter: blur(8px);
+				box-shadow: var(--sombra);
+				color: var(--carbono);
+				font: 500 13px/1 system-ui, sans-serif;
+				cursor: pointer;
+				transition: background-color 140ms ease;
+			}
+			.p2-voltar:hover {
+				background: #ffffff;
+			}
+			.p2-voltar[hidden] {
+				display: none;
+			}
+
+			/* Menu de Obras em HTML (topo direito) */
+			.p2-menu {
+				position: fixed;
+				top: max(14px, env(safe-area-inset-top));
+				right: max(14px, env(safe-area-inset-right));
+				z-index: 20;
+				display: flex;
+				flex-direction: column;
+				align-items: flex-end;
+				gap: 8px;
+			}
+			.p2-menu[hidden] {
+				display: none;
+			}
+			.p2-menu-toggle {
+				display: none;
+				align-items: center;
+				justify-content: center;
+				min-height: 44px;
+				min-width: 44px;
+				padding: 0 15px;
+				border-radius: 999px;
+				border: 1px solid var(--borda);
+				background: var(--painel);
+				backdrop-filter: blur(8px);
+				box-shadow: var(--sombra);
+				color: var(--carbono);
+				font: 500 13px/1 system-ui, sans-serif;
+				cursor: pointer;
+			}
+			.p2-menu-lista {
+				list-style: none;
+				margin: 0;
+				padding: 4px;
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: flex-end;
+				gap: 4px;
+				border-radius: 999px;
+				border: 1px solid var(--borda);
+				background: var(--painel);
+				backdrop-filter: blur(8px);
+				box-shadow: var(--sombra);
+			}
+			.p2-menu-item {
+				appearance: none;
+				border: 1px solid transparent;
+				background: transparent;
+				color: var(--carbono);
+				border-radius: 999px;
+				min-height: 36px;
+				padding: 0 12px;
+				font: 500 12.5px/1 system-ui, sans-serif;
+				cursor: pointer;
+				transition: background-color 130ms ease, color 130ms ease;
+			}
+			.p2-menu-item:hover {
+				background: rgba(23, 23, 23, 0.06);
+			}
+			.p2-menu-item[aria-current='true'] {
+				background: var(--carbono);
+				color: var(--papel);
+			}
+
+			/* Nome da Obra em HTML ao passar o mouse ou focar (desktop) */
+			.p2-tooltip {
+				position: fixed;
+				z-index: 15;
+				transform: translate(-50%, -100%);
+				pointer-events: none;
+				padding: 6px 12px;
+				border-radius: 999px;
+				background: rgba(23, 23, 23, 0.9);
+				color: var(--papel);
+				font: 500 12.5px/1.2 system-ui, sans-serif;
+				letter-spacing: 0.01em;
+				white-space: nowrap;
+				box-shadow: 0 4px 16px rgba(23, 23, 23, 0.16);
+			}
+			.p2-tooltip[hidden] {
+				display: none;
+			}
+
+			/* Barra de Obra enquadrada + setas (sempre visível no celular e no foco da Obra) */
+			.p2-movel {
+				position: fixed;
+				left: 50%;
+				bottom: max(68px, calc(env(safe-area-inset-bottom) + 60px));
+				transform: translateX(-50%);
+				z-index: 18;
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				padding: 4px;
+				border-radius: 999px;
+				border: 1px solid var(--borda);
+				background: var(--painel);
+				backdrop-filter: blur(8px);
+				box-shadow: var(--sombra);
+				max-width: calc(100vw - 24px);
+			}
+			.p2-movel[hidden] {
+				display: none;
+			}
+			.p2-seta {
+				appearance: none;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				width: 44px;
+				height: 44px;
+				border-radius: 999px;
+				border: 1px solid var(--borda);
+				background: #ffffff;
+				color: var(--carbono);
+				font: 600 16px/1 system-ui, sans-serif;
+				cursor: pointer;
+				flex-shrink: 0;
+			}
+			.p2-seta:hover {
+				background: #efeee9;
+			}
+			.p2-nome-wrap {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				padding: 0 4px;
+				min-width: 0;
+			}
+			.p2-nome-btn {
+				appearance: none;
+				border: none;
+				background: transparent;
+				color: var(--carbono);
+				min-height: 44px;
+				padding: 0 8px;
+				font: 600 14px/1.1 system-ui, sans-serif;
+				cursor: pointer;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				max-width: 190px;
+			}
+			.p2-contador {
+				font: 500 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+				color: var(--suave);
+				padding-right: 6px;
+				font-variant-numeric: tabular-nums;
+			}
+
+			/* Painel pequeno para alternar A/B/C, 4/7, base baixa/pedestal (some com ?limpo) */
+			.p2-painel {
+				position: fixed;
+				left: 50%;
+				bottom: max(12px, env(safe-area-inset-bottom));
+				transform: translateX(-50%);
+				z-index: 19;
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				justify-content: center;
+				gap: 5px;
+				max-width: calc(100vw - 20px);
+				padding: 6px 8px;
+				border-radius: 999px;
+				border: 1px solid var(--borda);
+				background: var(--painel);
+				backdrop-filter: blur(8px);
+				box-shadow: var(--sombra);
+				font-size: 12px;
+			}
+			.p2-painel[hidden] {
+				display: none;
+			}
+			.p2-btn {
+				appearance: none;
+				border: 1px solid var(--borda);
+				background: #ffffff;
+				color: var(--carbono);
+				border-radius: 999px;
+				padding: 0 11px;
+				min-height: 32px;
+				font: 500 12px/1 system-ui, sans-serif;
+				cursor: pointer;
+				transition: background-color 120ms ease, color 120ms ease;
+			}
+			.p2-btn:hover {
+				background: #efeee9;
+			}
+			.p2-btn[aria-pressed='true'] {
+				background: var(--carbono);
+				color: var(--papel);
+				border-color: var(--carbono);
+			}
+			.p2-sep {
+				width: 1px;
+				height: 18px;
+				background: var(--borda);
+				margin: 0 2px;
+			}
+
+			.p2-aviso-entrada {
+				position: fixed;
+				left: 50%;
+				bottom: max(18px, env(safe-area-inset-bottom));
+				transform: translateX(-50%);
+				z-index: 16;
+				padding: 6px 12px;
+				border-radius: 999px;
+				background: rgba(250, 250, 248, 0.82);
+				border: 1px solid var(--borda);
+				color: var(--suave);
+				font: 500 12px/1 system-ui, sans-serif;
+				pointer-events: none;
+			}
+			.p2-aviso-entrada[hidden] {
+				display: none;
+			}
+
+			.sr-only {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				padding: 0;
+				margin: -1px;
+				overflow: hidden;
+				clip: rect(0, 0, 0, 0);
+				white-space: nowrap;
+				border: 0;
+			}
+
+			/* Quando o painel some (?limpo), a barra móvel desce confortavelmente para o fundo */
+			.p2-painel[hidden] ~ .p2-movel {
+				bottom: max(10px, env(safe-area-inset-bottom));
+			}
+
+			@media (max-width: 720px) {
+				.p2-menu-toggle {
+					display: inline-flex;
+				}
+				.p2-menu-lista {
+					display: none;
+					flex-direction: column;
+					align-items: stretch;
+					border-radius: 16px;
+					padding: 6px;
+					min-width: 180px;
+				}
+				.p2-menu[data-aberto='1'] .p2-menu-lista {
+					display: flex;
+				}
+				.p2-menu-item {
+					min-height: 44px;
+					text-align: left;
+					padding: 0 14px;
+					font-size: 14px;
+				}
+				.p2-painel {
+					border-radius: 18px;
+					padding: 6px;
+					gap: 4px;
+				}
+				.p2-btn {
+					min-height: 44px;
+					padding: 0 10px;
+					font-size: 12px;
+				}
+				.p2-sep {
+					display: none;
+				}
+				.p2-movel {
+					bottom: max(72px, calc(env(safe-area-inset-bottom) + 66px));
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<main class="p2-palco" data-p2-palco aria-label="Quarto da WhiteRoom — protótipo P2 de composições">
+			<div class="p2-camada" data-p2-camada>
+				<canvas class="p2-canvas" data-p2-canvas></canvas>
+				<svg class="p2-linhas" data-p2-linhas aria-hidden="true"></svg>
+			</div>
+
+			<button type="button" class="p2-voltar" data-p2-voltar hidden aria-label="Voltar ao Quarto">
+				<span aria-hidden="true">←</span>
+				<span>Quarto</span>
+			</button>
+
+			<nav class="p2-menu" data-p2-menu hidden aria-label="Menu de Obras">
+				<button
+					type="button"
+					class="p2-menu-toggle"
+					data-p2-menu-toggle
+					aria-expanded="false"
+					aria-controls="p2-menu-lista"
+				>
+					Obras
+				</button>
+				<ul id="p2-menu-lista" class="p2-menu-lista" data-p2-menu-lista></ul>
+			</nav>
+
+			<div class="p2-tooltip" data-p2-tooltip hidden role="status" aria-live="polite"></div>
+
+			<aside class="p2-painel" data-p2-painel hidden aria-label="Alternar composição da P2">
+				<button type="button" class="p2-btn" data-p2-comp="a" aria-pressed="true">A · Arco</button>
+				<button type="button" class="p2-btn" data-p2-comp="b" aria-pressed="false">B · Destaque</button>
+				<button type="button" class="p2-btn" data-p2-comp="c" aria-pressed="false">C · Caminho</button>
+				<span class="p2-sep" aria-hidden="true"></span>
+				<button type="button" class="p2-btn" data-p2-futuras aria-pressed="false">4 Obras</button>
+				<button type="button" class="p2-btn" data-p2-base aria-pressed="false">Pedestal</button>
+			</aside>
+
+			<div class="p2-movel" data-p2-movel hidden aria-label="Navegação entre Obras">
+				<button type="button" class="p2-seta" data-p2-ant aria-label="Obra anterior">←</button>
+				<div class="p2-nome-wrap">
+					<button type="button" class="p2-nome-btn" data-p2-nome-enquadrada>TraceFarm</button>
+					<span class="p2-contador" data-p2-contador>1/4</span>
+				</div>
+				<button type="button" class="p2-seta" data-p2-prox aria-label="Próxima Obra">→</button>
+			</div>
+
+			<div class="p2-aviso-entrada" data-p2-aviso-entrada hidden>Clique para pular</div>
+			<div class="sr-only" data-p2-status role="status" aria-live="polite"></div>
+		</main>
+
+		<script>
+			import { iniciarPrototipoP2 } from '../scripts/prototipo-p2/controlador-p2';
+			iniciarPrototipoP2();
+		</script>
+	</body>
+</html>

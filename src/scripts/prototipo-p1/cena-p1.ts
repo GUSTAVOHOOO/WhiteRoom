@@ -179,7 +179,15 @@ export interface CenaP1 {
 	pecas: PecasCubo;
 	linhas: LinhasHLR;
 	aplicarTempo: (tSeg: number) => EstadoCameraEntrada;
-	redimensionar: (largura: number, altura: number, dpr?: number) => void;
+	redimensionar: (largura: number, altura: number, dpr?: number, aplicarCameraEntrada?: boolean) => void;
+	registrarUniformesLuz: (uniformes: UniformesLuzQuartoComuns) => void;
+	renderizarComCamera: (camera?: THREE.Camera) => void;
+	obterLimitesPortaJanela: () => {
+		bMin: number;
+		bMax: number;
+		zPortaCentro: number;
+		xJanelaCentro: number;
+	};
 	definirModoCamera: (modo: ModoCameraP1) => void;
 	definirSala: (sala: ModoSalaP1) => void;
 	definirBordaSombra: (borda: ModoBordaSombraP1) => void;
@@ -536,7 +544,12 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 		return estado;
 	};
 
-	const redimensionar = (largura: number, altura: number, dpr?: number): void => {
+	const redimensionar = (
+		largura: number,
+		altura: number,
+		dpr?: number,
+		aplicarCameraEntrada = true,
+	): void => {
 		if (destruida) return;
 		larguraAtual = Math.max(1, Math.round(largura));
 		alturaAtual = Math.max(1, Math.round(altura));
@@ -551,8 +564,47 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 		linhas.definirEstadoAnimacao({ escalaCubo: escala });
 
 		inicializada = true;
-		aplicarTempo(tempoAtual);
+		if (aplicarCameraEntrada) {
+			aplicarTempo(tempoAtual);
+		} else {
+			const preset = obterPresetSala(sala);
+			linhas3d.atualizar({
+				largura: larguraAtual,
+				altura: alturaAtual,
+				escalaCubo: escala,
+				opacidadeContorno: modoCamera === 'ortho' ? 0 : ultimoEstado.opacidadeLine2,
+				fatorEspessura: ultimoEstado.fatorEspessuraLine2,
+				suavizacaoCor: ultimoEstado.suavizacaoCorLine2,
+				opacidadeRodape: modoCamera === 'ortho' ? 0 : 0.38,
+				mostrarPosMascara: !ultimoEstado.mascaraDireitaRAtiva,
+				modoTopo: modoCamera === 'topo',
+				expansaoSala: ultimoEstado.expansaoSala,
+				kPorta: preset.kPorta,
+				kJanela: preset.kJanela,
+			});
+		}
 	};
+
+	const registrarUniformesLuz = (u: UniformesLuzQuartoComuns): void => {
+		todosUniformesLuz.push(u);
+		u.uDirLuz.value.copy(uniformesPiso.uDirLuz.value);
+		u.uSalaBounds.value.copy(uniformesPiso.uSalaBounds.value);
+		u.uPortaZ.value.copy(uniformesPiso.uPortaZ.value);
+		u.uJanelaX.value.copy(uniformesPiso.uJanelaX.value);
+		u.uShadowParams.value.copy(uniformesPiso.uShadowParams.value);
+	};
+
+	const renderizarComCamera = (camera?: THREE.Camera): void => {
+		if (destruida) return;
+		renderer.render(scene, camera ?? cameraPersp);
+	};
+
+	const obterLimitesPortaJanela = () => ({
+		bMin: ultimoEstado.bordaMinInterna,
+		bMax: ultimoEstado.bordaMaxInterna,
+		zPortaCentro: ultimoEstado.zPortaCentro,
+		xJanelaCentro: ultimoEstado.xJanelaCentro,
+	});
 
 	const reRenderAtual = (): void => {
 		if (!inicializada) return;
@@ -1245,6 +1297,9 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 		linhas,
 		aplicarTempo,
 		redimensionar,
+		registrarUniformesLuz,
+		renderizarComCamera,
+		obterLimitesPortaJanela,
 		definirModoCamera,
 		definirSala,
 		definirBordaSombra,
