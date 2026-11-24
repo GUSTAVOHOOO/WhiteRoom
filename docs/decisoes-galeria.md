@@ -111,3 +111,11 @@ O dono viu a rodada 3 e aprovou com a configuração `sala=planta`, borda macia,
 - A sala se abre durante a descida: 9,66 x 9,66 m e pé-direito de 5,71 m, com olhos a 1,60 m. FOV 64° em paisagem e 78° em retrato.
 - Código de referência: branch `GUSTAVOHOOO/galeria-p1-entrada` (`1ea4cda`), que não é mergeada. A Q1 e a Q2 refazem a partir dela.
 - A resolver na Q1/Q2: celular com piso de perto todo em sombra, camadas finas na borda macia e pontinhos nas linhas em dpr 3.
+
+## P2 aprovada: composição do Quarto (2026-11-24)
+O dono navegou pelas três e escolheu a **C, caminho até a porta, com pedestal** ("o caminho ficou mais legal, com o pedestal"; "achei muito massa como tá ficando, adorei"):
+- TraceFarm baixa à direita (base de 0,36 m); as outras sobem em curva até a porta de Contato (0,60, 0,80 e 1,02 m). Há lugar para a 5ª Obra e as 2 Vitrines da casa.
+- Navegação e ritmo da câmera do protótipo valem como ponto de partida da Q4 (cerca de 1 s, de frente, interrompível, um nível por vez).
+- Na chegada, o vidro da TraceFarm tem cerca de 222 px em 1440x900 e 160 px em 390x844.
+- A resolver na Q3: luz própria discreta nas Vitrines que ficam na sombra do W e do R (TraceFarm, PDE e Clipes), sem mexer no sol; com 7 Vitrines, aliviar o fundo.
+- Código de referência: branch `GUSTAVOHOOO/galeria-p2-composicoes` (`c62553e`), que não é mergeada.
