@@ -126,3 +126,8 @@ O dono viu a rodada 2 e aprovou ("de resto tá perfeito, perfeito mesmo, eu apro
 ## Celulares de teste (2026-11-24)
 - iPhone 13 (do dono) e Xiaomi Redmi Note 9S (do Caio). O Redmi é o "Android intermediário" das metas.
 - Nada pode ser marcado como aprovado em celular sem rodar neles. O teste é feito por túnel temporário, com o dono avisado.
+
+## Estudos estilizados da TraceFarm (2026-11-24)
+- Ipê: aprovado o **estudo B** (copa em cortes de papel dobrado, tronco torcido, raízes). Vale como referência de estilo das cinco peças. Ajustes na construção: galhos entram na copa (sem forquilha cortada) e o `#FFE100` continua só como acento.
+- Processo: um agente por peça, em paralelo. Workers Neon passam de `xhigh` para **`gemini-4-neon-high`** por ordem do dono.
+- Os estudos ficam em `ideias/estudos/tracefarm/`, fora do git, e nunca vão para o site.
