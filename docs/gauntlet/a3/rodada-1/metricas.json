@@ -1,0 +1,912 @@
+{
+  "rodada": 1,
+  "timestamp": "2026-11-24T22:05:22.892Z",
+  "tudoOk": true,
+  "erroNavegador": null,
+  "tabelaGate": [
+    {
+      "criterio": "astro check (0 erros)",
+      "ok": true,
+      "medido": "exit 0"
+    },
+    {
+      "criterio": "astro build (0 erros)",
+      "ok": true,
+      "medido": "exit 0"
+    },
+    {
+      "criterio": "Regras de código (sem Math.random, Line*, texturas, transmission)",
+      "ok": true,
+      "medido": "0 violações"
+    },
+    {
+      "criterio": "Alturas da tabela (erro <= 2%)",
+      "ok": true,
+      "medido": "13/13 ok"
+    },
+    {
+      "criterio": "Vão livre do Passaporte (8% H ± 2%)",
+      "ok": true,
+      "medido": "8.00% H (erro 0%)"
+    },
+    {
+      "criterio": "Todas as peças dentro do vidro",
+      "ok": true,
+      "medido": "0 fora"
+    },
+    {
+      "criterio": "Peças assentadas no terreno e terreno na base",
+      "ok": true,
+      "medido": "12/12 ok"
+    },
+    {
+      "criterio": "Colmeias sem colisão com outras peças",
+      "ok": true,
+      "medido": "0 colisões"
+    },
+    {
+      "criterio": "Orçamento Mini-mundo (<= 20k tris, <= 25 draw calls)",
+      "ok": true,
+      "medido": "8504 tris / 18 calls"
+    },
+    {
+      "criterio": "analisarGeometria em cada peça (0 degen, 0 inv, 0 fendas)",
+      "ok": true,
+      "medido": "13/13 peças ok"
+    },
+    {
+      "criterio": "Determinismo de buffers e 2 carregamentos idênticos",
+      "ok": true,
+      "medido": "hash=79153ef3, diff=0px"
+    },
+    {
+      "criterio": "Trilha visível na aproximação (>= 85%)",
+      "ok": true,
+      "medido": "96.91%"
+    },
+    {
+      "criterio": "Fração de #FFE100 (<= 10%, alvo 5–10%)",
+      "ok": true,
+      "medido": "4.8%"
+    },
+    {
+      "criterio": "Interrupção da câmera sem salto",
+      "ok": true,
+      "medido": "salto=0m"
+    },
+    {
+      "criterio": "Mobile 390×844 sem corte lateral",
+      "ok": true,
+      "medido": "inteira na largura"
+    },
+    {
+      "criterio": "Console sem erros nem avisos",
+      "ok": true,
+      "medido": "0 erros, 0 avisos"
+    },
+    {
+      "criterio": "Prova de sabotagem (3/3 reprovam no gate)",
+      "ok": true,
+      "medido": "altura=FAIL, faceInvertida=FAIL, colmeiaFlutuando=FAIL"
+    },
+    {
+      "criterio": "Tamanho total da rodada <= 8 MB",
+      "ok": true,
+      "medido": "1.31 MB"
+    }
+  ],
+  "checkRes": {
+    "ok": true,
+    "exitCode": 0,
+    "duracaoMs": 18448
+  },
+  "buildRes": {
+    "ok": true,
+    "exitCode": 0,
+    "duracaoMs": 18893
+  },
+  "codigoRes": {
+    "ok": true,
+    "arquivosVerificados": 16,
+    "violacoes": []
+  },
+  "analiseNode": {
+    "determinismoBuffers": {
+      "ok": true,
+      "hashA": "79153ef3",
+      "hashB": "79153ef3",
+      "totalFloats": 82548
+    },
+    "geometriaOk": true,
+    "geometriaPorPeca": [
+      {
+        "nome": "terreno",
+        "categoria": "natureza",
+        "ok": true,
+        "triangulos": 156,
+        "chamadasDesenho": 1,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      },
+      {
+        "nome": "agua",
+        "categoria": "natureza",
+        "ok": true,
+        "triangulos": 58,
+        "chamadasDesenho": 1,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      },
+      {
+        "nome": "trilha-solo",
+        "categoria": "natureza",
+        "ok": true,
+        "triangulos": 608,
+        "chamadasDesenho": 1,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      },
+      {
+        "nome": "marcos-lote",
+        "categoria": "fabricado",
+        "ok": true,
+        "triangulos": 396,
+        "chamadasDesenho": 1,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      },
+      {
+        "nome": "arvore",
+        "categoria": "natureza",
+        "ok": true,
+        "triangulos": 554,
+        "chamadasDesenho": 1,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      },
+      {
+        "nome": "colmeia",
+        "categoria": "fabricado",
+        "ok": true,
+        "triangulos": 616,
+        "chamadasDesenho": 1,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      },
+      {
+        "nome": "abrigo",
+        "categoria": "fabricado",
+        "ok": true,
+        "triangulos": 1188,
+        "chamadasDesenho": 2,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      },
+      {
+        "nome": "pedra-grande",
+        "categoria": "natureza",
+        "ok": true,
+        "triangulos": 38,
+        "chamadasDesenho": 1,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      },
+      {
+        "nome": "vegetacao",
+        "categoria": "natureza",
+        "ok": true,
+        "triangulos": 464,
+        "chamadasDesenho": 1,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      },
+      {
+        "nome": "passaporte",
+        "categoria": "fabricado",
+        "ok": true,
+        "triangulos": 1848,
+        "chamadasDesenho": 1,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      },
+      {
+        "nome": "base-compacta",
+        "categoria": "fabricado",
+        "ok": true,
+        "triangulos": 132,
+        "chamadasDesenho": 1,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      },
+      {
+        "nome": "vidro-arestas",
+        "categoria": "fabricado",
+        "ok": true,
+        "triangulos": 528,
+        "chamadasDesenho": 1,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      },
+      {
+        "nome": "degrau",
+        "categoria": "fabricado",
+        "ok": true,
+        "triangulos": 44,
+        "chamadasDesenho": 1,
+        "degenerados": 0,
+        "windingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "problemas": []
+      }
+    ],
+    "orcamento": {
+      "ok": true,
+      "triangulosMiniMundo": 6656,
+      "chamadasDesenhoMiniMundo": 17,
+      "triangulosPassaporte": 1848,
+      "chamadasDesenhoPassaporte": 1,
+      "triangulosTotal": 8504,
+      "chamadasDesenhoTotal": 18,
+      "limiteTriangulos": 20000,
+      "limiteChamadas": 25
+    },
+    "alturas": {
+      "ok": true,
+      "toleranciaPct": 2,
+      "itens": [
+        {
+          "nome": "colmeia-regua",
+          "medidoM": 0.1365,
+          "esperadoM": 0.1365,
+          "medidoFracH": 0.13,
+          "esperadoFracH": 0.13,
+          "erroPct": 0,
+          "ok": true
+        },
+        {
+          "nome": "abrigo-casa-do-mel",
+          "medidoM": 0.273,
+          "esperadoM": 0.273,
+          "medidoFracH": 0.26,
+          "esperadoFracH": 0.26,
+          "erroPct": 0,
+          "ok": true
+        },
+        {
+          "nome": "arvore-ipe",
+          "medidoM": 0.609,
+          "esperadoM": 0.609,
+          "medidoFracH": 0.58,
+          "esperadoFracH": 0.58,
+          "erroPct": 0,
+          "ok": true
+        },
+        {
+          "nome": "pedra-grande",
+          "medidoM": 0.084,
+          "esperadoM": 0.084,
+          "medidoFracH": 0.08,
+          "esperadoFracH": 0.08,
+          "erroPct": 0,
+          "ok": true
+        },
+        {
+          "nome": "degrau",
+          "medidoM": 0.0315,
+          "esperadoM": 0.0315,
+          "medidoFracH": 0.03,
+          "esperadoFracH": 0.03,
+          "erroPct": 0,
+          "ok": true
+        },
+        {
+          "nome": "passaporte-altura",
+          "medidoM": 0.357,
+          "esperadoM": 0.357,
+          "medidoFracH": 0.34,
+          "esperadoFracH": 0.34,
+          "erroPct": 0,
+          "ok": true
+        },
+        {
+          "nome": "passaporte-largura",
+          "medidoM": 0.252,
+          "esperadoM": 0.252,
+          "medidoFracH": 0.24,
+          "esperadoFracH": 0.24,
+          "erroPct": 0,
+          "ok": true
+        },
+        {
+          "nome": "passaporte-espessura",
+          "medidoM": 0.04725,
+          "esperadoM": 0.04725,
+          "medidoFracH": 0.045,
+          "esperadoFracH": 0.045,
+          "erroPct": 0,
+          "ok": true
+        },
+        {
+          "nome": "base-compacta",
+          "medidoM": 0.126,
+          "esperadoM": 0.126,
+          "medidoFracH": 0.12,
+          "esperadoFracH": 0.12,
+          "erroPct": 0,
+          "ok": true
+        },
+        {
+          "nome": "vidro-altura",
+          "medidoM": 1.05,
+          "esperadoM": 1.05,
+          "medidoFracH": 1,
+          "esperadoFracH": 1,
+          "erroPct": 0,
+          "ok": true
+        },
+        {
+          "nome": "vidro-largura",
+          "medidoM": 1.16077,
+          "esperadoM": 1.155,
+          "medidoFracH": 1.1055,
+          "esperadoFracH": 1.1,
+          "erroPct": 0.5,
+          "ok": true
+        },
+        {
+          "nome": "vidro-profundidade",
+          "medidoM": 0.89828,
+          "esperadoM": 0.8925,
+          "medidoFracH": 0.8555,
+          "esperadoFracH": 0.85,
+          "erroPct": 0.647,
+          "ok": true
+        },
+        {
+          "nome": "terreno-patamar3",
+          "medidoM": 0.399,
+          "esperadoM": 0.399,
+          "medidoFracH": 0.38,
+          "esperadoFracH": 0.38,
+          "erroPct": 0,
+          "ok": true
+        }
+      ]
+    },
+    "vaoPassaporte": {
+      "ok": true,
+      "vaoRealM": 0.084,
+      "vaoEsperadoM": 0.084,
+      "vaoRealFracH": 0.08,
+      "erroPct": 0
+    },
+    "limitesVidro": {
+      "ok": true,
+      "problemas": []
+    },
+    "encaixeTerreno": {
+      "ok": true,
+      "toleranciaM": 0.0042,
+      "itens": [
+        {
+          "nome": "terreno-na-base",
+          "minY": 0.126,
+          "esperadoY": 0.126,
+          "erroM": 0,
+          "ok": true
+        },
+        {
+          "nome": "arvore",
+          "minY": 0.399,
+          "esperadoY": 0.399,
+          "erroM": 0,
+          "ok": true
+        },
+        {
+          "nome": "abrigo",
+          "minY": 0.525,
+          "esperadoY": 0.525,
+          "erroM": 0,
+          "ok": true
+        },
+        {
+          "nome": "colmeia-1",
+          "minY": 0.294,
+          "esperadoY": 0.294,
+          "erroM": 0,
+          "ok": true
+        },
+        {
+          "nome": "colmeia-2",
+          "minY": 0.294,
+          "esperadoY": 0.294,
+          "erroM": 0,
+          "ok": true
+        },
+        {
+          "nome": "colmeia-3",
+          "minY": 0.399,
+          "esperadoY": 0.399,
+          "erroM": 0,
+          "ok": true
+        },
+        {
+          "nome": "colmeia-4",
+          "minY": 0.399,
+          "esperadoY": 0.399,
+          "erroM": 0,
+          "ok": true
+        },
+        {
+          "nome": "colmeia-5",
+          "minY": 0.399,
+          "esperadoY": 0.399,
+          "erroM": 0,
+          "ok": true
+        },
+        {
+          "nome": "pedra-grande-1",
+          "minY": 0.294,
+          "esperadoY": 0.294,
+          "erroM": 0,
+          "ok": true
+        },
+        {
+          "nome": "pedra-grande-2",
+          "minY": 0.525,
+          "esperadoY": 0.525,
+          "erroM": 0,
+          "ok": true
+        },
+        {
+          "nome": "pedra-apoio-1",
+          "minY": 0.294,
+          "esperadoY": 0.294,
+          "erroM": 0,
+          "ok": true
+        },
+        {
+          "nome": "pedra-apoio-2",
+          "minY": 0.399,
+          "esperadoY": 0.399,
+          "erroM": 0,
+          "ok": true
+        }
+      ]
+    },
+    "colisoesColmeias": {
+      "ok": true,
+      "colisoes": []
+    },
+    "sabotagens": {
+      "ok": true,
+      "altura": {
+        "detectouFail": true,
+        "detalhe": {
+          "nome": "abrigo-sabotado (+8% altura)",
+          "medidoM": 0.29484,
+          "esperadoM": 0.273,
+          "medidoFracH": 0.2808,
+          "esperadoFracH": 0.26,
+          "erroPct": 8,
+          "ok": false
+        }
+      },
+      "faceInvertida": {
+        "detectouFail": true,
+        "windingInconsistente": 3,
+        "cascasInvertidas": 0,
+        "problemas": [
+          "3 arestas winding inconsistente"
+        ]
+      },
+      "colmeiaFlutuando": {
+        "detectouFail": true,
+        "detalhe": {
+          "nome": "colmeia-1",
+          "minY": 0.336,
+          "esperadoY": 0.294,
+          "erroM": 0.042,
+          "ok": false
+        }
+      }
+    }
+  },
+  "testesWeb": {
+    "statsWeb": {
+      "H": 1.05,
+      "miniMundoMaisPassaporte": {
+        "triangulos": 8504,
+        "chamadasDesenho": 18
+      },
+      "miniMundo": {
+        "triangulos": 6656,
+        "chamadasDesenho": 17
+      },
+      "passaporte": {
+        "triangulos": 1848,
+        "chamadasDesenho": 1
+      },
+      "cenaCompleta": {
+        "triangulos": 9176,
+        "chamadasDesenho": 26
+      },
+      "rendererInfo": {
+        "calls": 45,
+        "triangles": 17714
+      },
+      "vaoPassaporteM": 0.08400000000000007,
+      "vaoPassaporteFracH": 0.08000000000000007,
+      "encaixes": [
+        {
+          "nome": "arvore",
+          "minY": 0.399,
+          "esperadoY": 0.399,
+          "erroM": 0,
+          "alturaM": 0.609000027179718
+        },
+        {
+          "nome": "abrigo",
+          "minY": 0.525,
+          "esperadoY": 0.525,
+          "erroM": 0,
+          "alturaM": 0.27300000190734863
+        },
+        {
+          "nome": "colmeia-1",
+          "minY": 0.29400000000000004,
+          "esperadoY": 0.29400000000000004,
+          "erroM": 0,
+          "alturaM": 0.13650000095367432
+        },
+        {
+          "nome": "colmeia-2",
+          "minY": 0.29400000000000004,
+          "esperadoY": 0.29400000000000004,
+          "erroM": 0,
+          "alturaM": 0.13650000095367432
+        },
+        {
+          "nome": "colmeia-3",
+          "minY": 0.399,
+          "esperadoY": 0.399,
+          "erroM": 0,
+          "alturaM": 0.13650000095367432
+        },
+        {
+          "nome": "colmeia-4",
+          "minY": 0.399,
+          "esperadoY": 0.399,
+          "erroM": 0,
+          "alturaM": 0.13650000095367432
+        },
+        {
+          "nome": "colmeia-5",
+          "minY": 0.399,
+          "esperadoY": 0.399,
+          "erroM": 0,
+          "alturaM": 0.13650000095367432
+        },
+        {
+          "nome": "pedra-grande-1",
+          "minY": 0.29400000000000004,
+          "esperadoY": 0.29400000000000004,
+          "erroM": 0,
+          "alturaM": 0.08399999886751175
+        },
+        {
+          "nome": "pedra-grande-2",
+          "minY": 0.525,
+          "esperadoY": 0.525,
+          "erroM": 0,
+          "alturaM": 0.08399999886751175
+        },
+        {
+          "nome": "pedra-apoio-1",
+          "minY": 0.29400000000000004,
+          "esperadoY": 0.29400000000000004,
+          "erroM": 0,
+          "alturaM": 0.052080001682043076
+        },
+        {
+          "nome": "pedra-apoio-2",
+          "minY": 0.399,
+          "esperadoY": 0.399,
+          "erroM": 0,
+          "alturaM": 0.047040000557899475
+        }
+      ]
+    },
+    "carregamentosIdenticos": {
+      "ok": true,
+      "pixelsDiferentes": 0
+    },
+    "visibilidadeTrilha": {
+      "ok": true,
+      "amostrasVisiveis": 94,
+      "totalAmostras": 97,
+      "fracaoVisivelPct": 96.91,
+      "minimoPct": 85
+    },
+    "acentoAmarelo": {
+      "ok": true,
+      "pixelsAcento": 7139,
+      "pixelsMiniMundo": 148582,
+      "fracaoPct": 4.8,
+      "alvoPct": "5–10% máx (4–10% aceito, nunca > 10%)"
+    },
+    "interrupcaoCamera": {
+      "ok": true,
+      "animavaNoMeio": true,
+      "distMovidaNoMeioM": 0.1635,
+      "saltoPosM": 0,
+      "saltoAlvoM": 0,
+      "erroRetornoM": 0
+    },
+    "mobileSemCorte": true,
+    "projecoes": {
+      "aproximacao1440": {
+        "alturaHPx": 381.8659697328252,
+        "vitrinePx": {
+          "minX": 430.86370942513076,
+          "maxX": 965.0351901594404,
+          "minY": 255.19388967155248,
+          "maxY": 786.9803200755445,
+          "largura": 534.1714807343096,
+          "altura": 531.786430403992
+        },
+        "passaportePx": {
+          "minX": 661.9665932733349,
+          "maxX": 791.2941564187423,
+          "minY": 98.37470005820269,
+          "maxY": 268.9475635131701,
+          "largura": 129.32756314540745,
+          "altura": 170.57286345496743
+        },
+        "tudoPx": {
+          "minX": 394.5868428808255,
+          "maxX": 987.4145544436439,
+          "minY": 84.71218275081495,
+          "maxY": 846.5911063369097,
+          "largura": 592.8277115628184,
+          "altura": 761.8789235860947
+        },
+        "larguraTela": 1440,
+        "alturaTela": 900
+      },
+      "perto1440": {
+        "alturaHPx": 621.7421668423965,
+        "vitrinePx": {
+          "minX": 211.80481806036533,
+          "maxX": 1136.2806915419355,
+          "minY": 81.4921425649276,
+          "maxY": 928.4087307621662,
+          "largura": 924.4758734815703,
+          "altura": 846.9165881972386
+        },
+        "passaportePx": {
+          "minX": 619.8239199356334,
+          "maxX": 839.0458170191713,
+          "minY": -248.51937845086354,
+          "maxY": 49.651747541335965,
+          "largura": 219.2218970835379,
+          "altura": 298.1711259921995
+        },
+        "tudoPx": {
+          "minX": 121.1426206629828,
+          "maxX": 1214.4232460034782,
+          "minY": -329.49666237665963,
+          "maxY": 1031.7733071419188,
+          "largura": 1093.2806253404954,
+          "altura": 1361.2699695185784
+        },
+        "larguraTela": 1440,
+        "alturaTela": 900
+      },
+      "quarto37Baixa1440": {
+        "alturaHPx": 192.20755146942895,
+        "vitrinePx": {
+          "minX": 595.6428394497786,
+          "maxX": 844.3571605502214,
+          "minY": 448.0130682675035,
+          "maxY": 684.5809518976779,
+          "largura": 248.7143211004427,
+          "altura": 236.56788363017438
+        },
+        "passaportePx": {
+          "minX": 694.8973209115185,
+          "maxX": 751.2592421957469,
+          "minY": 366.8401908885763,
+          "maxY": 441.83999897268734,
+          "largura": 56.3619212842284,
+          "altura": 74.99980808411107
+        },
+        "tudoPx": {
+          "minX": 584.9037133625706,
+          "maxX": 855.0962866374294,
+          "minY": 365.6361309842151,
+          "maxY": 714.3576500919104,
+          "largura": 270.1925732748589,
+          "altura": 348.7215191076953
+        },
+        "larguraTela": 1440,
+        "alturaTela": 900
+      },
+      "quarto37Alta1440": {
+        "alturaHPx": 199.8744144595903,
+        "vitrinePx": {
+          "minX": 592.8056118007921,
+          "maxX": 847.194388199208,
+          "minY": 314.63487986495005,
+          "maxY": 541.499172137278,
+          "largura": 254.38877639841587,
+          "altura": 226.864292272328
+        },
+        "passaportePx": {
+          "minX": 694.378594750429,
+          "maxX": 751.9051886561074,
+          "minY": 226.2470912698913,
+          "maxY": 306.70958206388,
+          "largura": 57.526593905678396,
+          "altura": 80.4624907939887
+        },
+        "tudoPx": {
+          "minX": 581.7263045655833,
+          "maxX": 858.2736954344167,
+          "minY": 205.58731672190356,
+          "maxY": 714.3576498881616,
+          "largura": 276.5473908688334,
+          "altura": 508.77033316625807
+        },
+        "larguraTela": 1440,
+        "alturaTela": 900
+      },
+      "quarto66Baixa1440": {
+        "alturaHPx": 110.26629248935996,
+        "vitrinePx": {
+          "minX": 653.8257185691956,
+          "maxX": 786.1742814308045,
+          "minY": 418.46250072338864,
+          "maxY": 542.6201377752684,
+          "largura": 132.3485628616089,
+          "altura": 124.15763705187976
+        },
+        "passaportePx": {
+          "minX": 706.0387264647861,
+          "maxX": 737.3853487613828,
+          "minY": 370.79853532864456,
+          "maxY": 412.6916247001243,
+          "largura": 31.346622296596706,
+          "altura": 41.89308937147973
+        },
+        "tudoPx": {
+          "minX": 649.1116049347255,
+          "maxX": 790.8883950652745,
+          "minY": 370.4471490582133,
+          "maxY": 557.8653764460322,
+          "largura": 141.776790130549,
+          "altura": 187.4182273878189
+        },
+        "larguraTela": 1440,
+        "alturaTela": 900
+      },
+      "quarto66Alta1440": {
+        "alturaHPx": 112.72871690889008,
+        "vitrinePx": {
+          "minX": 653.0308053006752,
+          "maxX": 786.9691946993248,
+          "minY": 343.57637401884705,
+          "maxY": 464.41183868887805,
+          "largura": 133.93838939864963,
+          "altura": 120.835464670031
+        },
+        "passaportePx": {
+          "minX": 705.8797315918786,
+          "maxX": 737.5833379569816,
+          "minY": 293.36104494798644,
+          "maxY": 336.94213243190507,
+          "largura": 31.70360636510304,
+          "altura": 43.58108748391862
+        },
+        "tudoPx": {
+          "minX": 648.2464202388098,
+          "maxX": 791.7535797611902,
+          "minY": 287.45264905717755,
+          "maxY": 557.865376333795,
+          "largura": 143.50715952238033,
+          "altura": 270.41272727661743
+        },
+        "larguraTela": 1440,
+        "alturaTela": 900
+      },
+      "mobile390Aproximacao": {
+        "alturaHPx": 211.54603850129905,
+        "vitrinePx": {
+          "minX": 42.55447694349816,
+          "maxX": 332.5132421984096,
+          "minY": 319.5289344105408,
+          "maxY": 611.9252043313098,
+          "largura": 289.95876525491144,
+          "altura": 292.39626992076904
+        },
+        "passaportePx": {
+          "minX": 163.95921652233744,
+          "maxX": 233.3745976556603,
+          "minY": 241.56059683923294,
+          "maxY": 334.57864584329053,
+          "largura": 69.41538113332285,
+          "altura": 93.01804900405759
+        },
+        "tudoPx": {
+          "minX": 27.30000000000009,
+          "maxX": 343.385970198856,
+          "minY": 224.033207891724,
+          "maxY": 643.458739040696,
+          "largura": 316.08597019885593,
+          "altura": 419.4255311489719
+        },
+        "larguraTela": 390,
+        "alturaTela": 844
+      }
+    }
+  },
+  "console": {
+    "totalErros": 0,
+    "totalAvisos": 0,
+    "erros": [],
+    "avisos": [],
+    "pageErrors": []
+  },
+  "tamanhoTotalBytes": 1373611,
+  "tamanhoTotalMB": 1.31
+}

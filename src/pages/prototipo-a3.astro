@@ -1,0 +1,240 @@
+---
+// Protótipo A3 — Vitrine da TraceFarm (página própria, sem splash e sem Layout da home)
+---
+
+<!doctype html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Protótipo A3 — Vitrine TraceFarm | WhiteRoom</title>
+		<style>
+			:root {
+				color-scheme: light;
+				--fundo: #fafaf8;
+				--tinta: #1f221e;
+				--suave: #5e625b;
+				--borda: #d8d4ca;
+				--superficie: rgba(250, 250, 248, 0.92);
+				--ativo-bg: #27553b;
+				--ativo-ink: #fafaf8;
+				--foco: #ffe100;
+			}
+
+			* {
+				box-sizing: border-box;
+			}
+
+			[hidden],
+			html[data-limpo='1'] .painel-a3,
+			html[data-limpo='1'] #btn-voltar,
+			html[data-limpo='1'] #gatilho-vitrine,
+			html[data-limpo='1'] astro-dev-toolbar {
+				display: none !important;
+			}
+
+			html,
+			body {
+				margin: 0;
+				padding: 0;
+				width: 100%;
+				height: 100%;
+				overflow: hidden;
+				background: var(--fundo);
+				color: var(--tinta);
+				font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+			}
+
+			#palco-a3 {
+				position: fixed;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+				display: block;
+				touch-action: none;
+				cursor: grab;
+			}
+
+			#palco-a3:active {
+				cursor: grabbing;
+			}
+
+			#esmaecimento {
+				position: fixed;
+				inset: 0;
+				background: var(--fundo);
+				opacity: 0;
+				pointer-events: none;
+				transition: opacity 150ms ease;
+				z-index: 5;
+			}
+
+			/* Botão acessível para focar e aproximar a Vitrine com Enter */
+			#gatilho-vitrine {
+				position: fixed;
+				top: 16px;
+				left: 16px;
+				z-index: 20;
+				padding: 8px 14px;
+				border-radius: 999px;
+				border: 1px solid var(--borda);
+				background: var(--superficie);
+				color: var(--tinta);
+				font-size: 13px;
+				font-weight: 600;
+				cursor: pointer;
+				backdrop-filter: blur(6px);
+			}
+
+			#gatilho-vitrine:focus-visible,
+			#btn-voltar:focus-visible,
+			.painel-a3 button:focus-visible {
+				outline: 3px solid var(--foco);
+				outline-offset: 2px;
+				box-shadow: 0 0 0 5px #1f221e;
+			}
+
+			#btn-voltar {
+				position: fixed;
+				top: 16px;
+				left: 16px;
+				z-index: 20;
+				padding: 8px 14px;
+				border-radius: 999px;
+				border: 1px solid var(--borda);
+				background: var(--superficie);
+				color: var(--tinta);
+				font-size: 13px;
+				font-weight: 600;
+				cursor: pointer;
+				backdrop-filter: blur(6px);
+			}
+
+			.painel-a3 {
+				position: fixed;
+				bottom: 16px;
+				left: 50%;
+				transform: translateX(-50%);
+				z-index: 20;
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				justify-content: center;
+				gap: 8px 12px;
+				max-width: calc(100vw - 24px);
+				padding: 8px 12px;
+				border-radius: 12px;
+				border: 1px solid var(--borda);
+				background: var(--superficie);
+				backdrop-filter: blur(8px);
+				box-shadow: 0 4px 18px rgba(31, 34, 30, 0.06);
+			}
+
+			.grupo-controle {
+				display: inline-flex;
+				align-items: center;
+				gap: 4px;
+			}
+
+			.grupo-rotulo {
+				font-size: 11px;
+				font-weight: 700;
+				letter-spacing: 0.04em;
+				text-transform: uppercase;
+				color: var(--suave);
+				margin-right: 4px;
+			}
+
+			.painel-a3 button {
+				appearance: none;
+				border: 1px solid var(--borda);
+				background: #ffffff;
+				color: var(--tinta);
+				border-radius: 7px;
+				padding: 5px 9px;
+				font-size: 12px;
+				font-weight: 600;
+				cursor: pointer;
+				transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+			}
+
+			.painel-a3 button:hover {
+				border-color: #27553b;
+			}
+
+			.painel-a3 button[aria-pressed='true'] {
+				background: var(--ativo-bg);
+				color: var(--ativo-ink);
+				border-color: var(--ativo-bg);
+			}
+
+			@media (max-width: 640px) {
+				.painel-a3 {
+					bottom: 10px;
+					padding: 6px 8px;
+					gap: 6px 8px;
+				}
+				.grupo-rotulo {
+					display: none;
+				}
+				.painel-a3 button {
+					padding: 5px 8px;
+					font-size: 11px;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<canvas id="palco-a3" aria-label="Vitrine 3D da Obra TraceFarm"></canvas>
+		<div id="esmaecimento" aria-hidden="true"></div>
+
+		<button id="gatilho-vitrine" type="button" hidden>
+			Aproximar Vitrine TraceFarm (Enter)
+		</button>
+
+		<button id="btn-voltar" type="button" hidden>
+			← Voltar ao Quarto (Esc)
+		</button>
+
+		<nav id="painel-a3" class="painel-a3" aria-label="Controles do protótipo A3">
+			<div class="grupo-controle" role="group" aria-label="Câmera">
+				<span class="grupo-rotulo">Câmera</span>
+				<button type="button" data-acao="cam" data-valor="quarto37">Quarto 3,7m</button>
+				<button type="button" data-acao="cam" data-valor="quarto66">Quarto 6,6m</button>
+				<button type="button" data-acao="cam" data-valor="aproximacao">Aproximar</button>
+				<button type="button" data-acao="cam" data-valor="perto">Perto</button>
+			</div>
+
+			<div class="grupo-controle" role="group" aria-label="Material">
+				<span class="grupo-rotulo">Material</span>
+				<button type="button" data-acao="cor" data-valor="cinza">Cinza</button>
+				<button type="button" data-acao="cor" data-valor="v0">Cor</button>
+			</div>
+
+			<div class="grupo-controle" role="group" aria-label="Base">
+				<span class="grupo-rotulo">Base</span>
+				<button type="button" data-acao="base" data-valor="baixa">Base baixa</button>
+				<button type="button" data-acao="base" data-valor="alta">Base alta</button>
+			</div>
+
+			<div class="grupo-controle" role="group" aria-label="Giro">
+				<span class="grupo-rotulo">Giro</span>
+				<button type="button" data-acao="giro" data-valor="0">0°</button>
+				<button type="button" data-acao="giro" data-valor="12">12°</button>
+				<button type="button" data-acao="giro" data-valor="20">20°</button>
+			</div>
+		</nav>
+
+		<script>
+			import { iniciarControladorA3 } from '../scripts/prototipo-a3/controlador';
+
+			const canvas = document.getElementById('palco-a3') as HTMLCanvasElement;
+			const fadeEl = document.getElementById('esmaecimento') as HTMLElement;
+			const painelEl = document.getElementById('painel-a3') as HTMLElement;
+			const btnVoltar = document.getElementById('btn-voltar') as HTMLButtonElement;
+			const btnFocoVitrine = document.getElementById('gatilho-vitrine') as HTMLButtonElement;
+
+			iniciarControladorA3({ canvas, fadeEl, painelEl, btnVoltar, btnFocoVitrine });
+		</script>
+	</body>
+</html>
