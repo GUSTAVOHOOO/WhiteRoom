@@ -1,0 +1,1150 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prancha A2 — TraceFarm · WhiteRoom</title>
+  <style>
+    :root {
+      --bg: #FAF8F4;
+      --surface: #FFFFFF;
+      --surface-alt: #F3EFE7;
+      --ink: #1D201C;
+      --muted: #5C6158;
+      --line: #DDD7CA;
+      --line-strong: #C5BEB0;
+      --shadow-hard: #E4DEC8;
+      --mata: #27553B;
+      --mata-dark: #0B3C2D;
+      --oliva: #8FA255;
+      --mel: #DCA833;
+      --acento: #FFE100;
+      --terra: #AB7649;
+      --agua: #7AAABD;
+      --radius: 4px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 15px;
+      line-height: 1.52;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--mata); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+    a:hover { color: var(--mata-dark); }
+
+    .wrap {
+      width: 100%;
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 28px 32px 64px;
+    }
+    code {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.92em;
+      overflow-wrap: anywhere;
+    }
+
+    /* Topo na linguagem WhiteRoom: plano chapado, linha fina, sombra dura de 2 tons */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--line-strong);
+      margin-bottom: 28px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .brand-mark {
+      width: 14px;
+      height: 14px;
+      border: 1.5px solid var(--ink);
+      background: var(--acento);
+      box-shadow: 2px 2px 0 var(--ink);
+      flex-shrink: 0;
+    }
+    .nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .nav a {
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      padding: 5px 10px;
+      border-radius: var(--radius);
+    }
+    .nav a:hover {
+      border-color: var(--mata);
+      color: var(--mata);
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      box-shadow: 4px 4px 0 var(--shadow-hard);
+      padding: 28px 30px;
+      margin-bottom: 36px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--mata);
+      margin: 0 0 8px;
+    }
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(24px, 3vw, 34px);
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      font-weight: 700;
+    }
+    .question {
+      display: inline-block;
+      margin: 4px 0 18px;
+      padding: 10px 14px;
+      background: var(--surface-alt);
+      border-left: 4px solid var(--acento);
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+    .summary-grid strong { color: var(--ink); }
+
+    section { margin-bottom: 44px; }
+    .sec-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px 16px;
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line-strong);
+    }
+    .sec-head h2 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: -0.01em;
+    }
+    .sec-meta {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    /* Legenda de evidência */
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      margin-bottom: 18px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .tag-ev {
+      display: inline-block;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 3px;
+      margin-right: 3px;
+      vertical-align: baseline;
+    }
+    .ev-f { background: #E7F0EA; color: #19472E; }
+    .ev-o { background: #F6EED9; color: #6B4A0E; }
+    .ev-i { background: #E9ECEF; color: #364149; }
+
+    /* Grade de 12 referências */
+    .ref-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .ref-card {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      box-shadow: 3px 3px 0 var(--shadow-hard);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .ref-media {
+      position: relative;
+      aspect-ratio: 4 / 3;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--line);
+      overflow: hidden;
+    }
+    .ref-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .ref-media.contain img {
+      object-fit: contain;
+      padding: 6px;
+    }
+    .ref-fallback {
+      display: none;
+      width: 100%;
+      height: 100%;
+      padding: 18px;
+      flex-direction: column;
+      justify-content: center;
+      gap: 8px;
+      background: var(--surface-alt);
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .ref-media.is-missing img { display: none; }
+    .ref-media.is-missing .ref-fallback { display: flex; }
+
+    .ref-body {
+      padding: 15px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      flex: 1;
+    }
+    .ref-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 3px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface-alt);
+      color: var(--ink);
+    }
+    .badge-id { background: var(--mata); color: #FAF8F4; border-color: var(--mata); }
+    .badge-new { background: #EDF3DF; color: #304714; border-color: #C4D49E; }
+    .badge-reuse { background: #F4EFE4; color: #5B4B28; border-color: #D8CCB2; }
+    .badge-piece { background: #FFFFFF; color: var(--mata); border-color: #B8C9BD; }
+
+    .ref-title {
+      margin: 0;
+      font-size: 15.5px;
+      line-height: 1.28;
+    }
+    .ref-author {
+      margin: -4px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .ref-notes {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink);
+    }
+    .ref-avoid {
+      margin: auto 0 0;
+      padding-top: 8px;
+      border-top: 1px dashed var(--line);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .ref-avoid strong { color: #7C3723; }
+
+    /* Paleta v0 */
+    .palette-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .fam-card {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      box-shadow: 3px 3px 0 var(--shadow-hard);
+      padding: 14px;
+    }
+    .fam-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .fam-name {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .fam-dist {
+      font-size: 11px;
+      color: var(--mata);
+      font-weight: 600;
+    }
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .swatch {
+      border: 1px solid rgba(0, 0, 0, 0.14);
+      border-radius: 3px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+    .swatch-color { height: 48px; }
+    .swatch-meta {
+      padding: 5px 6px;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 10.5px;
+      line-height: 1.3;
+    }
+    .swatch-meta span { display: block; color: var(--muted); font-size: 9.5px; }
+    .fam-use { margin: 0; font-size: 12.5px; color: var(--muted); }
+
+    .accent-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .accent-card {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      box-shadow: 3px 3px 0 var(--shadow-hard);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .accent-chip {
+      width: 56px;
+      height: 44px;
+      border-radius: 3px;
+      border: 1px solid rgba(0, 0, 0, 0.18);
+      flex-shrink: 0;
+    }
+    .validation-box {
+      background: #F0F5F1;
+      border: 1px solid #B7CEBD;
+      border-left: 4px solid var(--mata);
+      padding: 12px 16px;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--mata-dark);
+      overflow-wrap: anywhere;
+    }
+
+    /* Esquema SVG e Peça-régua */
+    .scheme-frame {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      box-shadow: 4px 4px 0 var(--shadow-hard);
+      padding: 14px;
+      margin-bottom: 18px;
+    }
+    .scheme-frame img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .scale-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .scale-card {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      padding: 12px 13px;
+    }
+    .scale-card.ruler {
+      border-color: var(--mata);
+      box-shadow: 3px 3px 0 var(--shadow-hard);
+    }
+    .scale-val {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--mata);
+      line-height: 1.1;
+    }
+    .scale-title { font-size: 13px; font-weight: 700; margin: 4px 0 4px; }
+    .scale-desc { font-size: 12px; color: var(--muted); margin: 0; }
+
+    /* Peças A4 e Candidatos a Objeto-símbolo */
+    .a4-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .a4-card {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      box-shadow: 3px 3px 0 var(--shadow-hard);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .a4-card h3 { margin: 0; font-size: 15px; }
+    .op-pill {
+      display: inline-block;
+      align-self: flex-start;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: var(--ink);
+      color: var(--acento);
+      padding: 2px 8px;
+      border-radius: 3px;
+    }
+    .a4-cat { font-size: 11.5px; color: var(--muted); }
+    .a4-phrase {
+      margin: 0;
+      font-size: 12.5px;
+      background: var(--surface-alt);
+      padding: 8px 10px;
+      border-left: 2px solid var(--oliva);
+    }
+
+    .cand-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .cand-card {
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cand-card.recommended {
+      border: 2px solid var(--mata);
+      box-shadow: 4px 4px 0 var(--shadow-hard);
+    }
+    .cand-card h3 { margin: 0; font-size: 16px; }
+    .cand-rec {
+      align-self: flex-start;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      background: var(--acento);
+      color: var(--ink);
+      padding: 2px 8px;
+      border-radius: 3px;
+    }
+    .cand-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: var(--ink);
+    }
+    .cand-list li { margin-bottom: 4px; }
+
+    /* Decisões para o dono */
+    .decisions {
+      background: var(--surface);
+      border: 1.5px solid var(--ink);
+      box-shadow: 5px 5px 0 var(--shadow-hard);
+      padding: 24px 26px;
+    }
+    .decision-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 12px;
+    }
+    .decision-item {
+      display: grid;
+      grid-template-columns: 32px 1fr auto;
+      gap: 12px;
+      align-items: start;
+      padding: 12px 14px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+    }
+    .dec-num {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      font-family: ui-monospace, Consolas, monospace;
+      font-weight: 700;
+      font-size: 13px;
+      background: var(--mata);
+      color: #FAF8F4;
+      border-radius: 3px;
+    }
+    .dec-rec {
+      font-size: 11.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      padding: 4px 9px;
+      background: #EDF3DF;
+      color: #1F4417;
+      border: 1px solid #B8CE97;
+      border-radius: 3px;
+    }
+
+    footer {
+      margin-top: 36px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px 16px;
+    }
+
+    /* Responsivo — tablet e celular 390 px sem rolagem horizontal */
+    .ref-card, .fam-card, .accent-card, .scale-card, .a4-card, .cand-card, .decision-item > div, .accent-card > div {
+      min-width: 0;
+      overflow-wrap: break-word;
+    }
+    @media (max-width: 1100px) {
+      .ref-grid, .palette-grid, .cand-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .scale-grid, .a4-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .summary-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .wrap { padding: 16px 12px 40px; }
+      .hero { padding: 16px 14px; }
+      .ref-grid, .palette-grid, .accent-row, .scale-grid, .a4-grid, .cand-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      .swatches { gap: 5px; }
+      .swatch-meta { padding: 4px 4px; font-size: 9.5px; }
+      .swatch-meta span { font-size: 8.5px; }
+      .decision-item {
+        grid-template-columns: 28px minmax(0, 1fr);
+      }
+      .dec-rec {
+        grid-column: 2;
+        justify-self: start;
+      }
+      .decisions { padding: 16px 12px; }
+      .question { font-size: 14px; display: block; }
+      .validation-box { font-size: 11px; padding: 10px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>WhiteRoom · Galeria · Prancha A2</span>
+      </div>
+      <nav class="nav" aria-label="Seções da prancha">
+        <a href="#referencias">12 Referências</a>
+        <a href="#paleta">Paleta v0</a>
+        <a href="#esquema">Vitrine e escala</a>
+        <a href="#pecas-a4">5 Peças A4</a>
+        <a href="#simbolo">Objeto-símbolo</a>
+        <a href="#decisoes">5 Decisões</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <p class="eyebrow">Estudo visual para aprovação antes do protótipo da Vitrine (A3)</p>
+      <h1>TraceFarm — Mini-mundo de origem rastreável</h1>
+      <p class="question">Pergunta da prancha: como mostrar origem rastreável, e não só um apiário bonito?</p>
+      <div class="summary-grid">
+        <div><strong>Linguagem:</strong> facetado de escultura, papel dobrado e miniatura de museu. Natureza facetada; objetos fabricados lisos com 1 chanfro fino.</div>
+        <div><strong>Resposta visual:</strong> trilha em S com 3 marcos de lote ligando a borda frontal às colmeias Langstroth brasileiras, à Casa do Mel e ao Passaporte de origem acima do vidro.</div>
+        <div><strong>Recorte das fontes:</strong> 12 referências verificadas (7 novas, 5 reaproveitadas; só 1 jogo). Paleta oliva e mel validada em <code>paleta.mjs</code>, longe do teal da SETAC².</div>
+      </div>
+    </section>
+
+    <section id="referencias">
+      <div class="sec-head">
+        <h2>Referências curadas (12)</h2>
+        <span class="sec-meta">Miniaturas locais em <code>ideias/pranchas/tracefarm/</code> · todas as fontes conferidas (HTTP 200)</span>
+      </div>
+      <div class="legend">
+        <span><span class="tag-ev ev-f">F</span> dito na fonte aberta</span>
+        <span><span class="tag-ev ev-o">O</span> observado na página ou miniatura</span>
+        <span><span class="tag-ev ev-i">I</span> inferência para a WhiteRoom</span>
+      </div>
+
+      <div class="ref-grid">
+        <!-- R01 -->
+        <article class="ref-card">
+          <div class="ref-media">
+            <img src="../../ideias/pranchas/tracefarm/01-colmeia-langstroth.jpg" alt="Colmeia Langstroth brasileira completa: fundo, ninho, melgueira e tampa" loading="lazy">
+            <div class="ref-fallback">
+              <strong>R01 · Colmeia Langstroth brasileira (Embrapa Doc. 351)</strong>
+              <span>Miniatura local indisponível.</span>
+              <a href="https://www.infoteca.cnptia.embrapa.br/bitstream/doc/952694/1/documento351.pdf" target="_blank" rel="noopener">Abrir PDF oficial da Embrapa ↗</a>
+            </div>
+          </div>
+          <div class="ref-body">
+            <div class="ref-badges">
+              <span class="badge badge-id">R01</span>
+              <span class="badge badge-new">Nova</span>
+              <span class="badge badge-piece">Colmeia (régua)</span>
+            </div>
+            <h3 class="ref-title"><a href="https://www.infoteca.cnptia.embrapa.br/bitstream/doc/952694/1/documento351.pdf" target="_blank" rel="noopener">Apicultura agroecológica — Doc. 351</a></h3>
+            <p class="ref-author">Luis F. Wolff &amp; Fabio A. Mayer · Embrapa (comp. <a href="http://www.apiario.ufv.br/colmapis.html" target="_blank" rel="noopener">UFV</a>)</p>
+            <p class="ref-notes"><span class="tag-ev ev-f">F</span> Medidas oficiais (cm): ninho 46,5×37×24, melgueira 46,5×37×14,5, fundo 60×41×2 (pista do alvado), tampa 51×44; cavalete a ~60 cm do solo, água limpa por perto e numeração em fichas de controle. <span class="tag-ev ev-o">O</span> Tampa reta com abas e ninho 1,65× mais alto que a melgueira. <span class="tag-ev ev-i">I</span> Peça fabricada lisa com chanfro e módulos bem marcados.</p>
+            <p class="ref-avoid"><strong>Não copiar:</strong> telhado piramidal de desenho (imagem 04), caixas azuis vivas ou baldes de plástico.</p>
+          </div>
+        </article>
+
+        <!-- R02 -->
+        <article class="ref-card">
+          <div class="ref-media contain">
+            <img src="../../ideias/pranchas/tracefarm/02-arvore-ipe-amarelo.jpg" alt="Ipê-amarelo brasileiro florido em encosta de terra vermelha" loading="lazy">
+            <div class="ref-fallback">
+              <strong>R02 · Ipê-Amarelo (Embrapa Florestas)</strong>
+              <span>Miniatura local indisponível.</span>
+              <a href="https://www.alice.cnptia.embrapa.br/alice/bitstream/doc/1140083/1/Especies-Arboreas-Brasileiras-vol-1-Ipe-Amarelo.pdf" target="_blank" rel="noopener">Abrir monografia da Embrapa ↗</a>
+            </div>
+          </div>
+          <div class="ref-body">
+            <div class="ref-badges">
+              <span class="badge badge-id">R02</span>
+              <span class="badge badge-new">Nova</span>
+              <span class="badge badge-piece">Árvore</span>
+            </div>
+            <h3 class="ref-title"><a href="https://www.alice.cnptia.embrapa.br/alice/bitstream/doc/1140083/1/Especies-Arboreas-Brasileiras-vol-1-Ipe-Amarelo.pdf" target="_blank" rel="noopener">Ipê-Amarelo (<em>Tabebuia alba</em> / flora apícola)</a></h3>
+            <p class="ref-author">Paulo Ernani R. Carvalho · Embrapa Florestas (<a href="https://commons.wikimedia.org/wiki/Handroanthus_chrysotrichus" target="_blank" rel="noopener">foto campo</a>)</p>
+            <p class="ref-notes"><span class="tag-ev ev-f">F</span> Árvore melífera nativa de 5–15 m, tronco levemente tortuoso, ramificação grossa irregular e copa alta em guarda-chuva com flores amarelas. <span class="tag-ev ev-o">O</span> Tronco inclinado sobre o talude que bifurca antes de abrir blocos largos assimétricos. <span class="tag-ev ev-i">I</span> 1 tronco bifurcado + 3 massas largas oliva com toque <code>#FFE100</code>.</p>
+            <p class="ref-avoid"><strong>Não copiar:</strong> pinheiro de 3 cones (clichê da imagem 04), copa em bola redonda ou folhagem fotográfica.</p>
+          </div>
+        </article>
+
+        <!-- R03 -->
+        <article class="ref-card">
+          <div class="ref-media">
+            <img src="../../ideias/pranchas/tracefarm/03-abrigo-casa-do-mel.jpg" alt="Casa do Mel em Canaã dos Carajás, PA — volumes brancos elevados sob cobertura leve de madeira" loading="lazy">
+            <div class="ref-fallback">
+              <strong>R03 · Casa do Mel (Estudio Flume)</strong>
+              <span>Miniatura local indisponível.</span>
+              <a href="https://www.archdaily.com/915168/casa-do-mel-estudio-flume" target="_blank" rel="noopener">Abrir projeto no ArchDaily ↗</a>
+            </div>
+          </div>
+          <div class="ref-body">
+            <div class="ref-badges">
+              <span class="badge badge-id">R03</span>
+              <span class="badge badge-new">Nova</span>
+              <span class="badge badge-piece">Abrigo rural</span>
+            </div>
+            <h3 class="ref-title"><a href="https://www.archdaily.com/915168/casa-do-mel-estudio-flume" target="_blank" rel="noopener">Casa do Mel (Canaã dos Carajás, PA)</a></h3>
+            <p class="ref-author">Estudio Flume (2018) · ArchDaily</p>
+            <p class="ref-notes"><span class="tag-ev ev-f">F</span> Sede de apicultores em madeira e concreto (240 m²) ligada à recuperação florestal. <span class="tag-ev ev-o">O</span> Volumes brancos limpos sobre pilares elevados acima das pedras, vão aberto de ventilação sob telhado leve quase plano de beiral largo e janelas altas em faixa. <span class="tag-ev ev-i">I</span> Versão compacta no patamar alto, com janela quente acesa.</p>
+            <p class="ref-avoid"><strong>Não copiar:</strong> cabana alpina de madeira escura com lanterna (imagem 04), telhado vermelho ou a extensão total de 240 m².</p>
+          </div>
+        </article>
+
+        <!-- R04 -->
+        <article class="ref-card">
+          <div class="ref-media contain">
+            <img src="../../ideias/pranchas/tracefarm/04-pedra-noguchi.jpg" alt="Escultura em basalto de Isamu Noguchi mostrando pátina ocre e corte plano escuro" loading="lazy">
+            <div class="ref-fallback">
+              <strong>R04 · Basaltos de Isamu Noguchi</strong>
+              <span>Miniatura local indisponível.</span>
+              <a href="https://drystonegarden.com/index.php/2015/07/basalts-at-the-noguchi-museum/" target="_blank" rel="noopener">Abrir registro fotográfico ↗</a>
+            </div>
+          </div>
+          <div class="ref-body">
+            <div class="ref-badges">
+              <span class="badge badge-id">R04</span>
+              <span class="badge badge-new">Nova</span>
+              <span class="badge badge-piece">Pedra</span>
+            </div>
+            <h3 class="ref-title"><a href="https://drystonegarden.com/index.php/2015/07/basalts-at-the-noguchi-museum/" target="_blank" rel="noopener">Basaltos no The Noguchi Museum</a></h3>
+            <p class="ref-author">Isamu Noguchi · registro DryStoneGarden</p>
+            <p class="ref-notes"><span class="tag-ev ev-f">F</span> Noguchi contrastava a casca oxidada natural do basalto com cortes secos de cinzel. <span class="tag-ev ev-o">O</span> Um único entalhe plano decidido no bloco assentado já cria leitura escultórica forte e peso real. <span class="tag-ev ev-i">I</span> Pedras de casco convexo (8–14 vértices), base assentada e 1 face cortada limpa pegando luz.</p>
+            <p class="ref-avoid"><strong>Não copiar:</strong> monólitos verticais de totem, superfície polida espelhada ou muros de pedrinhas redondas.</p>
+          </div>
+        </article>
+
+        <!-- R05 -->
+        <article class="ref-card">
+          <div class="ref-media contain">
+            <img src="../../ideias/pranchas/tracefarm/05-documento-munari.jpg" alt="Libro illeggibile MN 1 de Bruno Munari com lombada costurada e canto cortado revelando folhas coloridas" loading="lazy">
+            <div class="ref-fallback">
+              <strong>R05 · Libro illeggibile MN 1 (Bruno Munari)</strong>
+              <span>Miniatura local indisponível.</span>
+              <a href="https://corraini.com/en/products/libro-illeggibile-mn-1" target="_blank" rel="noopener">Abrir ficha na Corraini ↗</a>
+            </div>
+          </div>
+          <div class="ref-body">
+            <div class="ref-badges">
+              <span class="badge badge-id">R05</span>
+              <span class="badge badge-new">Nova</span>
+              <span class="badge badge-piece">Documento dobrado</span>
+            </div>
+            <h3 class="ref-title"><a href="https://corraini.com/en/products/libro-illeggibile-mn-1" target="_blank" rel="noopener">Libro illeggibile MN 1</a></h3>
+            <p class="ref-author">Bruno Munari (1949 / 1984) · Corraini Edizioni</p>
+            <p class="ref-notes"><span class="tag-ev ev-f">F</span> O livro comunica só por formato, cor, corte e sequência de folhas, sem precisar de prosa; 9 exemplares integram o MoMA. <span class="tag-ev ev-o">O</span> O eixo firme da lombada e o corte no canto mostram o miolo colorido mesmo fechado. <span class="tag-ev ev-i">I</span> Dar espessura clara ao miolo e 1 folha deslocada <code>#FFE100</code> no Passaporte.</p>
+            <p class="ref-avoid"><strong>Não copiar:</strong> barbante vermelho solto, capa quadrada 10×10 cm ou a paleta rosa/vermelha de Munari.</p>
+          </div>
+        </article>
+
+        <!-- R06 -->
+        <article class="ref-card">
+          <div class="ref-media">
+            <img src="../../ideias/pranchas/tracefarm/06-passaporte-neue.jpg" alt="Passaportes da Noruega em pé mostrando capa limpa fosca e leque branco das páginas" loading="lazy">
+            <div class="ref-fallback">
+              <strong>R06 · Norwegian Passports (Neue)</strong>
+              <span>Miniatura local indisponível.</span>
+              <a href="https://neue.no/work/norwegian-passports/" target="_blank" rel="noopener">Abrir projeto da Neue ↗</a>
+            </div>
+          </div>
+          <div class="ref-body">
+            <div class="ref-badges">
+              <span class="badge badge-id">R06</span>
+              <span class="badge badge-reuse">Reaproveitada</span>
+              <span class="badge badge-piece">Passaporte</span>
+            </div>
+            <h3 class="ref-title"><a href="https://neue.no/work/norwegian-passports/" target="_blank" rel="noopener">Norwegian Passports</a></h3>
+            <p class="ref-author">Neue Design Studio</p>
+            <p class="ref-notes"><span class="tag-ev ev-f">F</span> Transforma paisagens ligadas à economia do território em prova de identidade e valor no documento oficial. <span class="tag-ev ev-o">O</span> Capa em plano fosco sem ruído de couro, marca mínima e leque de páginas legível no topo. <span class="tag-ev ev-i">I</span> Capa verde-mata chanfrada com a assinatura vetorial real de <code>04-capa-original-tracefarm.png</code>.</p>
+            <p class="ref-avoid"><strong>Não copiar:</strong> cores turquesa/salmão, fundo rosa/laranja da foto de estúdio ou brasão norueguês.</p>
+          </div>
+        </article>
+
+        <!-- R07 -->
+        <article class="ref-card">
+          <div class="ref-media">
+            <img src="../../ideias/pranchas/tracefarm/07-relevo-eth.jpg" alt="Modelo topográfico em gesso da Grosse Windgälle por Eduard Imhof" loading="lazy">
+            <div class="ref-fallback">
+              <strong>R07 · Plaster Models (ETH Zürich)</strong>
+              <span>Miniatura local indisponível.</span>
+              <a href="https://terrainmodels.ethz.ch/techniques/plaster-models/" target="_blank" rel="noopener">Abrir página da ETH Zürich ↗</a>
+            </div>
+          </div>
+          <div class="ref-body">
+            <div class="ref-badges">
+              <span class="badge badge-id">R07</span>
+              <span class="badge badge-reuse">Reaproveitada</span>
+              <span class="badge badge-piece">Patamares e corte</span>
+            </div>
+            <h3 class="ref-title"><a href="https://terrainmodels.ethz.ch/techniques/plaster-models/" target="_blank" rel="noopener">Plaster Models (método por camadas)</a></h3>
+            <p class="ref-author">Terrain Models · ETH Zürich / Eduard Imhof</p>
+            <p class="ref-notes"><span class="tag-ev ev-f">F</span> Chapas cortadas nas curvas de nível e empilhadas convertem mapa de elevação em volume exato. <span class="tag-ev ev-o">O</span> No modelo de 1938, planos secos de inclinação separam luz e sombra sem pintar sombra falsa no material. <span class="tag-ev ev-i">I</span> 3 patamares por curva de nível e 4 estratos no corte alinhados a esses degraus.</p>
+            <p class="ref-avoid"><strong>Não copiar:</strong> escala alpina cinza-monolítica ou as diagonais soltas desconectadas da imagem 04.</p>
+          </div>
+        </article>
+
+        <!-- R08 -->
+        <article class="ref-card">
+          <div class="ref-media">
+            <img src="../../ideias/pranchas/tracefarm/08-agua-maya-lin.jpg" alt="Escultura Red Sea de Maya Lin em camadas recortadas de madeira sobre base branca" loading="lazy">
+            <div class="ref-fallback">
+              <strong>R08 · Maya Lin: Mappings (Red Sea)</strong>
+              <span>Miniatura local indisponível.</span>
+              <a href="https://scma.smith.edu/art/exhibitions/maya-lin-mappings-0" target="_blank" rel="noopener">Abrir exposição no SCMA ↗</a>
+            </div>
+          </div>
+          <div class="ref-body">
+            <div class="ref-badges">
+              <span class="badge badge-id">R08</span>
+              <span class="badge badge-new">Nova</span>
+              <span class="badge badge-piece">Água</span>
+            </div>
+            <h3 class="ref-title"><a href="https://scma.smith.edu/art/exhibitions/maya-lin-mappings-0" target="_blank" rel="noopener">Mappings — <em>Red Sea</em> (Bodies of Water)</a></h3>
+            <p class="ref-author">Maya Lin · Smith College Museum of Art</p>
+            <p class="ref-notes"><span class="tag-ev ev-f">F</span> Destila dados hidrográficos quantitativos em esculturas de camadas empilhadas. <span class="tag-ev ev-o">O</span> A lâmina superior é completamente plana e clara, e a profundidade aparece nos degraus da borda sem depender de vidro ou reflexo realista. <span class="tag-ev ev-i">I</span> Nascente rasa em 2 degraus opacos (<code>#9bc6d1</code> / <code>#7aaabd</code>) encostada no corte.</p>
+            <p class="ref-avoid"><strong>Não copiar:</strong> escultura solta no ar, madeira marrom no lugar de água ou dezenas de lâminas finas.</p>
+          </div>
+        </article>
+
+        <!-- R09 -->
+        <article class="ref-card">
+          <div class="ref-media contain">
+            <img src="../../ideias/pranchas/tracefarm/09-percurso-minard.jpg" alt="Mapa de fluxo de 1864 de Charles Joseph Minard mostrando exportação de vinhos franceses" loading="lazy">
+            <div class="ref-fallback">
+              <strong>R09 · Mapa de fluxo de vinhos (Minard, 1864)</strong>
+              <span>Miniatura local indisponível.</span>
+              <a href="https://commons.wikimedia.org/wiki/File:Minard%E2%80%99s_map_of_French_wine_exports_for_1864.jpg" target="_blank" rel="noopener">Abrir mapa na Wikimedia Commons ↗</a>
+            </div>
+          </div>
+          <div class="ref-body">
+            <div class="ref-badges">
+              <span class="badge badge-id">R09</span>
+              <span class="badge badge-new">Nova</span>
+              <span class="badge badge-piece">Percurso</span>
+            </div>
+            <h3 class="ref-title"><a href="https://commons.wikimedia.org/wiki/File:Minard%E2%80%99s_map_of_French_wine_exports_for_1864.jpg" target="_blank" rel="noopener">Vinhos franceses exportados (1864)</a></h3>
+            <p class="ref-author">Charles Joseph Minard (1865) · Domínio Público</p>
+            <p class="ref-notes"><span class="tag-ev ev-f">F</span> Liga portos de origem agrícola a destinos por faixas contínuas proporcionais ao volume. <span class="tag-ev ev-o">O</span> Sobre fundo calmo, o olho refaz sem esforço o caminho do ponto final de volta à origem. <span class="tag-ev ev-i">I</span> Usar o caminho em S (<code>#c39965</code>) com 3 marcos <code>#FFE100</code> para guiar o olhar do lote às colmeias, à Casa do Mel e ao Passaporte.</p>
+            <p class="ref-avoid"><strong>Não copiar:</strong> setas de infográfico, rótulos escritos no terreno ou gráficos colados na cena.</p>
+          </div>
+        </article>
+
+        <!-- R10 -->
+        <article class="ref-card">
+          <div class="ref-media">
+            <img src="../../ideias/pranchas/tracefarm/10-luz-the-hive.jpg" alt="Interior do pavilhão The Hive em Kew Gardens com treliça hexagonal e luzes âmbar" loading="lazy">
+            <div class="ref-fallback">
+              <strong>R10 · The Hive (Kew Gardens)</strong>
+              <span>Miniatura local indisponível.</span>
+              <a href="https://www.stageone.co.uk/case-study/the-hive/" target="_blank" rel="noopener">Abrir estudo na Stage One ↗</a>
+            </div>
+          </div>
+          <div class="ref-body">
+            <div class="ref-badges">
+              <span class="badge badge-id">R10</span>
+              <span class="badge badge-reuse">Reaproveitada</span>
+              <span class="badge badge-piece">Luz e hexágono</span>
+            </div>
+            <h3 class="ref-title"><a href="https://www.stageone.co.uk/case-study/the-hive/" target="_blank" rel="noopener">The Hive at Kew Gardens</a></h3>
+            <p class="ref-author">Wolfgang Buttress / Stage One (2016)</p>
+            <p class="ref-notes"><span class="tag-ev ev-f">F</span> 32 camadas de células hexagonais e 1.000 LEDs acionados em tempo real por uma colmeia vizinha. <span class="tag-ev ev-o">O</span> Pontos pequenos de luz âmbar aquecem a estrutura sem neblina nem excesso. <span class="tag-ev ev-i">I</span> Pulso suave de luz interna (ciclo ≥ 4 s) à noite e no foco, ligando dado da colmeia à luz.</p>
+            <p class="ref-avoid"><strong>Não copiar:</strong> cúpula metálica de 17 m ou centenas de pontinhos de LED competindo com o apiário.</p>
+          </div>
+        </article>
+
+        <!-- R11 -->
+        <article class="ref-card">
+          <div class="ref-media">
+            <img src="../../ideias/pranchas/tracefarm/11-vitrine-fisher-museum.jpg" alt="Diorama 23 do Fisher Museum em quatro etapas de construção da esquerda para a direita" loading="lazy">
+            <div class="ref-fallback">
+              <strong>R11 · Fisher Museum Dioramas (Harvard Forest)</strong>
+              <span>Miniatura local indisponível.</span>
+              <a href="https://harvardforest.fas.harvard.edu/visit/fisher-museum/dioramas/construction-dioramas/" target="_blank" rel="noopener">Abrir página do Fisher Museum ↗</a>
+            </div>
+          </div>
+          <div class="ref-body">
+            <div class="ref-badges">
+              <span class="badge badge-id">R11</span>
+              <span class="badge badge-reuse">Reaproveitada</span>
+              <span class="badge badge-piece">Vitrine + galhos</span>
+            </div>
+            <h3 class="ref-title"><a href="https://harvardforest.fas.harvard.edu/visit/fisher-museum/dioramas/" target="_blank" rel="noopener">Fisher Museum Dioramas (Diorama 23)</a></h3>
+            <p class="ref-author">Guernsey &amp; Pitman · Harvard Forest (<a href="https://harvardforest.fas.harvard.edu/visit/fisher-museum/dioramas/construction-dioramas/" target="_blank" rel="noopener">construção</a>)</p>
+            <p class="ref-notes"><span class="tag-ev ev-f">F</span> As árvores nascem primeiro por estrutura proporcional de tronco e galhos (arame de cobre); o modelo 23 mostra o processo em 4 faixas. <span class="tag-ev ev-o">O</span> Corte frontal na base, caminho e muro guiando o olhar para o fundo e massas altas nas laterais. <span class="tag-ev ev-i">I</span> Composição em 3 planos claros dentro da Vitrine.</p>
+            <p class="ref-avoid"><strong>Não copiar:</strong> realismo minucioso de folhas, céu pintado no fundo (o nosso é o Quarto branco) ou figuras humanas.</p>
+          </div>
+        </article>
+
+        <!-- R12 -->
+        <article class="ref-card">
+          <div class="ref-media">
+            <img src="../../ideias/pranchas/tracefarm/12-luz-miniatura-lumino-city.jpg" alt="Guarita física em cartão e madeira de Lumino City com janela iluminada em âmbar" loading="lazy">
+            <div class="ref-fallback">
+              <strong>R12 · Lumino City (State of Play)</strong>
+              <span>Miniatura local indisponível.</span>
+              <a href="https://www.stateofplaygames.com/luminocity" target="_blank" rel="noopener">Abrir site oficial ↗</a>
+            </div>
+          </div>
+          <div class="ref-body">
+            <div class="ref-badges">
+              <span class="badge badge-id">R12</span>
+              <span class="badge badge-reuse">Reaproveitada · Jogo 1/3</span>
+              <span class="badge badge-piece">Luz de dentro</span>
+            </div>
+            <h3 class="ref-title"><a href="https://www.stateofplaygames.com/luminocity" target="_blank" rel="noopener">Lumino City</a></h3>
+            <p class="ref-author">State of Play</p>
+            <p class="ref-notes"><span class="tag-ev ev-f">F</span> Cenário construído à mão em papel, cartão, madeira e luzes reais em miniatura. <span class="tag-ev ev-o">O</span> Uma janela acesa em âmbar e a luz que vaza pela fresta já animam toda a fachada, sem bloom, com espessura nítida do cartão. <span class="tag-ev ev-i">I</span> Iluminar só janela e fresta do beiral da Casa do Mel com <code>#FFF4D2</code> + 1 luz local curta.</p>
+            <p class="ref-avoid"><strong>Não copiar:</strong> textura fibrosa de papelão, letreiro iluminado chamativo ou clima escuro durante o dia.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="paleta">
+      <div class="sec-head">
+        <h2>Direção proposta · Paleta v0 do Mini-mundo</h2>
+        <span class="sec-meta">6 famílias × 3 degraus + 1 acento + 1 luz = 20 cores-base (≤ 24) · separada do teal SETAC² (h = 195°)</span>
+      </div>
+
+      <div class="palette-grid">
+        <div class="fam-card">
+          <div class="fam-head"><span class="fam-name">folhagem-oliva</span><span class="fam-dist">Δteal 63°–85°</span></div>
+          <div class="swatches">
+            <div class="swatch"><div class="swatch-color" style="background:#bcbe63"></div><div class="swatch-meta">#bcbe63<span>0,78/0,115/110°</span></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#8fa255"></div><div class="swatch-meta">#8fa255<span>0,68/0,105/121°</span></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#658649"></div><div class="swatch-meta">#658649<span>0,58/0,095/132°</span></div></div>
+          </div>
+          <p class="fam-use">Dominante 1: copa do ipê, arbustos e gramado nos patamares.</p>
+        </div>
+
+        <div class="fam-card">
+          <div class="fam-head"><span class="fam-name">passaporte-mata</span><span class="fam-dist">Δteal 27°–49°</span></div>
+          <div class="swatches">
+            <div class="swatch"><div class="swatch-color" style="background:#466f49"></div><div class="swatch-meta">#466f49<span>0,50/0,075/146°</span></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#27553b"></div><div class="swatch-meta">#27553b<span>0,41/0,068/157°</span></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#0b3c2d"></div><div class="swatch-meta">#0b3c2d<span>0,32/0,058/168°</span></div></div>
+          </div>
+          <p class="fam-use">Capa do Passaporte de origem e mata escura de contraste (substitui #243535).</p>
+        </div>
+
+        <div class="fam-card">
+          <div class="fam-head"><span class="fam-name">mel-madeira</span><span class="fam-dist">Δteal 102°–123°</span></div>
+          <div class="swatches">
+            <div class="swatch"><div class="swatch-color" style="background:#eecb4e"></div><div class="swatch-meta">#eecb4e<span>0,85/0,145/93°</span></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#dca833"></div><div class="swatch-meta">#dca833<span>0,76/0,140/83°</span></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#c1842b"></div><div class="swatch-meta">#c1842b<span>0,66/0,125/72°</span></div></div>
+          </div>
+          <p class="fam-use">Dominante 2: colmeias Langstroth (melgueira, ninho, tampa) e madeira clara.</p>
+        </div>
+
+        <div class="fam-card">
+          <div class="fam-head"><span class="fam-name">terra-corte</span><span class="fam-dist">Δteal 123°–147°</span></div>
+          <div class="swatches">
+            <div class="swatch"><div class="swatch-color" style="background:#c39965"></div><div class="swatch-meta">#c39965<span>0,71/0,085/72°</span></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#ab7649"></div><div class="swatch-meta">#ab7649<span>0,61/0,090/60°</span></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#8d5639"></div><div class="swatch-meta">#8d5639<span>0,51/0,085/48°</span></div></div>
+          </div>
+          <p class="fam-use">Trilha em S, os 4 estratos do corte de terra e o tronco do ipê.</p>
+        </div>
+
+        <div class="fam-card">
+          <div class="fam-head"><span class="fam-name">pedra-abrigo</span><span class="fam-dist">Δteal 88°–112°</span></div>
+          <div class="swatches">
+            <div class="swatch"><div class="swatch-color" style="background:#d8d0c1"></div><div class="swatch-meta">#d8d0c1<span>0,86/0,022/83°</span></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#b5b1a3"></div><div class="swatch-meta">#b5b1a3<span>0,76/0,020/94°</span></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#939386"></div><div class="swatch-meta">#939386<span>0,66/0,019/107°</span></div></div>
+          </div>
+          <p class="fam-use">Pedras clivadas, degraus, alvenaria caiada e cobertura fosca da Casa do Mel.</p>
+        </div>
+
+        <div class="fam-card">
+          <div class="fam-head"><span class="fam-name">agua-nascente</span><span class="fam-dist">Δteal 20°–42°</span></div>
+          <div class="swatches">
+            <div class="swatch"><div class="swatch-color" style="background:#9bc6d1"></div><div class="swatch-meta">#9bc6d1<span>0,80/0,048/215°</span></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#7aaabd"></div><div class="swatch-meta">#7aaabd<span>0,71/0,058/224°</span></div></div>
+            <div class="swatch"><div class="swatch-color" style="background:#5d89a5"></div><div class="swatch-meta">#5d89a5<span>0,61/0,064/237°</span></div></div>
+          </div>
+          <p class="fam-use">Lâmina rasa de água limpa no canto frente-esquerdo (~10% da planta).</p>
+        </div>
+      </div>
+
+      <div class="accent-row">
+        <div class="accent-card">
+          <div class="accent-chip" style="background:#FFE100"></div>
+          <div>
+            <strong>Acento da marca · <code>#FFE100</code></strong> (OKLCH 0,91 / 0,188 / 99°)<br>
+            <span class="sec-meta">5–10% dos pixels perto do foco: selo e linha do Passaporte, 3 marcos da trilha e flores do ipê.</span>
+          </div>
+        </div>
+        <div class="accent-card">
+          <div class="accent-chip" style="background:#FFF4D2"></div>
+          <div>
+            <strong>Luz interna · <code>#FFF4D2</code></strong> (OKLCH 0,97 / 0,046 / 92° · isenta de L ≤ 0,94)<br>
+            <span class="sec-meta">Janela alta e fresta de ventilação da Casa do Mel, mais pulso suave à noite.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="validation-box">
+        <strong>Resultado oficial — tools/low-poly/paleta.mjs (analisarPaletaECores):</strong><br>
+        Regra 7 (contagem): PASS · 20 cores-base (≤ 24), 6 famílias × 3 degraus, 0 problemas, 0 avisos.<br>
+        Regra 8 (degraus):  PASS · 12/12 pares aprovados · ΔL = 0,0888–0,1016 (meta 0,06–0,12) · Δmatiz = 9,4°–13,2° (meta 6°–20°).<br>
+        Regra 11 (L):       PASS · minL = 0,3197, maxL = 0,9067 (meta 0,28–0,94), 0 violações.
+      </div>
+    </section>
+
+    <section id="esquema">
+      <div class="sec-head">
+        <h2>Vitrine, 3 massas, percurso e peça-régua</h2>
+        <span class="sec-meta">Proporção interna 1,10 H × 1,00 H × 0,85 H · base branca compacta 12% H</span>
+      </div>
+      <div class="scheme-frame">
+        <img src="./tracefarm-esquema.svg" alt="Esquema da Vitrine TraceFarm em vista de frente e vista de cima">
+      </div>
+      <div class="scale-grid">
+        <div class="scale-card ruler">
+          <div class="scale-val">13% H</div>
+          <div class="scale-title">Colmeia Langstroth (peça-régua)</div>
+          <p class="scale-desc">1,0× · cavalete 4,5% + fundo 0,8% + ninho 4,0% + melgueira 2,5% + tampa 1,2%.</p>
+        </div>
+        <div class="scale-card">
+          <div class="scale-val">26% H</div>
+          <div class="scale-title">Abrigo (Casa do Mel)</div>
+          <p class="scale-desc">2,0× a régua · base elevada, fresta de ventilação e beiral largo 3% H.</p>
+        </div>
+        <div class="scale-card">
+          <div class="scale-val">58% H</div>
+          <div class="scale-title">Árvore grande (Ipê)</div>
+          <p class="scale-desc">4,5× a régua · tronco bifurcado 30% H + copa larga 44% H à esquerda.</p>
+        </div>
+        <div class="scale-card">
+          <div class="scale-val">8% H</div>
+          <div class="scale-title">Pedra grande</div>
+          <p class="scale-desc">0,6× a régua · assentada no terreno (degraus e pedras menores em 3% H).</p>
+        </div>
+        <div class="scale-card">
+          <div class="scale-val">34% H</div>
+          <div class="scale-title">Passaporte de origem</div>
+          <p class="scale-desc">Exceção de escala · 24% H larg., 4,5% H esp.; vão livre de 8% H acima do vidro.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="pecas-a4">
+      <div class="sec-head">
+        <h2>As 5 peças da A4 — frase mínima e operação</h2>
+        <span class="sec-meta">Regra 3 (natureza facetada / fabricado liso + 1 chanfro) e Regra 18</span>
+      </div>
+      <div class="a4-grid">
+        <div class="a4-card">
+          <span class="op-pill">Soltar</span>
+          <h3>1. Árvore (Ipê)</h3>
+          <span class="a4-cat">Natureza · facetada</span>
+          <p class="a4-phrase">ipê = tronco inclinado que bifurca + 3 blocos largos de copa em guarda-chuva com toque amarelo</p>
+        </div>
+        <div class="a4-card">
+          <span class="op-pill">Soltar</span>
+          <h3>2. Colmeia Langstroth</h3>
+          <span class="a4-cat">Fabricado · liso + chanfro</span>
+          <p class="a4-phrase">colmeia = cavalete fino + fundo com pista de alvado + ninho alto + melgueira baixa + tampa plana</p>
+        </div>
+        <div class="a4-card">
+          <span class="op-pill">Cortar</span>
+          <h3>3. Pedra</h3>
+          <span class="a4-cat">Natureza · facetada</span>
+          <p class="a4-phrase">pedra = bloco baixo assentado no chão + 1 corte plano inclinado que limpa a face</p>
+        </div>
+        <div class="a4-card">
+          <span class="op-pill">Dobrar</span>
+          <h3>4. Abrigo (Casa do Mel)</h3>
+          <span class="a4-cat">Fabricado · liso + chanfro</span>
+          <p class="a4-phrase">abrigo = volume limpo sobre base elevada + fresta ventilada + telhado leve largo + janela acesa</p>
+        </div>
+        <div class="a4-card">
+          <span class="op-pill">Dobrar</span>
+          <h3>5. Passaporte de origem</h3>
+          <span class="a4-cat">Fabricado · chanfro + vetor</span>
+          <p class="a4-phrase">passaporte = capa verde-mata dobrada em lombada vincada + miolo aparente + assinatura vetorial</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="simbolo">
+      <div class="sec-head">
+        <h2>Comparação dos 3 candidatos a Objeto-símbolo</h2>
+        <span class="sec-meta">Seção 5.1 da pesquisa · Regra 19 (1 operação, legível em 3 ângulos)</span>
+      </div>
+      <div class="cand-grid">
+        <div class="cand-card recommended">
+          <span class="cand-rec">Recomendado</span>
+          <h3>(a) Passaporte de origem</h3>
+          <ul class="cand-list">
+            <li><strong>Operação:</strong> dobrar (abre como livro na Passagem).</li>
+            <li><strong>Origem rastreável:</strong> resposta imediata — documento oficial acima do apiário real.</li>
+            <li><strong>Continuidade:</strong> usa a capa vetorial verdadeira da TraceFarm (título, linha, selo botânico e hexágono, sem abelha inventada).</li>
+            <li><strong>Ajuste técnico:</strong> lombada vincada + miolo claro + 1 folha deslocada <code>#FFE100</code> garantem leitura nos 3 ângulos.</li>
+          </ul>
+        </div>
+        <div class="cand-card">
+          <h3>(b) Quadro de favo</h3>
+          <ul class="cand-list">
+            <li><strong>Operação:</strong> soltar (quadro sai da melgueira e células acendem por lote).</li>
+            <li><strong>Ponto forte:</strong> poético e próximo de <em>The Hive</em> (R10).</li>
+            <li><strong>Risco:</strong> em silhueta preta no Quarto, pode parecer só “mel/abelha” (ilustra o tema, não a rastreabilidade).</li>
+          </ul>
+        </div>
+        <div class="cand-card">
+          <h3>(c) Relevo-selo</h3>
+          <ul class="cand-list">
+            <li><strong>Operação:</strong> soltar (pedaço hexagonal do terreno sobe como certificado).</li>
+            <li><strong>Ponto forte:</strong> gesto escultórico autoral unindo lugar e selo.</li>
+            <li><strong>Risco:</strong> de longe pode confundir-se com ilha flutuante (Erro proibido nº 8) e pede explicação ao visitante.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="decisoes" class="decisions">
+      <div class="sec-head">
+        <h2>Decisões para o dono (5 itens)</h2>
+        <span class="sec-meta">Basta responder “sim” ou indicar o que ajustar antes de iniciar a A3</span>
+      </div>
+      <ol class="decision-list">
+        <li class="decision-item">
+          <span class="dec-num">1</span>
+          <div><strong>Objeto-símbolo:</strong> confirmar o <strong>Passaporte de origem</strong> suspenso fora do vidro (8% H acima), usando a capa vetorial original (selo botânico circular + hexágono, sem a abelha inventada)?</div>
+          <span class="dec-rec">Recomendação: sim</span>
+        </li>
+        <li class="decision-item">
+          <span class="dec-num">2</span>
+          <div><strong>Abrigo rural brasileiro:</strong> trocar a cabana escura com lanterna (imagem 04) pela <strong>Casa do Mel limpa</strong> (base elevada, fresta ventilada, telhado leve largo e janela quente, ref. R03)?</div>
+          <span class="dec-rec">Recomendação: sim</span>
+        </li>
+        <li class="decision-item">
+          <span class="dec-num">3</span>
+          <div><strong>Árvore e colmeia do Brasil:</strong> retirar os pinheiros de 3 cones, usar <strong>ipê-amarelo</strong> (R02) e modelar a <strong>colmeia Langstroth fiel à Embrapa</strong> (tampa reta com aba, melgueira menor sobre ninho e cavalete, R01)?</div>
+          <span class="dec-rec">Recomendação: sim</span>
+        </li>
+        <li class="decision-item">
+          <span class="dec-num">4</span>
+          <div><strong>Paleta v0:</strong> aprovar a paleta de 20 cores em oliva, mel e <strong>verde-mata (#27553b)</strong> separado do teal da SETAC², reservando <code>#FFE100</code> para acento de foco (5–10%)?</div>
+          <span class="dec-rec">Recomendação: sim</span>
+        </li>
+        <li class="decision-item">
+          <span class="dec-num">5</span>
+          <div><strong>Percurso rastreável:</strong> aprovar a trilha em S com <strong>3 marcos de lote (#FFE100)</strong> ligando a borda frontal às colmeias numeradas e à Casa do Mel, alinhada sob o Passaporte?</div>
+          <span class="dec-rec">Recomendação: sim</span>
+        </li>
+      </ol>
+    </section>
+
+    <footer>
+      <span>WhiteRoom · Prancha A2 — TraceFarm · abre direto no navegador, sem servidor.</span>
+      <span>Versão texto e links: <a href="./tracefarm.md">tracefarm.md</a> · Esquema: <a href="./tracefarm-esquema.svg">tracefarm-esquema.svg</a></span>
+    </footer>
+  </div>
+
+  <script>
+    // Fallback elegante caso a pasta local de miniaturas (ignorada pelo git) não exista na máquina
+    document.querySelectorAll('.ref-media img').forEach(function (img) {
+      function markMissing() {
+        var box = img.closest('.ref-media');
+        if (box) box.classList.add('is-missing');
+      }
+      img.addEventListener('error', markMissing);
+      if (img.complete && img.naturalWidth === 0) markMissing();
+    });
+  </script>
+</body>
+</html>
