@@ -108,21 +108,28 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
 
   const indexAttr = geom.getIndex();
   const colorAttr = geom.attributes.color;
+  const normalAttr = geom.attributes.normal;
   const totalTri = indexAttr ? Math.floor(indexAttr.count / 3) : Math.floor(posAttr.count / 3);
   const det = matrizMundo.determinant();
   const inverterWinding = det < 0;
+  const matrizNormal = new THREE.Matrix3().getNormalMatrix(matrizMundo);
 
   const pontosBrutos = [];
   const triangulos = [];
   const v0 = new THREE.Vector3();
   const v1 = new THREE.Vector3();
   const v2 = new THREE.Vector3();
+  const n0 = new THREE.Vector3();
+  const n1 = new THREE.Vector3();
+  const n2 = new THREE.Vector3();
   const e1 = new THREE.Vector3();
   const e2 = new THREE.Vector3();
   const cross = new THREE.Vector3();
 
   let triangulosDegenerados = 0;
   let triangulosComGradiente = 0;
+  let triangulosComNormalSuave = 0;
+  const cosTolNormalPlana = Math.cos((opcoes.limites.angulos.coplanarMaxGraus * Math.PI) / 180);
 
   const limArea = opcoes.limites.geometria.areaDegeneradaMin;
   const limAresta = opcoes.limites.geometria.arestaDegeneradaMin;
@@ -172,6 +179,23 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
     const baseCor = corMaterialLinear(mat);
     const instCor = corInstancia ?? [1, 1, 1];
     const usaVertCor = Boolean(mat?.vertexColors && colorAttr);
+
+    // Verifica sombreamento facetado (flatShading ou normais de vértice alinhadas à normal da face)
+    if (!degenerado && mat && !mat.isMeshBasicMaterial && !mat.flatShading) {
+      if (!normalAttr) {
+        triangulosComNormalSuave++;
+      } else {
+        n0.fromBufferAttribute(normalAttr, i0).applyMatrix3(matrizNormal).normalize();
+        n1.fromBufferAttribute(normalAttr, i1).applyMatrix3(matrizNormal).normalize();
+        n2.fromBufferAttribute(normalAttr, i2).applyMatrix3(matrizNormal).normalize();
+        const d0 = n0.x * normal[0] + n0.y * normal[1] + n0.z * normal[2];
+        const d1 = n1.x * normal[0] + n1.y * normal[1] + n1.z * normal[2];
+        const d2 = n2.x * normal[0] + n2.y * normal[1] + n2.z * normal[2];
+        if (d0 < cosTolNormalPlana || d1 < cosTolNormalPlana || d2 < cosTolNormalPlana) {
+          triangulosComNormalSuave++;
+        }
+      }
+    }
 
     const corVert = (idxVert) => {
       const vr = usaVertCor ? colorAttr.getX(idxVert) : 1;
@@ -234,13 +258,14 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
   const addAresta = (a, b, triIdx) => {
     const min = a < b ? a : b;
     const max = a < b ? b : a;
+    const dir = a < b ? 1 : -1;
     const chave = `${min}:${max}`;
     let lista = arestas.get(chave);
     if (!lista) {
       lista = [];
       arestas.set(chave, lista);
     }
-    lista.push(triIdx);
+    lista.push({ tri: triIdx, dir });
   };
 
   for (let t = 0; t < triangulos.length; t++) {
@@ -262,13 +287,19 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
 
   let arestasBorda = 0;
   let arestasNaoManifold = 0;
+  let arestasWindingInconsistente = 0;
   const vizinhosTri = Array.from({ length: triangulos.length }, () => []);
 
   for (const lista of arestas.values()) {
     if (lista.length === 1) {
       arestasBorda++;
     } else if (lista.length === 2) {
-      const [tA, tB] = lista;
+      const tA = lista[0].tri;
+      const tB = lista[1].tri;
+      // Numa malha orientada consistentemente, a aresta compartilhada é percorrida em sentidos opostos
+      if (lista[0].dir === lista[1].dir) {
+        arestasWindingInconsistente++;
+      }
       const nA = triangulos[tA].normal;
       const nB = triangulos[tB].normal;
       const dot = Math.max(-1, Math.min(1, nA[0] * nB[0] + nA[1] * nB[1] + nA[2] * nB[2]));
@@ -279,8 +310,8 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
       arestasNaoManifold++;
       for (let i = 0; i < lista.length; i++) {
         for (let j = i + 1; j < lista.length; j++) {
-          const tA = lista[i];
-          const tB = lista[j];
+          const tA = lista[i].tri;
+          const tB = lista[j].tri;
           const nA = triangulos[tA].normal;
           const nB = triangulos[tB].normal;
           const dot = Math.max(-1, Math.min(1, nA[0] * nB[0] + nA[1] * nB[1] + nA[2] * nB[2]));
@@ -288,6 +319,60 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
           vizinhosTri[tA].push({ tri: tB, anguloGraus: ang });
           vizinhosTri[tB].push({ tri: tA, anguloGraus: ang });
         }
+      }
+    }
+  }
+
+  // Volume assinado por componente conexo fechado (detecta cascas invertidas para dentro)
+  const visitadoComp = new Uint8Array(triangulos.length);
+  let cascasInvertidas = 0;
+  for (let t = 0; t < triangulos.length; t++) {
+    if (triangulos[t].degenerado || visitadoComp[t]) continue;
+    visitadoComp[t] = 1;
+    const fila = [t];
+    const comp = [t];
+    while (fila.length > 0) {
+      const atual = fila.shift();
+      for (const viz of vizinhosTri[atual]) {
+        if (!visitadoComp[viz.tri] && !triangulos[viz.tri].degenerado) {
+          visitadoComp[viz.tri] = 1;
+          comp.push(viz.tri);
+          fila.push(viz.tri);
+        }
+      }
+    }
+    // Verifica se o componente é fechado (0 arestas de borda incidentes)
+    let fechadaComp = true;
+    for (const ti of comp) {
+      const [a, b, c] = triangulos[ti].vertsSoldados;
+      const chaves = [
+        a < b ? `${a}:${b}` : `${b}:${a}`,
+        b < c ? `${b}:${c}` : `${c}:${b}`,
+        c < a ? `${c}:${a}` : `${a}:${c}`,
+      ];
+      for (const ch of chaves) {
+        if ((arestas.get(ch)?.length ?? 0) === 1) {
+          fechadaComp = false;
+          break;
+        }
+      }
+      if (!fechadaComp) break;
+    }
+    if (fechadaComp && comp.length >= 4) {
+      const ref = triangulos[comp[0]].pontos[0];
+      let vol6 = 0;
+      for (const ti of comp) {
+        const [p0, p1, p2] = triangulos[ti].pontos;
+        const ax = p0[0] - ref[0], ay = p0[1] - ref[1], az = p0[2] - ref[2];
+        const bx = p1[0] - ref[0], by = p1[1] - ref[1], bz = p1[2] - ref[2];
+        const cx = p2[0] - ref[0], cy = p2[1] - ref[1], cz = p2[2] - ref[2];
+        vol6 +=
+          ax * (by * cz - bz * cy) +
+          ay * (bz * cx - bx * cz) +
+          az * (bx * cy - by * cx);
+      }
+      if (vol6 / 6 < -1e-12) {
+        cascasInvertidas++;
       }
     }
   }
@@ -410,14 +495,21 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
     }
   }
 
+  const matsMalha = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const malhaDoubleSide = matsMalha.length > 0 && matsMalha.every((m) => m && m.side === THREE.DoubleSide);
+
   return {
     malhaId,
     nome: mesh.name || `malha-${malhaId}`,
     triangulos,
     triangulosDegenerados,
     triangulosComGradiente,
+    triangulosComNormalSuave,
     arestasBorda,
     arestasNaoManifold,
+    arestasWindingInconsistente,
+    cascasInvertidas,
+    malhaDoubleSide,
     facetasLocais,
     arestasFacetas: [...arestasFacetas.values()],
     facetasComCorDividida,
@@ -434,8 +526,14 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
   let totalTriangulos = 0;
   let triangulosDegenerados = 0;
   let triangulosComGradiente = 0;
+  let triangulosComNormalSuave = 0;
+  let malhasSemSombreamentoFacetado = 0;
   let arestasBorda = 0;
   let arestasNaoManifold = 0;
+  let arestasWindingInconsistente = 0;
+  let cascasInvertidas = 0;
+  let totalMalhasProcessadas = 0;
+  let todasMalhasDoubleSide = true;
   let facetasComCorDividida = 0;
 
   const facetas = [];
@@ -485,8 +583,14 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     totalTriangulos += res.triangulos.length;
     triangulosDegenerados += res.triangulosDegenerados;
     triangulosComGradiente += res.triangulosComGradiente;
+    triangulosComNormalSuave += res.triangulosComNormalSuave;
+    if (res.triangulosComNormalSuave > 0) malhasSemSombreamentoFacetado++;
     arestasBorda += res.arestasBorda;
     arestasNaoManifold += res.arestasNaoManifold;
+    arestasWindingInconsistente += res.arestasWindingInconsistente;
+    cascasInvertidas += res.cascasInvertidas;
+    totalMalhasProcessadas++;
+    if (!res.malhaDoubleSide) todasMalhasDoubleSide = false;
     facetasComCorDividida += res.facetasComCorDividida;
 
     for (const tri of res.triangulos) {
@@ -608,9 +712,14 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     triangulos: totalTriangulos,
     triangulosDegenerados,
     triangulosComGradiente,
+    triangulosComNormalSuave,
+    malhasSemSombreamentoFacetado,
     chamadasDesenho,
     arestasBorda,
     arestasNaoManifold,
+    arestasWindingInconsistente,
+    cascasInvertidas,
+    todosMateriaisDoubleSide: totalMalhasProcessadas > 0 && todasMalhasDoubleSide,
     facetasComCorDividida,
     facetas,
     arestasEntreFacetas,

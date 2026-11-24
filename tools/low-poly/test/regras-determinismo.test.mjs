@@ -87,3 +87,25 @@ test('determinismo passa para gerador puro e reprova para Math.random e MathUtil
   const rOrdem = verificarDeterminismo(dependeOrdem, 'teste/ordem', '');
   assert.equal(rOrdem.status, 'FAIL');
 });
+
+test('peça aberta com DoubleSide declarado não reprova por orientação de face', () => {
+  // Dois triângulos compartilhando aresta no mesmo sentido (folha aberta DoubleSide)
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute(
+    'position',
+    new THREE.BufferAttribute(
+      new Float32Array([
+        0, 0, 0,  0.3, 0, 0,  0.15, 0.3, 0,
+        0, 0, 0,  0.3, 0, 0,  0.15, -0.3, 0.05,
+      ]),
+      3,
+    ),
+  );
+  const meshDouble = new THREE.Mesh(
+    geo,
+    new THREE.MeshStandardMaterial({ flatShading: true, side: THREE.DoubleSide }),
+  );
+  const rDouble = analisarGeometria(meshDouble, { alturaH: 1.0 });
+  assert.equal(rDouble.todosMateriaisDoubleSide, true);
+  assert.ok(rDouble.arestasWindingInconsistente > 0);
+});

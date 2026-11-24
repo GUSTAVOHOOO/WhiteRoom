@@ -169,3 +169,51 @@ test('ruído de cor por triângulo isolado reprova na regra 9; grupos de 2–4 f
   const resGrupo = analisarPaletaECores(paleta, geomGrupo, { categoria: 'natureza' });
   assert.equal(resGrupo.variacaoPorFace.status, 'PASS', `esperado PASS em grupos 2-4, veio ${JSON.stringify(resGrupo.variacaoPorFace)}`);
 });
+
+test('Regra 8 com família neutra (croma ~0, ex.: cinza #c0c0c0): ΔL válido gera AVISO, ΔL inválido gera FAIL, cromática sem Δmatiz gera FAIL', () => {
+  const geo = new THREE.BoxGeometry(0.4, 0.3, 0.2).toNonIndexed();
+  const basePaleta = criarPaletaValida();
+
+  // 1) Família cinza neutra com ΔL válido (~0.09 por degrau) -> AVISO no Δmatiz (não FAIL)
+  const paletaCinzaOk = {
+    ...basePaleta,
+    familias: [
+      ...basePaleta.familias.slice(0, 4),
+      { nome: 'cinza-setac', degraus: ['#dedede', '#c0c0c0', '#a3a3a3'] },
+    ],
+  };
+  const meshCinza = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#c0c0c0', flatShading: true }));
+  const rCinzaOk = analisarPaletaECores(paletaCinzaOk, analisarGeometria(meshCinza, { alturaH: 1.0 }), { categoria: 'fabricado' });
+  assert.equal(rCinzaOk.degraus.status, 'AVISO', `esperado AVISO em cinza neutro com ΔL válido, veio ${JSON.stringify(rCinzaOk.degraus)}`);
+  assert.equal(rCinzaOk.degraus.problemas.length, 0);
+  assert.ok(rCinzaOk.degraus.avisos.length > 0);
+
+  // 2) Família cinza neutra com ΔL pequeno demais (< 0.06) -> FAIL
+  const paletaCinzaRuimL = {
+    ...basePaleta,
+    familias: [
+      ...basePaleta.familias.slice(0, 4),
+      { nome: 'cinza-curto', degraus: ['#c6c6c6', '#c0c0c0', '#bababa'] },
+    ],
+  };
+  const rCinzaRuimL = analisarPaletaECores(paletaCinzaRuimL, analisarGeometria(meshCinza, { alturaH: 1.0 }), { categoria: 'fabricado' });
+  assert.equal(rCinzaRuimL.degraus.status, 'FAIL', 'cinza neutro com ΔL fora da faixa deve continuar FAIL');
+
+  // 3) Família cromática com ΔL válido mas Δmatiz = 0° -> continua FAIL
+  const paletaCromSemMatiz = {
+    ...basePaleta,
+    familias: [
+      ...basePaleta.familias.slice(0, 4),
+      {
+        nome: 'teal-sem-shift',
+        degraus: [
+          oklchParaHex(0.65, 0.09, 195),
+          oklchParaHex(0.56, 0.09, 195),
+          oklchParaHex(0.47, 0.09, 195),
+        ],
+      },
+    ],
+  };
+  const rCromSemMatiz = analisarPaletaECores(paletaCromSemMatiz, analisarGeometria(meshCinza, { alturaH: 1.0 }), { categoria: 'fabricado' });
+  assert.equal(rCromSemMatiz.degraus.status, 'FAIL', 'família cromática sem Δmatiz deve continuar FAIL');
+});

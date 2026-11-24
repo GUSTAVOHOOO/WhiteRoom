@@ -15,8 +15,10 @@ export const ficha = {
 export const paleta = PALETA_TESTE;
 
 export function criarPeca(semente = ficha.id) {
-  // 320 triângulos (dentro de objeto-simbolo 150–1200), mas ~100% das arestas em 3°–12°
+  // 320 triângulos (dentro de objeto-simbolo 150–1200) com achatamento elipsoidal
+  // para manter razão maior/menor >= 2,5 (isolando a falha exclusivamente na Regra 4: ângulos 3°–12°)
   const geo = new THREE.IcosahedronGeometry(0.20, 3);
+  geo.scale(1.45, 0.62, 1.0);
   geo.deleteAttribute('uv');
   geo.deleteAttribute('normal');
   aplicarCorPorGrupos(geo, paleta.familias[0].degraus[1], semente);

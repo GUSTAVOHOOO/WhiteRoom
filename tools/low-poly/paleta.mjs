@@ -118,6 +118,7 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
 
   // 2. Regra 8: ΔL e Δmatiz entre degraus de cada família
   const problemasDegraus = [];
+  const avisosDegraus = [];
   const detalhesDegraus = [];
   for (const fam of familias) {
     if (!Array.isArray(fam.degraus) || fam.degraus.length < 2) continue;
@@ -128,9 +129,10 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
       const dL = Math.abs(lchs[i].L - lchs[i + 1].L);
       const dH = diferencaMatizGraus(lchs[i].h, lchs[i + 1].h);
       const cromaMin = Math.min(lchs[i].C, lchs[i + 1].C);
+      const cromaQuaseZero = cromaMin < lim.cromaMinimoParaMatiz;
       const okL = dL >= lim.degrauDeltaLMin - 1e-3 && dL <= lim.degrauDeltaLMax + 1e-3;
-      const okH = cromaMin < lim.cromaMinimoParaMatiz
-        ? false
+      const okH = cromaQuaseZero
+        ? true
         : dH >= lim.degrauDeltaHMinGraus - 0.2 && dH <= lim.degrauDeltaHMaxGraus + 0.2;
 
       detalhesDegraus.push({
@@ -139,6 +141,7 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
         deltaL: Number(dL.toFixed(4)),
         deltaHGraus: Number(dH.toFixed(2)),
         cromaMin: Number(cromaMin.toFixed(4)),
+        cromaQuaseZero,
         okL,
         okH,
       });
@@ -148,24 +151,23 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
           `Família "${fam.nome}" (${lchs[i].hex}->${lchs[i + 1].hex}): ΔL=${dL.toFixed(3)} fora de ${lim.degrauDeltaLMin}–${lim.degrauDeltaLMax}`,
         );
       }
-      if (!okH) {
-        if (cromaMin < lim.cromaMinimoParaMatiz) {
-          problemasDegraus.push(
-            `Família "${fam.nome}" (${lchs[i].hex}->${lchs[i + 1].hex}): croma quase neutro (${cromaMin.toFixed(4)}), sombra sem matiz`,
-          );
-        } else {
-          problemasDegraus.push(
-            `Família "${fam.nome}" (${lchs[i].hex}->${lchs[i + 1].hex}): Δmatiz=${dH.toFixed(1)}° fora de ${lim.degrauDeltaHMinGraus}–${lim.degrauDeltaHMaxGraus}°`,
-          );
-        }
+      if (cromaQuaseZero) {
+        avisosDegraus.push(
+          `Família "${fam.nome}" (${lchs[i].hex}->${lchs[i + 1].hex}): croma quase zero (${cromaMin.toFixed(4)}), Δmatiz dispensado — o matiz da sombra vem da luz (Regra 13)`,
+        );
+      } else if (!okH) {
+        problemasDegraus.push(
+          `Família "${fam.nome}" (${lchs[i].hex}->${lchs[i + 1].hex}): Δmatiz=${dH.toFixed(1)}° fora de ${lim.degrauDeltaHMinGraus}–${lim.degrauDeltaHMaxGraus}°`,
+        );
       }
     }
   }
 
   const degraus = {
-    status: problemasDegraus.length > 0 ? 'FAIL' : 'PASS',
+    status: problemasDegraus.length > 0 ? 'FAIL' : avisosDegraus.length > 0 ? 'AVISO' : 'PASS',
     pares: detalhesDegraus,
     problemas: problemasDegraus,
+    avisos: avisosDegraus,
   };
 
   // 3. Regra 11: Luminosidade L entre 0,28 e 0,94 (paleta + faces da geometria)

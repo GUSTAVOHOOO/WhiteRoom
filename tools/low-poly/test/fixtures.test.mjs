@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +36,10 @@ const CASOS_RUINS = [
   { arquivo: 'fenda-nao-indexada.mjs', regraEsperada: 'topologia-fechamento' },
   { arquivo: 'triangulos-demais.mjs', regraEsperada: 'triangulos-e-desenho' },
   { arquivo: 'material-com-map.mjs', regraEsperada: 'material-e-codigo' },
+  { arquivo: 'face-invertida.mjs', regraEsperada: 'topologia-fechamento' },
+  { arquivo: 'casca-invertida.mjs', regraEsperada: 'topologia-fechamento' },
+  { arquivo: 'natureza-lisa.mjs', regraEsperada: 'sombreamento-natureza' },
+  { arquivo: 'densidade-uniforme.mjs', regraEsperada: 'tamanhos-facetas' },
 ];
 
 for (const caso of CASOS_RUINS) {
@@ -84,6 +88,64 @@ test('CLI gate.mjs sai com código 0 em peça boa, grava relatorio.json, relator
       codigoRuim = err.status;
     }
     assert.notEqual(codigoRuim, 0, 'peça ruim deve sair com código diferente de 0');
+  } finally {
+    rmSync(pastaTmp, { recursive: true, force: true });
+  }
+});
+
+test('gate aceita peça aberta com DoubleSide declarado, mas reprova aberta FrontSide e fechada DoubleSide', async () => {
+  const pastaTmp = mkdtempSync(path.join(tmpdir(), 'gate-doubleside-'));
+  const helpersUrl = new URL('../pecas-teste/_helpers.mjs', import.meta.url).href;
+  const threeUrl = import.meta.resolve('three');
+  const fazerModulo = (nome, fechada, sideExpr) => {
+    const arq = path.join(pastaTmp, `${nome}.mjs`);
+    writeFileSync(
+      arq,
+      `import * as THREE from ${JSON.stringify(threeUrl)};
+import { PALETA_TESTE } from ${JSON.stringify(helpersUrl)};
+export const ficha = {
+  id: 'tmp/${nome}',
+  nome: '${nome}',
+  tipo: 'tufo',
+  categoria: 'fabricado',
+  fechada: ${fechada},
+  alturaH: 1.0,
+  fraseMinima: 'lâminas cruzadas de teste para DoubleSide',
+  decisaoManual: 'lâminas abertas em ângulo para teste de orientação',
+};
+export const paleta = PALETA_TESTE;
+export function criarPeca() {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([
+    0, 0, 0,  0.22, 0, 0,  0.11, 0.24, 0,
+    0, 0, 0,  0.22, 0, 0,  0.11, 0.22, 0.14,
+    0, 0, 0,  0, 0, 0.22,  0.12, 0.22, 0.11,
+    0, 0, 0,  0, 0, 0.22, -0.10, 0.20, 0.11,
+  ], 3));
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    color: paleta.familias[0].degraus[1],
+    flatShading: false,
+    side: ${sideExpr},
+  }));
+}
+`,
+      'utf8',
+    );
+    return arq;
+  };
+
+  try {
+    const arqAbertaDouble = fazerModulo('aberta-double', false, 'THREE.DoubleSide');
+    const relAbertaDouble = await avaliarModuloPeca(arqAbertaDouble, { gerarPngs: false });
+    assert.equal(relAbertaDouble.veredito, 'PASS', `aberta DoubleSide deve passar: ${JSON.stringify(relAbertaDouble.regras.filter((r) => r.status === 'FAIL'))}`);
+
+    const arqAbertaFront = fazerModulo('aberta-front', false, 'THREE.FrontSide');
+    const relAbertaFront = await avaliarModuloPeca(arqAbertaFront, { gerarPngs: false });
+    assert.deepEqual(regrasReprovadas(relAbertaFront), ['topologia-fechamento']);
+
+    const arqFechadaDouble = fazerModulo('fechada-double', true, 'THREE.DoubleSide');
+    const relFechadaDouble = await avaliarModuloPeca(arqFechadaDouble, { gerarPngs: false });
+    assert.deepEqual(regrasReprovadas(relFechadaDouble), ['topologia-fechamento']);
   } finally {
     rmSync(pastaTmp, { recursive: true, force: true });
   }

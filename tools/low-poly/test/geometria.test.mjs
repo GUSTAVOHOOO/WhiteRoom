@@ -116,3 +116,100 @@ test('InstancedMesh conta como 1 chamada de desenho e soma triângulos de todas 
   assert.equal(r.triangulos, 60); // 12 * 5
   assert.equal(r.arestasBorda, 0);
 });
+
+test('face invertida acusa winding inconsistente e casca fechada invertida acusa volume negativo', () => {
+  // 1) Cubo normal: 0 winding inconsistente, 0 cascas invertidas
+  const meshOk = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.4, 0.4).toNonIndexed(),
+    new THREE.MeshStandardMaterial({ flatShading: true }),
+  );
+  const rOk = analisarGeometria(meshOk, { alturaH: 1.0 });
+  assert.equal(rOk.arestasWindingInconsistente, 0);
+  assert.equal(rOk.cascasInvertidas, 0);
+
+  // 2) 1 triângulo invertido -> arestas compartilhadas no mesmo sentido
+  const geo1Inv = new THREE.BoxGeometry(0.4, 0.4, 0.4).toNonIndexed();
+  const p1 = geo1Inv.attributes.position;
+  const x1 = p1.getX(1), y1 = p1.getY(1), z1 = p1.getZ(1);
+  p1.setXYZ(1, p1.getX(2), p1.getY(2), p1.getZ(2));
+  p1.setXYZ(2, x1, y1, z1);
+  const r1Inv = analisarGeometria(
+    new THREE.Mesh(geo1Inv, new THREE.MeshStandardMaterial({ flatShading: true })),
+    { alturaH: 1.0 },
+  );
+  assert.ok(r1Inv.arestasWindingInconsistente > 0, '1 face invertida deve acusar winding inconsistente');
+
+  // 3) Casca fechada inteira invertida -> volume assinado negativo
+  const geoAllInv = new THREE.BoxGeometry(0.4, 0.4, 0.4).toNonIndexed();
+  const pa = geoAllInv.attributes.position;
+  for (let i = 0; i < pa.count; i += 3) {
+    const ax = pa.getX(i + 1), ay = pa.getY(i + 1), az = pa.getZ(i + 1);
+    pa.setXYZ(i + 1, pa.getX(i + 2), pa.getY(i + 2), pa.getZ(i + 2));
+    pa.setXYZ(i + 2, ax, ay, az);
+  }
+  const rAllInv = analisarGeometria(
+    new THREE.Mesh(geoAllInv, new THREE.MeshStandardMaterial({ flatShading: true })),
+    { alturaH: 1.0 },
+  );
+  assert.equal(rAllInv.arestasWindingInconsistente, 0);
+  assert.equal(rAllInv.cascasInvertidas, 1, 'casca fechada invertida deve acusar volume negativo');
+
+  // 4) Escala negativa (-1, 1, 1) numa malha boa continua com volume positivo e winding consistente
+  const meshNeg = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.4, 0.4).toNonIndexed(),
+    new THREE.MeshStandardMaterial({ flatShading: true }),
+  );
+  meshNeg.scale.set(-1, 1, 1);
+  const rNeg = analisarGeometria(meshNeg, { alturaH: 1.0 });
+  assert.equal(rNeg.arestasWindingInconsistente, 0);
+  assert.equal(rNeg.cascasInvertidas, 0);
+
+  // 5) Malha com 2 componentes conexos fechados (1 normal + 1 invertido) acusa 1 casca invertida
+  const gA = new THREE.BoxGeometry(0.2, 0.2, 0.2).toNonIndexed();
+  const gB = new THREE.BoxGeometry(0.2, 0.2, 0.2).toNonIndexed();
+  gB.translate(1.0, 0, 0);
+  const pB = gB.attributes.position;
+  for (let i = 0; i < pB.count; i += 3) {
+    const bx = pB.getX(i + 1), by = pB.getY(i + 1), bz = pB.getZ(i + 1);
+    pB.setXYZ(i + 1, pB.getX(i + 2), pB.getY(i + 2), pB.getZ(i + 2));
+    pB.setXYZ(i + 2, bx, by, bz);
+  }
+  const combinado = new Float32Array(gA.attributes.position.array.length + pB.array.length);
+  combinado.set(gA.attributes.position.array, 0);
+  combinado.set(pB.array, gA.attributes.position.array.length);
+  const geo2Comp = new THREE.BufferGeometry();
+  geo2Comp.setAttribute('position', new THREE.BufferAttribute(combinado, 3));
+  const r2Comp = analisarGeometria(
+    new THREE.Mesh(geo2Comp, new THREE.MeshStandardMaterial({ flatShading: true })),
+    { alturaH: 1.0 },
+  );
+  assert.equal(r2Comp.arestasWindingInconsistente, 0);
+  assert.equal(r2Comp.cascasInvertidas, 1, 'componente conexo invertido isolado deve ser detectado');
+});
+
+test('detecção de normais planas vs suaves (para natureza com flatShading=false)', () => {
+  // Icosaedro com normais suaves (calculadas na malha indexada / esférica)
+  const geoSuave = new THREE.IcosahedronGeometry(0.25, 1);
+  // IcosahedronGeometry já vem com normais suaves radiais (não alinhadas à normal da face)
+  const rSuave = analisarGeometria(
+    new THREE.Mesh(geoSuave, new THREE.MeshStandardMaterial({ flatShading: false })),
+    { alturaH: 1.0 },
+  );
+  assert.ok(rSuave.malhasSemSombreamentoFacetado > 0, 'malha com normais suaves e flatShading=false deve acusar');
+
+  // Mesma geometria com flatShading=true -> ok
+  const rFlat = analisarGeometria(
+    new THREE.Mesh(geoSuave, new THREE.MeshStandardMaterial({ flatShading: true })),
+    { alturaH: 1.0 },
+  );
+  assert.equal(rFlat.malhasSemSombreamentoFacetado, 0);
+
+  // Geometria com flatShading=false mas normais explicitamente iguais à normal da face -> ok
+  const geoPlanas = new THREE.IcosahedronGeometry(0.25, 1);
+  geoPlanas.computeVertexNormals(); // como é non-indexed, computeVertexNormals grava normal exata da face nos 3 vértices
+  const rPlanas = analisarGeometria(
+    new THREE.Mesh(geoPlanas, new THREE.MeshStandardMaterial({ flatShading: false })),
+    { alturaH: 1.0 },
+  );
+  assert.equal(rPlanas.malhasSemSombreamentoFacetado, 0);
+});

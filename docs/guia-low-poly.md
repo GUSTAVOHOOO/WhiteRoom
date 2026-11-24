@@ -7,7 +7,7 @@
 ## 1. Direção aprovada pelo dono
 
 - **Corrente:** facetado de escultura, papel dobrado e miniatura de museu.
-- **Natureza vs. fabricado:** natureza é facetada; objeto fabricado é liso com **1 chanfro fino** (`0,3–0,8% H`). Lei das quatro Obras.
+- **Natureza vs. fabricado:** natureza é facetada (`flatShading: true` ou normais planas por face); objeto fabricado é liso com **1 chanfro fino** (`0,3–0,8% H`; enquanto a A5 não decidir o conflito com a Regra 6, usar o **chanfro útil de `0,5–0,8% H`**). Lei das quatro Obras.
 - **Texto e marca reais nas peças** (ex.: capa do passaporte): permitidos como **plano vetorial** (exceção da Regra 1).
 - **Pós-processamento:** proibido na aprovação de forma e cor; depois, no máximo um brilho leve à noite, se o celular aguentar.
 - **Escuros:** `#0f1012` apaga as facetas (varia só `0,013` em L a 42°). Modelar a partir de grafite claro (`L ≥ 0,28`, perto de `#2a2c31`); preto e branco puros só em fresta, tela e núcleo de luz.
@@ -15,10 +15,10 @@
   - **TraceFarm:** oliva e mel.
   - **Clipes:** grafite clareado com laranja.
   - **PDE Solver Studio:** índigo, com mapa de calor na superfície.
-  - **SETAC² 2026:** teal e cinza, com o amarelo (`#FFE100`) só na marca.
+  - **SETAC² 2026:** teal (`#008080`) e cinza (`#c0c0c0`), com o amarelo (`#f5c802`) só na marca.
 
 ### Em aberto (não assumir sem o dono)
-- Hex oficiais do índigo (PDE) e do teal/cinza (SETAC²).
+- Hex oficial do índigo (PDE).
 - Método numérico e equação real da peça do PDE.
 - Calibração dos números v0 nas 5 peças da TraceFarm (A4/A5) e teto final de chamadas de desenho no celular (medir em P4 com `renderer.info`).
 
@@ -28,12 +28,12 @@
 |---|---|---|---|
 | 1 | **Sem contorno, textura, gradiente ou transparência não declarada** (exceções: plano vetorial de texto/marca e pixel `NearestFilter` dentro de tela) | `0` `Line*`, `0` `.map`/texturas, `0` gradiente por vértice | Gate automático + revisão de código |
 | 2 | **Silhueta** legível em preto na câmera do Quarto | 4 de 5 pessoas descrevem o assunto | Gate gera PNGs + captura + pessoa |
-| 3 | **Natureza facetada; fabricado liso com 1 chanfro** | Chanfro `0,3–0,8% H` (atenção à Regra 6: `< 0,5% H` some no celular) | Revisão de código + pessoa |
-| 4 | **Ângulos entre facetas vizinhas** (coplanares `< 3°` fundem em 1 faceta) | `≤ 5%` das arestas entre `3°` e `12°`; mediana `20–45°` só em natureza; `0` fendas em peça fechada | Gate automático |
-| 5 | **Três tamanhos de faceta** (método abaixo) | Alvo `60/30/10%` da área em G/M/P; razão maior/menor `≥ 2,5×` (no grupo de peças e na malha) | Gate automático (AVISO em peça pequena/fabricada isolada) |
-| 6 | **Tamanho mínimo de detalhe** (caixa projetada na aproximação) | Identidade `≥ 2% H` (15 px / 6 px); textura `≥ 0,8% H` (6 px / 2,5 px, removível no celular); **nada `< 0,5% H`** | Gate automático (piso `0,5% H`) + revisão |
+| 3 | **Natureza facetada; fabricado liso com 1 chanfro** | Natureza exige `flatShading` ou normais iguais à normal da face (`< 3°`); chanfro `0,3–0,8% H` (**chanfro útil `0,5–0,8% H`** enquanto a A5 não decidir) | Gate automático (sombreamento em natureza) + revisão de código + pessoa |
+| 4 | **Ângulos e orientação entre facetas vizinhas** (coplanares `< 3°` fundem em 1 faceta) | `≤ 5%` das arestas entre `3°` e `12°`; mediana `20–45°` só em natureza; `0` fendas em peça fechada; `0` arestas com winding inconsistente e `0` cascas fechadas com volume negativo (salvo peça aberta com `DoubleSide`) | Gate automático |
+| 5 | **Três tamanhos de faceta** (método abaixo) | Alvo `60/30/10%` da área em G/M/P (**AVISO** até A5); razão maior/menor `< 2,5×` é **FAIL** em natureza com `≥ 24` facetas (Erro proibido nº 1) e **AVISO** em fabricado ou `< 24` facetas | Gate automático |
+| 6 | **Tamanho mínimo de detalhe** (caixa projetada na aproximação) | Identidade `≥ 2% H` (15 px / 6 px); textura `≥ 0,8% H` (6 px / 2,5 px, removível no celular); **nada `< 0,5% H`** (**chanfro útil `0,5–0,8% H`** até A5 decidir) | Gate automático (piso `0,5% H`) + revisão |
 | 7 | **Paleta do Mini-mundo** em arquivo único | `5–7` famílias × `3` degraus + `1` acento + `1` luz; `≤ 24` cores-base | Gate automático |
-| 8 | **Degraus do mesmo material** (OKLCH) | `ΔL 0,06–0,12` e `Δmatiz 6–20°` (claro → quente, escuro → frio) | Gate automático |
+| 8 | **Degraus do mesmo material** (OKLCH) | `ΔL 0,06–0,12` (sempre obrigatório) e `Δmatiz 6–20°` (claro → quente, escuro → frio); para croma quase zero (`< 0,01`, ex.: `#c0c0c0`), `Δmatiz` vira **AVISO** (matiz da sombra vem da luz, Regra 13) | Gate automático |
 | 9 | **Variação por face** (OKLCH) | `ΔL ±0,02–0,035`, `Δmatiz ±4–8°`, `Δcroma ±0,01`, por **grupos de 2–4 faces vizinhas** (proibido por triângulo isolado) | Gate automático |
 | 10 | **Contraste entre faces vizinhas visíveis** | `ΔE OKLab ≥ 0,02` (claro) e `≥ 0,015` (sombra) em `90%` das arestas do 1º plano | Gate (modelo Anexo A = AVISO) + captura na cena real |
 | 11 | **Luminosidade de material** (OKLCH) | `0,28 ≤ L ≤ 0,94` (exceções declaradas: `fresta`, `tela`, `nucleo-luz`) | Gate automático |
@@ -47,7 +47,7 @@
 | 19 | **Objeto-símbolo** | Descrito por 1 operação (dobrar, cortar, soltar), legível em 3 ângulos | Gate gera 3 silhuetas + pessoa |
 | 20 | **Originalidade** | Nada reconhecível de terceiros (cena, marca, paleta assinada, banco pronto) | Revisão contra referências + pessoa |
 
-**Método da Regra 5 (60/30/10):** soldam-se vértices (`1e-4`), fundem-se triângulos coplanares (`< 3°` no mesmo plano) em facetas e toma-se `a_ref = percentil 95` das áreas das facetas. Classifica-se **G** (`≥ 40%` de `a_ref`), **M** (`15–40%`) e **P** (`< 15%`), somando a área de cada classe (banda v0: G `40–80%`, M `10–50%`, P `2–30%`). Em peças pequenas (`< 24` facetas) ou fabricadas simples (onde planos grandes dominam pela Regra 3), a régua é frágil e emite **AVISO** até calibração em A4/A5.
+**Método da Regra 5 (60/30/10 e razão maior/menor):** soldam-se vértices (`1e-4`), fundem-se triângulos coplanares (`< 3°` no mesmo plano) em facetas e toma-se `a_ref = percentil 95` das áreas das facetas. Classifica-se **G** (`≥ 40%` de `a_ref`), **M** (`15–40%`) e **P** (`< 15%`), somando a área de cada classe (banda v0: G `40–80%`, M `10–50%`, P `2–30%`). Na v0, a distribuição `60/30/10` gera **AVISO** até calibração em A5; já `razão maior/menor < 2,5×` reprova (**FAIL**) em peças de `natureza` com pelo menos `24` facetas (`minFacetasParaReguaFirme`) por caracterizar densidade uniforme (Erro proibido nº 1), e gera **AVISO** em peças menores ou `fabricado`.
 
 ## 3. Orçamento de triângulos e chamadas de desenho
 
@@ -70,7 +70,7 @@ Todo módulo de peça ESM exporta:
 - `ficha`: `{ id, nome, tipo, categoria: 'natureza' | 'fabricado', fechada, alturaH, fraseMinima, decisaoManual, excecoesLuminosidade?, excecoesTransparencia?, excecoesMaterial? }`
 - `paleta`: `{ familias: [{ nome, degraus: [claro, medio, escuro] }], acento?, luz?, escopo? }`
 - `semente` (opcional; padrão `ficha.id`)
-- `criarPeca(semente)`: função pura que retorna `THREE.Object3D` (`Mesh`, `Group` ou `InstancedMesh`) com geometria e material configurados (`flatShading: true`).
+- `criarPeca(semente)`: função pura que retorna `THREE.Object3D` (`Mesh`, `Group` ou `InstancedMesh`) com geometria e material configurados (`flatShading: true` em natureza, ou normais iguais à normal da face).
 
 **Ordem segura de geração (evita fendas e estado global):**
 1. Criar PRNG local por peça (`criarPrng(semente)`, semente = `obra/peça/índice`). Nunca usar `Math.random()` nem `THREE.MathUtils.seededRandom()`.
@@ -86,12 +86,12 @@ Gera `relatorio.json`, `relatorio.md` (com `PASS` / `FAIL` / `AVISO` / `HUMANO`)
 
 ## 5. Erros proibidos (não entregar peça assim)
 
-1. Triangular tudo com a mesma densidade (esfera subdividida, grade uniforme).
+1. Triangular tudo com a mesma densidade (esfera subdividida, grade uniforme — razão `< 2,5×` em natureza com `≥ 24` facetas reprova).
 2. Ruído de cor sorteado por triângulo isolado ou gradiente dentro do triângulo.
-3. Facetar objeto fabricado (liso + 1 chanfro fino, sem deslocamento aleatório).
-4. Primitiva crua sem decisão manual (cone, cubo, icosaedro sem corte/achatamento).
+3. Facetar objeto fabricado (liso + 1 chanfro fino, sem deslocamento aleatório) ou suavizar natureza (`flatShading: false` com normais suaves).
+4. Primitiva crua sem decisão manual (cone, cubo, icosaedro sem corte/achatamento) ou faces/cascas invertidas.
 5. Clichê de banco pronto (pinheiro de 3 cones, pedra cinza genérica, casinha de telhado vermelho).
-6. Paleta genérica (verde/azul/marrom padrão) ou sombra em cinza neutro sem matiz.
+6. Paleta genérica (verde/azul/marrom padrão) ou sombra em cinza neutro sem matiz na luz.
 7. Contorno (`Line*`), textura fotográfica (`.map`), bloom ou pós-processamento para "salvar" a forma.
 8. Espalhamento uniforme, tudo na mesma escala ou ilha flutuante fora da base da Vitrine.
 9. Densidade de triângulos discrepante (`> 2×` entre peças vizinhas, salvo Objeto-símbolo).

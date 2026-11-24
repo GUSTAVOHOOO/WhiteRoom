@@ -115,8 +115,9 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     },
   });
 
-  // b1. Topologia: bordas e não-manifold
+  // b1. Topologia: bordas, não-manifold, orientação de arestas (winding) e cascas invertidas
   const fechada = ficha.fechada !== false;
+  const abertaDoubleSide = !fechada && geom.todosMateriaisDoubleSide;
   let statusTopo = 'PASS';
   const notasTopo = [];
   if (geom.arestasBorda > 0) {
@@ -131,18 +132,64 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     if (statusTopo === 'PASS') statusTopo = 'AVISO';
     notasTopo.push(`${geom.arestasNaoManifold} aresta(s) não-manifold`);
   }
+  if (geom.arestasWindingInconsistente > 0) {
+    if (abertaDoubleSide) {
+      notasTopo.push(`${geom.arestasWindingInconsistente} aresta(s) com orientação mista permitida (peça aberta DoubleSide)`);
+    } else {
+      statusTopo = 'FAIL';
+      notasTopo.push(`${geom.arestasWindingInconsistente} aresta(s) compartilhada(s) no mesmo sentido (face invertida)`);
+    }
+  }
+  if (geom.cascasInvertidas > 0) {
+    if (abertaDoubleSide) {
+      notasTopo.push(`${geom.cascasInvertidas} casca(s) fechada(s) com volume negativo (ignorada por DoubleSide)`);
+    } else {
+      statusTopo = 'FAIL';
+      notasTopo.push(`${geom.cascasInvertidas} casca(s) fechada(s) com volume assinado negativo (invertida para dentro)`);
+    }
+  }
   regras.push({
     id: 'topologia-fechamento',
-    regra: 'Soldagem, fendas (bordas) e arestas não-manifold',
+    regra: 'Soldagem, fendas (bordas), não-manifold e orientação de faces',
     status: statusTopo,
-    medido: `${geom.arestasBorda} borda(s), ${geom.arestasNaoManifold} não-manifold, ${geom.facetas.length} facetas`,
-    limite: fechada ? '0 arestas de borda (fechada); 0 não-manifold' : 'peça aberta permitida; 0 não-manifold',
+    medido: `${geom.arestasBorda} borda(s), ${geom.arestasNaoManifold} não-manifold, ${geom.arestasWindingInconsistente} winding inconsistente, ${geom.cascasInvertidas} casca(s) invertida(s), ${geom.facetas.length} facetas`,
+    limite: fechada
+      ? '0 bordas (fechada); 0 não-manifold; 0 winding inconsistente; 0 cascas com volume negativo'
+      : abertaDoubleSide
+        ? 'peça aberta com DoubleSide declarado; 0 não-manifold'
+        : 'peça aberta permitida; 0 não-manifold; 0 winding inconsistente; 0 cascas com volume negativo',
     detalhes: {
       fechada,
+      abertaDoubleSide,
       arestasBorda: geom.arestasBorda,
       arestasNaoManifold: geom.arestasNaoManifold,
+      arestasWindingInconsistente: geom.arestasWindingInconsistente,
+      cascasInvertidas: geom.cascasInvertidas,
       facetas: geom.facetas.length,
       notas: notasTopo,
+    },
+  });
+
+  // b1.5. Sombreamento facetado em natureza (Regra 3)
+  const falhaSombreamento = ficha.categoria === 'natureza' && geom.malhasSemSombreamentoFacetado > 0;
+  regras.push({
+    id: 'sombreamento-natureza',
+    regra: 'Sombreamento facetado em natureza (Regra 3)',
+    status: falhaSombreamento ? 'FAIL' : 'PASS',
+    medido:
+      ficha.categoria === 'natureza'
+        ? falhaSombreamento
+          ? `${geom.malhasSemSombreamentoFacetado} malha(s) sem flatShading e com normais suaves/ausentes (${geom.triangulosComNormalSuave} triângulo(s))`
+          : 'todas as malhas com flatShading ou normais iguais à normal da face'
+        : 'não aplicável a fabricado (Regra 3: fabricado é liso com 1 chanfro)',
+    limite:
+      ficha.categoria === 'natureza'
+        ? 'flatShading=true ou normais de vértice alinhadas à normal da face (< 3°)'
+        : 'fabricado não exige flatShading',
+    detalhes: {
+      categoria: ficha.categoria,
+      malhasSemSombreamentoFacetado: geom.malhasSemSombreamentoFacetado,
+      triangulosComNormalSuave: geom.triangulosComNormalSuave,
     },
   });
 
@@ -183,24 +230,33 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     tam.porcentagemArea.M >= b.M.min && tam.porcentagemArea.M <= b.M.max &&
     tam.porcentagemArea.P >= b.P.min && tam.porcentagemArea.P <= b.P.max;
   const razaoOk = tam.razaoMaiorMenor >= limites.tamanhos.razaoMaiorMenorMin;
+  const aplicaFalhaRazao =
+    ficha.categoria === 'natureza' && tam.totalFacetas >= limites.tamanhos.minFacetasParaReguaFirme;
+  const problemasTam = [];
   const avisosTam = [];
   if (!dentroBanda) {
     avisosTam.push(
-      `Distribuição G/M/P (${formatarNum(tam.porcentagemArea.G, 0)}/${formatarNum(tam.porcentagemArea.M, 0)}/${formatarNum(tam.porcentagemArea.P, 0)}%) fora da banda v0 de 60/30/10 — régua frágil em peça isolada ou fabricada; calibrar em A4/A5`,
+      `Distribuição G/M/P (${formatarNum(tam.porcentagemArea.G, 0)}/${formatarNum(tam.porcentagemArea.M, 0)}/${formatarNum(tam.porcentagemArea.P, 0)}%) fora da banda v0 de 60/30/10 — mantida como AVISO até calibração em A5`,
     );
   }
   if (!razaoOk) {
-    avisosTam.push(
-      `Razão maior/menor (${formatarNum(tam.razaoMaiorMenor, 2)}x) < ${limites.tamanhos.razaoMaiorMenorMin}x — verificar também no grupo de peças do Mini-mundo`,
-    );
+    if (aplicaFalhaRazao) {
+      problemasTam.push(
+        `Razão maior/menor (${formatarNum(tam.razaoMaiorMenor, 2)}x) < ${limites.tamanhos.razaoMaiorMenorMin}x em natureza com ${tam.totalFacetas} facetas (≥ ${limites.tamanhos.minFacetasParaReguaFirme}): densidade uniforme (Erro proibido nº 1)`,
+      );
+    } else {
+      avisosTam.push(
+        `Razão maior/menor (${formatarNum(tam.razaoMaiorMenor, 2)}x) < ${limites.tamanhos.razaoMaiorMenorMin}x (peça pequena ou fabricada; conferir no grupo de peças)`,
+      );
+    }
   }
   regras.push({
     id: 'tamanhos-facetas',
     regra: 'Distribuição G/M/P (60/30/10) e razão maior/menor (Regra 5)',
-    status: avisosTam.length > 0 ? 'AVISO' : 'PASS',
+    status: problemasTam.length > 0 ? 'FAIL' : avisosTam.length > 0 ? 'AVISO' : 'PASS',
     medido: `G/M/P ${formatarNum(tam.porcentagemArea.G, 1)}/${formatarNum(tam.porcentagemArea.M, 1)}/${formatarNum(tam.porcentagemArea.P, 1)}%; razão ${formatarNum(tam.razaoMaiorMenor, 2)}x (${tam.totalFacetas} facetas)`,
-    limite: `alvo 60/30/10% (banda v0 G ${b.G.min}–${b.G.max} / M ${b.M.min}–${b.M.max} / P ${b.P.min}–${b.P.max}%); razão ≥ ${limites.tamanhos.razaoMaiorMenorMin}x`,
-    detalhes: { ...tam, avisos: avisosTam },
+    limite: `60/30/10% em AVISO até A5; razão ≥ ${limites.tamanhos.razaoMaiorMenorMin}x (FAIL em natureza com ≥ ${limites.tamanhos.minFacetasParaReguaFirme} facetas)`,
+    detalhes: { ...tam, problemas: problemasTam, avisos: avisosTam },
   });
 
   // d. Paleta OKLCH (Regras 7, 8, 11, 9, 10)
@@ -218,10 +274,12 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     regra: 'ΔL e Δmatiz entre degraus (Regra 8)',
     status: pal.degraus.status,
     medido:
-      pal.degraus.problemas.length === 0
-        ? `${pal.degraus.pares.length} pares dentro da faixa`
-        : pal.degraus.problemas.join('; '),
-    limite: `ΔL ${limites.paleta.degrauDeltaLMin}–${limites.paleta.degrauDeltaLMax}; Δmatiz ${limites.paleta.degrauDeltaHMinGraus}–${limites.paleta.degrauDeltaHMaxGraus}°`,
+      pal.degraus.problemas.length > 0
+        ? pal.degraus.problemas.join('; ')
+        : pal.degraus.avisos.length > 0
+          ? pal.degraus.avisos.join('; ')
+          : `${pal.degraus.pares.length} pares dentro da faixa`,
+    limite: `ΔL ${limites.paleta.degrauDeltaLMin}–${limites.paleta.degrauDeltaLMax}; Δmatiz ${limites.paleta.degrauDeltaHMinGraus}–${limites.paleta.degrauDeltaHMaxGraus}° (AVISO se croma < ${limites.paleta.cromaMinimoParaMatiz})`,
     detalhes: pal.degraus,
   });
 

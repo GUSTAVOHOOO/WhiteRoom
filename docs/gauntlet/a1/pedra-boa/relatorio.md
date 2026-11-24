@@ -5,17 +5,18 @@
 - **Peça:** `fixture/pedra-boa/01` · tipo `pedra-g` · categoria `natureza` · fechada: `true`
 - **Frase mínima:** pedra de campo = base deitada + topo inclinado em bloco único
 - **Decisão manual:** base achatada em y=0 e topo cortado em plano inclinado explícito
-- **Contagem:** 11 PASS · 0 FAIL · 2 AVISO · 1 HUMANO
+- **Contagem:** 12 PASS · 0 FAIL · 2 AVISO · 1 HUMANO
 
 | Regra | Status | Medido | Limite |
 |---|---|---|---|
 | Contrato e Regra 18 (ficha da peça) | **PASS** | pedra-g (natureza) | id, tipo válido, categoria, fraseMinima, decisaoManual, paleta, criarPeca |
 | Orçamento de triângulos, chamadas de desenho e degenerados (6.2) | **PASS** | 38 tris, 1 draw call(s), 0 degenerado(s) | 24–60 tris (pedra-g); ≤ 25 draw calls; 0 degenerados |
-| Soldagem, fendas (bordas) e arestas não-manifold | **PASS** | 0 borda(s), 0 não-manifold, 30 facetas | 0 arestas de borda (fechada); 0 não-manifold |
+| Soldagem, fendas (bordas), não-manifold e orientação de faces | **PASS** | 0 borda(s), 0 não-manifold, 0 winding inconsistente, 0 casca(s) invertida(s), 30 facetas | 0 bordas (fechada); 0 não-manifold; 0 winding inconsistente; 0 cascas com volume negativo |
+| Sombreamento facetado em natureza (Regra 3) | **PASS** | todas as malhas com flatShading ou normais iguais à normal da face | flatShading=true ou normais de vértice alinhadas à normal da face (< 3°) |
 | Ângulos entre facetas vizinhas (Regra 4) | **PASS** | 0.0% em 3°–12°; mediana 34.1° (49 arestas) | ≤ 5% em 3°–12°; mediana 20–45° |
-| Distribuição G/M/P (60/30/10) e razão maior/menor (Regra 5) | **AVISO** | G/M/P 57.7/42.3/0.0%; razão 13.14x (30 facetas) | alvo 60/30/10% (banda v0 G 40–80 / M 10–50 / P 2–30%); razão ≥ 2.5x |
+| Distribuição G/M/P (60/30/10) e razão maior/menor (Regra 5) | **AVISO** | G/M/P 57.7/42.3/0.0%; razão 13.14x (30 facetas) | 60/30/10% em AVISO até A5; razão ≥ 2.5x (FAIL em natureza com ≥ 24 facetas) |
 | Contagem de cores-base, famílias e degraus (Regra 7) | **PASS** | 17 cores-base, 5 famílias | 5–7 famílias × 3 degraus; ≤ 24 cores-base |
-| ΔL e Δmatiz entre degraus (Regra 8) | **PASS** | 10 pares dentro da faixa | ΔL 0.06–0.12; Δmatiz 6–20° |
+| ΔL e Δmatiz entre degraus (Regra 8) | **PASS** | 10 pares dentro da faixa | ΔL 0.06–0.12; Δmatiz 6–20° (AVISO se croma < 0.01) |
 | Luminosidade OKLCH dos materiais (Regra 11) | **PASS** | L em [0.389, 0.821] (0 violação/ões) | 0.28 ≤ L ≤ 0.94 (salvo exceção declarada: fresta, tela, nucleo-luz) |
 | Variação por face em grupos de 2–4 faces (Regra 9) | **PASS** | ΔL≤0.0293, ΔH≤6.15°, 5 ilhas (unitárias: 0.0%, mediana=6) | ΔL ±0.02–0.035; ΔH ±4–8°; grupos 2–4 faces (unitárias ≤ 35%) |
 | ΔE OKLab entre faces vizinhas — modelo Anexo A (Regra 10) | **AVISO** | claro: 66.7% ≥ 0,02 (mediana 0.0227); sombra: 92.9% ≥ 0,015 (mediana 0.0475) | ≥ 0.02 (claro) e ≥ 0.015 (sombra) em ≥ 90% das arestas |
