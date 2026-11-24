@@ -95,3 +95,17 @@ Fechadas com o dono em 2026-11-24. Termos em `GLOSSARY.md`, decisões difíceis 
 
 ### Fases
 - Ordem em `docs/plano-galeria.md`: protótipos de risco, calibração da arte em paralelo, Quarto e chegada, TraceFarm, PDE, SETAC², Clipes, acabamento.
+
+## TraceFarm: prancha aprovada (2026-11-24)
+O dono viu `docs/pranchas/tracefarm.md` e aprovou ("tá perfeito, eu amei"). Vale para A3, A4 e a fase 4:
+- Objeto-símbolo: Passaporte de origem, fora do vidro (8% H acima), com a capa vetorial original (selo botânico e hexágono, sem abelha inventada).
+- Abrigo: Casa do Mel brasileira limpa, no lugar da cabana com lanterna.
+- Natureza do Brasil: ipê-amarelo no lugar dos pinheiros; colmeia Langstroth de tampa plana em cavalete, com as medidas da Embrapa.
+- Paleta v0 de 20 cores (oliva, mel e verde-mata `#27553b`), com `#FFE100` só como acento.
+- Percurso: trilha em S com 3 marcos de lote, da borda da frente até a Casa do Mel.
+
+## Retorno do dono sobre a P1 (2026-11-24, ainda não é decisão final)
+Assistiu às rodadas 1 e 2 da entrada no cubo. Até ele aprovar a rodada nova, isto reabre "sombra dura de 2 tons" e "W e R legíveis no piso" (seções Quarto e Chegada):
+- Fica o sol real, com sombra projetada de verdade. As letras desenhadas no piso (variantes B e C) não agradaram.
+- A sombra do sol real ainda parece falsa e precisa melhorar.
+- A sala ficou pequena: ao entrar, o interior tem de se abrir, "como se o cubo fosse maior", para caber as obras.
