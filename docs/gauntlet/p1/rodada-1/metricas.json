@@ -1,0 +1,372 @@
+{
+  "rodada": 1,
+  "geradoEm": "2026-11-24T20:10:47.408Z",
+  "porta": 4406,
+  "erroGate": null,
+  "todosPassaram": false,
+  "gates": [
+    {
+      "id": "build",
+      "nome": "astro check e astro build sem erros",
+      "ok": true
+    },
+    {
+      "id": "troca",
+      "nome": "Troca ortográfica → perspectiva (≤ 0,5 px físico + pixelmatch)",
+      "ok": true
+    },
+    {
+      "id": "telemetria",
+      "nome": "Telemetria (≥ 180 amostras: yaw/roll/pitch/fov/folga/continuidade/HLR)",
+      "ok": true
+    },
+    {
+      "id": "legibilidade-sol-real",
+      "nome": "Legibilidade W e R no piso — padrão (1 sol real)",
+      "ok": false
+    },
+    {
+      "id": "legibilidade-variante-b",
+      "nome": "Legibilidade W e R no piso — ?variante=b (sombra desenhada)",
+      "ok": true
+    },
+    {
+      "id": "pular",
+      "nome": "Pular em ≤ 300 ms com quadro final idêntico (desktop + celular)",
+      "ok": true
+    },
+    {
+      "id": "reduzido",
+      "nome": "prefers-reduced-motion sem movimento de câmera e quadro final idêntico",
+      "ok": true
+    },
+    {
+      "id": "console",
+      "nome": "Console sem erro nem aviso de WebGL",
+      "ok": true
+    }
+  ],
+  "checkRes": {
+    "ok": true,
+    "duracaoMs": 14364
+  },
+  "buildRes": {
+    "ok": true,
+    "duracaoMs": 5656
+  },
+  "trocaProjecao": [
+    {
+      "id": "1440x900-dpr1",
+      "label": "1440×900 dpr 1",
+      "largura": 1440,
+      "altura": 900,
+      "dpr": 1,
+      "fovInicialGraus": 0.2498,
+      "desvioMaxPxFisico": 0.1091,
+      "desvioMaxPxCss": 0.1091,
+      "passou": true,
+      "pixelmatchPct": 0,
+      "pixelsDiferentes": 0,
+      "diffImagem": "docs/gauntlet/p1/rodada-1/capturas/troca-1440x900-dpr1-diff.png",
+      "ok": true
+    },
+    {
+      "id": "1920x1080-dpr2",
+      "label": "1920×1080 dpr 2",
+      "largura": 1920,
+      "altura": 1080,
+      "dpr": 2,
+      "fovInicialGraus": 0.1041,
+      "desvioMaxPxFisico": 0.1091,
+      "desvioMaxPxCss": 0.0545,
+      "passou": true,
+      "pixelmatchPct": 0,
+      "pixelsDiferentes": 0,
+      "diffImagem": "docs/gauntlet/p1/rodada-1/capturas/troca-1920x1080-dpr2-diff.png",
+      "ok": true
+    },
+    {
+      "id": "390x844-dpr3",
+      "label": "390×844 dpr 3",
+      "largura": 390,
+      "altura": 844,
+      "dpr": 3,
+      "fovInicialGraus": 0.3015,
+      "desvioMaxPxFisico": 0.1091,
+      "desvioMaxPxCss": 0.0364,
+      "passou": true,
+      "pixelmatchPct": 0,
+      "pixelsDiferentes": 0,
+      "diffImagem": "docs/gauntlet/p1/rodada-1/capturas/troca-390x844-dpr3-diff.png",
+      "ok": true
+    }
+  ],
+  "telemetriaPorVp": {
+    "1440x900": {
+      "amostras": 201,
+      "largura": 1440,
+      "altura": 900,
+      "dpr": 1,
+      "yawConstanteOk": true,
+      "yawDesvioMaxGraus": 0,
+      "rollConstanteOk": true,
+      "rollDesvioMaxGraus": 0,
+      "pitchMonotonoOk": true,
+      "pitchInicioGraus": 33.371,
+      "pitchFimGraus": 8,
+      "fovMonotonoOk": true,
+      "fovInicioGraus": 0.2498,
+      "fovFimGraus": 72,
+      "fovEmHlrFimGraus": 0.3217,
+      "hlrSumiuAntesPerspectivaOk": true,
+      "folgaMinimaSolidos": 0.051,
+      "folgaMinimaEmT": 1.117,
+      "folgaSolidosOk": true,
+      "velocidadeMaxPxPorS": 1806.4,
+      "velocidadeMaxEmT": 1.11,
+      "aceleracaoMaxPxPorS2": 14212.1,
+      "aceleracaoMaxEmT": 0.975,
+      "saltoMaxEntreQuadros60HzPx": 30.11,
+      "semSaltoOk": true
+    },
+    "390x844": {
+      "amostras": 201,
+      "largura": 390,
+      "altura": 844,
+      "dpr": 3,
+      "yawConstanteOk": true,
+      "yawDesvioMaxGraus": 0,
+      "rollConstanteOk": true,
+      "rollDesvioMaxGraus": 0,
+      "pitchMonotonoOk": true,
+      "pitchInicioGraus": 33.371,
+      "pitchFimGraus": 8,
+      "fovMonotonoOk": true,
+      "fovInicioGraus": 0.3015,
+      "fovFimGraus": 94,
+      "fovEmHlrFimGraus": 0.4077,
+      "hlrSumiuAntesPerspectivaOk": true,
+      "folgaMinimaSolidos": 0.0425,
+      "folgaMinimaEmT": 1.117,
+      "folgaSolidosOk": true,
+      "velocidadeMaxPxPorS": 1159.3,
+      "velocidadeMaxEmT": 1.11,
+      "aceleracaoMaxPxPorS2": 8676.6,
+      "aceleracaoMaxEmT": 0.982,
+      "saltoMaxEntreQuadros60HzPx": 19.32,
+      "semSaltoOk": true
+    }
+  },
+  "legibilidadePadrao": {
+    "1440x900": {
+      "variante": "a",
+      "viewport": {
+        "largura": 1440,
+        "altura": 900
+      },
+      "w": {
+        "fracaoNoPiso": 0.5357,
+        "fracaoNoQuadro": 0.5282,
+        "alturaPx": 247.8,
+        "larguraPx": 802.7,
+        "vaoPrincipalAberto": false,
+        "amostrasPiso": 2781,
+        "amostrasNoQuadro": 1469
+      },
+      "r": {
+        "fracaoNoPiso": 0.5113,
+        "fracaoNoQuadro": 0.6435,
+        "alturaPx": 271.7,
+        "larguraPx": 665.4,
+        "vaoPrincipalAberto": true,
+        "amostrasPiso": 2191,
+        "amostrasNoQuadro": 1410
+      },
+      "fracaoPisoTelaVertical": 0.3436,
+      "portaVisivel": true,
+      "janelaVisivel": true,
+      "solFinal": {
+        "x": 0.4353,
+        "y": 0.788,
+        "z": 0.4353,
+        "azimuteGraus": 45,
+        "elevacaoGraus": 52
+      }
+    },
+    "390x844": {
+      "variante": "a",
+      "viewport": {
+        "largura": 390,
+        "altura": 844
+      },
+      "w": {
+        "fracaoNoPiso": 0.5357,
+        "fracaoNoQuadro": 0.4984,
+        "alturaPx": 294.4,
+        "larguraPx": 314.4,
+        "vaoPrincipalAberto": false,
+        "amostrasPiso": 2781,
+        "amostrasNoQuadro": 1386
+      },
+      "r": {
+        "fracaoNoPiso": 0.5113,
+        "fracaoNoQuadro": 0.5541,
+        "alturaPx": 309.6,
+        "larguraPx": 194.9,
+        "vaoPrincipalAberto": true,
+        "amostrasPiso": 2191,
+        "amostrasNoQuadro": 1214
+      },
+      "fracaoPisoTelaVertical": 0.394,
+      "portaVisivel": true,
+      "janelaVisivel": true,
+      "solFinal": {
+        "x": 0.4353,
+        "y": 0.788,
+        "z": 0.4353,
+        "azimuteGraus": 45,
+        "elevacaoGraus": 52
+      }
+    }
+  },
+  "legibilidadePadraoAvaliacao": {
+    "ok": false,
+    "porViewport": {
+      "1440x900": {
+        "wOk": false,
+        "rOk": false,
+        "ok": false
+      },
+      "390x844": {
+        "wOk": false,
+        "rOk": false,
+        "ok": false
+      }
+    }
+  },
+  "legibilidadeVarianteB": {
+    "1440x900": {
+      "variante": "b",
+      "viewport": {
+        "largura": 1440,
+        "altura": 900
+      },
+      "w": {
+        "fracaoNoPiso": 1,
+        "fracaoNoQuadro": 1,
+        "alturaPx": 190.4,
+        "larguraPx": 246.7,
+        "vaoPrincipalAberto": true,
+        "amostrasPiso": 2028,
+        "amostrasNoQuadro": 2028
+      },
+      "r": {
+        "fracaoNoPiso": 1,
+        "fracaoNoQuadro": 1,
+        "alturaPx": 190.4,
+        "larguraPx": 246.7,
+        "vaoPrincipalAberto": true,
+        "amostrasPiso": 1898,
+        "amostrasNoQuadro": 1898
+      },
+      "fracaoPisoTelaVertical": 0.3436,
+      "portaVisivel": true,
+      "janelaVisivel": true,
+      "solFinal": {
+        "x": 0.4353,
+        "y": 0.788,
+        "z": 0.4353,
+        "azimuteGraus": 45,
+        "elevacaoGraus": 52
+      },
+      "captura": "docs/gauntlet/p1/rodada-1/capturas/1440x900-t-1.50s-variante-b.png"
+    },
+    "390x844": {
+      "variante": "b",
+      "viewport": {
+        "largura": 390,
+        "altura": 844
+      },
+      "w": {
+        "fracaoNoPiso": 1,
+        "fracaoNoQuadro": 1,
+        "alturaPx": 121,
+        "larguraPx": 156.8,
+        "vaoPrincipalAberto": true,
+        "amostrasPiso": 2028,
+        "amostrasNoQuadro": 2028
+      },
+      "r": {
+        "fracaoNoPiso": 1,
+        "fracaoNoQuadro": 1,
+        "alturaPx": 121,
+        "larguraPx": 156.8,
+        "vaoPrincipalAberto": true,
+        "amostrasPiso": 1898,
+        "amostrasNoQuadro": 1898
+      },
+      "fracaoPisoTelaVertical": 0.394,
+      "portaVisivel": true,
+      "janelaVisivel": true,
+      "solFinal": {
+        "x": 0.4353,
+        "y": 0.788,
+        "z": 0.4353,
+        "azimuteGraus": 45,
+        "elevacaoGraus": 52
+      },
+      "captura": "docs/gauntlet/p1/rodada-1/capturas/390x844-t-1.50s-variante-b.png"
+    }
+  },
+  "legibilidadeVarianteBAvaliacao": {
+    "ok": true,
+    "porViewport": {
+      "1440x900": {
+        "wOk": true,
+        "rOk": true,
+        "ok": true
+      },
+      "390x844": {
+        "wOk": true,
+        "rOk": true,
+        "ok": true
+      }
+    }
+  },
+  "pularResumo": {
+    "desktopEscape": {
+      "duracaoInternaMs": 247.6,
+      "duracaoWallMs": 251,
+      "pixelmatchPct": 0,
+      "ok": true
+    },
+    "mobileToque": {
+      "duracaoInternaMs": 247.6,
+      "duracaoWallMs": 255,
+      "pixelmatchPct": 0,
+      "ok": true
+    },
+    "ok": true
+  },
+  "reduzidoResumo": {
+    "movimentoReduzidoDetectado": true,
+    "cameraMoveuEmReduzido": false,
+    "duracaoEsmaecimentoMs": 266,
+    "pixelmatchVsFinalPct": 0,
+    "ok": true
+  },
+  "folhasContato": {
+    "1440x900": "docs/gauntlet/p1/rodada-1/folha-contato-1440x900.png",
+    "390x844": "docs/gauntlet/p1/rodada-1/folha-contato-390x844.png"
+  },
+  "capturasTopo": {
+    "solReal": "docs/gauntlet/p1/rodada-1/topo-sombras-sol-real.png",
+    "varianteB": "docs/gauntlet/p1/rodada-1/topo-sombras-variante-b.png"
+  },
+  "consoleMensagens": {
+    "erros": [],
+    "pageErrors": [],
+    "avisosWebgl": [],
+    "totalAvisosOutros": 0
+  }
+}

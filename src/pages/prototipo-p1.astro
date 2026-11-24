@@ -1,0 +1,172 @@
+---
+// Protótipo descartável P1 — Entrada no cubo (WhiteRoom)
+// Não altera splash, componentes, layout ou home.
+---
+
+<!doctype html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Protótipo P1 — Entrada no Cubo (WhiteRoom)</title>
+		<style>
+			:root {
+				color-scheme: light;
+				--papel: #fafaf8;
+				--carbono: #171717;
+				--muted: #575652;
+				--borda: rgba(23, 23, 23, 0.14);
+				--painel: rgba(250, 250, 248, 0.86);
+			}
+			* {
+				box-sizing: border-box;
+			}
+			html,
+			body {
+				margin: 0;
+				padding: 0;
+				width: 100%;
+				height: 100%;
+				overflow: hidden;
+				overscroll-behavior: none;
+				background: var(--papel);
+				color: var(--carbono);
+				font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+				-webkit-font-smoothing: antialiased;
+			}
+			.p1-palco {
+				position: fixed;
+				inset: 0;
+				width: 100%;
+				height: 100dvh;
+				background: var(--papel);
+				touch-action: none;
+				user-select: none;
+				overflow: hidden;
+			}
+			.p1-camada {
+				position: absolute;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+			}
+			.p1-canvas,
+			.p1-linhas {
+				position: absolute;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+				display: block;
+			}
+			.p1-linhas {
+				pointer-events: none;
+			}
+			.p1-controles {
+				position: fixed;
+				left: 50%;
+				bottom: max(14px, env(safe-area-inset-bottom));
+				transform: translateX(-50%);
+				z-index: 10;
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				justify-content: center;
+				gap: 8px 10px;
+				max-width: calc(100vw - 24px);
+				padding: 8px 12px;
+				border-radius: 999px;
+				border: 1px solid var(--borda);
+				background: var(--painel);
+				backdrop-filter: blur(8px);
+				box-shadow: 0 2px 12px rgba(23, 23, 23, 0.06);
+				font-size: 12px;
+			}
+			.p1-btn {
+				appearance: none;
+				border: 1px solid var(--borda);
+				background: #ffffff;
+				color: var(--carbono);
+				border-radius: 999px;
+				padding: 5px 11px;
+				min-height: 30px;
+				font: inherit;
+				font-weight: 500;
+				cursor: pointer;
+				transition: background-color 120ms ease, opacity 120ms ease;
+			}
+			.p1-btn:hover:not(:disabled) {
+				background: #efeee9;
+			}
+			.p1-btn:disabled {
+				opacity: 0.45;
+				cursor: default;
+			}
+			.p1-btn[aria-pressed='true'] {
+				background: var(--carbono);
+				color: var(--papel);
+				border-color: var(--carbono);
+			}
+			.p1-barra {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+			}
+			.p1-slider {
+				width: clamp(110px, 24vw, 220px);
+				accent-color: var(--carbono);
+				cursor: pointer;
+			}
+			.p1-tempo {
+				font-variant-numeric: tabular-nums;
+				font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+				color: var(--muted);
+				min-width: 78px;
+				text-align: right;
+			}
+			@media (max-width: 540px) {
+				.p1-controles {
+					border-radius: 16px;
+					padding: 8px 10px;
+					gap: 6px 8px;
+				}
+				.p1-slider {
+					width: 140px;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<main class="p1-palco" data-p1-palco aria-label="Protótipo P1 da entrada no cubo WhiteRoom">
+			<div class="p1-camada" data-p1-camada>
+				<canvas class="p1-canvas" data-p1-canvas></canvas>
+				<svg class="p1-linhas" data-p1-linhas aria-hidden="true"></svg>
+			</div>
+
+			<aside class="p1-controles" data-p1-controles aria-label="Controles do protótipo P1">
+				<button type="button" class="p1-btn" data-p1-repetir>Repetir</button>
+				<button type="button" class="p1-btn" data-p1-pular>Pular</button>
+				<div class="p1-barra">
+					<input
+						type="range"
+						class="p1-slider"
+						data-p1-slider
+						min="0"
+						max="1.5"
+						step="0.005"
+						value="0"
+						aria-label="Linha do tempo da entrada"
+					/>
+					<span class="p1-tempo" data-p1-tempo>0,00 s / 1,5 s</span>
+				</div>
+				<button type="button" class="p1-btn" data-p1-variante aria-pressed="false">
+					Sol real (padrão)
+				</button>
+			</aside>
+		</main>
+
+		<script>
+			import { iniciarPrototipoP1 } from '../scripts/prototipo-p1/controlador';
+			iniciarPrototipoP1();
+		</script>
+	</body>
+</html>
