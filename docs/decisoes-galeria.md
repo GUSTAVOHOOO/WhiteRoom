@@ -95,3 +95,19 @@ Fechadas com o dono em 2026-11-24. Termos em `GLOSSARY.md`, decisões difíceis 
 
 ### Fases
 - Ordem em `docs/plano-galeria.md`: protótipos de risco, calibração da arte em paralelo, Quarto e chegada, TraceFarm, PDE, SETAC², Clipes, acabamento.
+
+## TraceFarm: prancha aprovada (2026-11-24)
+O dono viu `docs/pranchas/tracefarm.md` e aprovou ("tá perfeito, eu amei"). Vale para A3, A4 e a fase 4:
+- Objeto-símbolo: Passaporte de origem, fora do vidro (8% H acima), com a capa vetorial original (selo botânico e hexágono, sem abelha inventada).
+- Abrigo: Casa do Mel brasileira limpa, no lugar da cabana com lanterna.
+- Natureza do Brasil: ipê-amarelo no lugar dos pinheiros; colmeia Langstroth de tampa plana em cavalete, com as medidas da Embrapa.
+- Paleta v0 de 20 cores (oliva, mel e verde-mata `#27553b`), com `#FFE100` só como acento.
+- Percurso: trilha em S com 3 marcos de lote, da borda da frente até a Casa do Mel.
+
+## P1 aprovada: entrada no cubo (2026-11-24)
+O dono viu a rodada 3 e aprovou com a configuração `sala=planta`, borda macia, `projetor=espesso` e vitrines na sala ("assim tá perfeito demais"). Substitui "sombra dura de 2 tons", "W e R legíveis no piso" e o interior do mesmo tamanho do cubo (seções Quarto e Chegada):
+- Sol real único (azimute 51°, elevação 41°), com a sombra projetada pela espessura verdadeira do W e do R e borda que abre com a distância. Nada de letra desenhada no piso.
+- Luz do céu fria pelo topo, rebatimento quente do piso, sombra azulada e clara.
+- A sala se abre durante a descida: 9,66 x 9,66 m e pé-direito de 5,71 m, com olhos a 1,60 m. FOV 64° em paisagem e 78° em retrato.
+- Código de referência: branch `GUSTAVOHOOO/galeria-p1-entrada` (`1ea4cda`), que não é mergeada. A Q1 e a Q2 refazem a partir dela.
+- A resolver na Q1/Q2: celular com piso de perto todo em sombra, camadas finas na borda macia e pontinhos nas linhas em dpr 3.
