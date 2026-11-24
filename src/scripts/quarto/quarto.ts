@@ -280,8 +280,24 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		}
 	};
 
+	const prepararMomentosAntesDoRender = (camAtiva: THREE.Camera): void => {
+		if (!luz.precisaAtualizarMomentos()) return;
+		if (ultimoEstado.misturaMateriais <= 0.001 && ultimoEstado.opacidadePiso <= 0.001) return;
+		luz.atualizarPiramideMomentos(renderer, scene, camAtiva);
+		const sombra = luz.atualizar({
+			renderer,
+			expansaoQuarto: ultimoEstado.expansaoQuarto,
+			progressoSol: ultimoEstado.progressoSol,
+		});
+		for (const u of todosUniformesLuz) {
+			u.uMapaMomentos.value = sombra.mapaMomentos;
+			u.uUsarMomentos.value = sombra.usarMomentos ? 1.0 : 0.0;
+		}
+	};
+
 	const desenharCenaAtual = (): void => {
 		if (destruida || palco.estaContextoPerdido()) return;
+		prepararMomentosAntesDoRender(camera);
 		renderer.render(scene, camera);
 	};
 
@@ -308,7 +324,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		},
 		aoRestaurarContexto: () => {
 			if (destruida) return;
-			luz.marcarSombraSuja();
+			luz.aoRestaurarContexto();
 			const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 			sincronizarCena(estado);
 		},
@@ -363,6 +379,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		const ocultarLinhas = opacidadeHlrForcada !== undefined && opacidadeHlrForcada >= 0.99;
 		const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 		sincronizarCena(estado, opacidadeHlrForcada, ocultarLinhas);
+		prepararMomentosAntesDoRender(cameraExterna);
 		renderer.render(scene, cameraExterna);
 	};
 

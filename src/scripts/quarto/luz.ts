@@ -21,6 +21,8 @@ export interface ParametrosSombraQuarto {
 	frustumLargura: number;
 	alcanceProfundidade: number;
 	tanRaioSolar: number;
+	mapaMomentos: THREE.Texture | null;
+	usarMomentos: boolean;
 }
 
 export interface ControladorLuzQuarto {
@@ -34,9 +36,168 @@ export interface ControladorLuzQuarto {
 		progressoSol: number;
 		direcaoSol?: THREE.Vector3;
 	}) => ParametrosSombraQuarto;
+	precisaAtualizarMomentos: () => boolean;
+	atualizarPiramideMomentos: (
+		renderer: THREE.WebGLRenderer,
+		scene: THREE.Scene,
+		camera: THREE.Camera,
+	) => void;
 	marcarSombraSuja: () => void;
+	aoRestaurarContexto: () => void;
 	obterContadorAtualizacoesSombra: () => number;
 	destruir: () => void;
+}
+
+const TAMANHO_MAPA_MOMENTOS = 512;
+
+const VERTEX_QUAD = /* glsl */ `
+varying vec2 vUv;
+void main() {
+	vUv = position.xy * 0.5 + 0.5;
+	gl_Position = vec4( position.xy, 0.0, 1.0 );
+}
+`;
+
+// Passe único 4096 → 512: 9 amostras gaussianas 3×3 sobre o depth map 4096 geram
+// os 4 momentos centrados z' = 2*d - 1 ∈ [-1, 1] e a cadeia de mipmaps em hardware.
+const FRAG_EXTRAIR_MOMENTOS = /* glsl */ `
+precision highp float;
+uniform sampler2D tProfundidade;
+uniform vec2 uPassoSombra;
+varying vec2 vUv;
+
+vec4 momentosDe(vec2 uv) {
+	float d = texture2D( tProfundidade, clamp( uv, vec2( 0.0002 ), vec2( 0.9998 ) ) ).r;
+	float z = 2.0 * d - 1.0;
+	float z2 = z * z;
+	return vec4( z, z2, z2 * z, z2 * z2 );
+}
+
+void main() {
+	vec2 o = uPassoSombra;
+	vec4 soma = momentosDe( vUv ) * 0.25;
+	soma += ( momentosDe( vUv + vec2(  o.x, 0.0 ) )
+			+ momentosDe( vUv + vec2( -o.x, 0.0 ) )
+			+ momentosDe( vUv + vec2( 0.0,  o.y ) )
+			+ momentosDe( vUv + vec2( 0.0, -o.y ) ) ) * 0.125;
+	soma += ( momentosDe( vUv + vec2(  o.x,  o.y ) )
+			+ momentosDe( vUv + vec2( -o.x,  o.y ) )
+			+ momentosDe( vUv + vec2(  o.x, -o.y ) )
+			+ momentosDe( vUv + vec2( -o.x, -o.y ) ) ) * 0.0625;
+	gl_FragColor = soma;
+}
+`;
+
+interface MapaMomentosSombra {
+	readonly suportado: boolean;
+	readonly textura: THREE.Texture | null;
+	garantirAlvo: (renderer: THREE.WebGLRenderer) => THREE.WebGLRenderTarget | null;
+	atualizarDeMapa: (renderer: THREE.WebGLRenderer, depthTex: THREE.Texture) => void;
+	reiniciarAposPerdaContexto: () => void;
+	destruir: () => void;
+}
+
+function criarMapaMomentosSombra(): MapaMomentosSombra {
+	let inicializado = false;
+	let suportado = false;
+	let rtMomentos: THREE.WebGLRenderTarget | null = null;
+
+	const geomQuad = new THREE.PlaneGeometry(2, 2);
+	const camQuad = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+	const matExtrair = new THREE.ShaderMaterial({
+		vertexShader: VERTEX_QUAD,
+		fragmentShader: FRAG_EXTRAIR_MOMENTOS,
+		uniforms: {
+			tProfundidade: { value: null },
+			// Passo de 2,5 texels do mapa 4096 (pré-filtro suave σ ≈ 2,1 texels antes do mipmap hardware)
+			uPassoSombra: { value: new THREE.Vector2(2.5 / 4096, 2.5 / 4096) },
+		},
+		depthTest: false,
+		depthWrite: false,
+		toneMapped: false,
+	});
+
+	const meshQuad = new THREE.Mesh(geomQuad, matExtrair);
+	meshQuad.frustumCulled = false;
+	const cenaQuad = new THREE.Scene();
+	cenaQuad.add(meshQuad);
+
+	const garantirAlvo = (renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget | null => {
+		if (inicializado) return rtMomentos;
+		inicializado = true;
+		const gl = renderer.getContext();
+		const temFloatFbo = Boolean(
+			gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'),
+		);
+		if (!temFloatFbo) {
+			suportado = false;
+			return null;
+		}
+		rtMomentos = new THREE.WebGLRenderTarget(TAMANHO_MAPA_MOMENTOS, TAMANHO_MAPA_MOMENTOS, {
+			format: THREE.RGBAFormat,
+			type: THREE.HalfFloatType,
+			minFilter: THREE.LinearMipmapLinearFilter,
+			magFilter: THREE.LinearFilter,
+			wrapS: THREE.ClampToEdgeWrapping,
+			wrapT: THREE.ClampToEdgeWrapping,
+			depthBuffer: false,
+			stencilBuffer: false,
+			generateMipmaps: true,
+		});
+		rtMomentos.texture.colorSpace = THREE.NoColorSpace;
+		suportado = true;
+		return rtMomentos;
+	};
+
+	const atualizarDeMapa = (renderer: THREE.WebGLRenderer, depthTex: THREE.Texture): void => {
+		const alvo = garantirAlvo(renderer);
+		if (!alvo) return;
+
+		const alvoAnterior = renderer.getRenderTarget();
+		const autoClearAnt = renderer.autoClear;
+		const shadowAnt = renderer.shadowMap.enabled;
+
+		renderer.autoClear = false;
+		renderer.shadowMap.enabled = false;
+		matExtrair.uniforms.tProfundidade.value = depthTex;
+		renderer.setRenderTarget(alvo);
+		renderer.render(cenaQuad, camQuad);
+
+		renderer.setRenderTarget(alvoAnterior);
+		renderer.autoClear = autoClearAnt;
+		renderer.shadowMap.enabled = shadowAnt;
+	};
+
+	const reiniciarAposPerdaContexto = (): void => {
+		// Após perda de contexto WebGL, os handles antigos já foram invalidados pelo navegador;
+		// não chamar .dispose() evita avisos de INVALID_OPERATION: delete.
+		rtMomentos = null;
+		inicializado = false;
+		suportado = false;
+	};
+
+	const destruir = (): void => {
+		rtMomentos?.dispose();
+		rtMomentos = null;
+		geomQuad.dispose();
+		matExtrair.dispose();
+		inicializado = false;
+		suportado = false;
+	};
+
+	return {
+		get suportado() {
+			return suportado;
+		},
+		get textura() {
+			return rtMomentos?.texture ?? null;
+		},
+		garantirAlvo,
+		atualizarDeMapa,
+		reiniciarAposPerdaContexto,
+		destruir,
+	};
 }
 
 export function criarEstadoLuzAprovado(direcaoSol?: THREE.Vector3): EstadoLuz {
@@ -76,6 +237,13 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 	direcional.position.copy(direcaoNormalizada).multiplyScalar(4);
 	direcional.target.position.set(0, 0, 0);
 	direcional.castShadow = true;
+	// Layer 2 exclusiva para atualizar o shadow map antes do passe único de momentos (API pública Three.js)
+	direcional.layers.enable(2);
+	direcional.shadow.camera.layers.enable(0);
+	direcional.shadow.camera.layers.enable(2);
+
+	const camDisparoSombra = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+	camDisparoSombra.layers.set(2);
 
 	direcional.shadow.mapSize.set(4096, 4096);
 	direcional.shadow.camera.left = -0.95;
@@ -88,7 +256,10 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 	direcional.shadow.normalBias = 0.002;
 	direcional.shadow.camera.updateProjectionMatrix();
 
+	const mapaMomentos = criarMapaMomentosSombra();
+
 	let sombraSuja = true;
+	let momentosPendentes = true;
 	let ultimaAssinatura = '';
 	let atualizacoesSombra = 0;
 
@@ -106,7 +277,16 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 
 	const marcarSombraSuja = (): void => {
 		sombraSuja = true;
+		momentosPendentes = true;
 		ultimaAssinatura = '';
+	};
+
+	const aoRestaurarContexto = (): void => {
+		// Solta a referência do shadow map perdido para que o Three.js aloque um novo no contexto
+		// restaurado sem tentar deletar handles pertencentes ao contexto antigo.
+		direcional.shadow.map = null;
+		mapaMomentos.reiniciarAposPerdaContexto();
+		marcarSombraSuja();
 	};
 
 	const atualizar: ControladorLuzQuarto['atualizar'] = ({
@@ -140,7 +320,7 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 			progressoSol.toFixed(6),
 		].join('|');
 
-		// Sombra congelada: só refaz o shadow map quando geometria/sol mudam ou contexto é restaurado
+		// Sombra congelada: só refaz o shadow map (e o mapa de momentos) quando geometria/sol mudam
 		renderer.shadowMap.autoUpdate = false;
 		if (sombraSuja || assinatura !== ultimaAssinatura) {
 			direcional.target.position.set(cx, 0, cz);
@@ -161,6 +341,7 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 
 			renderer.shadowMap.needsUpdate = true;
 			sombraSuja = false;
+			momentosPendentes = true;
 			ultimaAssinatura = assinatura;
 			atualizacoesSombra++;
 		}
@@ -169,11 +350,51 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 			frustumLargura: frustum * 2,
 			alcanceProfundidade: far - near,
 			tanRaioSolar: estado.tanRaioSolar,
+			mapaMomentos: mapaMomentos.textura,
+			usarMomentos: mapaMomentos.suportado,
 		};
 	};
 
+	const atualizarPiramideMomentos: ControladorLuzQuarto['atualizarPiramideMomentos'] = (
+		renderer,
+		scene,
+		_camera,
+	) => {
+		if (!momentosPendentes) return;
+		momentosPendentes = false;
+
+		const alvo = mapaMomentos.garantirAlvo(renderer);
+		if (!alvo) return;
+
+		// Atualiza apenas o shadow map (camDisparoSombra só enxerga a luz na layer 2, 0 malhas)
+		const alvoAnterior = renderer.getRenderTarget();
+		const autoClearAnt = renderer.autoClear;
+		const shadowAnt = renderer.shadowMap.enabled;
+		const autoUpdAnt = renderer.shadowMap.autoUpdate;
+
+		renderer.autoClear = false;
+		renderer.shadowMap.enabled = true;
+		renderer.shadowMap.autoUpdate = false;
+		renderer.shadowMap.needsUpdate = true;
+		renderer.setRenderTarget(alvo);
+		renderer.render(scene, camDisparoSombra);
+		renderer.shadowMap.needsUpdate = false;
+
+		renderer.setRenderTarget(alvoAnterior);
+		renderer.autoClear = autoClearAnt;
+		renderer.shadowMap.enabled = shadowAnt;
+		renderer.shadowMap.autoUpdate = autoUpdAnt;
+
+		const depthTex = direcional.shadow.map?.depthTexture ?? null;
+		if (depthTex) {
+			mapaMomentos.atualizarDeMapa(renderer, depthTex);
+		}
+	};
+
 	const destruir = (): void => {
+		mapaMomentos.destruir();
 		direcional.shadow.map?.dispose();
+		direcional.shadow.map = null;
 		direcional.dispose();
 	};
 
@@ -183,7 +404,10 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 		estado,
 		aplicarEstadoLuz,
 		atualizar,
+		precisaAtualizarMomentos: () => momentosPendentes,
+		atualizarPiramideMomentos,
 		marcarSombraSuja,
+		aoRestaurarContexto,
 		obterContadorAtualizacoesSombra: () => atualizacoesSombra,
 		destruir,
 	};

@@ -168,27 +168,48 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 				if (ax >= 0.494 && bx >= 0.494) continue;
 				if (ax > B + EPS && bx > B + EPS && my < 0.495) continue;
 
+				// Funde trechos contíguos da mesma classificação (sem fatiar arestas retas em 12 emendas)
 				const passos = 12;
+				let modoAtual: 'nenhum' | 'fd' | 'pos' = 'nenhum';
+				let inicioT = 0;
+
+				const descarregarTrecho = (fimT: number): void => {
+					if (modoAtual === 'nenhum' || fimT <= inicioT) return;
+					const p0x = ax + (bx - ax) * inicioT;
+					const p0y = ay + (by - ay) * inicioT;
+					const p0z = az + (bz - az) * inicioT;
+					const p1x = ax + (bx - ax) * fimT;
+					const p1y = ay + (by - ay) * fimT;
+					const p1z = az + (bz - az) * fimT;
+					if (modoAtual === 'fd') {
+						emitir(segFD, vistosFD, p0x, p0y, p0z, p1x, p1y, p1z);
+					} else {
+						emitir(posMascaraFD, vistosPos, p0x, p0y, p0z, p1x, p1y, p1z);
+					}
+				};
+
 				for (let s = 0; s < passos; s++) {
 					const t0 = s / passos;
 					const t1 = (s + 1) / passos;
-					const p0x = ax + (bx - ax) * t0;
-					const p0y = ay + (by - ay) * t0;
-					const p0z = az + (bz - az) * t0;
-					const p1x = ax + (bx - ax) * t1;
-					const p1y = ay + (by - ay) * t1;
-					const p1z = az + (bz - az) * t1;
-					const pmx = (p0x + p1x) * 0.5;
-					const pmy = (p0y + p1y) * 0.5;
-					const pmz = (p0z + p1z) * 0.5;
+					const tm = (t0 + t1) * 0.5;
+					const pmx = ax + (bx - ax) * tm;
+					const pmy = ay + (by - ay) * tm;
+					const pmz = az + (bz - az) * tm;
 
 					const mascarado = pontoEstaADireitaDoR(pmx, pmy, pmz);
-					if (!mascarado) {
-						emitir(segFD, vistosFD, p0x, p0y, p0z, p1x, p1y, p1z);
-					} else if (pmx <= B + EPS && pmz >= -B - EPS && pmy < 0.495) {
-						emitir(posMascaraFD, vistosPos, p0x, p0y, p0z, p1x, p1y, p1z);
+					const proximoModo: 'nenhum' | 'fd' | 'pos' = !mascarado
+						? 'fd'
+						: pmx <= B + EPS && pmz >= -B - EPS && pmy < 0.495
+							? 'pos'
+							: 'nenhum';
+
+					if (proximoModo !== modoAtual) {
+						descarregarTrecho(t0);
+						modoAtual = proximoModo;
+						inicioT = t0;
 					}
 				}
+				descarregarTrecho(1);
 			}
 		}
 
@@ -234,6 +255,14 @@ function criarCamadaLine2(
 		depthTest: true,
 		depthWrite: false,
 		worldUnits: false,
+		// Guarda de stencil por sub-amostra MSAA: evita dupla mistura de opacidade
+		// nas calotas arredondadas onde duas ou mais arestas se encontram (zero pontinhos em dpr 3).
+		stencilWrite: true,
+		stencilRef: 1,
+		stencilFunc: THREE.NotEqualStencilFunc,
+		stencilFail: THREE.KeepStencilOp,
+		stencilZFail: THREE.KeepStencilOp,
+		stencilZPass: THREE.ReplaceStencilOp,
 	});
 	mat.resolution.set(1440, 900);
 	const obj = new LineSegments2(geom, mat);

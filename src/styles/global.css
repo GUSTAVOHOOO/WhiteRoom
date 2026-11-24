@@ -35,6 +35,10 @@ html.splash-ativa [data-palco] {
 	z-index: 9992;
 }
 
+html.quarto-ativo {
+	scrollbar-gutter: auto;
+}
+
 html.quarto-ativo,
 html.quarto-ativo body {
 	overflow: hidden;

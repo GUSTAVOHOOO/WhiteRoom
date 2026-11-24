@@ -36,6 +36,9 @@ export interface UniformesLuzQuarto {
 	uJanelaX: { value: THREE.Vector2 };
 	// vec3(frustumWidth, depthRange, tanSunRadius)
 	uShadowParams: { value: THREE.Vector3 };
+	// Mapa mipmap 512×512 de 4 momentos (Hamburger MSM + B-spline cúbica C²)
+	uMapaMomentos: { value: THREE.Texture | null };
+	uUsarMomentos: { value: number };
 }
 
 export interface UniformesMaterialParedeQuarto extends UniformesLuzQuarto {
@@ -79,6 +82,8 @@ export function criarUniformesLuzBase(estadoLuz: EstadoLuz): UniformesLuzQuarto 
 		uPortaZ: { value: new THREE.Vector2(PORTA_Z_BASE_MIN, PORTA_Z_BASE_MAX) },
 		uJanelaX: { value: new THREE.Vector2(JANELA_X_BASE_MIN, JANELA_X_BASE_MAX) },
 		uShadowParams: { value: new THREE.Vector3(1.9, 6.0, PARAMETROS_QUARTO.tanRaioSolarPcss) },
+		uMapaMomentos: { value: null },
+		uUsarMomentos: { value: 0.0 },
 	};
 }
 
@@ -118,6 +123,8 @@ export function aplicarUniformesLuz(
 			sombra.alcanceProfundidade,
 			sombra.tanRaioSolar,
 		);
+		u.uMapaMomentos.value = sombra.mapaMomentos;
+		u.uUsarMomentos.value = sombra.usarMomentos ? 1.0 : 0.0;
 	}
 }
 
@@ -210,6 +217,8 @@ uniform vec4 uQuartoLimites;
 uniform vec2 uPortaZ;
 uniform vec2 uJanelaX;
 uniform vec3 uShadowParams;
+uniform sampler2D uMapaMomentos;
+uniform float uUsarMomentos;
 `;
 
 const GLSL_LUZ_E_PCSS_QUARTO = /* glsl */ `
@@ -221,10 +230,41 @@ float wrLerProfundidadeSombra(sampler2D smap, vec2 uv) {
 	#endif
 }
 
-vec2 wrVogel(int i, int total) {
-	float r = sqrt( ( float( i ) + 0.5 ) / float( total ) );
-	float theta = float( i ) * 2.399963229728653 + 0.41;
-	return vec2( cos( theta ), sin( theta ) ) * r;
+vec4 wrLerMomentosLod(sampler2D mmap, vec2 uv, float lod) {
+	#if __VERSION__ >= 300
+		return textureLod( mmap, clamp( uv, vec2( 0.001 ), vec2( 0.999 ) ), lod );
+	#else
+		return texture2D( mmap, clamp( uv, vec2( 0.001 ), vec2( 0.999 ) ) );
+	#endif
+}
+
+// Reconstrução B-spline cúbica C² em 4 fetches bilineares (Sigg & Hadwiger 2005):
+// elimina facetas bilineares nos mipmaps sem custo de blur multipasse.
+vec4 wrMomentosBSpline(sampler2D mmap, vec2 uv, float lodInt) {
+	float sz = 512.0 * exp2( -lodInt );
+	float invSz = 1.0 / sz;
+	vec2 tc = uv * sz - 0.5;
+	vec2 f = fract( tc );
+	vec2 i = floor( tc ) + 0.5;
+	vec2 f2 = f * f;
+	vec2 f3 = f2 * f;
+	vec2 omf = 1.0 - f;
+
+	vec2 w0 = ( omf * omf * omf ) * 0.16666667;
+	vec2 w1 = ( 3.0 * f3 - 6.0 * f2 + 4.0 ) * 0.16666667;
+	vec2 w2 = ( -3.0 * f3 + 3.0 * f2 + 3.0 * f + 1.0 ) * 0.16666667;
+	vec2 w3 = f3 * 0.16666667;
+
+	vec2 g0 = w0 + w1;
+	vec2 g1 = w2 + w3;
+	vec2 h0 = ( ( w1 / g0 ) - 1.0 + i ) * invSz;
+	vec2 h1 = ( ( w3 / g1 ) + 1.0 + i ) * invSz;
+
+	vec4 c00 = wrLerMomentosLod( mmap, vec2( h0.x, h0.y ), lodInt );
+	vec4 c10 = wrLerMomentosLod( mmap, vec2( h1.x, h0.y ), lodInt );
+	vec4 c01 = wrLerMomentosLod( mmap, vec2( h0.x, h1.y ), lodInt );
+	vec4 c11 = wrLerMomentosLod( mmap, vec2( h1.x, h1.y ), lodInt );
+	return mix( mix( c00, c10, g1.x ), mix( c01, c11, g1.x ), g1.y );
 }
 
 float wrPcfBilinear2x2(sampler2D smap, vec2 uv, float zRef, vec2 smSize) {
@@ -238,6 +278,47 @@ float wrPcfBilinear2x2(sampler2D smap, vec2 uv, float zRef, vec2 smSize) {
 	float s01 = step( wrLerProfundidadeSombra( smap, base + vec2( 0.0, texel.y ) ), zRef );
 	float s11 = step( wrLerProfundidadeSombra( smap, base + texel ), zRef );
 	return mix( mix( s00, s10, f.x ), mix( s01, s11, f.x ), f.y );
+}
+
+// Reconstrução Hamburger de 4 momentos centrados em [-1, 1] (Peters & Klein 2015):
+// penumbra analiticamente contínua (C²), sem degraus, sem serrilhado diagonal e sem ruído.
+float wrResolverMsm4(vec4 b, float zEval) {
+	const float alpha = 2.0e-4;
+	float b1 = ( 1.0 - alpha ) * b.x;
+	float b2 = ( 1.0 - alpha ) * b.y + alpha * 0.33333333;
+	float b3 = ( 1.0 - alpha ) * b.z;
+	float b4 = ( 1.0 - alpha ) * b.w + alpha * 0.2;
+
+	float l10 = b1;
+	float l20 = b2;
+	float d11 = max( 1.0e-6, b2 - l10 * l10 );
+	float l21 = ( b3 - l20 * l10 ) / d11;
+	float d22 = max( 1.0e-6, b4 - l20 * l20 - l21 * l21 * d11 );
+
+	float y1 = zEval - l10;
+	float y2 = zEval * zEval - l20 - l21 * y1;
+
+	float c2 = y2 / d22;
+	float c1 = ( y1 / d11 ) - l21 * c2;
+	float c0 = 1.0 - l10 * c1 - l20 * c2;
+
+	float disc = max( 0.0, c1 * c1 - 4.0 * c2 * c0 );
+	float s = sqrt( disc );
+	float inv2c2 = 0.5 / ( abs( c2 ) > 1.0e-7 ? c2 : 1.0e-7 );
+	float ra = ( -c1 - s ) * inv2c2;
+	float rb = ( -c1 + s ) * inv2c2;
+	float r1 = min( ra, rb );
+	float r2 = max( ra, rb );
+
+	if ( zEval <= r1 ) return 0.0;
+	if ( zEval <= r2 ) {
+		float num = zEval * r2 - b1 * ( zEval + r2 ) + b2;
+		float den = max( 1.0e-6, ( r2 - r1 ) * ( zEval - r1 ) );
+		return clamp( num / den, 0.0, 1.0 );
+	}
+	float num = r1 * r2 - b1 * ( r1 + r2 ) + b2;
+	float den = max( 1.0e-6, ( zEval - r1 ) * ( zEval - r2 ) );
+	return clamp( 1.0 - num / den, 0.0, 1.0 );
 }
 
 float wrAmostrarSombraQuarto(vec3 N, vec3 L, vec3 shadowParams) {
@@ -261,52 +342,92 @@ float wrAmostrarSombraQuarto(vec3 N, vec3 L, vec3 shadowParams) {
 		float bias = 0.00020 + 0.00048 * ( 1.0 - ndotl );
 		float zRef = proj.z - bias;
 
-		float maxPenumbraUv = clamp( ( 1.35 * tanSun ) / frustumW, 2.0 * texel.x, 0.0088 );
-		float searchR = maxPenumbraUv * 0.90;
-
-		float blockerSum = 0.0;
-		int numBlockers = 0;
-
-		float dCentro = wrLerProfundidadeSombra( directionalShadowMap[ 0 ], proj.xy );
-		if ( dCentro < zRef ) {
-			blockerSum += dCentro;
-			numBlockers++;
+		// Early-out instantâneo (1 fetch) para ~80% da tela (sol pleno ou sombra profunda)
+		if ( uUsarMomentos > 0.5 ) {
+			vec4 mFar = wrLerMomentosLod( uMapaMomentos, proj.xy, 2.5 );
+			if ( mFar.x >= 0.9985 ) return 0.0;
+			float varFar = max( 0.0, mFar.y - mFar.x * mFar.x );
+			float zRefNorm = 2.0 * zRef - 1.0;
+			if ( varFar < 1.5e-4 && mFar.x < zRefNorm - 0.035 ) return 1.0;
 		}
-		for ( int i = 0; i < 11; i++ ) {
-			vec2 off = wrVogel( i, 11 ) * searchR;
-			vec2 uv = clamp( proj.xy + off, vec2( 0.001 ), vec2( 0.999 ) );
-			float d = wrLerProfundidadeSombra( directionalShadowMap[ 0 ], uv );
-			if ( d < zRef ) {
+
+		// Gradiente de profundidade do plano receptor para eliminar auto-oclusão em paredes inclinadas
+		vec3 dpdx = dFdx( proj );
+		vec3 dpdy = dFdy( proj );
+		float det = dpdx.x * dpdy.y - dpdx.y * dpdy.x;
+		vec2 dzduv = abs( det ) > 1.0e-10
+			? vec2( dpdy.y * dpdx.z - dpdx.y * dpdy.z, dpdx.x * dpdy.z - dpdy.x * dpdx.z ) / det
+			: vec2( 0.0 );
+
+		// 1. Busca de oclusores em 12 amostras de Vogel (determinística, sem ruído e rápida)
+		float maxPenumbraUv = clamp( ( 1.35 * tanSun ) / frustumW, 2.0 * texel.x, 0.0088 );
+		float searchR = maxPenumbraUv * 1.45;
+		float blockerSum = 0.0;
+		float blockerCount = 0.0;
+		for ( int i = 0; i < 12; i++ ) {
+			float fi = float( i );
+			float r = sqrt( ( fi + 0.5 ) / 12.0 );
+			float ang = fi * 2.39996323;
+			vec2 off = vec2( cos( ang ), sin( ang ) ) * ( r * searchR );
+			vec2 suv = clamp( proj.xy + off, vec2( 0.001 ), vec2( 0.999 ) );
+			float d = wrLerProfundidadeSombra( directionalShadowMap[ 0 ], suv );
+			float zPlano = proj.z + clamp( dot( dzduv, off ), -0.025, 0.025 ) - bias;
+			if ( d < zPlano ) {
 				blockerSum += d;
-				numBlockers++;
+				blockerCount += 1.0;
 			}
 		}
 
-		if ( numBlockers == 0 ) return 0.0;
+		if ( blockerCount < 0.5 ) return 0.0;
 
-		float avgBlocker = blockerSum / float( numBlockers );
+		// 2. Largura física da penumbra cresce linearmente com a distância ao oclusor (PCSS)
+		float avgBlocker = blockerSum / blockerCount;
 		float distWorld = max( 0.0, ( proj.z - avgBlocker ) * depthRange );
 		float penumbraWorld = distWorld * tanSun;
 		float penumbraUv = clamp( penumbraWorld / frustumW, 0.75 * texel.x, maxPenumbraUv );
 
-		if ( numBlockers == 12 && penumbraUv <= searchR * 0.68 ) return 1.0;
+		if ( blockerCount >= 11.5 && penumbraUv <= searchR * 0.65 ) return 1.0;
 
-		float sPerto = wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
-		if ( penumbraUv <= 1.35 * texel.x ) return sPerto;
+		// 3. Contato nítido (bilinear 2×2 no mapa 4096) → momentos 4-MSM com B-spline cúbica C²
+		float sigmaTex = ( 0.4877 * penumbraUv ) / texel.x;
+		if ( uUsarMomentos < 0.5 || sigmaTex <= 1.5 ) {
+			float sPerto = wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
+			if ( uUsarMomentos > 0.5 || penumbraUv <= 1.45 * texel.x ) return sPerto;
 
-		float soma = 0.0;
-		float pesoTot = 0.0;
-		for ( int i = 0; i < 24; i++ ) {
-			vec2 v = wrVogel( i, 24 );
-			float w = 1.0 - 0.48 * length( v );
-			vec2 uv = clamp( proj.xy + v * penumbraUv, vec2( 0.001 ), vec2( 0.999 ) );
-			float d = wrLerProfundidadeSombra( directionalShadowMap[ 0 ], uv );
-			soma += step( d, zRef ) * w;
-			pesoTot += w;
+			float sLonge = 0.0;
+			float pesoTot = 0.0;
+			for ( int i = 0; i < 24; i++ ) {
+				float fi = float( i );
+				float r = sqrt( ( fi + 0.5 ) / 24.0 );
+				float ang = fi * 2.39996323;
+				float w = 1.0 - 0.48 * r;
+				vec2 suv = clamp( proj.xy + vec2( cos( ang ), sin( ang ) ) * ( r * penumbraUv ), vec2( 0.001 ), vec2( 0.999 ) );
+				float d = wrLerProfundidadeSombra( directionalShadowMap[ 0 ], suv );
+				sLonge += step( d, zRef ) * w;
+				pesoTot += w;
+			}
+			return mix( sPerto, sLonge / pesoTot, smoothstep( 1.45 * texel.x, 3.0 * texel.x, penumbraUv ) );
 		}
-		float sLonge = soma / max( pesoTot, 1e-4 );
-		float blend = smoothstep( 1.35 * texel.x, 2.5 * texel.x, penumbraUv );
-		return mix( sPerto, sLonge, blend );
+
+		float zEval = 2.0 * ( zRef - clamp( 0.35 * max( 0.0, zRef - avgBlocker ), 0.002, 0.035 ) ) - 1.0;
+
+		if ( sigmaTex <= 5.57 ) {
+			float sPerto = wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
+			vec4 m0 = wrMomentosBSpline( uMapaMomentos, proj.xy, 0.0 );
+			float sM0 = wrResolverMsm4( m0, zEval );
+			return mix( sPerto, sM0, smoothstep( 1.5, 5.57, sigmaTex ) );
+		}
+
+		float lod = clamp( log2( sigmaTex / 5.35 ), 0.0, 2.0 );
+		float lod0 = floor( lod );
+		float fracLod = lod - lod0;
+		vec4 mA = wrMomentosBSpline( uMapaMomentos, proj.xy, lod0 );
+		vec4 mFinal = mA;
+		if ( fracLod > 0.02 ) {
+			vec4 mB = wrMomentosBSpline( uMapaMomentos, proj.xy, min( lod0 + 1.0, 2.0 ) );
+			mFinal = mix( mA, mB, fracLod );
+		}
+		return wrResolverMsm4( mFinal, zEval );
 	#else
 		return 0.0;
 	#endif
@@ -412,12 +533,14 @@ vec3 wrCalcularLuzQuarto(
 	vec3 luzSol = uCorSol * ( uIntensidadeSol * ndotl * ( 1.0 - sombra ) );
 
 	float fCeu;
-	if ( P.y >= 0.494 ) {
+	// Apenas a face horizontal superior (topo das paredes, N.y > 0,5) usa a fórmula de topo aberto;
+	// paredes verticais mantêm a integral analítica contínua até y = 0,5 sem halo claro na borda.
+	if ( N.y > 0.5 && P.y >= 0.494 ) {
 		fCeu = 0.58 + 0.42 * max( N.y, 0.0 );
 	} else {
 		vec3 Pclamped = vec3(
 			clamp( P.x, bounds.x + 0.002, bounds.y - 0.002 ),
-			min( P.y, 0.492 ),
+			min( P.y, 0.498 ),
 			clamp( P.z, bounds.z + 0.002, bounds.w - 0.002 )
 		);
 		fCeu = wrFatorFormaRetangulo( Pclamped, N, bounds, 0.5, 1.0 );

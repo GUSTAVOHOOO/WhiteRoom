@@ -84,6 +84,13 @@ export interface ApiTelemetriaQuarto {
 	};
 	obterContadoresRender: () => { renders: number; passesSombra: number };
 	zerarContadoresRender: () => void;
+	finalizarGpu: () => void;
+	renderizarQuadroParado: () => void;
+	definirAutoUpdateSombra: (ativo: boolean) => void;
+	simularCenaNaoDestruida: () => {
+		antes: { geometries: number; textures: number; programs: number };
+		depois: { geometries: number; textures: number; programs: number };
+	};
 	forcarPerdaContexto: () => Promise<boolean>;
 	pular: () => Promise<number>;
 }
@@ -118,18 +125,21 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 	const { palco } = quartoInicial;
 	const { renderer } = palco;
 
-	// Instrumenta renderer.render e shadowMap.render sem alterar o comportamento do produto
+	// Instrumenta renderer.render sem alterar o comportamento do produto (ignora passes internos de pirâmide MSM)
 	let rendersContados = 0;
 	let passesSombraContados = 0;
 	const renderOrig = renderer.render.bind(renderer);
 	renderer.render = ((scene: THREE.Object3D, camera: THREE.Camera) => {
-		const vaiAtualizarSombra =
-			renderer.shadowMap.enabled &&
-			(renderer.shadowMap.autoUpdate || renderer.shadowMap.needsUpdate);
-		if (vaiAtualizarSombra) {
-			passesSombraContados++;
+		const ehTelaPrincipal = renderer.getRenderTarget() === null;
+		if (ehTelaPrincipal) {
+			const vaiAtualizarSombra =
+				renderer.shadowMap.enabled &&
+				(renderer.shadowMap.autoUpdate || renderer.shadowMap.needsUpdate);
+			if (vaiAtualizarSombra) {
+				passesSombraContados++;
+			}
+			rendersContados++;
 		}
-		rendersContados++;
 		return renderOrig(scene, camera);
 	}) as typeof renderer.render;
 
@@ -318,9 +328,24 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 				if (h.point.distanceTo(pt) > 0.04) return;
 				const px = Math.round((vTmp.x * 0.5 + 0.5) * largura);
 				const py = Math.round((0.5 - vTmp.y * 0.5) * altura);
-				if (px >= 4 && px < largura - 4 && py >= 4 && py < altura - 4) {
-					destino.push([px, py]);
+				if (px < 4 || px >= largura - 4 || py < 4 || py >= altura - 4) return;
+
+				// Garante folga de 3 px da silhueta de paredes frontais para não amostrar a espessura do LineSegments2
+				const dxNdc = (3 / largura) * 2;
+				const dyNdc = (3 / altura) * 2;
+				for (const [ox, oy] of [
+					[dxNdc, 0],
+					[-dxNdc, 0],
+					[0, dyNdc],
+					[0, -dyNdc],
+				]) {
+					ndc.set(vTmp.x + ox, vTmp.y + oy);
+					ray.setFromCamera(ndc, q.camera);
+					const viz = ray.intersectObjects(alvos, false);
+					if (viz.length === 0 || viz[0].object !== alvoEsperado) return;
 				}
+
+				destino.push([px, py]);
 			};
 
 			const phi1 = 0.7548776662466927;
@@ -518,6 +543,34 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 		zerarContadoresRender() {
 			rendersContados = 0;
 			passesSombraContados = 0;
+		},
+
+		finalizarGpu() {
+			renderer.getContext().finish();
+		},
+
+		renderizarQuadroParado() {
+			const q = ctx.obterQuarto();
+			if (!q) return;
+			q.palco.desenharAgora();
+		},
+
+		definirAutoUpdateSombra(ativo: boolean) {
+			renderer.shadowMap.autoUpdate = ativo;
+		},
+
+		simularCenaNaoDestruida() {
+			const antes = lerInfoMemoria();
+			// Desanexa do palco SEM chamar destruir() na cena anterior para simular vazamento de GPU
+			palco.definirCena(null, { destruirAnterior: false });
+			const vazada = criarQuarto({
+				palco,
+				svgLinhasHlr: ctx.obterSvgHlr(),
+				iniciarNaPoseFinal: true,
+			});
+			ctx.definirQuarto(vazada);
+			const depois = lerInfoMemoria();
+			return { antes, depois };
 		},
 
 		async forcarPerdaContexto(): Promise<boolean> {
