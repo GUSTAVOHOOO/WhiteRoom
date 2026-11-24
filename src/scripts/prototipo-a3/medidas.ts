@@ -1,5 +1,5 @@
 /**
- * Todas as medidas da Vitrine TraceFarm (protótipo A3) em fração de H.
+ * Todas as medidas da Vitrine TraceFarm (protótipo A3 — rodada 2) em fração de H.
  * H = altura interna do vidro da Vitrine = 1,05 m.
  *
  * Sistema de coordenadas local da Vitrine (origem no centro da planta, y = 0 no topo da base branca):
@@ -11,7 +11,7 @@
 export const H = 1.05; // metros
 
 export interface Ponto2D {
-	readonly x: number; // em unidades de mundo (fração de H já multiplicada por H quando calculado)
+	readonly x: number;
 	readonly z: number;
 }
 
@@ -32,7 +32,7 @@ export const VITRINE = {
 	meiaProfundidadeTerreno: h(0.405),
 	espessuraArestaVidro: h(0.0055), // barra fina geométrica (sem Line*)
 	baseAltura: h(0.12), // 12% H
-	baseLargura: h(1.16), // leve aba além do vidro
+	baseLargura: h(1.16),
 	baseProfundidade: h(0.91),
 	pedestalAltura: 0.7, // 0,70 m fixo para ?base=alta
 	plaquetaLargura: h(0.32),
@@ -48,6 +48,9 @@ export const PATAMARES = {
 	p1: h(0.16),
 	p2: h(0.26),
 	p3: h(0.38),
+	fundoAgua: h(0.104), // fundo de terra sob o bolsão rebaixado de água
+	aguaDegrau1: h(0.118), // degrau fundo da lâmina de água
+	aguaSuperficie: h(0.132), // lâmina rasa rebaixada 2,8% H abaixo da margem P1
 } as const;
 
 /** Alturas oficiais da tabela "Peça-régua e medidas relativas" (em metros) */
@@ -55,6 +58,7 @@ export const ALTURAS_TABELA = {
 	colmeia: h(0.13),
 	abrigo: h(0.26),
 	arvore: h(0.58),
+	arvoreSecundariaMax: h(0.28),
 	pedraGrande: h(0.08),
 	degrau: h(0.03),
 	passaporte: h(0.34),
@@ -74,8 +78,8 @@ export const COLMEIA = {
 	ninhoAltura: h(0.04),
 	melgueiraAltura: h(0.025),
 	tampaAltura: h(0.012),
-	larguraCaixa: h(0.094), // largura total ~10% H com abas da tampa
-	profundidadeCaixa: h(0.106), // prof. ~12% H com alvado e tampa
+	larguraCaixa: h(0.094),
+	profundidadeCaixa: h(0.106),
 	larguraTampa: h(0.102),
 	profundidadeTampa: h(0.116),
 	avancoAlvado: h(0.014),
@@ -84,7 +88,7 @@ export const COLMEIA = {
 /** Casa do Mel rural brasileira (R03) */
 export const ABRIGO = {
 	alturaTotal: h(0.26),
-	larguraTotal: h(0.32), // com beiral de 3% H de cada lado
+	larguraTotal: h(0.32), // com beiral de 3% H
 	profundidadeTotal: h(0.24),
 	beiral: h(0.03),
 	pilaresAltura: h(0.032),
@@ -92,17 +96,19 @@ export const ABRIGO = {
 	corpoAltura: h(0.138),
 	frestaAltura: h(0.028),
 	telhadoEspessura: h(0.018),
-	telhadoInclinacaoDeltaY: h(0.026), // telhado leve inclinado: soma 0.032+0.018+0.138+0.028+0.018+0.026 = 0.260 H
+	telhadoInclinacaoDeltaY: h(0.026),
 	larguraCorpo: h(0.258),
 	profundidadeCorpo: h(0.18),
 } as const;
 
-/** Ipê-amarelo (R02) */
+/** Ipê-amarelo principal (R02) e segunda árvore pequena atrás da Casa do Mel */
 export const ARVORE = {
 	alturaTotal: h(0.58),
 	alturaTronco: h(0.3),
 	larguraCopa: h(0.44),
 	profundidadeCopa: h(0.36),
+	secundariaAltura: h(0.275), // <= 28% H, fechando a direita acima e ao lado do telhado da Casa
+	secundariaLarguraCopa: h(0.19),
 } as const;
 
 /** Pedras (R04 Noguchi) e degraus */
@@ -122,112 +128,162 @@ export const PASSAPORTE = {
 	espessura: h(0.045),
 	vaoLivre: h(0.08),
 	/** Posição horizontal sobre o eixo do caminho */
-	posX: h(0.015),
+	posX: h(0.02),
 	posZ: h(0.0),
-	/** Inclinação leve voltada para a luz do sol (+X, +Y, +Z), lida como livro em frente, 3/4 e perfil */
-	rotX: -0.11, // ~-6,3° inclina topo levemente para trás: capa pega sol e projeta sombra mais cheia no tampo
-	rotY: 0.14, // ~+8,0° voltado para o sol (+X) e revelando o miolo creme + folha #FFE100 na borda direita
-	rotZ: -0.11, // ~-6,3° inclinação editorial inspirada na referência 04
+	/**
+	 * Orientação de exposição: com a capa aberta 13° em torno da lombada esquerda,
+	 * rotY = +4° deixa a câmera de aproximação (12°) enxergar DIRETAMENTE a abertura do livro
+	 * (miolo creme + folha fina #FFE100 escapando) enquanto a capa frontal segue iluminada
+	 * pelo sol frontal (ΔE OKLab <= 0,05 de #27553b).
+	 */
+	rotX: -0.09,
+	rotY: 0.07,
+	rotZ: -0.1,
+	aberturaCapaRad: (13 * Math.PI) / 180, // capa frontal entreaberta 13°
 	flutuacaoAmplitude: h(0.008), // 0,8% H (<= 1% H)
 	flutuacaoCicloSeg: 6.4, // >= 6 s
 } as const;
 
 /**
- * Curvas de nível dos 3 patamares no plano XZ (em frações de H).
- * Harmoniza planta e elevação do esquema:
- * - Patamar 1 (16% H): frente-esquerda (água) + frente-centro (início da trilha e primeiras colmeias)
- * - Patamar 2 (26% H): faixa central/esquerda-fundo (Ipê, meio da trilha e arco de colmeias) + quina frente-direita
- * - Patamar 3 (38% H): fundo-direita elevado (Casa do Mel e pedra alta)
+ * Curvas de nível orgânicas com bojos e reentrâncias (sem bloco angular avançado na frente-direita).
+ * - Patamar 1 (16% H): toda a faixa frontal, com bolsão rebaixado de água na esquerda e início da trilha no centro-frente
+ * - Patamar 2 (26% H): faixa intermediária larga com talude na esquerda, recorte para Escada 1 no centro-direita e muro baixo na direita
+ * - Patamar 3 (38% H): platô superior acolhendo o par de colmeias do alto, a Casa do Mel e a segunda árvore pequena ao fundo-direita
  */
 export const CURVA_P1_P2_FRAC: readonly [number, number][] = [
-	[-0.53, -0.04],
-	[-0.32, -0.02],
-	[-0.12, 0.05],
-	[0.04, 0.14],
-	[0.18, 0.27],
-	[0.27, 0.405],
+	[-0.53, 0.0],
+	[-0.38, 0.02],
+	[-0.22, -0.01],
+	[-0.08, 0.05],
+	[0.05, 0.14], // recorte da Escada 1
+	[0.21, 0.19], // bojo natural do platô direito
+	[0.39, 0.21],
+	[0.53, 0.16], // encontra o corte lateral direito naturalmente
 ];
 
 export const CURVA_P2_P3_FRAC: readonly [number, number][] = [
-	[0.09, -0.405],
-	[0.09, -0.24],
-	[0.12, -0.11],
-	[0.24, -0.02],
-	[0.39, 0.01],
-	[0.53, 0.02],
+	[-0.1, -0.405],
+	[-0.1, -0.2], // abraça o par superior de colmeias
+	[0.02, -0.15], // recorte da Escada 2
+	[0.16, -0.09], // frente do terraço da Casa do Mel
+	[0.31, -0.04],
+	[0.44, -0.01],
+	[0.53, -0.02],
 ];
 
 /**
- * Polígono da água rasa no canto frente-esquerdo (~9,6% da planta do terreno),
- * em 2 degraus opacos à la Maya Lin.
+ * Bolsão rebaixado de água no canto frente-esquerdo (~9,5% da planta do terreno),
+ * recortado do Patamar 1, com margem de terra/pedra e lâmina fina no corte do vidro.
  */
-export const AGUA_BORDA_FRAC: readonly [number, number][] = [
+export const AGUA_BOLSAO_FRAC: readonly [number, number][] = [
 	[-0.53, 0.405],
-	[-0.22, 0.405],
-	[-0.23, 0.30],
-	[-0.31, 0.22],
-	[-0.43, 0.17],
-	[-0.53, 0.16],
+	[-0.21, 0.405],
+	[-0.23, 0.31],
+	[-0.3, 0.23],
+	[-0.41, 0.19],
+	[-0.53, 0.18],
 ];
 
 export const AGUA_FUNDO_FRAC: readonly [number, number][] = [
 	[-0.53, 0.405],
 	[-0.31, 0.405],
 	[-0.32, 0.33],
-	[-0.40, 0.26],
-	[-0.53, 0.24],
+	[-0.4, 0.27],
+	[-0.53, 0.25],
 ];
 
 /**
- * Pontos de controle da Trilha em S (em frações de H), da borda frontal até a porta da Casa do Mel.
- * Traçado desenhado para ficar > 95% desobstruído na câmera de aproximação (18° de cima).
+ * Traçado contínuo da Trilha em S (em frações de H), largo na frente (9,6% H) afinando até 6,2% H na Casa do Mel.
+ * S amplo que usa a largura da Vitrine, da borda frontal (alinhada à plaqueta) até a porta da Casa do Mel,
+ * 100% desobstruído na câmera de aproximação.
  */
-export const TRILHA_PONTOS_FRAC: readonly [number, number][] = [
-	[-0.12, 0.398], // Saída do lote na borda frontal (Patamar 1)
-	[-0.08, 0.32],
-	[-0.03, 0.24],
-	[0.01, 0.16], // Pé dos degraus 1 -> 2
-	[0.04, 0.09], // Topo dos degraus 1 -> 2 (Patamar 2)
-	[0.06, 0.02], // Barriga direita no Patamar 2
-	[0.01, -0.05], // Curva central do S no Patamar 2
-	[0.05, -0.10], // Pé dos degraus 2 -> 3
-	[0.14, -0.10], // Topo dos degraus 2 -> 3 (Patamar 3)
-	[0.23, -0.11], // Chegada frente à entrada/varanda da Casa do Mel
+export const TRILHA_ATO1_FRAC: readonly [number, number][] = [
+	[-0.04, 0.404], // Chega perpendicularmente na borda frontal (alinhada à plaqueta!)
+	[-0.005, 0.35],
+	[0.105, 0.295], // S amplo para a direita na frente
+	[0.155, 0.245], // Pé da Escada 1
 ];
 
-export const TRILHA_LARGURA = h(0.072);
-
-/** Posições dos 3 marcos de lote (#FFE100) bem ritmados ao longo dos 3 atos da trilha em S */
-export const MARCOS_POS_FRAC: readonly { x: number; z: number; rotY: number }[] = [
-	{ x: -0.165, z: 0.33, rotY: 0.22 }, // Marco 1 (Patamar 1, saída do lote)
-	{ x: -0.045, z: 0.015, rotY: 0.3 }, // Marco 2 (Patamar 2, centro do apiário)
-	{ x: 0.245, z: -0.045, rotY: -0.18 }, // Marco 3 (Patamar 3, chegada à Casa do Mel)
-];
-
-/** Posições das 5 colmeias Langstroth em arco com leves giros (a primeira mais perto da frente) */
-export const COLMEIAS_POS_FRAC: readonly { id: string; x: number; z: number; rotY: number }[] = [
-	{ id: 'colmeia-1', x: 0.125, z: 0.30, rotY: -0.24 }, // Mais perto da frente, Patamar 1
-	{ id: 'colmeia-2', x: -0.355, z: 0.06, rotY: 0.26 }, // Frente-esquerda após a água, Patamar 1
-	{ id: 'colmeia-3', x: -0.15, z: -0.075, rotY: 0.14 }, // Centro-esquerda, Patamar 2
-	{ id: 'colmeia-4', x: 0.31, z: 0.155, rotY: -0.32 }, // Direita-centro, Patamar 2
-	{ id: 'colmeia-5', x: -0.04, z: -0.275, rotY: 0.10 }, // Fundo-centro, Patamar 2
-];
-
-/** Posição do Ipê-amarelo (M1, Patamar 2) — copa inteira dentro do vidro com folga */
-export const ARVORE_POS_FRAC = {
-	x: -0.34,
-	z: -0.16,
-	rotY: 0.12,
+export const TRILHA_ESCADA1 = {
+	inicio: [0.155, 0.245] as readonly [number, number],
+	fim: [0.095, 0.105] as readonly [number, number],
+	yBase: PATAMARES.p1,
+	yTopo: PATAMARES.p2,
+	numDegraus: 3, // 3 degraus de 3% H + soleira no patamar
+	larguraInicioFrac: 0.086,
+	larguraFimFrac: 0.08,
 } as const;
 
-/** Posição da Casa do Mel (M3, Patamar 3) */
+export const TRILHA_ATO2_FRAC: readonly [number, number][] = [
+	[0.095, 0.105], // Saída da Escada 1 no Patamar 2
+	[0.04, 0.025], // Recuado com folga dentro do Patamar 2
+	[-0.028, -0.025], // Barriga esquerda do S no centro da Vitrine
+	[0.01, -0.068], // Alinha frontalmente ao pé da Escada 2
+];
+
+export const TRILHA_ESCADA2 = {
+	inicio: [0.01, -0.068] as readonly [number, number],
+	fim: [0.125, -0.155] as readonly [number, number], // Sobe em diagonal para trás-direita: degraus 100% visíveis de frente!
+	yBase: PATAMARES.p2,
+	yTopo: PATAMARES.p3,
+	numDegraus: 4, // 4 × 3% H = 12% H (26% -> 38% H exatos)
+	larguraInicioFrac: 0.072,
+	larguraFimFrac: 0.066,
+} as const;
+
+export const TRILHA_ATO3_FRAC: readonly [number, number][] = [
+	[0.125, -0.155], // Saída da Escada 2 no Patamar 3
+	[0.185, -0.165],
+	[0.24, -0.165], // Porta / varanda da Casa do Mel
+];
+
+export const TRILHA_LARGURA_INICIO = h(0.096); // 9,6% H na frente (meta 8–10% H)
+export const TRILHA_LARGURA_FIM = h(0.062); // 6,2% H em cima (meta ~6% H)
+
+/** 3 Marcos de lote (placas baixas de pedra clara com faixa #FFE100, encostadas na trilha sem obstruí-la) */
+export const MARCOS_POS_FRAC: readonly { x: number; z: number; rotY: number }[] = [
+	{ x: -0.135, z: 0.36, rotY: 0.28 }, // Marco 1 (Patamar 1, margem esquerda da entrada)
+	{ x: -0.105, z: -0.025, rotY: 0.22 }, // Marco 2 (Patamar 2, margem esquerda da curva central)
+	{ x: 0.215, z: -0.07, rotY: -0.22 }, // Marco 3 (Patamar 3, margem direita da chegada à Casa)
+];
+
+/**
+ * 5 Colmeias Langstroth agrupadas com intenção (2 juntas embaixo, 1 no meio, 2 juntas perto da Casa).
+ * Nenhuma colmeia bloqueia a trilha em S na câmera de aproximação!
+ */
+export const COLMEIAS_POS_FRAC: readonly { id: string; x: number; z: number; rotY: number }[] = [
+	// Grupo 1: 2 colmeias juntas embaixo (Patamar 1, frente-esquerda atrás da água)
+	{ id: 'colmeia-1', x: -0.34, z: 0.115, rotY: 0.24 },
+	{ id: 'colmeia-2', x: -0.2, z: 0.135, rotY: 0.1 },
+	// Grupo 2: 1 colmeia no meio do caminho (Patamar 2, platô direito do S)
+	{ id: 'colmeia-3', x: 0.335, z: 0.09, rotY: -0.26 },
+	// Grupo 3: 2 colmeias juntas perto da Casa do Mel (Patamar 3, à esquerda da Casa)
+	{ id: 'colmeia-4', x: -0.025, z: -0.265, rotY: 0.14 },
+	{ id: 'colmeia-5', x: 0.105, z: -0.285, rotY: -0.08 },
+];
+
+/** Posição do Ipê-amarelo (M1, Patamar 2) — copa inteira dentro do vidro */
+export const ARVORE_POS_FRAC = {
+	x: -0.34,
+	z: -0.13,
+	rotY: 0.08,
+} as const;
+
+/** Posição da segunda árvore pequena (27,5% H <= 28% H) atrás-direita da Casa do Mel, dentro do vidro */
+export const ARVORE_SEC_POS_FRAC = {
+	x: 0.415,
+	z: -0.31,
+	rotY: -0.35,
+} as const;
+
+/** Posição da Casa do Mel (M3, Patamar 3) — levemente recuada para abrir a 2ª árvore na direita */
 export const ABRIGO_POS_FRAC = {
-	x: 0.335,
-	z: -0.245,
+	x: 0.325,
+	z: -0.23,
 	rotY: 0,
 } as const;
 
-/** Pedras assentadas (Noguchi) — grandes (8% H) e apoio, livres de colisão com colmeias */
+/** Pedras Noguchi assentadas — 2 grandes (8% H) e pedras de apoio livres de colisão com colmeias */
 export const PEDRAS_POS_FRAC: readonly {
 	id: string;
 	x: number;
@@ -236,41 +292,60 @@ export const PEDRAS_POS_FRAC: readonly {
 	escala: number;
 	grande: boolean;
 }[] = [
-	{ id: 'pedra-grande-1', x: -0.23, z: 0.22, rotY: 0.35, escala: 1.0, grande: true }, // Margem da água, 8% H
-	{ id: 'pedra-grande-2', x: 0.43, z: -0.055, rotY: -0.52, escala: 1.0, grande: true }, // Patamar 3 frente-dir, 8% H
-	{ id: 'pedra-apoio-1', x: -0.475, z: 0.175, rotY: 1.1, escala: 0.62, grande: false }, // Borda esquerda da água
-	{ id: 'pedra-apoio-2', x: -0.295, z: -0.21, rotY: -0.8, escala: 0.56, grande: false }, // Pé do Ipê
+	{ id: 'pedra-grande-1', x: -0.215, z: 0.285, rotY: 0.38, escala: 1.0, grande: true }, // Margem da água, 8% H
+	{ id: 'pedra-grande-2', x: 0.445, z: -0.06, rotY: -0.52, escala: 1.0, grande: true }, // Quina direita do terraço P3, 8% H
+	{ id: 'pedra-apoio-1', x: -0.455, z: 0.175, rotY: 1.1, escala: 0.64, grande: false }, // Borda esquerda da água
+	{ id: 'pedra-apoio-2', x: 0.37, z: 0.295, rotY: -0.65, escala: 0.66, grande: false }, // Frente-direita junto ao muro
+	{ id: 'pedra-apoio-3', x: -0.285, z: -0.055, rotY: 0.85, escala: 0.55, grande: false }, // Talude sob o Ipê
 ];
 
-/** Vegetação de apoio: massas baixas (arbustos e tufos >= 0,8% H), rica junto à trilha, calma nas bordas */
+/**
+ * Massas de vegetação agrupadas em domos largos (largura > altura, 100% dentro do vidro):
+ * - Mata escura de fundo em 3 alturas (fundo-esquerda e fundo-direita) fechando o fundo
+ * - Arbustos médios assentando o Ipê, a Casa do Mel e os muros de pedra
+ * - Tufos agrupados junto às margens da água e dos muros (nunca espalhados em tabuleiro)
+ */
 export const VEGETACAO_POS_FRAC: readonly {
-	tipo: 'arbusto' | 'tufo';
+	tipo: 'mata' | 'arbusto' | 'tufo';
 	x: number;
 	z: number;
 	rotY: number;
 	alturaFrac: number;
 	larguraFrac: number;
-	tom: 0 | 1 | 2;
+	tom: 0 | 1 | 2 | 3;
 }[] = [
-	// Assentando o Ipê (M1)
-	{ tipo: 'arbusto', x: -0.44, z: -0.28, rotY: 0.4, alturaFrac: 0.085, larguraFrac: 0.12, tom: 2 },
-	{ tipo: 'arbusto', x: -0.22, z: -0.29, rotY: 1.2, alturaFrac: 0.072, larguraFrac: 0.105, tom: 1 },
-	{ tipo: 'tufo', x: -0.42, z: -0.07, rotY: 0.7, alturaFrac: 0.036, larguraFrac: 0.055, tom: 0 },
-	// Acompanhando a trilha em S e as colmeias (sem obstruir a trilha nem cruzar colmeias)
-	{ tipo: 'tufo', x: -0.19, z: 0.27, rotY: 0.3, alturaFrac: 0.028, larguraFrac: 0.044, tom: 0 },
-	{ tipo: 'tufo', x: 0.025, z: 0.32, rotY: 1.4, alturaFrac: 0.026, larguraFrac: 0.042, tom: 1 },
-	{ tipo: 'tufo', x: -0.07, z: 0.12, rotY: 2.1, alturaFrac: 0.03, larguraFrac: 0.046, tom: 0 },
-	{ tipo: 'tufo', x: 0.17, z: 0.14, rotY: 0.9, alturaFrac: 0.032, larguraFrac: 0.048, tom: 1 },
-	{ tipo: 'tufo', x: -0.06, z: -0.15, rotY: 2.6, alturaFrac: 0.03, larguraFrac: 0.046, tom: 0 },
-	// Assentando a Casa do Mel (M3) e talude direito
-	{ tipo: 'arbusto', x: 0.17, z: -0.34, rotY: 0.5, alturaFrac: 0.078, larguraFrac: 0.11, tom: 2 },
-	{ tipo: 'arbusto', x: 0.43, z: 0.25, rotY: 1.7, alturaFrac: 0.065, larguraFrac: 0.095, tom: 1 },
-	{ tipo: 'tufo', x: 0.38, z: 0.05, rotY: 0.2, alturaFrac: 0.032, larguraFrac: 0.048, tom: 0 },
-	{ tipo: 'tufo', x: 0.28, z: -0.05, rotY: 1.9, alturaFrac: 0.026, larguraFrac: 0.042, tom: 1 },
+	// === MATA ESCURA DE FUNDO-ESQUERDA (3 alturas escalonadas: 10%, 16%, 21% H, domos largos!) ===
+	{ tipo: 'mata', x: -0.405, z: -0.295, rotY: 0.3, alturaFrac: 0.205, larguraFrac: 0.195, tom: 3 },
+	{ tipo: 'mata', x: -0.27, z: -0.305, rotY: 1.1, alturaFrac: 0.165, larguraFrac: 0.185, tom: 3 },
+	{ tipo: 'mata', x: -0.155, z: -0.315, rotY: 2.0, alturaFrac: 0.115, larguraFrac: 0.16, tom: 2 },
+	{ tipo: 'mata', x: -0.435, z: -0.185, rotY: 0.8, alturaFrac: 0.145, larguraFrac: 0.16, tom: 3 },
+	{ tipo: 'mata', x: -0.445, z: -0.075, rotY: 1.6, alturaFrac: 0.095, larguraFrac: 0.135, tom: 2 },
+
+	// === MATA ESCURA DE FUNDO-DIREITA / CENTRO-FUNDO (3 alturas atrás das colmeias altas e Casa) ===
+	{ tipo: 'mata', x: -0.045, z: -0.325, rotY: 0.5, alturaFrac: 0.155, larguraFrac: 0.145, tom: 3 },
+	{ tipo: 'mata', x: 0.095, z: -0.33, rotY: 1.4, alturaFrac: 0.13, larguraFrac: 0.145, tom: 3 },
+	{ tipo: 'mata', x: 0.235, z: -0.33, rotY: 2.2, alturaFrac: 0.14, larguraFrac: 0.145, tom: 3 },
+
+	// === ARBUSTOS MÉDIOS ASSENTANDO O IPÊ E O TALUDE ESQUERDO ===
+	{ tipo: 'arbusto', x: -0.23, z: -0.21, rotY: 0.6, alturaFrac: 0.088, larguraFrac: 0.135, tom: 1 },
+	{ tipo: 'arbusto', x: -0.16, z: -0.14, rotY: 1.5, alturaFrac: 0.062, larguraFrac: 0.105, tom: 0 },
+	{ tipo: 'arbusto', x: -0.39, z: -0.025, rotY: 2.3, alturaFrac: 0.068, larguraFrac: 0.115, tom: 1 },
+
+	// === ARBUSTOS MÉDIOS ASSENTANDO A CASA DO MEL E O PLATÔ DIREITO ===
+	{ tipo: 'arbusto', x: 0.45, z: 0.095, rotY: 0.4, alturaFrac: 0.082, larguraFrac: 0.12, tom: 1 },
+	{ tipo: 'arbusto', x: 0.445, z: 0.265, rotY: 1.8, alturaFrac: 0.068, larguraFrac: 0.11, tom: 0 },
+	{ tipo: 'arbusto', x: 0.46, z: -0.18, rotY: 0.9, alturaFrac: 0.086, larguraFrac: 0.11, tom: 2 },
+
+	// === TUFOS AGRUPADOS NAS MARGENS (grupos de 2, nunca salpicados uniformemente) ===
+	{ tipo: 'tufo', x: -0.185, z: 0.355, rotY: 0.3, alturaFrac: 0.036, larguraFrac: 0.058, tom: 0 },
+	{ tipo: 'tufo', x: -0.255, z: 0.25, rotY: 1.2, alturaFrac: 0.034, larguraFrac: 0.052, tom: 1 },
+	{ tipo: 'tufo', x: 0.275, z: 0.28, rotY: 0.7, alturaFrac: 0.04, larguraFrac: 0.064, tom: 0 },
+	{ tipo: 'tufo', x: 0.33, z: 0.325, rotY: 2.1, alturaFrac: 0.034, larguraFrac: 0.054, tom: 1 },
+	{ tipo: 'tufo', x: 0.225, z: 0.075, rotY: 1.7, alturaFrac: 0.038, larguraFrac: 0.058, tom: 0 },
 ];
 
 /**
- * Avalia o Z da polilinha monotonicamente crescente em X (curva 1 -> 2).
+ * Avalia o Z da curva P1 -> P2 (monotonicamente crescente em X).
  */
 export function avaliarZCurvaP1P2(xH: number): number {
 	const pts = CURVA_P1_P2_FRAC;
@@ -288,27 +363,28 @@ export function avaliarZCurvaP1P2(xH: number): number {
 }
 
 /**
- * Verifica se um ponto (xH, zH) está dentro do Patamar 3 (quadrante fundo-direita).
- * A curva P2->P3 desce em Z de -0,405 até +0,02 enquanto avança em X de +0,09 até +0,53.
+ * Verifica se (xH, zH) está dentro do Patamar 3 (platô alto fundo-direita + par de colmeias superior).
  */
 export function estaNoPatamar3Frac(xH: number, zH: number): boolean {
-	if (xH < 0.09 || zH > 0.02) return false;
+	if (xH < -0.1 || zH > -0.01) return false;
 	const pts = CURVA_P2_P3_FRAC;
-	// Para cada segmento onde zH está no intervalo [z0, z1], checa se xH >= x_curva(zH)
 	for (let i = 0; i < pts.length - 1; i++) {
 		const [x0, z0] = pts[i];
 		const [x1, z1] = pts[i + 1];
-		if (zH >= z0 && zH <= z1) {
+		const zMin = Math.min(z0, z1);
+		const zMax = Math.max(z0, z1);
+		if (zH >= zMin && zH <= zMax) {
 			const t = z1 === z0 ? 0 : (zH - z0) / (z1 - z0);
 			const xCurva = x0 + (x1 - x0) * t;
 			return xH >= xCurva;
 		}
 	}
+	// Acima do ponto mais alto em Z da curva (zH > -0.02 no canto direito)
 	return false;
 }
 
 /**
- * Retorna o número do patamar (1, 2 ou 3) em uma coordenada (x, z) em metros no espaço local da Vitrine.
+ * Retorna o patamar (1, 2 ou 3) em uma coordenada (x, z) em metros no espaço local da Vitrine.
  */
 export function patamarNoPonto(x: number, z: number): 1 | 2 | 3 {
 	const xH = x / H;
@@ -320,8 +396,7 @@ export function patamarNoPonto(x: number, z: number): 1 | 2 | 3 {
 }
 
 /**
- * Retorna a altura exata da superfície do terreno (em metros, acima do topo da base branca)
- * para assentar qualquer peça sem flutuar nem enterrar.
+ * Altura da superfície do terreno (em metros, acima do topo da base branca).
  */
 export function alturaTerreno(x: number, z: number): number {
 	const p = patamarNoPonto(x, z);

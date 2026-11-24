@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AGUA_BORDA_FRAC, AGUA_FUNDO_FRAC, H, PATAMARES, h } from '../medidas';
+import { AGUA_BOLSAO_FRAC, AGUA_FUNDO_FRAC, H, PATAMARES, h } from '../medidas';
 import { CORES_ID, PALETA_V0, criarMaterialNatureza, type ModoCor } from '../paleta';
 import { criarPrismaEstratificado, mesclarGeometrias, pintarConstante } from '../geometria-utils';
 
@@ -8,45 +8,43 @@ export interface OpcoesAgua {
 }
 
 /**
- * Água rasa de nascente no canto frente-esquerdo (~9,6% da planta),
- * em 2 degraus opacos à la Maya Lin (R08), sem teal e sem transparência artificial.
+ * Água rasa de nascente como LÂMINA REBAIXADA dentro do bolsão recortado no Patamar 1
+ * (canto frente-esquerdo, ~9,5% da planta), em 2 degraus opacos à la Maya Lin (R08).
+ * Alinhada rente ao corte do terreno (sem bloco azul saindo para fora): no corte do vidro
+ * lê-se uma faixa fina de água (2,6% H) descansando sobre o fundo de terra dos estratos!
  */
 export function criarAgua(opcoes: OpcoesAgua): THREE.Object3D {
 	const [aguaClaro, aguaMedio, aguaEscuro] = PALETA_V0.aguaNascente;
-	const [terraClaro] = PALETA_V0.terraCorte;
+	const folga = h(0.0006);
 
-	// Leve folga na borda externa do terreno (+0,0006 H) para destacar a lâmina de água no corte frontal/esquerdo
-	const eps = h(0.0008);
-	const bordaXZ: [number, number][] = AGUA_BORDA_FRAC.map(([x, z]) => [
-		x <= -0.529 ? x * H - eps : x * H,
-		z >= 0.404 ? z * H + eps : z * H,
+	// Recua 0,6 mm nas paredes internas encostadas no barranco do bolsão; rente ao corte externo (-0,53 / +0,405)
+	const bordaXZ: [number, number][] = AGUA_BOLSAO_FRAC.map(([x, z]) => [
+		x <= -0.529 ? x * H : x * H - folga,
+		z >= 0.404 ? z * H : z * H + folga,
 	]);
 	const fundoXZ: [number, number][] = AGUA_FUNDO_FRAC.map(([x, z]) => [
-		x <= -0.529 ? x * H - eps * 1.4 : x * H,
-		z >= 0.404 ? z * H + eps * 1.4 : z * H,
+		x <= -0.529 ? x * H + folga : x * H,
+		z >= 0.404 ? z * H - folga : z * H,
 	]);
 
-	// Degrau 1 (borda rasa: lâmina plana em y = Patamar 1 + 0,4% H, encostada no corte frontal/esquerdo)
-	const yTopo1 = PATAMARES.p1 + h(0.005);
+	// Degrau 1 (lâmina rasa rebaixada: repousa sobre o fundo de terra em 10,4% H até 13,2% H,
+	// ficando 2,8% H ABAIXO da grama do Patamar 1 em 16% H!)
 	const geoDegrau1 = criarPrismaEstratificado({
 		poligonoBaseXZ: bordaXZ,
-		yBase: PATAMARES.p1 - h(0.018),
+		yBase: PATAMARES.fundoAgua + folga,
 		camadas: [
-			{ yTopo: PATAMARES.p1 - h(0.004), corLateral: terraClaro },
-			{ yTopo: yTopo1, corLateral: aguaMedio },
+			{ yTopo: PATAMARES.aguaDegrau1, corLateral: aguaEscuro },
+			{ yTopo: PATAMARES.aguaSuperficie, corLateral: aguaMedio },
 		],
 		corTopo: aguaClaro,
 		corBase: aguaEscuro,
 	});
 
-	// Degrau 2 (miolo levemente mais profundo, 1 lâmina recuada para leitura batimétrica opaca)
+	// Degrau 2 (miolo batimétrico opaco levemente mais escuro no canto frente-esquerdo)
 	const geoDegrau2 = criarPrismaEstratificado({
 		poligonoBaseXZ: fundoXZ,
-		yBase: PATAMARES.p1 - h(0.032),
-		camadas: [
-			{ yTopo: PATAMARES.p1 - h(0.01), corLateral: aguaEscuro },
-			{ yTopo: yTopo1 + h(0.0025), corLateral: aguaEscuro },
-		],
+		yBase: PATAMARES.aguaSuperficie + folga,
+		camadas: [{ yTopo: PATAMARES.aguaSuperficie + h(0.0022), corLateral: aguaMedio }],
 		corTopo: aguaMedio,
 		corBase: aguaEscuro,
 	});

@@ -19,9 +19,10 @@ export const PALETA_V0 = {
 export const CORES_PALCO = {
 	fundo: '#FAFAF8',
 	piso: '#F5F3EE',
-	baseBranca: '#FBF9F4',
-	basePlaqueta: '#E6E0D4',
+	baseBranca: '#FDFCF9', // branco quente de galeria (L >= 0,90 na frente sob a luz oficial)
+	basePlaqueta: '#E9E4D9',
 	basePlaquetaLetra: '#7A756B',
+	casaCaiada: '#F2EEE4', // reboco caiado quase branco da Casa do Mel (R03)
 	vidroPainel: '#EEF4F6',
 	vidroAresta: '#98ACB6',
 	vidroArestaCinza: '#9DA2A6',
@@ -129,18 +130,18 @@ export function criarMaterialLuzJanela(modoCor: ModoCor): THREE.Material {
 	}
 	if (modoCor === 'cinza') {
 		return new THREE.MeshStandardMaterial({
-			color: '#E8E8E4',
+			color: '#E6E6E0',
 			emissive: '#D8D8D2',
-			emissiveIntensity: 0.35,
-			roughness: 0.6,
+			emissiveIntensity: 0.18,
+			roughness: 0.65,
 			metalness: 0.0,
 		});
 	}
 	return new THREE.MeshStandardMaterial({
 		color: PALETA_V0.luz,
-		emissive: '#FFE8A3',
-		emissiveIntensity: 0.45,
-		roughness: 0.55,
+		emissive: '#FFEBB3',
+		emissiveIntensity: 0.28,
+		roughness: 0.6,
 		metalness: 0.0,
 	});
 }

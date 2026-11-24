@@ -24,8 +24,8 @@ export function criarPrngLocal(semente: string | number): () => number {
 	};
 }
 
-/** Direção normalizada do sol oficial da cena (visitante em +Z, sol atrás e à direita) */
-export const DIRECAO_SOL = new THREE.Vector3(0.55, 0.78, 0.3).normalize();
+/** Direção normalizada do sol oficial (azimute 38° à direita do visitante em +Z, elevação 45°) */
+export const DIRECAO_SOL = new THREE.Vector3(0.435, 0.707, 0.557).normalize();
 
 /**
  * Converte uma geometria para não-indexada, computa normais planas por face

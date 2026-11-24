@@ -118,15 +118,15 @@ export function calcularPoseCamera(nome: NomeCamera, ctx: ContextoCamera): PoseC
 		return { posicao: pos, alvo, fov };
 	}
 
-	// 2) Aproximação (padrão): Vitrine + base + Passaporte inteiros com 5 a 8% de margem (alvo ~6,5% sup e inf)
-	// Em retrato (390x844): enquadramento próprio — Vitrine inteira na largura, passaporte visível, sem corte lateral.
+	// 2) Aproximação (padrão): Vitrine + base + Passaporte inteiros com margem vertical de ~5% em 1440×900;
+	// em 390×844 retrato: usa ~92% da largura sem corte lateral e sobe o conjunto para o centro óptico!
 	if (nome === 'aproximacao') {
 		const fov = retrato ? 38 : 35;
 		const az = ctx.giroGraus + arrAz;
 		const el = Math.max(4, Math.min(48, 18 + arrEl));
 		const dir = vetorDirecaoEsferica(az, el);
-		const fillX = retrato ? 0.86 : 0.88;
-		const fillY = retrato ? 0.85 : 0.88;
+		const fillX = retrato ? 0.92 : 0.9;
+		const fillY = retrato ? 0.88 : 0.9; // 5% margem superior e 5% inferior em 1440×900!
 		const { alvo, distancia } = calcularDistanciaEnquadramento(
 			ctx.caixaVitrineComPassaporte,
 			dir,
@@ -135,12 +135,15 @@ export function calcularPoseCamera(nome: NomeCamera, ctx: ContextoCamera): PoseC
 			fillX,
 			fillY,
 		);
-		// Compensa leve deslocamento óptico vertical da perspectiva em 18° para equilibrar margens topo/base
-		if (!retrato) {
-			alvo.y -= 0.045 * H;
+		if (retrato) {
+			// Sobe o conjunto para o centro óptico em 390×844 (abaixando levemente o alvo no mundo)
+			alvo.y -= 0.14 * H;
+		} else {
+			// Equilibra margem superior e inferior (~45 px cada) compensando perspectiva a 18°
+			alvo.y -= 0.025 * H;
 		}
 		return {
-			posicao: alvo.clone().addScaledVector(dir, distancia * (retrato ? 1.0 : 0.96)),
+			posicao: alvo.clone().addScaledVector(dir, distancia * (retrato ? 0.98 : 0.975)),
 			alvo,
 			fov,
 		};

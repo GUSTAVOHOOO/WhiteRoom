@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ABRIGO, CHANFRO_FABRICADO, h } from '../medidas';
 import {
 	CORES_ID,
+	CORES_PALCO,
 	PALETA_V0,
 	criarMaterialFabricado,
 	criarMaterialLuzJanela,
@@ -75,12 +76,12 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 	const yCorpoBase = hPilar + ABRIGO.lajeAltura + folga;
 	const hCorpo = ABRIGO.corpoAltura - folga;
 
-	// Bloco principal caiado (#d8d0c1) — ocupa os 70% direitos
+	// Bloco principal caiado quase branco (R03 Casa do Mel limpa, nunca cinza!) — ocupa os 72% direitos
 	const wBranco = wCorpo * 0.72;
 	const xBranco = wCorpo * 0.14;
 	const corpoBranco = pintarConstante(
 		criarCaixaChanfrada(wBranco, hCorpo, dCorpo, c),
-		cor(pedraClaro),
+		cor(CORES_PALCO.casaCaiada),
 	);
 	transformarGeometria(corpoBranco, { pos: [xBranco, yCorpoBase + hCorpo * 0.5, 0] });
 	partes.push(corpoBranco);
@@ -192,7 +193,7 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 
 	const cobertura = pintarConstante(
 		criarCaixaChanfrada(ABRIGO.larguraTotal, ABRIGO.telhadoEspessura, ABRIGO.profundidadeTotal, h(0.0035)),
-		cor(pedraEscuro),
+		cor(pedraMedio),
 	);
 	transformarGeometria(cobertura, {
 		pos: [0, yTelhadoCentro + ABRIGO.telhadoEspessura * 0.5, 0],
@@ -235,11 +236,11 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 	meshJanela.receiveShadow = false;
 	grupo.add(meshJanela);
 
-	// Salva posição relativa da janela em userData para a PointLight da cena
+	// Salva posição relativa da janela em userData para o halo curto da PointLight (rente ao peitoril)
 	grupo.userData.posJanelaLocal = new THREE.Vector3(
 		xBranco,
 		(yJanela - boxEst.min.y) * escalaY,
-		zFachada + h(0.04),
+		zFachada + h(0.025),
 	);
 
 	return grupo;

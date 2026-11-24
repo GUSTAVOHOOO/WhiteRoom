@@ -16,7 +16,7 @@ import {
 } from './vitrine';
 import { criarLuzEPalco } from './luz';
 import { calcularPoseCamera, type ContextoCamera, type NomeCamera } from './camera';
-import { amostrarCentroTrilha } from './pecas/trilha';
+import { amostrarCentroTrilha, amostrarSecoesTrilha } from './pecas/trilha';
 
 export interface EstadoA3 {
 	cam: NomeCamera;
@@ -45,6 +45,17 @@ export interface ApiJanelaA3 {
 	};
 	obterEstatisticas(): Record<string, unknown>;
 	obterPontosTrilhaProjetados(): { x: number; y: number; dentroTela: boolean }[];
+	obterSecoesTrilhaProjetadas(numSecoes?: number): {
+		t: number;
+		esquerda: { x: number; y: number; dentroTela: boolean };
+		centro: { x: number; y: number; dentroTela: boolean };
+		direita: { x: number; y: number; dentroTela: boolean };
+	}[];
+	obterPontosAmostraCor(): {
+		capaPassaporte: { x: number; y: number }[];
+		baseFrente: { x: number; y: number }[];
+		baseTopo: { x: number; y: number }[];
+	};
 	obterCaixaVitrineProjetada(): {
 		alturaHPx: number;
 		vitrinePx: { minX: number; maxX: number; minY: number; maxY: number; largura: number; altura: number };
@@ -631,6 +642,52 @@ export function iniciarControladorA3(elementos: {
 				const mundo = p.clone().applyMatrix4(vitrineRef!.conjuntoVitrine.matrixWorld);
 				return projetarPonto(mundo);
 			});
+		},
+		obterSecoesTrilhaProjetadas(numSecoes = 48) {
+			if (!vitrineRef) return [];
+			const secoes = amostrarSecoesTrilha(numSecoes);
+			vitrineRef.conjuntoVitrine.updateMatrixWorld(true);
+			const m = vitrineRef.conjuntoVitrine.matrixWorld;
+			return secoes.map((s) => ({
+				t: s.t,
+				esquerda: projetarPonto(s.esquerda.clone().applyMatrix4(m)),
+				centro: projetarPonto(s.centro.clone().applyMatrix4(m)),
+				direita: projetarPonto(s.direita.clone().applyMatrix4(m)),
+			}));
+		},
+		obterPontosAmostraCor() {
+			if (!vitrineRef) return { capaPassaporte: [], baseFrente: [], baseTopo: [] };
+			vitrineRef.raiz.updateMatrixWorld(true);
+			const mPass = vitrineRef.passaporteObjeto.matrixWorld;
+			// Pontos em área limpa verde-mata #27553b da capa frontal (abaixo dos subtítulos, centro-direita acima do selo)
+			const ptsCapaLocais = [
+				new THREE.Vector3(0.055 * H, -0.022 * H, 0.036 * H),
+				new THREE.Vector3(0.068 * H, 0.015 * H, 0.037 * H),
+				new THREE.Vector3(0.052 * H, 0.055 * H, 0.035 * H),
+				new THREE.Vector3(0.048 * H, -0.055 * H, 0.034 * H),
+				new THREE.Vector3(-0.042 * H, -0.058 * H, 0.025 * H),
+			];
+			const capaPassaporte = ptsCapaLocais.map((p) => {
+				const pr = projetarPonto(p.clone().applyMatrix4(mPass));
+				return { x: pr.x, y: pr.y };
+			});
+
+			// Pontos na face frontal (+Z) da base branca (longe da plaqueta central)
+			const zBaseFrente = VITRINE.baseProfundidade * 0.5;
+			const yBaseMeio = vitrineRef.yTopoBase - VITRINE.baseAltura * 0.5;
+			const baseFrente = [-0.42, -0.32, 0.32, 0.42].map((xf) => {
+				const pr = projetarPonto(new THREE.Vector3(xf * H, yBaseMeio, zBaseFrente));
+				return { x: pr.x, y: pr.y };
+			});
+
+			// Pontos no topo exposto da aba frontal da base branca (entre o vidro e a borda frontal)
+			const zAbaFrente = VITRINE.meiaProfundidadeVidro + (VITRINE.baseProfundidade * 0.5 - VITRINE.meiaProfundidadeVidro) * 0.55;
+			const baseTopo = [-0.42, -0.25, 0.25, 0.42].map((xf) => {
+				const pr = projetarPonto(new THREE.Vector3(xf * H, vitrineRef!.yTopoBase, zAbaFrente));
+				return { x: pr.x, y: pr.y };
+			});
+
+			return { capaPassaporte, baseFrente, baseTopo };
 		},
 		obterCaixaVitrineProjetada() {
 			camera.updateMatrixWorld(true);

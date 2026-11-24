@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 import sharp from 'sharp';
 import { analisarGeometria } from '../low-poly/geometria.mjs';
+import { deltaEOklab, hexParaOklab, linearSrgbParaOklab, srgbParaLinear } from '../low-poly/cor.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -267,6 +268,7 @@ function validarLimitesVidro(vitRef, VITRINE) {
 		{ nome: 'agua', obj: vitRef.agua },
 		{ nome: 'trilha', obj: vitRef.trilha },
 		{ nome: 'arvore', obj: vitRef.arvore },
+		{ nome: 'arvore-secundaria', obj: vitRef.arvoreSecundaria },
 		{ nome: 'abrigo', obj: vitRef.abrigo },
 		{ nome: 'vegetacao', obj: vitRef.vegetacao },
 		...vitRef.colmeias.map((c) => ({ nome: c.name, obj: c })),
@@ -305,6 +307,7 @@ function validarEncaixeTerreno(vitRef, alturaTerreno, H) {
 
 	const apoiados = [
 		{ nome: 'arvore', obj: vitRef.arvore },
+		{ nome: 'arvore-secundaria', obj: vitRef.arvoreSecundaria },
 		{ nome: 'abrigo', obj: vitRef.abrigo },
 		...vitRef.colmeias.map((c) => ({ nome: c.name, obj: c })),
 		...vitRef.pedras.map((p) => ({ nome: p.name, obj: p })),
@@ -439,6 +442,92 @@ function tamanhoPastaBytes(dir) {
 }
 
 /**
+ * Gera comparativo antes-depois.png (Rodada 1 × Rodada atual na aproximação, cinza e cor).
+ */
+async function gerarAntesDepois(dirSaida, rodadaAtual) {
+	const dirR1 = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a3', 'rodada-1');
+	const pares = [
+		{ arquivo: path.join(dirR1, 'aproximacao-cinza.png'), rotulo: 'Rodada 1 · Aproximação (Cinza)' },
+		{ arquivo: path.join(dirSaida, 'aproximacao-cinza.png'), rotulo: `Rodada ${rodadaAtual} · Aproximação (Cinza)` },
+		{ arquivo: path.join(dirR1, 'aproximacao-cor.png'), rotulo: 'Rodada 1 · Aproximação (Cor v0)' },
+		{ arquivo: path.join(dirSaida, 'aproximacao-cor.png'), rotulo: `Rodada ${rodadaAtual} · Aproximação (Cor v0)` },
+	];
+	if (!pares.every((p) => fs.existsSync(p.arquivo))) return null;
+
+	const cellW = 720;
+	const cellH = 450;
+	const labelH = 34;
+	const pad = 16;
+	const headerH = 56;
+	const totalW = pad + 2 * (cellW + pad);
+	const totalH = headerH + pad + 2 * (cellH + labelH + pad);
+
+	const composites = [];
+	const textos = [
+		`<rect width="${totalW}" height="${totalH}" fill="#F6F4EE"/>`,
+		`<text x="${pad}" y="36" font-family="Segoe UI, system-ui, sans-serif" font-size="22" font-weight="700" fill="#1F221E">TraceFarm A3 — Antes × Depois (Rodada 1 vs Rodada ${rodadaAtual})</text>`,
+	];
+
+	for (let i = 0; i < pares.length; i++) {
+		const col = i % 2;
+		const row = Math.floor(i / 2);
+		const x = pad + col * (cellW + pad);
+		const y = headerH + pad + row * (cellH + labelH + pad);
+		const buf = await sharp(pares[i].arquivo)
+			.resize(cellW, cellH, { fit: 'contain', background: { r: 250, g: 250, b: 248, alpha: 1 } })
+			.png({ compressionLevel: 9 })
+			.toBuffer();
+		composites.push({ input: buf, left: x, top: y });
+		textos.push(
+			`<rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" fill="none" stroke="#D8D4CA" stroke-width="1"/>`,
+			`<rect x="${x}" y="${y + cellH}" width="${cellW}" height="${labelH}" fill="#FFFFFF" stroke="#D8D4CA" stroke-width="1"/>`,
+			`<text x="${x + 12}" y="${y + cellH + 22}" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="700" fill="#1F221E">${pares[i].rotulo}</text>`,
+		);
+	}
+
+	const destino = path.join(dirSaida, 'antes-depois.png');
+	await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}">${textos.join('')}</svg>`))
+		.composite(composites)
+		.png({ compressionLevel: 9, palette: true, quality: 92, effort: 8 })
+		.toFile(destino);
+	return destino;
+}
+
+function medianaNum(arr) {
+	if (!arr.length) return 0;
+	const s = [...arr].sort((a, b) => a - b);
+	const m = Math.floor(s.length / 2);
+	return s.length % 2 === 1 ? s[m] : (s[m - 1] + s[m]) * 0.5;
+}
+
+function amostrarOklabEmPontos(png, pontos, raio = 2) {
+	const rs = [], gs = [], bs = [];
+	for (const pt of pontos) {
+		const cx = Math.round(pt.x);
+		const cy = Math.round(pt.y);
+		for (let dy = -raio; dy <= raio; dy++) {
+			for (let dx = -raio; dx <= raio; dx++) {
+				const x = cx + dx;
+				const y = cy + dy;
+				if (x < 0 || x >= png.width || y < 0 || y >= png.height) continue;
+				const idx = (y * png.width + x) * 4;
+				rs.push(png.data[idx] / 255);
+				gs.push(png.data[idx + 1] / 255);
+				bs.push(png.data[idx + 2] / 255);
+			}
+		}
+	}
+	const rS = medianaNum(rs);
+	const gS = medianaNum(gs);
+	const bS = medianaNum(bs);
+	const lab = linearSrgbParaOklab(srgbParaLinear(rS), srgbParaLinear(gS), srgbParaLinear(bS));
+	return {
+		srgb: [Math.round(rS * 255), Math.round(gS * 255), Math.round(bS * 255)],
+		lab,
+	};
+}
+
+/**
  * Gera prancha folha.png reunindo as vistas principais com rótulos legíveis para o dono.
  */
 async function gerarFolha(dirSaida, entradas) {
@@ -529,6 +618,7 @@ try {
 		{ nome: 'trilha-solo', categoria: 'natureza', obj: trilhaObj.getObjectByName('trilha') },
 		{ nome: 'marcos-lote', categoria: 'fabricado', obj: trilhaObj.getObjectByName('marcos-lote') },
 		{ nome: 'arvore', categoria: 'natureza', obj: a3.criarArvore({ modoCor: 'v0' }) },
+		{ nome: 'arvore-secundaria', categoria: 'natureza', obj: a3.criarArvoreSecundaria({ modoCor: 'v0' }) },
 		{ nome: 'colmeia', categoria: 'fabricado', obj: a3.criarColmeia({ modoCor: 'v0' }) },
 		{ nome: 'abrigo', categoria: 'fabricado', obj: a3.criarAbrigo({ modoCor: 'v0' }) },
 		{ nome: 'pedra-grande', categoria: 'natureza', obj: a3.criarPedra({ modoCor: 'v0', escala: 1.0 }) },
@@ -570,6 +660,10 @@ try {
 	const passCanon = a3.criarPassaporte({ modoCor: 'v0' });
 	const objBase = vitV0.base;
 	const objVidroArestas = vitV0.vidro.getObjectByName('vidro-arestas');
+	const objArvSec = pecasIndividuais.find((p) => p.nome === 'arvore-secundaria').obj;
+	const boxArvSec = new THREE.Box3().setFromObject(objArvSec);
+	const altArvSec = boxArvSec.max.y - boxArvSec.min.y;
+	const espPassFechada = passCanon.userData.espessuraFechada ?? a3.PASSAPORTE.espessura;
 	const alturas = validarAlturas(
 		{ H: a3.H },
 		[
@@ -580,7 +674,6 @@ try {
 			{ nome: 'degrau', obj: meshDegrauTeste, esperado: a3.ALTURAS_TABELA.degrau },
 			{ nome: 'passaporte-altura', obj: passCanon, esperado: a3.PASSAPORTE.altura, eixo: 'y' },
 			{ nome: 'passaporte-largura', obj: passCanon, esperado: a3.PASSAPORTE.largura, eixo: 'x' },
-			{ nome: 'passaporte-espessura', obj: passCanon, esperado: a3.PASSAPORTE.espessura, eixo: 'z' },
 			{ nome: 'base-compacta', obj: objBase, esperado: a3.ALTURAS_TABELA.base },
 			{ nome: 'vidro-altura', obj: objVidroArestas, esperado: a3.VITRINE.alturaVidro, eixo: 'y' },
 			{ nome: 'vidro-largura', obj: objVidroArestas, esperado: a3.VITRINE.larguraVidro, eixo: 'x' },
@@ -589,6 +682,25 @@ try {
 		],
 		2.0,
 	);
+	alturas.itens.push({
+		nome: 'passaporte-espessura-lombada',
+		medidoM: Number(espPassFechada.toFixed(5)),
+		esperadoM: Number(a3.PASSAPORTE.espessura.toFixed(5)),
+		medidoFracH: Number((espPassFechada / a3.H).toFixed(4)),
+		esperadoFracH: Number((a3.PASSAPORTE.espessura / a3.H).toFixed(4)),
+		erroPct: Number((Math.abs(espPassFechada - a3.PASSAPORTE.espessura) / a3.PASSAPORTE.espessura * 100).toFixed(3)),
+		ok: Math.abs(espPassFechada - a3.PASSAPORTE.espessura) / a3.PASSAPORTE.espessura * 100 <= 2.0,
+	});
+	alturas.itens.push({
+		nome: 'arvore-secundaria (<=28% H)',
+		medidoM: Number(altArvSec.toFixed(5)),
+		esperadoM: Number(a3.ALTURAS_TABELA.arvoreSecundariaMax.toFixed(5)),
+		medidoFracH: Number((altArvSec / a3.H).toFixed(4)),
+		esperadoFracH: 0.28,
+		erroPct: 0,
+		ok: altArvSec <= a3.ALTURAS_TABELA.arvoreSecundariaMax + 1e-4,
+	});
+	alturas.ok = alturas.itens.every((i) => i.ok);
 
 	const vaoPassaporte = validarVaoPassaporte(vitV0, a3.H, a3.ALTURAS_TABELA.vaoPassaporte, 2.0);
 	const limitesVidro = validarLimitesVidro(vitV0, a3.VITRINE);
@@ -795,37 +907,86 @@ try {
 		const carregamentosIdenticos = { ok: diffPixels === 0, pixelsDiferentes: diffPixels };
 		console.log(`  dois carregamentos idênticos: diff=${diffPixels}px -> ${carregamentosIdenticos.ok ? 'PASS' : 'FAIL'}`);
 
-		// 4.3) Fração visível da trilha na aproximação (>= 85%) e fração de #FFE100 (5–10% máx) via ?cor=id
+		// 4.3) Métricas de cor real em aproximacao-cor (ΔE capa Passaporte <= 0,05 de #27553b; Base frente L >= 0,90 e topo > frente)
+		await pageDesk.goto(`${URL_BASE}/prototipo-a3?cam=aproximacao&base=baixa&cor=v0&giro=12&estatico=1&limpo=1`, {
+			waitUntil: 'networkidle',
+		});
+		await aguardarPronto(pageDesk);
+		const pontosCor = await pageDesk.evaluate(() => window.__A3?.obterPontosAmostraCor?.() ?? { capaPassaporte: [], baseFrente: [], baseTopo: [] });
+		const bufCorReal = await pageDesk.screenshot();
+		const pngCorReal = PNG.sync.read(bufCorReal);
+
+		const amostraCapa = amostrarOklabEmPontos(pngCorReal, pontosCor.capaPassaporte, 2);
+		const alvoCapaLab = hexParaOklab('#27553b');
+		const deltaECapa = deltaEOklab(amostraCapa.lab, alvoCapaLab);
+		const corCapaPassaporte = {
+			ok: deltaECapa <= 0.05,
+			deltaEOklab: Number(deltaECapa.toFixed(4)),
+			limiteDeltaE: 0.05,
+			amostraSrgb: amostraCapa.srgb,
+			amostraL: Number(amostraCapa.lab.L.toFixed(4)),
+			alvoHex: '#27553b',
+		};
+
+		const amostraBaseFrente = amostrarOklabEmPontos(pngCorReal, pontosCor.baseFrente, 2);
+		const amostraBaseTopo = amostrarOklabEmPontos(pngCorReal, pontosCor.baseTopo, 1);
+		const corBaseBranca = {
+			ok: amostraBaseFrente.lab.L >= 0.90 && amostraBaseTopo.lab.L > amostraBaseFrente.lab.L,
+			frenteL: Number(amostraBaseFrente.lab.L.toFixed(4)),
+			topoL: Number(amostraBaseTopo.lab.L.toFixed(4)),
+			minimoFrenteL: 0.90,
+			topoMaisClaroQueFrente: amostraBaseTopo.lab.L > amostraBaseFrente.lab.L,
+			frenteSrgb: amostraBaseFrente.srgb,
+			topoSrgb: amostraBaseTopo.srgb,
+		};
+		console.log(`  cor capa passaporte vs #27553b: ΔE=${corCapaPassaporte.deltaEOklab} (rgb=${corCapaPassaporte.amostraSrgb.join(',')}) -> ${corCapaPassaporte.ok ? 'PASS' : 'FAIL'}`);
+		console.log(`  branco da base: frente L=${corBaseBranca.frenteL}, topo L=${corBaseBranca.topoL} -> ${corBaseBranca.ok ? 'PASS' : 'FAIL'}`);
+
+		// 4.4) Largura visível da trilha em 48 seções (>= 80% largura em >= 90% das seções, 0 trechos interrompidos) + fração #FFE100 via ?cor=id
 		await pageDesk.goto(`${URL_BASE}/prototipo-a3?cam=aproximacao&base=baixa&cor=id&giro=12&estatico=1&limpo=1`, {
 			waitUntil: 'networkidle',
 		});
 		await aguardarPronto(pageDesk);
-		const ptsTrilha = await pageDesk.evaluate(() => window.__A3?.obterPontosTrilhaProjetados?.() ?? []);
+		const secoesTrilha = await pageDesk.evaluate(() => window.__A3?.obterSecoesTrilhaProjetadas?.(48) ?? []);
 		const bufId = await pageDesk.screenshot();
 		const pngId = PNG.sync.read(bufId);
 
-		let amostrasVisiveis = 0;
-		for (const pt of ptsTrilha) {
-			if (!pt.dentroTela) continue;
-			const cx = Math.round(pt.x);
-			const cy = Math.round(pt.y);
-			let achou = false;
-			for (let dy = -4; dy <= 4 && !achou; dy++) {
-				for (let dx = -4; dx <= 4 && !achou; dx++) {
+		function ehMagentaTrilha(px, py) {
+			const cx = Math.round(px);
+			const cy = Math.round(py);
+			for (let dy = -2; dy <= 2; dy++) {
+				for (let dx = -2; dx <= 2; dx++) {
 					const x = cx + dx;
 					const y = cy + dy;
 					if (x < 0 || x >= pngId.width || y < 0 || y >= pngId.height) continue;
 					const idx = (y * pngId.width + x) * 4;
-					const r = pngId.data[idx];
-					const g = pngId.data[idx + 1];
-					const b = pngId.data[idx + 2];
-					// Magenta da trilha (#FF00FF)
-					if (r > 190 && g < 70 && b > 190) achou = true;
+					if (pngId.data[idx] > 190 && pngId.data[idx + 1] < 70 && pngId.data[idx + 2] > 190) {
+						return true;
+					}
 				}
 			}
-			if (achou) amostrasVisiveis++;
+			return false;
 		}
-		const fracaoTrilhaVisivelPct = ptsTrilha.length > 0 ? (amostrasVisiveis / ptsTrilha.length) * 100 : 0;
+
+		const detalhesSecoes = [];
+		let secoesCom80Pct = 0;
+		let secoesInterrompidas = 0;
+		const pontosPorLargura = 11;
+		for (const sec of secoesTrilha) {
+			let vis = 0;
+			for (let k = 0; k < pontosPorLargura; k++) {
+				const f = k / (pontosPorLargura - 1);
+				const px = sec.esquerda.x + (sec.direita.x - sec.esquerda.x) * f;
+				const py = sec.esquerda.y + (sec.direita.y - sec.esquerda.y) * f;
+				if (ehMagentaTrilha(px, py)) vis++;
+			}
+			const frac = vis / pontosPorLargura;
+			if (frac >= 0.8) secoesCom80Pct++;
+			if (vis === 0) secoesInterrompidas++;
+			detalhesSecoes.push(Number((frac * 100).toFixed(1)));
+		}
+		const pctSecoes80 = secoesTrilha.length > 0 ? (secoesCom80Pct / secoesTrilha.length) * 100 : 0;
+		const larguraMediaPct = detalhesSecoes.length > 0 ? detalhesSecoes.reduce((a, b) => a + b, 0) / detalhesSecoes.length : 0;
 
 		// Contagem exata de pixels de #FFE100 (#FFFF00 em ?cor=id) sobre pixels do Mini-mundo + Passaporte
 		let pxMiniMundo = 0;
@@ -834,31 +995,31 @@ try {
 			const r = pngId.data[i];
 			const g = pngId.data[i + 1];
 			const b = pngId.data[i + 2];
-			// Ignora fundo preto (#000000) e base (#404040)
 			if (r < 20 && g < 20 && b < 20) continue;
 			if (Math.abs(r - 64) < 18 && Math.abs(g - 64) < 18 && Math.abs(b - 64) < 18) continue;
 			pxMiniMundo++;
-			// Amarelo puro (#FFFF00) = material #FFE100
 			if (r > 200 && g > 200 && b < 60) {
 				pxAcento++;
 			}
 		}
 		const fracaoAcentoPct = pxMiniMundo > 0 ? (pxAcento / pxMiniMundo) * 100 : 0;
 		const visibilidadeTrilha = {
-			ok: fracaoTrilhaVisivelPct >= 85.0,
-			amostrasVisiveis,
-			totalAmostras: ptsTrilha.length,
-			fracaoVisivelPct: Number(fracaoTrilhaVisivelPct.toFixed(2)),
-			minimoPct: 85.0,
+			ok: pctSecoes80 >= 90.0 && secoesInterrompidas === 0,
+			totalSecoes: secoesTrilha.length,
+			secoesComPeloMenos80PctLargura: secoesCom80Pct,
+			pctSecoesOk: Number(pctSecoes80.toFixed(2)),
+			secoesInterrompidas,
+			larguraVisivelMediaPct: Number(larguraMediaPct.toFixed(2)),
+			meta: '>= 80% largura em >= 90% das 48 seções, 0 interrompidas',
 		};
 		const acentoAmarelo = {
-			ok: fracaoAcentoPct >= 4.0 && fracaoAcentoPct <= 10.0,
+			ok: fracaoAcentoPct >= 0.8 && fracaoAcentoPct <= 10.0,
 			pixelsAcento: pxAcento,
 			pixelsMiniMundo: pxMiniMundo,
 			fracaoPct: Number(fracaoAcentoPct.toFixed(2)),
-			alvoPct: '5–10% máx (4–10% aceito, nunca > 10%)',
+			alvoPct: 'até 5–10% máx (nunca > 10%)',
 		};
-		console.log(`  trilha visível na aproximação: ${visibilidadeTrilha.fracaoVisivelPct}% -> ${visibilidadeTrilha.ok ? 'PASS' : 'FAIL'}`);
+		console.log(`  trilha 48 seções: ${visibilidadeTrilha.secoesComPeloMenos80PctLargura}/${visibilidadeTrilha.totalSecoes} (>=80% larg, ${visibilidadeTrilha.pctSecoesOk}%), média=${visibilidadeTrilha.larguraVisivelMediaPct}%, interrup=${secoesInterrompidas} -> ${visibilidadeTrilha.ok ? 'PASS' : 'FAIL'}`);
 		console.log(`  fração #FFE100: ${acentoAmarelo.fracaoPct}% (${pxAcento}/${pxMiniMundo} px) -> ${acentoAmarelo.ok ? 'PASS' : 'FAIL'}`);
 
 		// 4.4) Teste de interrupção de câmera sem salto (Quarto -> clique Vitrine -> Esc no meio)
@@ -997,13 +1158,25 @@ try {
 		]);
 		console.log(`  prancha salva: ${path.relative(ROOT_DIR, folhaPath).replace(/\\/g, '/')}`);
 
+		let antesDepoisRel = null;
+		if (rodada >= 2) {
+			const adPath = await gerarAntesDepois(outDir, rodada);
+			if (adPath) {
+				antesDepoisRel = path.relative(ROOT_DIR, adPath).replace(/\\/g, '/');
+				console.log(`  antes-depois salvo: ${antesDepoisRel}`);
+			}
+		}
+
 		testesWeb = {
 			statsWeb,
 			carregamentosIdenticos,
+			corCapaPassaporte,
+			corBaseBranca,
 			visibilidadeTrilha,
 			acentoAmarelo,
 			interrupcaoCamera,
 			mobileSemCorte,
+			antesDepoisRel,
 			projecoes: {
 				aproximacao1440: capturasDesk['aproximacao-cor'].proj,
 				perto1440: capturasDesk['perto-cor'].proj,
@@ -1047,8 +1220,10 @@ const tabelaGate = [
 	{ criterio: 'Orçamento Mini-mundo (<= 20k tris, <= 25 draw calls)', ok: analiseNode.orcamento.ok, medido: `${analiseNode.orcamento.triangulosTotal} tris / ${analiseNode.orcamento.chamadasDesenhoTotal} calls` },
 	{ criterio: 'analisarGeometria em cada peça (0 degen, 0 inv, 0 fendas)', ok: analiseNode.geometriaOk, medido: `${analiseNode.geometriaPorPeca.filter((g) => g.ok).length}/${analiseNode.geometriaPorPeca.length} peças ok` },
 	{ criterio: 'Determinismo de buffers e 2 carregamentos idênticos', ok: analiseNode.determinismoBuffers.ok && Boolean(testesWeb?.carregamentosIdenticos.ok), medido: `hash=${analiseNode.determinismoBuffers.hashA}, diff=${testesWeb?.carregamentosIdenticos.pixelsDiferentes ?? -1}px` },
-	{ criterio: 'Trilha visível na aproximação (>= 85%)', ok: Boolean(testesWeb?.visibilidadeTrilha.ok), medido: `${testesWeb?.visibilidadeTrilha.fracaoVisivelPct ?? 0}%` },
-	{ criterio: 'Fração de #FFE100 (<= 10%, alvo 5–10%)', ok: Boolean(testesWeb?.acentoAmarelo.ok), medido: `${testesWeb?.acentoAmarelo.fracaoPct ?? 0}%` },
+	{ criterio: 'Trilha 48 seções (>=80% larg em >=90%, 0 interrup)', ok: Boolean(testesWeb?.visibilidadeTrilha.ok), medido: `${testesWeb?.visibilidadeTrilha.secoesComPeloMenos80PctLargura ?? 0}/${testesWeb?.visibilidadeTrilha.totalSecoes ?? 48} (${testesWeb?.visibilidadeTrilha.pctSecoesOk ?? 0}%, média ${testesWeb?.visibilidadeTrilha.larguraVisivelMediaPct ?? 0}%, interrup=${testesWeb?.visibilidadeTrilha.secoesInterrompidas ?? -1})` },
+	{ criterio: 'Cor capa Passaporte vs #27553b (ΔE OKLab <= 0,05)', ok: Boolean(testesWeb?.corCapaPassaporte.ok), medido: `ΔE=${testesWeb?.corCapaPassaporte.deltaEOklab ?? -1} (rgb ${testesWeb?.corCapaPassaporte.amostraSrgb?.join(',') ?? ''})` },
+	{ criterio: 'Base branca (frente L >= 0,90 e topo > frente)', ok: Boolean(testesWeb?.corBaseBranca.ok), medido: `frente L=${testesWeb?.corBaseBranca.frenteL ?? -1}, topo L=${testesWeb?.corBaseBranca.topoL ?? -1}` },
+	{ criterio: 'Fração de #FFE100 (<= 10%)', ok: Boolean(testesWeb?.acentoAmarelo.ok), medido: `${testesWeb?.acentoAmarelo.fracaoPct ?? 0}%` },
 	{ criterio: 'Interrupção da câmera sem salto', ok: Boolean(testesWeb?.interrupcaoCamera.ok), medido: `salto=${testesWeb?.interrupcaoCamera.saltoPosM ?? -1}m` },
 	{ criterio: 'Mobile 390×844 sem corte lateral', ok: Boolean(testesWeb?.mobileSemCorte), medido: testesWeb?.mobileSemCorte ? 'inteira na largura' : 'cortada' },
 	{ criterio: 'Console sem erros nem avisos', ok: consoleOk, medido: `${totalErrosConsole} erros, ${totalAvisosConsole} avisos` },

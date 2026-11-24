@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CORES_PALCO, PALETA_V0, type ModoCor } from './paleta';
 import { H, h } from './medidas';
+import { DIRECAO_SOL } from './geometria-utils';
 
 export interface ConfigLuzPalco {
 	modoCor: ModoCor;
@@ -19,34 +20,32 @@ export interface ReferenciasLuzPalco {
 }
 
 /**
- * Iluminação e palco oficiais da A3:
+ * Iluminação e palco oficiais da A3 (rodada 2 — Item 5):
  * - Igual em ?cor=cinza e ?cor=v0
- * - 1 DirectionalLight com sombra, vindo de trás e da direita do visitante (0,55; 0,78; 0,30 com visitante em +Z)
- * - 1 HemisphereLight com matiz (céu quente / sombra fria com matiz azulado, L >= 0,18)
- * - 1 PointLight sem sombra na janela da Casa do Mel (#FFF4D2)
- * - Fundo branco quente liso (#FAFAF8) e piso apenas o bastante para receber a sombra.
+ * - Sol trazido para a frente: azimute 38° à direita do visitante (+Z), elevação 45° (0,435; 0,707; 0,557)
+ * - Preenchimento hemisférico com matiz azulado na sombra (#b0c5dc) calibrado em unidades físicas r187:
+ *   -> capa do Passaporte fica a ΔE OKLab <= 0,05 de #27553b
+ *   -> frente da base lê como branco (OKLab L >= 0,90) com o topo mais claro que a frente
+ *   -> luz da janela reduzida a um halo curto e suave (sem estourar nem lavar a parede caiada)
  */
 export function criarLuzEPalco(cena: THREE.Scene, config: ConfigLuzPalco): ReferenciasLuzPalco {
 	const grupo = new THREE.Group();
 	grupo.name = 'luz-e-palco';
 
-	// Cor de fundo por modo
 	if (config.modoCor === 'id') {
 		cena.background = new THREE.Color('#000000');
 	} else {
 		cena.background = new THREE.Color(CORES_PALCO.fundo);
 	}
 
-	// 1) Sol direcional oficial (0,55; 0,78; 0,30) vindo de trás e da direita do visitante (+Z)
-	// Calibrado em iluminação física Three.js r187 (BRDF difuso / PI):
-	// irradiância máx (2,05 + 1,25) / PI ≈ 1,05 => cores 100% fiéis à paleta sem estourar o branco!
-	const direcional = new THREE.DirectionalLight('#fff8ec', 2.05);
+	// 1) Sol direcional a 38° à direita, 45° de elevação
+	const direcional = new THREE.DirectionalLight('#fffaf2', 2.15);
 	direcional.name = 'sol-direcional';
 	const distSol = 4.6 * H;
 	direcional.position.set(
-		0.55 * distSol,
-		config.yCentroVitrineMundo + 0.78 * distSol,
-		0.3 * distSol,
+		DIRECAO_SOL.x * distSol,
+		config.yCentroVitrineMundo + DIRECAO_SOL.y * distSol,
+		DIRECAO_SOL.z * distSol,
 	);
 	direcional.target.position.set(0, config.yCentroVitrineMundo, 0);
 	direcional.castShadow = config.modoCor !== 'id' && config.modoCor !== 'silhueta';
@@ -63,13 +62,13 @@ export function criarLuzEPalco(cena: THREE.Scene, config: ConfigLuzPalco): Refer
 	grupo.add(direcional);
 	grupo.add(direcional.target);
 
-	// 2) Hemisférica com matiz (sombra com matiz azulado suave, sem cinza morto, L >= 0,18)
-	const hemisferica = new THREE.HemisphereLight('#fff6e8', '#6883a3', 1.22);
+	// 2) Hemisférica com preenchimento claro de galeria e sombra com matiz azulado suave
+	const hemisferica = new THREE.HemisphereLight('#ffffff', '#afc4dc', 1.85);
 	hemisferica.name = 'luz-hemisferica';
 	grupo.add(hemisferica);
 
-	// 3) Luz pontual curta sem sombra na janela da Casa do Mel (#FFF4D2 — desligada em peças isoladas!)
-	const pontualJanela = new THREE.PointLight(PALETA_V0.luz, 0.11, h(0.45), 2.0);
+	// 3) Halo curto e discreto na janela da Casa do Mel (nunca lava a parede caiada!)
+	const pontualJanela = new THREE.PointLight(PALETA_V0.luz, 0.026, h(0.18), 2.0);
 	pontualJanela.name = 'luz-janela-casa-do-mel';
 	pontualJanela.position.copy(config.posLuzJanelaMundo);
 	pontualJanela.castShadow = false;
@@ -78,11 +77,11 @@ export function criarLuzEPalco(cena: THREE.Scene, config: ConfigLuzPalco): Refer
 	}
 	grupo.add(pontualJanela);
 
-	// Palco: piso plano limpo só para receber a sombra suave no chão (sem recriar o Quarto)
+	// Palco: piso plano só para receber a sombra suave da Vitrine
 	const geoPiso = new THREE.PlaneGeometry(14, 14);
 	const matPiso = new THREE.ShadowMaterial({
 		color: CORES_PALCO.sombraChao,
-		opacity: config.modoCor === 'cinza' ? 0.16 : 0.14,
+		opacity: config.modoCor === 'cinza' ? 0.15 : 0.13,
 	});
 	const piso = new THREE.Mesh(geoPiso, matPiso);
 	piso.name = 'piso-sombra';

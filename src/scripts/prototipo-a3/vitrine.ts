@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
 	ABRIGO_POS_FRAC,
 	ARVORE_POS_FRAC,
+	ARVORE_SEC_POS_FRAC,
 	CHANFRO_FABRICADO,
 	COLMEIAS_POS_FRAC,
 	H,
@@ -26,7 +27,7 @@ import {
 import { criarTerreno } from './pecas/terreno';
 import { criarAgua } from './pecas/agua';
 import { criarTrilha } from './pecas/trilha';
-import { criarArvore } from './pecas/arvore';
+import { criarArvore, criarArvoreSecundaria } from './pecas/arvore';
 import { criarColmeia } from './pecas/colmeia';
 import { criarAbrigo } from './pecas/abrigo';
 import { criarPedra } from './pecas/pedra';
@@ -58,6 +59,7 @@ export interface ReferenciasVitrine {
 	agua: THREE.Object3D;
 	trilha: THREE.Object3D;
 	arvore: THREE.Object3D;
+	arvoreSecundaria: THREE.Object3D;
 	colmeias: THREE.Object3D[];
 	abrigo: THREE.Object3D;
 	pedras: THREE.Object3D[];
@@ -361,6 +363,14 @@ export function criarVitrine(opcoes: OpcoesVitrine): ReferenciasVitrine {
 	arvore.rotation.y = ARVORE_POS_FRAC.rotY;
 	miniMundo.add(arvore);
 
+	// Segunda árvore pequena (26,5% H <= 28% H) atrás da Casa do Mel fechando a direita
+	const arvoreSecundaria = criarArvoreSecundaria({ modoCor: opcoes.modoCor });
+	const xArvS = ARVORE_SEC_POS_FRAC.x * H;
+	const zArvS = ARVORE_SEC_POS_FRAC.z * H;
+	arvoreSecundaria.position.set(xArvS, alturaTerreno(xArvS, zArvS), zArvS);
+	arvoreSecundaria.rotation.y = ARVORE_SEC_POS_FRAC.rotY;
+	miniMundo.add(arvoreSecundaria);
+
 	// Massa 2: 5 Colmeias Langstroth em arco com leves giros (13% H, peça-régua)
 	const colmeias: THREE.Object3D[] = [];
 	for (const cPos of COLMEIAS_POS_FRAC) {
@@ -445,6 +455,7 @@ export function criarVitrine(opcoes: OpcoesVitrine): ReferenciasVitrine {
 		agua,
 		trilha,
 		arvore,
+		arvoreSecundaria,
 		colmeias,
 		abrigo,
 		pedras,
@@ -473,8 +484,8 @@ export function criarPecaIsolada(nome: NomePecaIsolada, modoCor: ModoCor): THREE
 			const g = new THREE.Group();
 			g.name = 'passaporte-isolado';
 			const p = criarPassaporte({ modoCor });
-			// Em estudo isolado para Codex, leve inclinação pegando o sol na capa e revelando lombada + miolo
-			p.rotation.set(-0.08, 0.04, -0.05, 'YXZ');
+			// Em estudo isolado para Codex, ângulo que revela capa iluminada + abertura de 13° + miolo creme + folha fina #FFE100
+			p.rotation.set(-0.08, 0.14, -0.05, 'YXZ');
 			g.add(p);
 			return g;
 		}
