@@ -104,8 +104,10 @@ O dono viu `docs/pranchas/tracefarm.md` e aprovou ("tá perfeito, eu amei"). Val
 - Paleta v0 de 20 cores (oliva, mel e verde-mata `#27553b`), com `#FFE100` só como acento.
 - Percurso: trilha em S com 3 marcos de lote, da borda da frente até a Casa do Mel.
 
-## Retorno do dono sobre a P1 (2026-11-24, ainda não é decisão final)
-Assistiu às rodadas 1 e 2 da entrada no cubo. Até ele aprovar a rodada nova, isto reabre "sombra dura de 2 tons" e "W e R legíveis no piso" (seções Quarto e Chegada):
-- Fica o sol real, com sombra projetada de verdade. As letras desenhadas no piso (variantes B e C) não agradaram.
-- A sombra do sol real ainda parece falsa e precisa melhorar.
-- A sala ficou pequena: ao entrar, o interior tem de se abrir, "como se o cubo fosse maior", para caber as obras.
+## P1 aprovada: entrada no cubo (2026-11-24)
+O dono viu a rodada 3 e aprovou com a configuração `sala=planta`, borda macia, `projetor=espesso` e vitrines na sala ("assim tá perfeito demais"). Substitui "sombra dura de 2 tons", "W e R legíveis no piso" e o interior do mesmo tamanho do cubo (seções Quarto e Chegada):
+- Sol real único (azimute 51°, elevação 41°), com a sombra projetada pela espessura verdadeira do W e do R e borda que abre com a distância. Nada de letra desenhada no piso.
+- Luz do céu fria pelo topo, rebatimento quente do piso, sombra azulada e clara.
+- A sala se abre durante a descida: 9,66 x 9,66 m e pé-direito de 5,71 m, com olhos a 1,60 m. FOV 64° em paisagem e 78° em retrato.
+- Código de referência: branch `GUSTAVOHOOO/galeria-p1-entrada` (`1ea4cda`), que não é mergeada. A Q1 e a Q2 refazem a partir dela.
+- A resolver na Q1/Q2: celular com piso de perto todo em sombra, camadas finas na borda macia e pontinhos nas linhas em dpr 3.
