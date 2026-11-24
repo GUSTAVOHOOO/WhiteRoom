@@ -177,10 +177,11 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 		}
 	}
 
-	// 6) Cobertura leve de 1 água com beiral amplo (3% H além das paredes):
-	// Ligeiramente inclinada (subindo suavemente para trás -Z) — forro de madeira + cobertura cinza fosca
+	// 6) Cobertura leve de 1 água com beiral amplo (3% H além das paredes) separada em `abrigo-telhado`
+	// (permite ao gate testar interpenetração diretamente contra o telhado sem alterar aparência nem altura!)
+	const partesTelhado: THREE.BufferGeometry[] = [];
 	const yTelhadoCentro = yFrestaBase + hFresta + h(0.013);
-	const angTelhadoX = 0.085; // ~4,9° inclinação suave (mais alto no fundo, drenando frente ou vice-versa)
+	const angTelhadoX = 0.085; // ~4,9° inclinação suave
 	const forro = pintarConstante(
 		criarCaixaChanfrada(ABRIGO.larguraTotal - h(0.008), h(0.008), ABRIGO.profundidadeTotal - h(0.008), h(0.002)),
 		cor(terraMedio),
@@ -189,7 +190,7 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 		pos: [0, yTelhadoCentro - h(0.005), 0],
 		rot: [angTelhadoX, 0, 0],
 	});
-	partes.push(forro);
+	partesTelhado.push(forro);
 
 	const cobertura = pintarConstante(
 		criarCaixaChanfrada(ABRIGO.larguraTotal, ABRIGO.telhadoEspessura, ABRIGO.profundidadeTotal, h(0.0035)),
@@ -199,30 +200,42 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 		pos: [0, yTelhadoCentro + ABRIGO.telhadoEspessura * 0.5, 0],
 		rot: [angTelhadoX, 0, 0],
 	});
-	partes.push(cobertura);
+	partesTelhado.push(cobertura);
 
 	const geoEstrutura = mesclarGeometrias(partes);
-	// Ajusta exatamente para min.y = 0 e altura total = 26,0% H (tabela oficial)
+	const geoTelhado = mesclarGeometrias(partesTelhado);
+
+	// Ajusta conjunto exatamente para min.y = 0 e altura total = 26,0% H (tabela oficial)
 	geoEstrutura.computeBoundingBox();
-	const boxEst = geoEstrutura.boundingBox!;
+	geoTelhado.computeBoundingBox();
+	const boxEst = geoEstrutura.boundingBox!.clone().union(geoTelhado.boundingBox!);
 	const escalaY = ABRIGO.alturaTotal / (boxEst.max.y - boxEst.min.y);
 	transformarGeometria(geoEstrutura, {
 		pos: [0, -boxEst.min.y * escalaY, 0],
 		escala: [1, escalaY, 1],
 	});
+	transformarGeometria(geoTelhado, {
+		pos: [0, -boxEst.min.y * escalaY, 0],
+		escala: [1, escalaY, 1],
+	});
 
-	const meshEstrutura = new THREE.Mesh(
-		geoEstrutura,
-		criarMaterialFabricado({
-			modoCor: opcoes.modoCor,
-			categoriaId: 'miniMundo',
-			vertexColors: true,
-		}),
-	);
+	const matAbrigo = criarMaterialFabricado({
+		modoCor: opcoes.modoCor,
+		categoriaId: 'miniMundo',
+		vertexColors: true,
+	});
+
+	const meshEstrutura = new THREE.Mesh(geoEstrutura, matAbrigo);
 	meshEstrutura.name = 'abrigo-estrutura';
 	meshEstrutura.castShadow = true;
 	meshEstrutura.receiveShadow = true;
 	grupo.add(meshEstrutura);
+
+	const meshTelhado = new THREE.Mesh(geoTelhado, matAbrigo);
+	meshTelhado.name = 'abrigo-telhado';
+	meshTelhado.castShadow = true;
+	meshTelhado.receiveShadow = true;
+	grupo.add(meshTelhado);
 
 	// 7) Plano luminoso da janela (#FFF4D2 — sem bloom, luz quente interna R12)
 	const geoJanela = criarCaixaChanfrada(wJanela, hJanela, h(0.007), h(0.0015));

@@ -184,7 +184,8 @@ export function iniciarControladorA3(elementos: {
 	renderer.outputColorSpace = THREE.SRGBColorSpace;
 	renderer.toneMapping = THREE.NoToneMapping;
 	renderer.shadowMap.enabled = true;
-	renderer.shadowMap.type = THREE.PCFShadowMap;
+	// VSMShadowMap suaviza a penumbra do Passaporte no tampo de vidro (sem dentes/serrilhado na ponta!)
+	renderer.shadowMap.type = THREE.VSMShadowMap;
 	renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 	renderer.setSize(window.innerWidth, window.innerHeight, false);
 

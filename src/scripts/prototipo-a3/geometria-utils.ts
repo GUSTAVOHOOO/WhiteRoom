@@ -285,6 +285,103 @@ export function criarCaixaChanfrada(
 }
 
 /**
+ * Cria prisma retangular fechado e manifold com chanfro nas arestas verticais e superiores,
+ * mas com BASE 100% PLANA E A PRUMO em y = -ly/2 (sem chanfro inferior que cause fresta/linha escura no piso).
+ * Centrado em (0, 0, 0).
+ */
+export function criarCaixaChanfradaBasePlana(
+	lx: number,
+	ly: number,
+	lz: number,
+	chanfroDesejado: number,
+): THREE.BufferGeometry {
+	const menorDim = Math.min(lx, ly, lz);
+	const c = Math.min(chanfroDesejado, menorDim * 0.28);
+	if (c <= 1e-5) {
+		const box = new THREE.BoxGeometry(lx, ly, lz).toNonIndexed();
+		box.deleteAttribute('uv');
+		box.computeVertexNormals();
+		return box;
+	}
+
+	const hx = lx * 0.5;
+	const hy = ly * 0.5;
+	const hz = lz * 0.5;
+
+	// Anel octogonal (retângulo chanfrado nos 4 cantos verticais) em sentido CCW visto de +Y
+	const anel8: [number, number][] = [
+		[-(hx - c), hz],
+		[hx - c, hz],
+		[hx, hz - c],
+		[hx, -(hz - c)],
+		[hx - c, -hz],
+		[-(hx - c), -hz],
+		[-hx, -(hz - c)],
+		[-hx, hz - c],
+	];
+
+	// 4 cantos da tampa superior (CCW visto de +Y)
+	const topo4: [number, number][] = [
+		[-(hx - c), hz - c], // 0: frente-esq
+		[hx - c, hz - c], // 1: frente-dir
+		[hx - c, -(hz - c)], // 2: fundo-dir
+		[-(hx - c), -(hz - c)], // 3: fundo-esq
+	];
+
+	const verts: number[] = [];
+	// 0..7: anel inferior (y = -hy)
+	for (const [x, z] of anel8) verts.push(x, -hy, z);
+	// 8..15: anel superior das paredes (y = +hy - c)
+	for (const [x, z] of anel8) verts.push(x, hy - c, z);
+	// 16..19: tampa superior (y = +hy)
+	for (const [x, z] of topo4) verts.push(x, hy, z);
+
+	const indices: number[] = [];
+
+	// Tampa inferior plana (y = -hy, normal -Y)
+	for (let i = 1; i < 7; i++) {
+		indices.push(0, i + 1, i);
+	}
+
+	// 8 paredes verticais (4 principais + 4 chanfros de canto, normal para fora)
+	for (let i = 0; i < 8; i++) {
+		const j = (i + 1) % 8;
+		const b0 = i;
+		const b1 = j;
+		const t0 = 8 + i;
+		const t1 = 8 + j;
+		indices.push(b0, b1, t1);
+		indices.push(b0, t1, t0);
+	}
+
+	// 4 chanfros superiores de aresta reta (quads)
+	// Lado frente: 8 -> 9 com topo 16 -> 17
+	indices.push(8, 9, 17, 8, 17, 16);
+	// Lado direito: 10 -> 11 com topo 17 -> 18
+	indices.push(10, 11, 18, 10, 18, 17);
+	// Lado fundo: 12 -> 13 com topo 18 -> 19
+	indices.push(12, 13, 19, 12, 19, 18);
+	// Lado esquerdo: 14 -> 15 com topo 19 -> 16
+	indices.push(14, 15, 16, 14, 16, 19);
+
+	// 4 cantos triangulares superiores (conectam chanfros verticais aos 4 cantos do topo)
+	indices.push(9, 10, 17); // frente-dir
+	indices.push(11, 12, 18); // fundo-dir
+	indices.push(13, 14, 19); // fundo-esq
+	indices.push(15, 8, 16); // frente-esq
+
+	// Tampa superior plana (y = +hy, normal +Y)
+	indices.push(16, 17, 18, 16, 18, 19);
+
+	const geo = new THREE.BufferGeometry();
+	geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+	geo.setIndex(indices);
+	const out = geo.toNonIndexed();
+	out.computeVertexNormals();
+	return out;
+}
+
+/**
  * Área assinada no plano XZ.
  * Convenção: área < 0 significa CCW quando olhando de +Y para baixo (normal do topo aponta +Y).
  */

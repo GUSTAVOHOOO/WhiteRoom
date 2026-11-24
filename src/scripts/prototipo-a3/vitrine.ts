@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import {
 	ABRIGO_POS_FRAC,
 	ARVORE_POS_FRAC,
-	ARVORE_SEC_POS_FRAC,
 	CHANFRO_FABRICADO,
 	COLMEIAS_POS_FRAC,
 	H,
@@ -20,6 +19,7 @@ import {
 } from './paleta';
 import {
 	criarCaixaChanfrada,
+	criarCaixaChanfradaBasePlana,
 	mesclarGeometrias,
 	pintarConstante,
 	transformarGeometria,
@@ -27,7 +27,7 @@ import {
 import { criarTerreno } from './pecas/terreno';
 import { criarAgua } from './pecas/agua';
 import { criarTrilha } from './pecas/trilha';
-import { criarArvore, criarArvoreSecundaria } from './pecas/arvore';
+import { criarArvore } from './pecas/arvore';
 import { criarColmeia } from './pecas/colmeia';
 import { criarAbrigo } from './pecas/abrigo';
 import { criarPedra } from './pecas/pedra';
@@ -59,7 +59,6 @@ export interface ReferenciasVitrine {
 	agua: THREE.Object3D;
 	trilha: THREE.Object3D;
 	arvore: THREE.Object3D;
-	arvoreSecundaria: THREE.Object3D;
 	colmeias: THREE.Object3D[];
 	abrigo: THREE.Object3D;
 	pedras: THREE.Object3D[];
@@ -77,6 +76,7 @@ export interface ReferenciasVitrine {
 /**
  * Cria a base branca compacta (12% H) com plaqueta simples na frente
  * e, quando modoBase === 'alta', o pedestal branco de 0,70 m abaixo dela.
+ * Base inferior 100% plana e a prumo em y = 0 (sem chanfro inferior recuado que gere linha escura/fresta no piso!).
  */
 function criarBase(modoCor: ModoCor, modoBase: ModoBase): {
 	grupoBase: THREE.Group;
@@ -106,16 +106,17 @@ function criarBase(modoCor: ModoCor, modoBase: ModoBase): {
 
 	const partesBase: THREE.BufferGeometry[] = [];
 	const hBase = VITRINE.baseAltura; // 12% H
+	const folga = h(0.0007);
 
-	// Plinto compacto (12% H)
+	// Plinto compacto (12% H) com base plana a prumo no piso (zero chanfro inferior -> zero linha escura!)
 	const geoPlinto = pintarConstante(
-		criarCaixaChanfrada(VITRINE.baseLargura, hBase, VITRINE.baseProfundidade, CHANFRO_FABRICADO),
+		criarCaixaChanfradaBasePlana(VITRINE.baseLargura, hBase, VITRINE.baseProfundidade, CHANFRO_FABRICADO),
 		corBase,
 	);
 	transformarGeometria(geoPlinto, { pos: [0, offsetPedestal + hBase * 0.5, 0] });
 	partesBase.push(geoPlinto);
 
-	// Plaqueta simples centralizada na frente (+Z)
+	// Plaqueta simples centralizada na frente (+Z), encostada sem coplanaridade (<0,05% H) nem embutimento
 	const geoPlaqueta = pintarConstante(
 		criarCaixaChanfrada(
 			VITRINE.plaquetaLargura,
@@ -126,7 +127,7 @@ function criarBase(modoCor: ModoCor, modoBase: ModoBase): {
 		corPlaqueta,
 	);
 	transformarGeometria(geoPlaqueta, {
-		pos: [0, offsetPedestal + hBase * 0.5, VITRINE.baseProfundidade * 0.5 + VITRINE.plaquetaProfundidade * 0.4],
+		pos: [0, offsetPedestal + hBase * 0.5, VITRINE.baseProfundidade * 0.5 + VITRINE.plaquetaProfundidade * 0.5 + folga],
 	});
 	partesBase.push(geoPlaqueta);
 
@@ -136,7 +137,7 @@ function criarBase(modoCor: ModoCor, modoBase: ModoBase): {
 		corTraco,
 	);
 	transformarGeometria(geoTraco, {
-		pos: [0, offsetPedestal + hBase * 0.5, VITRINE.baseProfundidade * 0.5 + VITRINE.plaquetaProfundidade + h(0.001)],
+		pos: [0, offsetPedestal + hBase * 0.5, VITRINE.baseProfundidade * 0.5 + VITRINE.plaquetaProfundidade + h(0.002) + folga * 2],
 	});
 	partesBase.push(geoTraco);
 
@@ -155,16 +156,17 @@ function criarBase(modoCor: ModoCor, modoBase: ModoBase): {
 
 	let pedestal: THREE.Mesh | null = null;
 	if (modoBase === 'alta') {
+		const hPed = VITRINE.pedestalAltura - folga;
 		const geoPed = pintarConstante(
-			criarCaixaChanfrada(
+			criarCaixaChanfradaBasePlana(
 				VITRINE.baseLargura * 0.96,
-				VITRINE.pedestalAltura - h(0.001),
+				hPed,
 				VITRINE.baseProfundidade * 0.96,
 				CHANFRO_FABRICADO,
 			),
 			corBase,
 		);
-		transformarGeometria(geoPed, { pos: [0, (VITRINE.pedestalAltura - h(0.001)) * 0.5, 0] });
+		transformarGeometria(geoPed, { pos: [0, hPed * 0.5, 0] });
 		pedestal = new THREE.Mesh(
 			geoPed,
 			criarMaterialFabricado({
@@ -363,14 +365,6 @@ export function criarVitrine(opcoes: OpcoesVitrine): ReferenciasVitrine {
 	arvore.rotation.y = ARVORE_POS_FRAC.rotY;
 	miniMundo.add(arvore);
 
-	// Segunda árvore pequena (26,5% H <= 28% H) atrás da Casa do Mel fechando a direita
-	const arvoreSecundaria = criarArvoreSecundaria({ modoCor: opcoes.modoCor });
-	const xArvS = ARVORE_SEC_POS_FRAC.x * H;
-	const zArvS = ARVORE_SEC_POS_FRAC.z * H;
-	arvoreSecundaria.position.set(xArvS, alturaTerreno(xArvS, zArvS), zArvS);
-	arvoreSecundaria.rotation.y = ARVORE_SEC_POS_FRAC.rotY;
-	miniMundo.add(arvoreSecundaria);
-
 	// Massa 2: 5 Colmeias Langstroth em arco com leves giros (13% H, peça-régua)
 	const colmeias: THREE.Object3D[] = [];
 	for (const cPos of COLMEIAS_POS_FRAC) {
@@ -455,7 +449,6 @@ export function criarVitrine(opcoes: OpcoesVitrine): ReferenciasVitrine {
 		agua,
 		trilha,
 		arvore,
-		arvoreSecundaria,
 		colmeias,
 		abrigo,
 		pedras,

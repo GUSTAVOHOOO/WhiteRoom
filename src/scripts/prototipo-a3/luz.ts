@@ -49,16 +49,19 @@ export function criarLuzEPalco(cena: THREE.Scene, config: ConfigLuzPalco): Refer
 	);
 	direcional.target.position.set(0, config.yCentroVitrineMundo, 0);
 	direcional.castShadow = config.modoCor !== 'id' && config.modoCor !== 'silhueta';
+	// VSMShadowMap 2048×2048 + filtro gaussiano suave (radius=4.2, blurSamples=14) elimina o serrilhado na ponta da sombra do Passaporte no tampo!
 	direcional.shadow.mapSize.set(2048, 2048);
 	direcional.shadow.camera.near = 0.5;
 	direcional.shadow.camera.far = 12.0;
-	const frustum = 1.95 * H;
+	const frustum = config.yCentroVitrineMundo > 1.0 ? 1.95 * H : 1.55 * H;
 	direcional.shadow.camera.left = -frustum;
 	direcional.shadow.camera.right = frustum;
 	direcional.shadow.camera.top = frustum;
 	direcional.shadow.camera.bottom = -frustum;
 	direcional.shadow.bias = -0.0004;
-	direcional.shadow.normalBias = 0.012;
+	direcional.shadow.normalBias = 0.003;
+	direcional.shadow.radius = 6.2;
+	direcional.shadow.blurSamples = 16;
 	grupo.add(direcional);
 	grupo.add(direcional.target);
 

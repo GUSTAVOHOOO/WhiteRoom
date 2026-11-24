@@ -268,7 +268,6 @@ function validarLimitesVidro(vitRef, VITRINE) {
 		{ nome: 'agua', obj: vitRef.agua },
 		{ nome: 'trilha', obj: vitRef.trilha },
 		{ nome: 'arvore', obj: vitRef.arvore },
-		{ nome: 'arvore-secundaria', obj: vitRef.arvoreSecundaria },
 		{ nome: 'abrigo', obj: vitRef.abrigo },
 		{ nome: 'vegetacao', obj: vitRef.vegetacao },
 		...vitRef.colmeias.map((c) => ({ nome: c.name, obj: c })),
@@ -307,7 +306,6 @@ function validarEncaixeTerreno(vitRef, alturaTerreno, H) {
 
 	const apoiados = [
 		{ nome: 'arvore', obj: vitRef.arvore },
-		{ nome: 'arvore-secundaria', obj: vitRef.arvoreSecundaria },
 		{ nome: 'abrigo', obj: vitRef.abrigo },
 		...vitRef.colmeias.map((c) => ({ nome: c.name, obj: c })),
 		...vitRef.pedras.map((p) => ({ nome: p.name, obj: p })),
@@ -369,6 +367,635 @@ function validarColisoesColmeias(vitRef, H) {
 	}
 
 	return { ok: colisoes.length === 0, colisoes };
+}
+
+// ==================== NOVOS GATES DA RODADA 3 ====================
+// 1) Interpenetração entre peças sólidas diferentes (triângulo×triângulo exato + contenção)
+// 2) Continuidade da trilha (passo 1%: altura <= 1 espelho, giro <= 12°, largura <= 5%, frestas <= 0,3% H)
+// 3) Z-fighting (nenhum par de faces de peças diferentes coplanar < 0,05% H e sobreposto)
+
+/** Lista curta e justificada de contatos de apoio/acoplamento permitidos (apenas fronteira, nunca atravessamento) */
+const CONTATOS_PERMITIDOS = [
+	{ a: 'terreno-solo', b: 'base-compacta', motivo: 'terreno assenta sobre o topo da base branca (y = yTopoBase)' },
+	{ a: 'vidro-arestas', b: 'base-compacta', motivo: 'moldura do vidro apoia no topo da base branca' },
+	{ a: 'terreno-solo', b: 'arvore-ipe', motivo: 'base do tronco do ipê assenta no Patamar 2' },
+	{ a: 'terreno-solo', b: 'abrigo-estrutura', motivo: 'pilares da Casa do Mel assentam no Patamar 3' },
+	{ a: 'terreno-solo', b: 'colmeia-*', motivo: 'pés dos cavaletes das colmeias assentam no solo' },
+	{ a: 'terreno-solo', b: 'pedra-*', motivo: 'base plana das pedras Noguchi assenta no solo' },
+	{ a: 'terreno-solo', b: 'vegetacao-apoio', motivo: 'base da vegetação de apoio assenta no solo' },
+	{ a: 'terreno-solo', b: 'marcos-lote', motivo: 'sapatas dos marcos de lote assentam no solo' },
+	{ a: 'abrigo-estrutura', b: 'abrigo-telhado', motivo: 'montantes da fresta apoiam o forro da cobertura da Casa do Mel' },
+	{ a: 'abrigo-estrutura', b: 'abrigo-janela-luz', motivo: 'plano luminoso encaixa na moldura da janela da Casa do Mel' },
+];
+
+function casaPadraoNome(nome, padrao) {
+	if (padrao.endsWith('*')) return nome.startsWith(padrao.slice(0, -1));
+	return nome === padrao;
+}
+
+function ehContatoPermitido(nomeA, nomeB) {
+	for (const regra of CONTATOS_PERMITIDOS) {
+		if (
+			(casaPadraoNome(nomeA, regra.a) && casaPadraoNome(nomeB, regra.b)) ||
+			(casaPadraoNome(nomeA, regra.b) && casaPadraoNome(nomeB, regra.a))
+		) {
+			return true;
+		}
+	}
+	return false;
+}
+
+const MALHAS_NAO_SOLIDAS = new Set([
+	'vidro-tras',
+	'vidro-esq',
+	'vidro-dir',
+	'vidro-frente',
+	'vidro-topo',
+	'vidro-topo-sombra',
+	'piso-sombra',
+]);
+
+function extrairPecasSolidas(raiz) {
+	raiz.updateMatrixWorld(true);
+	const pecas = [];
+	const v0 = new THREE.Vector3();
+	const v1 = new THREE.Vector3();
+	const v2 = new THREE.Vector3();
+	const e1 = new THREE.Vector3();
+	const e2 = new THREE.Vector3();
+	const n = new THREE.Vector3();
+
+	raiz.traverse((no) => {
+		if (!no.visible || !no.isMesh) return;
+		const nome = no.name || 'sem-nome';
+		if (MALHAS_NAO_SOLIDAS.has(nome)) return;
+		const pos = no.geometry?.attributes?.position;
+		if (!pos) return;
+		const idx = no.geometry.getIndex();
+		const totalTri = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+		const mat = no.matrixWorld;
+		const invWinding = mat.determinant() < 0;
+
+		const tris = [];
+		let bMinX = Infinity, bMinY = Infinity, bMinZ = Infinity;
+		let bMaxX = -Infinity, bMaxY = -Infinity, bMaxZ = -Infinity;
+
+		for (let t = 0; t < totalTri; t++) {
+			const i0 = idx ? idx.getX(t * 3) : t * 3;
+			const i1 = idx ? idx.getX(t * 3 + (invWinding ? 2 : 1)) : t * 3 + (invWinding ? 2 : 1);
+			const i2 = idx ? idx.getX(t * 3 + (invWinding ? 1 : 2)) : t * 3 + (invWinding ? 1 : 2);
+			v0.fromBufferAttribute(pos, i0).applyMatrix4(mat);
+			v1.fromBufferAttribute(pos, i1).applyMatrix4(mat);
+			v2.fromBufferAttribute(pos, i2).applyMatrix4(mat);
+			e1.subVectors(v1, v0);
+			e2.subVectors(v2, v0);
+			n.crossVectors(e1, e2);
+			const nl = n.length();
+			if (nl <= 1e-12) continue;
+			n.divideScalar(nl);
+
+			const ax = v0.x, ay = v0.y, az = v0.z;
+			const bx = v1.x, by = v1.y, bz = v1.z;
+			const cx = v2.x, cy = v2.y, cz = v2.z;
+			const minX = Math.min(ax, bx, cx), maxX = Math.max(ax, bx, cx);
+			const minY = Math.min(ay, by, cy), maxY = Math.max(ay, by, cy);
+			const minZ = Math.min(az, bz, cz), maxZ = Math.max(az, bz, cz);
+			if (minX < bMinX) bMinX = minX;
+			if (minY < bMinY) bMinY = minY;
+			if (minZ < bMinZ) bMinZ = minZ;
+			if (maxX > bMaxX) bMaxX = maxX;
+			if (maxY > bMaxY) bMaxY = maxY;
+			if (maxZ > bMaxZ) bMaxZ = maxZ;
+
+			tris.push({
+				a: [ax, ay, az],
+				b: [bx, by, bz],
+				c: [cx, cy, cz],
+				n: [n.x, n.y, n.z],
+				d: n.x * ax + n.y * ay + n.z * az,
+				minX, minY, minZ, maxX, maxY, maxZ,
+			});
+		}
+		if (tris.length > 0) {
+			pecas.push({
+				nome,
+				mesh: no,
+				tris,
+				box: [bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ],
+			});
+		}
+	});
+	return pecas;
+}
+
+function boxesSobrepoem(a, b, pad = 0) {
+	return (
+		a[0] <= b[3] + pad && a[3] >= b[0] - pad &&
+		a[1] <= b[4] + pad && a[4] >= b[1] - pad &&
+		a[2] <= b[5] + pad && a[5] >= b[2] - pad
+	);
+}
+
+function triBoxesSobrepoem(ta, tb, pad = 0) {
+	return (
+		ta.minX <= tb.maxX + pad && ta.maxX >= tb.minX - pad &&
+		ta.minY <= tb.maxY + pad && ta.maxY >= tb.minY - pad &&
+		ta.minZ <= tb.maxZ + pad && ta.maxZ >= tb.minZ - pad
+	);
+}
+
+/**
+ * Interseção estrita 3D triângulo×triângulo (Möller 1997):
+ * retorna comprimento do segmento de penetração não-coplanar (> 0 indica cruzamento real).
+ */
+function intervaloNoEixoTri(tri, dists, dir) {
+	const pts = [tri.a, tri.b, tri.c];
+	const projs = pts.map((p) => p[0] * dir[0] + p[1] * dir[1] + p[2] * dir[2]);
+	const ts = [];
+	for (let i = 0; i < 3; i++) {
+		const j = (i + 1) % 3;
+		const di = dists[i];
+		const dj = dists[j];
+		if ((di > 0 && dj < 0) || (di < 0 && dj > 0)) {
+			const f = di / (di - dj);
+			ts.push(projs[i] + (projs[j] - projs[i]) * f);
+		} else if (Math.abs(di) <= 1e-9) {
+			ts.push(projs[i]);
+		}
+	}
+	if (ts.length < 2) return null;
+	return [Math.min(...ts), Math.max(...ts)];
+}
+
+function intersecaoTriTriEstrita(ta, tb, epsPlano = 1e-5, minSeg = 2e-4) {
+	// 1) Distâncias dos vértices de B ao plano de A
+	const db0 = ta.n[0] * tb.a[0] + ta.n[1] * tb.a[1] + ta.n[2] * tb.a[2] - ta.d;
+	const db1 = ta.n[0] * tb.b[0] + ta.n[1] * tb.b[1] + ta.n[2] * tb.b[2] - ta.d;
+	const db2 = ta.n[0] * tb.c[0] + ta.n[1] * tb.c[1] + ta.n[2] * tb.c[2] - ta.d;
+	if ((db0 >= -epsPlano && db1 >= -epsPlano && db2 >= -epsPlano) ||
+		(db0 <= epsPlano && db1 <= epsPlano && db2 <= epsPlano)) {
+		return 0;
+	}
+
+	// 2) Distâncias dos vértices de A ao plano de B
+	const da0 = tb.n[0] * ta.a[0] + tb.n[1] * ta.a[1] + tb.n[2] * ta.a[2] - tb.d;
+	const da1 = tb.n[0] * ta.b[0] + tb.n[1] * ta.b[1] + tb.n[2] * ta.b[2] - tb.d;
+	const da2 = tb.n[0] * ta.c[0] + tb.n[1] * ta.c[1] + tb.n[2] * ta.c[2] - tb.d;
+	if ((da0 >= -epsPlano && da1 >= -epsPlano && da2 >= -epsPlano) ||
+		(da0 <= epsPlano && da1 <= epsPlano && da2 <= epsPlano)) {
+		return 0;
+	}
+
+	// 3) Direção da linha de interseção L = nA × nB
+	const lx = ta.n[1] * tb.n[2] - ta.n[2] * tb.n[1];
+	const ly = ta.n[2] * tb.n[0] - ta.n[0] * tb.n[2];
+	const lz = ta.n[0] * tb.n[1] - ta.n[1] * tb.n[0];
+	const ll = Math.hypot(lx, ly, lz);
+	if (ll <= 1e-7) return 0; // coplanares (tratados por validarZFighting)
+	const dir = [lx / ll, ly / ll, lz / ll];
+
+	const intA = intervaloNoEixoTri(ta, [da0, da1, da2], dir);
+	const intB = intervaloNoEixoTri(tb, [db0, db1, db2], dir);
+	if (!intA || !intB) return 0;
+
+	const sobrep = Math.min(intA[1], intB[1]) - Math.max(intA[0], intB[0]);
+	return sobrep > minSeg ? sobrep : 0;
+}
+
+/** Verifica se um ponto está estritamente no interior de uma malha fechada (raycast +X com perturbação determinística) */
+function pontoDentroMalha(pt, peca) {
+	const [px, py, pz] = pt;
+	if (
+		px < peca.box[0] || px > peca.box[3] ||
+		py < peca.box[1] || py > peca.box[4] ||
+		pz < peca.box[2] || pz > peca.box[5]
+	) {
+		return false;
+	}
+	// Direção levemente inclinada determinística evita acertar arestas coplanares em eixos
+	const dx = 0.9961947, dy = 0.052336, dz = 0.0697565;
+	let hits = 0;
+	for (const tri of peca.tris) {
+		if (tri.maxX < px) continue;
+		const e1x = tri.b[0] - tri.a[0], e1y = tri.b[1] - tri.a[1], e1z = tri.b[2] - tri.a[2];
+		const e2x = tri.c[0] - tri.a[0], e2y = tri.c[1] - tri.a[1], e2z = tri.c[2] - tri.a[2];
+		const hx = dy * e2z - dz * e2y;
+		const hy = dz * e2x - dx * e2z;
+		const hz = dx * e2y - dy * e2x;
+		const det = e1x * hx + e1y * hy + e1z * hz;
+		if (Math.abs(det) < 1e-11) continue;
+		const invDet = 1 / det;
+		const sx = px - tri.a[0], sy = py - tri.a[1], sz = pz - tri.a[2];
+		const u = invDet * (sx * hx + sy * hy + sz * hz);
+		if (u < 0 || u > 1) continue;
+		const qx = sy * e1z - sz * e1y;
+		const qy = sz * e1x - sx * e1z;
+		const qz = sx * e1y - sy * e1x;
+		const v = invDet * (dx * qx + dy * qy + dz * qz);
+		if (v < 0 || u + v > 1) continue;
+		const t = invDet * (e2x * qx + e2y * qy + e2z * qz);
+		if (t > 1e-5) hits++;
+	}
+	return (hits & 1) === 1;
+}
+
+/**
+ * Gate 3.1: Detecta interpenetração real (triângulo×triângulo e contenção interna) entre TODAS as peças sólidas distintas,
+ * respeitando apenas a lista curta e justificada CONTATOS_PERMITIDOS.
+ */
+function validarInterpenetracao(vitRef, H) {
+	const pecas = extrairPecasSolidas(vitRef.raiz);
+	const violacoes = [];
+	const minSeg = 0.0003 * H; // 0,3 mm de cruzamento real
+
+	for (let i = 0; i < pecas.length; i++) {
+		const pA = pecas[i];
+		for (let j = i + 1; j < pecas.length; j++) {
+			const pB = pecas[j];
+			if (ehContatoPermitido(pA.nome, pB.nome)) continue;
+			if (!boxesSobrepoem(pA.box, pB.box, -1e-4)) continue;
+
+			const candA = pA.tris.filter((t) =>
+				t.minX <= pB.box[3] && t.maxX >= pB.box[0] &&
+				t.minY <= pB.box[4] && t.maxY >= pB.box[1] &&
+				t.minZ <= pB.box[5] && t.maxZ >= pB.box[2],
+			);
+			const candB = pB.tris.filter((t) =>
+				t.minX <= pA.box[3] && t.maxX >= pA.box[0] &&
+				t.minY <= pA.box[4] && t.maxY >= pA.box[1] &&
+				t.minZ <= pA.box[5] && t.maxZ >= pA.box[2],
+			);
+
+			let maxCruz = 0;
+			let qtdCruz = 0;
+			for (const tA of candA) {
+				for (const tB of candB) {
+					if (!triBoxesSobrepoem(tA, tB, -1e-5)) continue;
+					const seg = intersecaoTriTriEstrita(tA, tB, 1e-5, minSeg);
+					if (seg > 0) {
+						qtdCruz++;
+						if (seg > maxCruz) maxCruz = seg;
+					}
+				}
+			}
+
+			// Checa contenção completa (caso um sólido fique todo engolido dentro do outro)
+			let contido = false;
+			if (qtdCruz === 0 && candA.length > 0 && candB.length > 0) {
+				const t0 = candA[0];
+				const cenA = [(t0.a[0] + t0.b[0] + t0.c[0]) / 3, (t0.a[1] + t0.b[1] + t0.c[1]) / 3, (t0.a[2] + t0.b[2] + t0.c[2]) / 3];
+				if (pontoDentroMalha(cenA, pB)) contido = true;
+				if (!contido) {
+					const t1 = candB[0];
+					const cenB = [(t1.a[0] + t1.b[0] + t1.c[0]) / 3, (t1.a[1] + t1.b[1] + t1.c[1]) / 3, (t1.a[2] + t1.b[2] + t1.c[2]) / 3];
+					if (pontoDentroMalha(cenB, pA)) contido = true;
+				}
+			}
+
+			if (qtdCruz > 0 || contido) {
+				violacoes.push({
+					par: `${pA.nome} × ${pB.nome}`,
+					triangulosCruzados: qtdCruz,
+					maxSegmentoFracH: Number((maxCruz / H).toFixed(4)),
+					contido,
+				});
+			}
+		}
+	}
+
+	return {
+		ok: violacoes.length === 0,
+		pecasVerificadas: pecas.length,
+		contatosPermitidos: CONTATOS_PERMITIDOS,
+		violacoes,
+	};
+}
+
+/**
+ * Recorte 2D de polígono convexo (Sutherland-Hodgman) para área exata de sobreposição entre 2 triângulos coplanares.
+ */
+function areaSobreposicaoTri2D(triA, triB) {
+	// Orienta triA para CCW em 2D
+	const crossA = (triA[1][0] - triA[0][0]) * (triA[2][1] - triA[0][1]) - (triA[1][1] - triA[0][1]) * (triA[2][0] - triA[0][0]);
+	const clip = crossA >= 0 ? triA : [triA[0], triA[2], triA[1]];
+	let poly = [triB[0], triB[1], triB[2]];
+
+	for (let i = 0; i < 3; i++) {
+		const c0 = clip[i];
+		const c1 = clip[(i + 1) % 3];
+		const ex = c1[0] - c0[0];
+		const ey = c1[1] - c0[1];
+		const dentro = (p) => ex * (p[1] - c0[1]) - ey * (p[0] - c0[0]) >= -1e-10;
+		const entrada = poly;
+		poly = [];
+		if (entrada.length === 0) return 0;
+		let prev = entrada[entrada.length - 1];
+		let prevIn = dentro(prev);
+		for (const cur of entrada) {
+			const curIn = dentro(cur);
+			if (curIn) {
+				if (!prevIn) {
+					const dx = cur[0] - prev[0];
+					const dy = cur[1] - prev[1];
+					const denom = ex * dy - ey * dx;
+					if (Math.abs(denom) > 1e-14) {
+						const t = ((c0[0] - prev[0]) * ey - (c0[1] - prev[1]) * ex) / -denom;
+						poly.push([prev[0] + t * dx, prev[1] + t * dy]);
+					}
+				}
+				poly.push(cur);
+			} else if (prevIn) {
+				const dx = cur[0] - prev[0];
+				const dy = cur[1] - prev[1];
+				const denom = ex * dy - ey * dx;
+				if (Math.abs(denom) > 1e-14) {
+					const t = ((c0[0] - prev[0]) * ey - (c0[1] - prev[1]) * ex) / -denom;
+					poly.push([prev[0] + t * dx, prev[1] + t * dy]);
+				}
+			}
+			prev = cur;
+			prevIn = curIn;
+		}
+	}
+	if (poly.length < 3) return 0;
+	let area2 = 0;
+	for (let i = 0; i < poly.length; i++) {
+		const j = (i + 1) % poly.length;
+		area2 += poly[i][0] * poly[j][1] - poly[j][0] * poly[i][1];
+	}
+	return Math.abs(area2) * 0.5;
+}
+
+/**
+ * Gate 3.3: Nenhum par de faces de peças sólidas diferentes coplanar (< 0,05% H) e sobreposto (mesma orientação).
+ */
+function validarZFighting(vitRef, H) {
+	const pecas = extrairPecasSolidas(vitRef.raiz);
+	const tolDist = 0.0005 * H; // 0,05% H
+	const cosTol = Math.cos((3 * Math.PI) / 180);
+	const areaMin = 1e-6; // 1 mm² (exclui apenas aresta encostada de área 0)
+	const conflitos = [];
+
+	for (let i = 0; i < pecas.length; i++) {
+		const pA = pecas[i];
+		for (let j = i + 1; j < pecas.length; j++) {
+			const pB = pecas[j];
+			if (!boxesSobrepoem(pA.box, pB.box, tolDist)) continue;
+
+			const candA = pA.tris.filter((t) =>
+				t.minX <= pB.box[3] + tolDist && t.maxX >= pB.box[0] - tolDist &&
+				t.minY <= pB.box[4] + tolDist && t.maxY >= pB.box[1] - tolDist &&
+				t.minZ <= pB.box[5] + tolDist && t.maxZ >= pB.box[2] - tolDist,
+			);
+			const candB = pB.tris.filter((t) =>
+				t.minX <= pA.box[3] + tolDist && t.maxX >= pA.box[0] - tolDist &&
+				t.minY <= pA.box[4] + tolDist && t.maxY >= pA.box[1] - tolDist &&
+				t.minZ <= pA.box[5] + tolDist && t.maxZ >= pA.box[2] - tolDist,
+			);
+
+			let paresConflito = 0;
+			let areaMax = 0;
+			let minDist = Infinity;
+
+			for (const tA of candA) {
+				for (const tB of candB) {
+					if (!triBoxesSobrepoem(tA, tB, tolDist)) continue;
+					// Mesma orientação de face (FrontSide coplanar gera z-fighting!)
+					const dotN = tA.n[0] * tB.n[0] + tA.n[1] * tB.n[1] + tA.n[2] * tB.n[2];
+					if (dotN < cosTol) continue;
+
+					const dB0 = Math.abs(tA.n[0] * tB.a[0] + tA.n[1] * tB.a[1] + tA.n[2] * tB.a[2] - tA.d);
+					const dB1 = Math.abs(tA.n[0] * tB.b[0] + tA.n[1] * tB.b[1] + tA.n[2] * tB.b[2] - tA.d);
+					const dB2 = Math.abs(tA.n[0] * tB.c[0] + tA.n[1] * tB.c[1] + tA.n[2] * tB.c[2] - tA.d);
+					const distPlano = Math.max(dB0, dB1, dB2);
+					if (distPlano >= tolDist) continue;
+
+					// Projeta ambos triângulos no plano de tA e mede área exata de sobreposição 2D
+					const [nx, ny, nz] = tA.n;
+					const rx = Math.abs(nx) < 0.8 ? 1 : 0;
+					const ry = Math.abs(nx) < 0.8 ? 0 : 1;
+					const rz = 0;
+					let ux = ny * rz - nz * ry, uy = nz * rx - nx * rz, uz = nx * ry - ny * rx;
+					const ul = Math.hypot(ux, uy, uz) || 1;
+					ux /= ul; uy /= ul; uz /= ul;
+					const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+
+					const proj = (p) => [p[0] * ux + p[1] * uy + p[2] * uz, p[0] * vx + p[1] * vy + p[2] * vz];
+					const area = areaSobreposicaoTri2D(
+						[proj(tA.a), proj(tA.b), proj(tA.c)],
+						[proj(tB.a), proj(tB.b), proj(tB.c)],
+					);
+					if (area > areaMin) {
+						paresConflito++;
+						if (area > areaMax) areaMax = area;
+						if (distPlano < minDist) minDist = distPlano;
+					}
+				}
+			}
+
+			if (paresConflito > 0) {
+				conflitos.push({
+					par: `${pA.nome} × ${pB.nome}`,
+					paresFaces: paresConflito,
+					minDistFracH: Number((minDist / H).toFixed(5)),
+					areaMaxCm2: Number((areaMax * 1e4).toFixed(3)),
+				});
+			}
+		}
+	}
+
+	return {
+		ok: conflitos.length === 0,
+		toleranciaFracH: 0.0005,
+		conflitos,
+	};
+}
+
+/**
+ * Gate 3.2: Continuidade real da trilha ao longo da linha central a 1% de passo,
+ * medindo diretamente via raycast nas malhas reais (trilha-fita + escada-1 + escada-2):
+ * - Salto de altura <= 1 espelho (<= 3,0% H)
+ * - Giro entre passos consecutivos <= 12°
+ * - Degrau de largura real medida <= 5%
+ * - Nenhuma fresta > 0,3% H entre superfícies consecutivas (no eixo e nas duas faixas laterais!)
+ */
+function validarContinuidadeTrilha(vitRef, a3) {
+	vitRef.raiz.updateMatrixWorld(true);
+	const H = a3.H;
+	const meshFita = vitRef.trilha.getObjectByName('trilha-fita');
+	const meshEsc1 = vitRef.trilha.getObjectByName('escada-1');
+	const meshEsc2 = vitRef.trilha.getObjectByName('escada-2');
+	const alvosPiso = [meshFita, meshEsc1, meshEsc2].filter(Boolean);
+
+	const ray = new THREE.Raycaster();
+	const dirBaixo = new THREE.Vector3(0, -1, 0);
+	const yTopo = vitRef.yTopoVidro;
+
+	function alturaPisoNoPontoMundo(xLocal, zLocal) {
+		ray.set(new THREE.Vector3(xLocal, yTopo, zLocal), dirBaixo);
+		const hits = ray.intersectObjects(alvosPiso, false);
+		return hits.length > 0 ? hits[0].point.y - vitRef.yTopoBase : null;
+	}
+
+	// 1) 101 amostras a 1% de passo (u = 0,00 .. 1,00)
+	const amostras = a3.amostrarLinhaCentralPassos(100);
+	const compTotal = amostras[amostras.length - 1].s;
+
+	const alturasReais = [];
+	const largurasReais = [];
+	let passosSemPiso = 0;
+
+	for (let i = 0; i < amostras.length; i++) {
+		// Evita cair exatamente na tampa de 0,0000/1,0000 ou dentro de junta anti-z-fighting (< 0,3% H já verificada abaixo)
+		const sEval = i === 0 ? 0.001 * H : i === amostras.length - 1 ? compTotal - 0.001 * H : amostras[i].s;
+		let a = a3.avaliarLinhaCentralEmS(sEval);
+		let yCentro = alturaPisoNoPontoMundo(a.x, a.z);
+		if (yCentro === null) {
+			// Tenta micro-deslocamento <= 0,15% H (metade do limite 0,3% H de fresta); se continuar nulo, é fresta real!
+			for (const ds of [-0.0012 * H, 0.0012 * H]) {
+				const alt = a3.avaliarLinhaCentralEmS(sEval + ds);
+				const yAlt = alturaPisoNoPontoMundo(alt.x, alt.z);
+				if (yAlt !== null) {
+					a = alt;
+					yCentro = yAlt;
+					break;
+				}
+			}
+		}
+		if (yCentro === null) {
+			passosSemPiso++;
+			alturasReais.push(null);
+			largurasReais.push(0);
+			continue;
+		}
+		alturasReais.push(yCentro);
+
+		// Mede largura real via busca binária à esquerda e à direita perpendicular à linha central!
+		const medirRaio = (sinal) => {
+			let lo = 0;
+			let hi = a.largura * 0.9;
+			// Garante ponto dentro em lo = 0 e fora em hi
+			for (let it = 0; it < 14; it++) {
+				const mid = (lo + hi) * 0.5;
+				const yTest = alturaPisoNoPontoMundo(a.x + sinal * a.nx * mid, a.z + sinal * a.nz * mid);
+				if (yTest !== null && Math.abs(yTest - yCentro) < 0.015 * H) {
+					lo = mid;
+				} else {
+					hi = mid;
+				}
+			}
+			return lo;
+		};
+		largurasReais.push(medirRaio(-1) + medirRaio(1));
+	}
+
+	// 2) Salto máximo de altura (limite <= 1 espelho = 3,0% H)
+	let maxSaltoAltura = 0;
+	let idxMaxSalto = -1;
+	for (let i = 1; i < alturasReais.length; i++) {
+		if (alturasReais[i] === null || alturasReais[i - 1] === null) continue;
+		const dy = Math.abs(alturasReais[i] - alturasReais[i - 1]);
+		if (dy > maxSaltoAltura) {
+			maxSaltoAltura = dy;
+			idxMaxSalto = i;
+		}
+	}
+
+	// 3) Giro máximo por passo de 1% (limite <= 12°)
+	let maxGiroGraus = 0;
+	let idxMaxGiro = -1;
+	for (let i = 1; i < amostras.length - 1; i++) {
+		const ax = amostras[i].x - amostras[i - 1].x;
+		const az = amostras[i].z - amostras[i - 1].z;
+		const al = Math.hypot(ax, az) || 1;
+		const bx = amostras[i + 1].x - amostras[i].x;
+		const bz = amostras[i + 1].z - amostras[i].z;
+		const bl = Math.hypot(bx, bz) || 1;
+		const dot = Math.max(-1, Math.min(1, (ax * bx + az * bz) / (al * bl)));
+		const ang = (Math.acos(dot) * 180) / Math.PI;
+		if (ang > maxGiroGraus) {
+			maxGiroGraus = ang;
+			idxMaxGiro = i;
+		}
+	}
+
+	// 4) Salto máximo de largura entre passos consecutivos (limite <= 5%)
+	let maxSaltoLargPct = 0;
+	let idxMaxLarg = -1;
+	for (let i = 1; i < largurasReais.length; i++) {
+		if (largurasReais[i - 1] <= 1e-5 || largurasReais[i] <= 1e-5) continue;
+		const pct = (Math.abs(largurasReais[i] - largurasReais[i - 1]) / largurasReais[i - 1]) * 100;
+		if (pct > maxSaltoLargPct) {
+			maxSaltoLargPct = pct;
+			idxMaxLarg = i;
+		}
+	}
+
+	// 5) Varredura fina de frestas ao longo do eixo central e das duas faixas laterais (±38% largura)
+	// Resolução 0,04% H (0,42 mm) => mede com precisão qualquer fresta > 0,3% H (3,15 mm)
+	const passoFino = 0.0004 * H;
+	const nFino = Math.max(200, Math.ceil((compTotal - 0.002 * H) / passoFino));
+	let maxFresta = 0;
+	let faixaMaxFresta = '';
+	for (const [nomeFaixa, fracLat] of [
+		['centro', 0],
+		['esquerda', -0.38],
+		['direita', 0.38],
+	]) {
+		let runMiss = 0;
+		for (let k = 0; k <= nFino; k++) {
+			const s = 0.001 * H + ((compTotal - 0.002 * H) * k) / nFino;
+			const a = a3.avaliarLinhaCentralEmS(s);
+			const off = a.largura * fracLat;
+			const hit = alturaPisoNoPontoMundo(a.x + a.nx * off, a.z + a.nz * off);
+			if (hit === null) {
+				runMiss++;
+			} else {
+				if (runMiss > 0) {
+					const fresta = runMiss * passoFino;
+					if (fresta > maxFresta) {
+						maxFresta = fresta;
+						faixaMaxFresta = nomeFaixa;
+					}
+					runMiss = 0;
+				}
+			}
+		}
+		if (runMiss > 0) {
+			const fresta = runMiss * passoFino;
+			if (fresta > maxFresta) {
+				maxFresta = fresta;
+				faixaMaxFresta = nomeFaixa;
+			}
+		}
+	}
+
+	const maxSaltoAlturaPctH = (maxSaltoAltura / H) * 100;
+	const maxFrestaPctH = (maxFresta / H) * 100;
+	const ok =
+		passosSemPiso === 0 &&
+		maxSaltoAlturaPctH <= 3.01 &&
+		maxGiroGraus <= 12.0 &&
+		maxSaltoLargPct <= 5.0 &&
+		maxFrestaPctH <= 0.3;
+
+	return {
+		ok,
+		passos: amostras.length,
+		passosSemPiso,
+		maxSaltoAlturaPctH: Number(maxSaltoAlturaPctH.toFixed(3)),
+		idxMaxSalto,
+		limiteEspelhoPctH: 3.0,
+		maxGiroGraus: Number(maxGiroGraus.toFixed(2)),
+		idxMaxGiro,
+		limiteGiroGraus: 12.0,
+		maxSaltoLarguraPct: Number(maxSaltoLargPct.toFixed(2)),
+		idxMaxLarg,
+		limiteLarguraPct: 5.0,
+		maxFrestaPctH: Number(maxFrestaPctH.toFixed(3)),
+		faixaMaxFresta,
+		limiteFrestaPctH: 0.3,
+	};
 }
 
 function validarAnaliseGeometriaPeca(nome, obj, H, categoria) {
@@ -486,6 +1113,99 @@ async function gerarAntesDepois(dirSaida, rodadaAtual) {
 	}
 
 	const destino = path.join(dirSaida, 'antes-depois.png');
+	await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}">${textos.join('')}</svg>`))
+		.composite(composites)
+		.png({ compressionLevel: 9, palette: true, quality: 92, effort: 8 })
+		.toFile(destino);
+	return destino;
+}
+
+/**
+ * Gera emendas.png (Rodada 3): 4 recortes ampliados (3x) das duas escadas e das emendas,
+ * de frente e de cima, antes (Rodada 2) e depois (Rodada atual).
+ */
+async function gerarEmendasComparativo(dirSaida, rodadaAtual) {
+	const dirR2 = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a3', 'rodada-2');
+	const srcAproxAntes = path.join(dirR2, 'aproximacao-cor.png');
+	const srcAproxDepois = path.join(dirSaida, 'aproximacao-cor.png');
+	const srcTopoAntes = path.join(dirR2, 'topo-cor.png');
+	const srcTopoDepois = path.join(dirSaida, 'topo-cor.png');
+	if (
+		!fs.existsSync(srcAproxAntes) ||
+		!fs.existsSync(srcAproxDepois) ||
+		!fs.existsSync(srcTopoAntes) ||
+		!fs.existsSync(srcTopoDepois)
+	) {
+		return null;
+	}
+
+	// 4 regiões-chave (180×140 px -> ampliadas 3x para 540×420 px!)
+	const recortes = [
+		{
+			titulo: '1. Escada 1 e emendas (Frente · Aproximação 12°)',
+			antes: srcAproxAntes,
+			depois: srcAproxDepois,
+			box: { left: 650, top: 580, width: 200, height: 150 },
+		},
+		{
+			titulo: '2. Escada 2 e emendas (Frente · Aproximação 12°)',
+			antes: srcAproxAntes,
+			depois: srcAproxDepois,
+			box: { left: 685, top: 460, width: 200, height: 150 },
+		},
+		{
+			titulo: '3. Escada 1 e emendas (De cima · Topo)',
+			antes: srcTopoAntes,
+			depois: srcTopoDepois,
+			box: { left: 665, top: 530, width: 200, height: 150 },
+		},
+		{
+			titulo: '4. Escada 2 e emendas (De cima · Topo)',
+			antes: srcTopoAntes,
+			depois: srcTopoDepois,
+			box: { left: 685, top: 405, width: 200, height: 150 },
+		},
+	];
+
+	const escala = 3;
+	const cellW = 200 * escala; // 600 px (3x exato!)
+	const cellH = 150 * escala; // 450 px (3x exato!)
+	const labelH = 34;
+	const pad = 16;
+	const headerH = 56;
+	const totalW = pad + 2 * (cellW + pad);
+	const totalH = headerH + pad + recortes.length * (cellH + labelH + pad);
+
+	const composites = [];
+	const textos = [
+		`<rect width="${totalW}" height="${totalH}" fill="#F6F4EE"/>`,
+		`<text x="${pad}" y="36" font-family="Segoe UI, system-ui, sans-serif" font-size="22" font-weight="700" fill="#1F221E">TraceFarm A3 — Emendas e Escadas 3× (Rodada 2 Antes × Rodada ${rodadaAtual} Depois)</text>`,
+	];
+
+	for (let r = 0; r < recortes.length; r++) {
+		const rec = recortes[r];
+		const y = headerH + pad + r * (cellH + labelH + pad);
+		const pares = [
+			{ arq: rec.antes, col: 0, sufixo: 'ANTES (Rodada 2)' },
+			{ arq: rec.depois, col: 1, sufixo: `DEPOIS (Rodada ${rodadaAtual})` },
+		];
+		for (const p of pares) {
+			const x = pad + p.col * (cellW + pad);
+			const buf = await sharp(p.arq)
+				.extract(rec.box)
+				.resize(cellW, cellH, { kernel: sharp.kernel.lanczos3 })
+				.png({ compressionLevel: 9 })
+				.toBuffer();
+			composites.push({ input: buf, left: x, top: y });
+			textos.push(
+				`<rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" fill="none" stroke="#D8D4CA" stroke-width="1"/>`,
+				`<rect x="${x}" y="${y + cellH}" width="${cellW}" height="${labelH}" fill="#FFFFFF" stroke="#D8D4CA" stroke-width="1"/>`,
+				`<text x="${x + 12}" y="${y + cellH + 22}" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="700" fill="#1F221E">${rec.titulo} — ${p.sufixo}</text>`,
+			);
+		}
+	}
+
+	const destino = path.join(dirSaida, 'emendas.png');
 	await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}">${textos.join('')}</svg>`))
 		.composite(composites)
 		.png({ compressionLevel: 9, palette: true, quality: 92, effort: 8 })
@@ -618,7 +1338,6 @@ try {
 		{ nome: 'trilha-solo', categoria: 'natureza', obj: trilhaObj.getObjectByName('trilha') },
 		{ nome: 'marcos-lote', categoria: 'fabricado', obj: trilhaObj.getObjectByName('marcos-lote') },
 		{ nome: 'arvore', categoria: 'natureza', obj: a3.criarArvore({ modoCor: 'v0' }) },
-		{ nome: 'arvore-secundaria', categoria: 'natureza', obj: a3.criarArvoreSecundaria({ modoCor: 'v0' }) },
 		{ nome: 'colmeia', categoria: 'fabricado', obj: a3.criarColmeia({ modoCor: 'v0' }) },
 		{ nome: 'abrigo', categoria: 'fabricado', obj: a3.criarAbrigo({ modoCor: 'v0' }) },
 		{ nome: 'pedra-grande', categoria: 'natureza', obj: a3.criarPedra({ modoCor: 'v0', escala: 1.0 }) },
@@ -660,9 +1379,6 @@ try {
 	const passCanon = a3.criarPassaporte({ modoCor: 'v0' });
 	const objBase = vitV0.base;
 	const objVidroArestas = vitV0.vidro.getObjectByName('vidro-arestas');
-	const objArvSec = pecasIndividuais.find((p) => p.nome === 'arvore-secundaria').obj;
-	const boxArvSec = new THREE.Box3().setFromObject(objArvSec);
-	const altArvSec = boxArvSec.max.y - boxArvSec.min.y;
 	const espPassFechada = passCanon.userData.espessuraFechada ?? a3.PASSAPORTE.espessura;
 	const alturas = validarAlturas(
 		{ H: a3.H },
@@ -691,23 +1407,17 @@ try {
 		erroPct: Number((Math.abs(espPassFechada - a3.PASSAPORTE.espessura) / a3.PASSAPORTE.espessura * 100).toFixed(3)),
 		ok: Math.abs(espPassFechada - a3.PASSAPORTE.espessura) / a3.PASSAPORTE.espessura * 100 <= 2.0,
 	});
-	alturas.itens.push({
-		nome: 'arvore-secundaria (<=28% H)',
-		medidoM: Number(altArvSec.toFixed(5)),
-		esperadoM: Number(a3.ALTURAS_TABELA.arvoreSecundariaMax.toFixed(5)),
-		medidoFracH: Number((altArvSec / a3.H).toFixed(4)),
-		esperadoFracH: 0.28,
-		erroPct: 0,
-		ok: altArvSec <= a3.ALTURAS_TABELA.arvoreSecundariaMax + 1e-4,
-	});
 	alturas.ok = alturas.itens.every((i) => i.ok);
 
 	const vaoPassaporte = validarVaoPassaporte(vitV0, a3.H, a3.ALTURAS_TABELA.vaoPassaporte, 2.0);
 	const limitesVidro = validarLimitesVidro(vitV0, a3.VITRINE);
 	const encaixeTerreno = validarEncaixeTerreno(vitV0, a3.alturaTerreno, a3.H);
 	const colisoesColmeias = validarColisoesColmeias(vitV0, a3.H);
+	const interpenetracao = validarInterpenetracao(vitV0, a3.H);
+	const continuidadeTrilha = validarContinuidadeTrilha(vitV0, a3);
+	const zFighting = validarZFighting(vitV0, a3.H);
 
-	// === PROVA DE QUE O GATE REPROVA (3 sabotagens controladas) ===
+	// === PROVA DE QUE O GATE REPROVA (6 sabotagens controladas: 3 clássicas + 3 da rodada 3!) ===
 	// Sabotagem 1: altura da Casa do Mel aumentada em +8%
 	const abrigoSabotado = a3.criarAbrigo({ modoCor: 'v0' });
 	abrigoSabotado.scale.y = 1.08;
@@ -734,8 +1444,46 @@ try {
 	vitSab.raiz.updateMatrixWorld(true);
 	const sabFlutuaRes = validarEncaixeTerreno(vitSab, a3.alturaTerreno, a3.H);
 
+	// Sabotagem 4 (R3): Interpenetração — copa de árvore furando o telhado da Casa do Mel (reproduz bug R2!)
+	const vitSabInterp = a3.criarVitrine({ modoCor: 'v0', modoBase: 'baixa' });
+	const copaIntrusa = new THREE.Mesh(
+		new THREE.IcosahedronGeometry(0.08 * a3.H, 1),
+		a3.criarMaterialNatureza({ modoCor: 'v0' }),
+	);
+	copaIntrusa.name = 'arvore-sabotada';
+	copaIntrusa.position.set(a3.ABRIGO_POS_FRAC.x * a3.H + 0.06 * a3.H, a3.PATAMARES.p3 + 0.24 * a3.H, a3.ABRIGO_POS_FRAC.z * a3.H);
+	vitSabInterp.miniMundo.add(copaIntrusa);
+	vitSabInterp.raiz.updateMatrixWorld(true);
+	const sabInterpRes = validarInterpenetracao(vitSabInterp, a3.H);
+
+	// Sabotagem 5 (R3): Continuidade da trilha — escada-2 deslocada em +2% H abrindo fresta > 0,3% H
+	const vitSabCont = a3.criarVitrine({ modoCor: 'v0', modoBase: 'baixa' });
+	const esc2Sab = vitSabCont.trilha.getObjectByName('escada-2');
+	esc2Sab.position.x += 0.02 * a3.H;
+	vitSabCont.raiz.updateMatrixWorld(true);
+	const sabContRes = validarContinuidadeTrilha(vitSabCont, a3);
+
+	// Sabotagem 6 (R3): Z-fighting — placa coplanar sobreposta a 0,01% H sobre o Patamar 2 (reproduz listras R2!)
+	const vitSabZf = a3.criarVitrine({ modoCor: 'v0', modoBase: 'baixa' });
+	const placaCoplanar = new THREE.Mesh(
+		new THREE.BoxGeometry(0.08 * a3.H, 0.01 * a3.H, 0.08 * a3.H),
+		a3.criarMaterialNatureza({ modoCor: 'v0' }),
+	);
+	placaCoplanar.name = 'patamar-coplanar-sabotado';
+	// Topo da placa em PATAMARES.p2 + 0,0001 H (< 0,05% H do topo do Patamar 2 em terreno-solo!)
+	placaCoplanar.position.set(0.02 * a3.H, a3.PATAMARES.p2 - 0.0049 * a3.H, 0.06 * a3.H);
+	vitSabZf.miniMundo.add(placaCoplanar);
+	vitSabZf.raiz.updateMatrixWorld(true);
+	const sabZfRes = validarZFighting(vitSabZf, a3.H);
+
 	const sabotagens = {
-		ok: !sabAlturaRes.ok && !sabFaceRes.ok && !sabFlutuaRes.ok,
+		ok:
+			!sabAlturaRes.ok &&
+			!sabFaceRes.ok &&
+			!sabFlutuaRes.ok &&
+			!sabInterpRes.ok &&
+			!sabContRes.ok &&
+			!sabZfRes.ok,
 		altura: {
 			detectouFail: !sabAlturaRes.ok,
 			detalhe: sabAlturaRes.itens[0],
@@ -750,6 +1498,19 @@ try {
 			detectouFail: !sabFlutuaRes.ok,
 			detalhe: sabFlutuaRes.itens.find((i) => i.nome === 'colmeia-1'),
 		},
+		interpenetracao: {
+			detectouFail: !sabInterpRes.ok,
+			violacoes: sabInterpRes.violacoes,
+		},
+		continuidadeTrilha: {
+			detectouFail: !sabContRes.ok,
+			maxFrestaPctH: sabContRes.maxFrestaPctH,
+			passosSemPiso: sabContRes.passosSemPiso,
+		},
+		zFighting: {
+			detectouFail: !sabZfRes.ok,
+			conflitos: sabZfRes.conflitos,
+		},
 	};
 
 	analiseNode = {
@@ -762,6 +1523,9 @@ try {
 		limitesVidro,
 		encaixeTerreno,
 		colisoesColmeias,
+		interpenetracao,
+		continuidadeTrilha,
+		zFighting,
 		sabotagens,
 	};
 
@@ -775,7 +1539,12 @@ try {
 	console.log(`  dentro do vidro: ${limitesVidro.ok ? 'PASS' : 'FAIL'}`);
 	console.log(`  encaixe terreno: ${encaixeTerreno.ok ? 'PASS' : 'FAIL'}`);
 	console.log(`  colisões colmeias: ${colisoesColmeias.ok ? 'PASS' : 'FAIL'}`);
-	console.log(`  sabotagens (3/3 devem dar FAIL): ${sabotagens.ok ? 'PASS' : 'FAIL'}`);
+	console.log(`  interpenetração (${interpenetracao.pecasVerificadas} sólidos): ${interpenetracao.violacoes.length} violações -> ${interpenetracao.ok ? 'PASS' : 'FAIL'}`);
+	for (const v of interpenetracao.violacoes) console.log(`    FAIL interp: ${v.par} (tris=${v.triangulosCruzados}, seg=${(v.maxSegmentoFracH * 100).toFixed(2)}%H, contido=${v.contido})`);
+	console.log(`  continuidade trilha (1%): Δy=${continuidadeTrilha.maxSaltoAlturaPctH}%H, giro=${continuidadeTrilha.maxGiroGraus}°, Δlarg=${continuidadeTrilha.maxSaltoLarguraPct}%, fresta=${continuidadeTrilha.maxFrestaPctH}%H (${continuidadeTrilha.faixaMaxFresta || 'ok'}) -> ${continuidadeTrilha.ok ? 'PASS' : 'FAIL'}`);
+	console.log(`  z-fighting (<0,05%H coplanar): ${zFighting.conflitos.length} conflitos -> ${zFighting.ok ? 'PASS' : 'FAIL'}`);
+	for (const c of zFighting.conflitos) console.log(`    FAIL zf: ${c.par} (faces=${c.paresFaces}, dist=${(c.minDistFracH * 100).toFixed(4)}%H, area=${c.areaMaxCm2}cm²)`);
+	console.log(`  sabotagens (6/6 devem dar FAIL): ${sabotagens.ok ? 'PASS' : 'FAIL'}`);
 } finally {
 	limparBundle();
 }
@@ -1167,6 +1936,15 @@ try {
 			}
 		}
 
+		let emendasRel = null;
+		if (rodada >= 3) {
+			const emPath = await gerarEmendasComparativo(outDir, rodada);
+			if (emPath) {
+				emendasRel = path.relative(ROOT_DIR, emPath).replace(/\\/g, '/');
+				console.log(`  emendas 3x salvo: ${emendasRel}`);
+			}
+		}
+
 		testesWeb = {
 			statsWeb,
 			carregamentosIdenticos,
@@ -1177,6 +1955,7 @@ try {
 			interrupcaoCamera,
 			mobileSemCorte,
 			antesDepoisRel,
+			emendasRel,
 			projecoes: {
 				aproximacao1440: capturasDesk['aproximacao-cor'].proj,
 				perto1440: capturasDesk['perto-cor'].proj,
@@ -1217,6 +1996,9 @@ const tabelaGate = [
 	{ criterio: 'Todas as peças dentro do vidro', ok: analiseNode.limitesVidro.ok, medido: `${analiseNode.limitesVidro.problemas.length} fora` },
 	{ criterio: 'Peças assentadas no terreno e terreno na base', ok: analiseNode.encaixeTerreno.ok, medido: `${analiseNode.encaixeTerreno.itens.filter((i) => i.ok).length}/${analiseNode.encaixeTerreno.itens.length} ok` },
 	{ criterio: 'Colmeias sem colisão com outras peças', ok: analiseNode.colisoesColmeias.ok, medido: `${analiseNode.colisoesColmeias.colisoes.length} colisões` },
+	{ criterio: 'Sem interpenetração entre sólidos diferentes (tri×tri)', ok: analiseNode.interpenetracao.ok, medido: `${analiseNode.interpenetracao.violacoes.length} violações (${analiseNode.interpenetracao.pecasVerificadas} sólidos)` },
+	{ criterio: 'Continuidade da trilha (1%: Δy<=3%H, giro<=12°, Δlarg<=5%, fresta<=0,3%H)', ok: analiseNode.continuidadeTrilha.ok, medido: `Δy=${analiseNode.continuidadeTrilha.maxSaltoAlturaPctH}%H, giro=${analiseNode.continuidadeTrilha.maxGiroGraus}°, Δlarg=${analiseNode.continuidadeTrilha.maxSaltoLarguraPct}%, fresta=${analiseNode.continuidadeTrilha.maxFrestaPctH}%H` },
+	{ criterio: 'Zero z-fighting (faces coplanares < 0,05% H sobrepostas)', ok: analiseNode.zFighting.ok, medido: `${analiseNode.zFighting.conflitos.length} conflitos` },
 	{ criterio: 'Orçamento Mini-mundo (<= 20k tris, <= 25 draw calls)', ok: analiseNode.orcamento.ok, medido: `${analiseNode.orcamento.triangulosTotal} tris / ${analiseNode.orcamento.chamadasDesenhoTotal} calls` },
 	{ criterio: 'analisarGeometria em cada peça (0 degen, 0 inv, 0 fendas)', ok: analiseNode.geometriaOk, medido: `${analiseNode.geometriaPorPeca.filter((g) => g.ok).length}/${analiseNode.geometriaPorPeca.length} peças ok` },
 	{ criterio: 'Determinismo de buffers e 2 carregamentos idênticos', ok: analiseNode.determinismoBuffers.ok && Boolean(testesWeb?.carregamentosIdenticos.ok), medido: `hash=${analiseNode.determinismoBuffers.hashA}, diff=${testesWeb?.carregamentosIdenticos.pixelsDiferentes ?? -1}px` },
@@ -1227,7 +2009,7 @@ const tabelaGate = [
 	{ criterio: 'Interrupção da câmera sem salto', ok: Boolean(testesWeb?.interrupcaoCamera.ok), medido: `salto=${testesWeb?.interrupcaoCamera.saltoPosM ?? -1}m` },
 	{ criterio: 'Mobile 390×844 sem corte lateral', ok: Boolean(testesWeb?.mobileSemCorte), medido: testesWeb?.mobileSemCorte ? 'inteira na largura' : 'cortada' },
 	{ criterio: 'Console sem erros nem avisos', ok: consoleOk, medido: `${totalErrosConsole} erros, ${totalAvisosConsole} avisos` },
-	{ criterio: 'Prova de sabotagem (3/3 reprovam no gate)', ok: analiseNode.sabotagens.ok, medido: 'altura=FAIL, faceInvertida=FAIL, colmeiaFlutuando=FAIL' },
+	{ criterio: 'Prova de sabotagem (6/6 reprovam no gate)', ok: analiseNode.sabotagens.ok, medido: 'altura, faceInv, flutua, interp, continuidade, zFight = 6/6 FAIL' },
 	{ criterio: 'Tamanho total da rodada <= 8 MB', ok: tamanhoOk, medido: `${totalMB} MB` },
 ];
 
@@ -1297,12 +2079,20 @@ const linhasResumo = [
 			]
 		: ['- (erro ao coletar projeções)']),
 	'',
+	'## Contatos permitidos no teste de interpenetração',
+	'| Par | Justificativa |',
+	'|---|---|',
+	...CONTATOS_PERMITIDOS.map((c) => `| \`${c.a}\` × \`${c.b}\` | ${c.motivo} |`),
+	'',
 	'## Prova de que o gate reprova (sabotagens controladas)',
 	'| Sabotagem | Mutação aplicada | Resultado da função do gate | Gate pegou? |',
 	'|---|---|---|---|',
 	`| Altura | Casa do Mel escalada em +8% no eixo Y | **${analiseNode.sabotagens.altura.detectouFail ? 'FAIL' : 'PASS (ERRO)'}** (erro ${analiseNode.sabotagens.altura.detalhe?.erroPct}% > 2%) | ${analiseNode.sabotagens.altura.detectouFail ? 'SIM' : 'NÃO'} |`,
 	`| Face invertida | Winding invertido (v1↔v2) no triângulo 0 da pedra | **${analiseNode.sabotagens.faceInvertida.detectouFail ? 'FAIL' : 'PASS (ERRO)'}** (windingInconsistente=${analiseNode.sabotagens.faceInvertida.windingInconsistente}) | ${analiseNode.sabotagens.faceInvertida.detectouFail ? 'SIM' : 'NÃO'} |`,
 	`| Colmeia flutuando | Colmeia-1 elevada em +4% H acima do terreno | **${analiseNode.sabotagens.colmeiaFlutuando.detectouFail ? 'FAIL' : 'PASS (ERRO)'}** (erro=${analiseNode.sabotagens.colmeiaFlutuando.detalhe?.erroM} m > tol) | ${analiseNode.sabotagens.colmeiaFlutuando.detectouFail ? 'SIM' : 'NÃO'} |`,
+	`| Interpenetração | Copa intrusa inserida atravessando o telhado da Casa do Mel | **${analiseNode.sabotagens.interpenetracao.detectouFail ? 'FAIL' : 'PASS (ERRO)'}** (${analiseNode.sabotagens.interpenetracao.violacoes.map((v) => v.par).join(', ')}) | ${analiseNode.sabotagens.interpenetracao.detectouFail ? 'SIM' : 'NÃO'} |`,
+	`| Continuidade da trilha | Escada 2 deslocada em +2% H abrindo fresta na emenda | **${analiseNode.sabotagens.continuidadeTrilha.detectouFail ? 'FAIL' : 'PASS (ERRO)'}** (fresta=${analiseNode.sabotagens.continuidadeTrilha.maxFrestaPctH}% H > 0,3% H) | ${analiseNode.sabotagens.continuidadeTrilha.detectouFail ? 'SIM' : 'NÃO'} |`,
+	`| Z-fighting | Placa coplanar a 0,01% H sobreposta ao Patamar 2 | **${analiseNode.sabotagens.zFighting.detectouFail ? 'FAIL' : 'PASS (ERRO)'}** (${analiseNode.sabotagens.zFighting.conflitos.map((c) => `${c.par} ${c.areaMaxCm2}cm²`).join(', ')}) | ${analiseNode.sabotagens.zFighting.detectouFail ? 'SIM' : 'NÃO'} |`,
 	'',
 ];
 

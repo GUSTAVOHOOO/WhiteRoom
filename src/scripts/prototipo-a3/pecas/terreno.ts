@@ -9,56 +9,146 @@ import {
 	h,
 } from '../medidas';
 import { CORES_ID, PALETA_V0, criarMaterialNatureza, type ModoCor } from '../paleta';
-import {
-	criarCaixaChanfrada,
-	criarPrismaEstratificado,
-	mesclarGeometrias,
-	pintarConstante,
-	transformarGeometria,
-} from '../geometria-utils';
+import { criarPrismaEstratificado, mesclarGeometrias, pintarConstante } from '../geometria-utils';
 
 export interface OpcoesTerreno {
 	modoCor: ModoCor;
 }
 
 /**
- * Constrói uma laje de muro baixo de pedra em plano grande (não pedrinhas!) entre dois pontos (p0 -> p1)
- * da curva de nível, levemente chanfrada e assentada no patamar inferior.
+ * Constrói UM MURO CONTÍNUO MITRADO (1 sólido fechado manifold sem fendas verticais entre painéis!)
+ * seguindo uma polilinha aberta `pontosXZ` da curva de nível, posicionado estritamente à frente
+ * do talude com folga `folgaFrente` (> 0,05% H para zero z-fighting e zero interpenetração).
  */
-function criarBlocoMuroPedra(
-	p0: [number, number],
-	p1: [number, number],
-	yBase: number,
-	altura: number,
-	espessura: number,
-	corHex: string,
-): THREE.BufferGeometry {
-	const dx = p1[0] - p0[0];
-	const dz = p1[1] - p0[1];
-	const len = Math.hypot(dx, dz);
-	const ang = Math.atan2(-dz, dx);
-	const cx = (p0[0] + p1[0]) * 0.5;
-	const cz = (p0[1] + p1[1]) * 0.5;
-	// Desloca ligeiramente para fora da curva (+normal frontal) para encostar sem colidir vértices
-	const nx = -dz / (len || 1);
-	const nz = dx / (len || 1);
-	const geo = pintarConstante(
-		criarCaixaChanfrada(Math.max(h(0.03), len - h(0.004)), altura, espessura, h(0.0045)),
-		corHex,
+function criarMuroContinuo(opcoes: {
+	pontosXZ: readonly [number, number][];
+	yBase: number;
+	yTopo: number;
+	folgaFrente: number;
+	espessura: number;
+	coresSegmento: readonly string[];
+	corTopo: string;
+}): THREE.BufferGeometry {
+	const pts = opcoes.pontosXZ;
+	const k = pts.length;
+
+	// Normais unitárias de cada segmento apontando para fora/frente (+Z quando pts avança para +X)
+	const segNorm: [number, number][] = [];
+	for (let i = 0; i < k - 1; i++) {
+		const dx = pts[i + 1][0] - pts[i][0];
+		const dz = pts[i + 1][1] - pts[i][1];
+		const len = Math.hypot(dx, dz) || 1;
+		// Para curva avançando em +X, (-dz, +dx) aponta para +Z (frente)!
+		segNorm.push([-dz / len, dx / len]);
+	}
+
+	// Calcula deslocamento mitrado exato em cada vértice para linha traseira (dTras) e linha frontal (dFrente)
+	const dTras = opcoes.folgaFrente;
+	const dFrente = opcoes.folgaFrente + opcoes.espessura;
+
+	const tras: [number, number][] = [];
+	const frente: [number, number][] = [];
+
+	for (let i = 0; i < k; i++) {
+		let mx: number;
+		let mz: number;
+		let fator = 1;
+		if (i === 0) {
+			[mx, mz] = segNorm[0];
+		} else if (i === k - 1) {
+			[mx, mz] = segNorm[k - 2];
+		} else {
+			const [n0x, n0z] = segNorm[i - 1];
+			const [n1x, n1z] = segNorm[i];
+			const bx = n0x + n1x;
+			const bz = n0z + n1z;
+			const bl = Math.hypot(bx, bz) || 1;
+			mx = bx / bl;
+			mz = bz / bl;
+			const cosMeio = Math.max(0.45, mx * n0x + mz * n0z);
+			fator = 1 / cosMeio;
+		}
+		tras.push([pts[i][0] + mx * dTras * fator, pts[i][1] + mz * dTras * fator]);
+		frente.push([pts[i][0] + mx * dFrente * fator, pts[i][1] + mz * dFrente * fator]);
+	}
+
+	const pos: number[] = [];
+	const col: number[] = [];
+	const cTmp = new THREE.Color();
+
+	function tri(
+		a: [number, number, number],
+		b: [number, number, number],
+		c: [number, number, number],
+		hex: string,
+	): void {
+		cTmp.set(hex);
+		pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+		col.push(cTmp.r, cTmp.g, cTmp.b, cTmp.r, cTmp.g, cTmp.b, cTmp.r, cTmp.g, cTmp.b);
+	}
+
+	function quad(
+		a: [number, number, number],
+		b: [number, number, number],
+		c: [number, number, number],
+		d: [number, number, number],
+		hex: string,
+	): void {
+		tri(a, b, c, hex);
+		tri(a, c, d, hex);
+	}
+
+	const y0 = opcoes.yBase;
+	const y1 = opcoes.yTopo;
+
+	for (let i = 0; i < k - 1; i++) {
+		const B0 = tras[i];
+		const B1 = tras[i + 1];
+		const F0 = frente[i];
+		const F1 = frente[i + 1];
+		const hex = opcoes.coresSegmento[Math.min(i, opcoes.coresSegmento.length - 1)];
+
+		// Topo (+Y): F0 -> F1 -> B1 -> B0 tem (F1-F0) x (B1-F0) = (+X) x (-Z) = +Y!
+		quad([F0[0], y1, F0[1]], [F1[0], y1, F1[1]], [B1[0], y1, B1[1]], [B0[0], y1, B0[1]], opcoes.corTopo);
+		// Base (-Y)
+		quad([F0[0], y0, F0[1]], [B0[0], y0, B0[1]], [B1[0], y0, B1[1]], [F1[0], y0, F1[1]], hex);
+		// Face frontal (+normal, voltada para +Z): F0 -> F1 -> F1_top -> F0_top tem (+X) x (+Y) = +Z!
+		quad([F0[0], y0, F0[1]], [F1[0], y0, F1[1]], [F1[0], y1, F1[1]], [F0[0], y1, F0[1]], hex);
+		// Face traseira (-normal, encostada no talude): B1 -> B0 -> B0_top -> B1_top
+		quad([B1[0], y0, B1[1]], [B0[0], y0, B0[1]], [B0[0], y1, B0[1]], [B1[0], y1, B1[1]], hex);
+	}
+
+	// Tampa inicial (i = 0, normal -X)
+	quad(
+		[tras[0][0], y0, tras[0][1]],
+		[frente[0][0], y0, frente[0][1]],
+		[frente[0][0], y1, frente[0][1]],
+		[tras[0][0], y1, tras[0][1]],
+		opcoes.coresSegmento[0],
 	);
-	transformarGeometria(geo, {
-		pos: [cx + nx * (espessura * 0.32), yBase + altura * 0.5, cz + nz * (espessura * 0.32)],
-		rot: [0, ang, 0],
-	});
+
+	// Tampa final (i = k - 1, normal +X)
+	const corFim = opcoes.coresSegmento[Math.min(k - 2, opcoes.coresSegmento.length - 1)];
+	quad(
+		[frente[k - 1][0], y0, frente[k - 1][1]],
+		[tras[k - 1][0], y0, tras[k - 1][1]],
+		[tras[k - 1][0], y1, tras[k - 1][1]],
+		[frente[k - 1][0], y1, frente[k - 1][1]],
+		corFim,
+	);
+
+	const geo = new THREE.BufferGeometry();
+	geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+	geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+	geo.computeVertexNormals();
 	return geo;
 }
 
 /**
  * Terreno sólido em 3 patamares por curva de nível (16%, 26% e 38% H),
  * com bolsão rebaixado recortado no canto frente-esquerdo para a água,
- * bojos e reentrâncias orgânicas, taludes facetados inclinados na esquerda
- * e muros baixos de pedra em planos grandes sustentando os terraços direitos.
- * O corte frontal e lateral exibe 4 estratos horizontais alinhados aos patamares.
+ * recortes exatos em U ao redor das 2 escadas (nada de grama atravessando escada nem escada flutuando),
+ * taludes inclinados na esquerda e muros contínuos de pedra (sem fendas verticais!) nos terraços direitos.
  */
 export function criarTerreno(opcoes: OpcoesTerreno): THREE.Object3D {
 	const [terraClaro, terraMedio, terraEscuro] = PALETA_V0.terraCorte;
@@ -67,10 +157,9 @@ export function criarTerreno(opcoes: OpcoesTerreno): THREE.Object3D {
 
 	const mx = VITRINE.meiaLarguraTerreno; // 0,53 H
 	const mz = VITRINE.meiaProfundidadeTerreno; // 0,405 H
-	const folgaJunta = h(0.0005);
+	const folgaJunta = h(0.0008); // 0,08% H > 0,05% H (zero z-fighting!)
 
 	// 1) Base geológica contínua (planta inteira, de y = 0 até fundoAgua = 10,4% H)
-	// Garante solo sólido sob o bolsão de água e 2 estratos inferiores horizontais no corte de vidro!
 	const poliBaseInteira: [number, number][] = [
 		[-mx, mz],
 		[mx, mz],
@@ -84,26 +173,22 @@ export function criarTerreno(opcoes: OpcoesTerreno): THREE.Object3D {
 			{ yTopo: h(0.055), corLateral: terraEscuro },
 			{ yTopo: PATAMARES.fundoAgua, corLateral: terraMedio },
 		],
-		corTopo: terraMedio, // leito de terra visível sob a água
+		corTopo: terraMedio,
 		corBase: terraEscuro,
 	});
 
-	// 2) Patamar 1 superior (10,45% H -> 16% H), RECORTADO ao redor do bolsão de água!
-	// Assim a água fica verdadeiramente REBAIXADA num bolsão com margem de terra e pedra em volta.
+	// 2) Patamar 1 superior (10,48% H -> 16% H), recortado ao redor do bolsão de água
 	const bolsao = AGUA_BOLSAO_FRAC.map(([x, z]): [number, number] => [x * H, z * H]);
-	// Percorre a margem interna do bolsão (índices 1..5: de (-0.21, 0.405) até (-0.53, 0.18))
-	// e fecha pelas 3 bordas externas (+mx, -mz, -mx).
 	const poliP1SuperiorBase: [number, number][] = [
-		[bolsao[1][0], mz - folgaJunta], // (-0.21, +0.405)
+		[bolsao[1][0], mz - folgaJunta],
 		[mx - folgaJunta, mz - folgaJunta],
 		[mx - folgaJunta, -mz + folgaJunta],
 		[-mx + folgaJunta, -mz + folgaJunta],
-		[-mx + folgaJunta, bolsao[5][1]], // (-0.53, +0.18)
+		[-mx + folgaJunta, bolsao[5][1]],
 		[bolsao[4][0], bolsao[4][1]],
 		[bolsao[3][0], bolsao[3][1]],
 		[bolsao[2][0], bolsao[2][1]],
 	];
-	// Leve recuo inclinado apenas na margem interna do bolsão de água (talude suave na borda d'água)
 	const poliP1SuperiorTopo: [number, number][] = poliP1SuperiorBase.map(([x, z], idx) => {
 		if (idx === 5) return [x + h(0.008), z - h(0.012)];
 		if (idx === 6) return [x + h(0.012), z - h(0.012)];
@@ -122,8 +207,8 @@ export function criarTerreno(opcoes: OpcoesTerreno): THREE.Object3D {
 		corBase: terraMedio,
 	});
 
-	// 3) Patamar 2 (16% H -> 26% H): curva de nível orgânica com bojos e reentrâncias,
-	// talude inclinado pronunciado na esquerda/centro e muro baixo de pedra na direita!
+	// 3) Patamar 2 (16,08% H -> 26% H) com RECORTE EXATO em U ao redor da Escada 1 (índices 4..7)!
+	// Os vértices do recorte (4..7) e a frente do muro (8..9) sobem verticais (sem invadir mureta nem muro!).
 	const c12 = CURVA_P1_P2_FRAC.map(([x, z]): [number, number] => [x * H, z * H]);
 	const poliP2Base: [number, number][] = [
 		[-mx + folgaJunta * 2, c12[0][1]],
@@ -132,18 +217,15 @@ export function criarTerreno(opcoes: OpcoesTerreno): THREE.Object3D {
 		[mx - folgaJunta * 2, -mz + folgaJunta * 2],
 		[-mx + folgaJunta * 2, -mz + folgaJunta * 2],
 	];
-	// Talude inclinado mais generoso na esquerda/centro (índices 0..4), mais vertical atrás dos muros na direita (5..6)
 	const poliP2Meio: [number, number][] = poliP2Base.map(([x, z], idx) => {
-		if (idx >= 1 && idx <= 4) return [x, z - h(0.018)];
 		if (idx === 0) return [x, z - h(0.014)];
-		if (idx >= 5 && idx <= 6) return [x, z - h(0.008)];
+		if (idx >= 1 && idx <= 3) return [x, z - h(0.018)];
+		// Índices 4..7 são o recorte exato da Escada 1; 8..10 ficam atrás do muro P2 -> verticais!
 		return [x, z];
 	});
 	const poliP2Topo: [number, number][] = poliP2Base.map(([x, z], idx) => {
-		if (idx >= 1 && idx <= 4) return [x, z - h(0.036)];
 		if (idx === 0) return [x, z - h(0.028)];
-		if (idx >= 5 && idx <= 6) return [x, z - h(0.014)];
-		if (idx === 7) return [x, z - h(0.01)];
+		if (idx >= 1 && idx <= 3) return [x, z - h(0.036)];
 		return [x, z];
 	});
 
@@ -159,7 +241,7 @@ export function criarTerreno(opcoes: OpcoesTerreno): THREE.Object3D {
 		corBase: terraEscuro,
 	});
 
-	// 4) Patamar 3 (26% H -> 38% H): platô alto acolhendo par superior de colmeias + Casa do Mel + 2ª árvore
+	// 4) Patamar 3 (26,08% H -> 38% H) com RECORTE EXATO em U ao redor da Escada 2 (índices 3..6)!
 	const c23 = CURVA_P2_P3_FRAC.map(([x, z]): [number, number] => [x * H, z * H]);
 	const poliP3Base: [number, number][] = [
 		[c23[0][0], -mz + folgaJunta * 3],
@@ -168,16 +250,14 @@ export function criarTerreno(opcoes: OpcoesTerreno): THREE.Object3D {
 		[mx - folgaJunta * 3, -mz + folgaJunta * 3],
 	];
 	const poliP3Meio: [number, number][] = poliP3Base.map(([x, z], idx) => {
-		if (idx === 1) return [x + h(0.016), z - h(0.012)];
-		if (idx === 2) return [x + h(0.012), z - h(0.012)];
-		if (idx >= 3 && idx <= 5) return [x, z - h(0.008)];
+		if (idx === 1) return [x + h(0.014), z - h(0.01)];
+		if (idx === 2) return [x + h(0.008), z - h(0.008)];
+		// Índices 3..6 = recorte da Escada 2; 7..9 = atrás do muro P3 -> verticais!
 		return [x, z];
 	});
 	const poliP3Topo: [number, number][] = poliP3Base.map(([x, z], idx) => {
-		if (idx === 1) return [x + h(0.032), z - h(0.022)];
-		if (idx === 2) return [x + h(0.022), z - h(0.02)];
-		if (idx >= 3 && idx <= 5) return [x, z - h(0.015)];
-		if (idx === 6) return [x, z - h(0.01)];
+		if (idx === 1) return [x + h(0.028), z - h(0.02)];
+		if (idx === 2) return [x + h(0.014), z - h(0.014)];
 		return [x, z];
 	});
 
@@ -193,27 +273,9 @@ export function criarTerreno(opcoes: OpcoesTerreno): THREE.Object3D {
 		corBase: terraEscuro,
 	});
 
-	// 5) Muros baixos de pedra arquitetônica em PLANOS GRANDES (sem pedrinhas redondas!)
-	// Sustentam o terraço direito do Patamar 2 e o terraço da Casa do Mel no Patamar 3
-	const muros: THREE.BufferGeometry[] = [
-		// Muro Patamar 2 direita (2 blocos grandes chanfrados de contenção)
-		criarBlocoMuroPedra(c12[5], c12[6], PATAMARES.p1 + folgaJunta * 2, h(0.088), h(0.024), pedraMedio),
-		criarBlocoMuroPedra(c12[6], [mx - h(0.012), c12[7][1]], PATAMARES.p1 + folgaJunta * 2, h(0.084), h(0.022), pedraClaro),
-		// Capeamento de pedra no topo do muro P2
-		criarBlocoMuroPedra(c12[5], c12[6], PATAMARES.p1 + h(0.09), h(0.012), h(0.028), pedraClaro),
-
-		// Muro Patamar 3 sob a Casa do Mel (3 painéis largos de pedra clara/média em degrau arquitetônico)
-		criarBlocoMuroPedra(c23[3], c23[4], PATAMARES.p2 + folgaJunta * 2, h(0.105), h(0.024), pedraClaro),
-		criarBlocoMuroPedra(c23[4], c23[5], PATAMARES.p2 + folgaJunta * 2, h(0.105), h(0.024), pedraMedio),
-		criarBlocoMuroPedra(c23[5], [mx - h(0.012), c23[6][1]], PATAMARES.p2 + folgaJunta * 2, h(0.102), h(0.022), pedraEscuro),
-		// Capeamento superior fino do muro P3
-		criarBlocoMuroPedra(c23[3], c23[4], PATAMARES.p2 + h(0.108), h(0.012), h(0.028), pedraClaro),
-		criarBlocoMuroPedra(c23[4], c23[5], PATAMARES.p2 + h(0.108), h(0.012), h(0.028), pedraClaro),
-	];
-
-	let geoFinal = mesclarGeometrias([geoBaseInferior, geoP1Superior, geoP2, geoP3, ...muros]);
+	let geoSolo = mesclarGeometrias([geoBaseInferior, geoP1Superior, geoP2, geoP3]);
 	if (opcoes.modoCor === 'id') {
-		geoFinal = pintarConstante(geoFinal, CORES_ID.miniMundo);
+		geoSolo = pintarConstante(geoSolo, CORES_ID.miniMundo);
 	}
 
 	const mat = criarMaterialNatureza({
@@ -222,9 +284,100 @@ export function criarTerreno(opcoes: OpcoesTerreno): THREE.Object3D {
 		vertexColors: true,
 	});
 
-	const mesh = new THREE.Mesh(geoFinal, mat);
-	mesh.name = 'terreno';
-	mesh.castShadow = true;
-	mesh.receiveShadow = true;
-	return mesh;
+	const meshSolo = new THREE.Mesh(geoSolo, mat);
+	meshSolo.name = 'terreno-solo';
+	meshSolo.castShadow = true;
+	meshSolo.receiveShadow = true;
+
+	// 5) Muros baixos contínuos mitrados de pedra (ZERO fendas verticais, ZERO interpenetração com terreno/escada!)
+	const recuarInicio = (a: [number, number], b: [number, number], distM: number): [number, number] => {
+		const dx = b[0] - a[0];
+		const dz = b[1] - a[1];
+		const l = Math.hypot(dx, dz) || 1;
+		return [a[0] + (dx / l) * distM, a[1] + (dz / l) * distM];
+	};
+	const recuarFim = (a: [number, number], b: [number, number], distM: number): [number, number] => {
+		const dx = b[0] - a[0];
+		const dz = b[1] - a[1];
+		const l = Math.hypot(dx, dz) || 1;
+		return [b[0] - (dx / l) * distM, b[1] - (dz / l) * distM];
+	};
+
+	// Polilinha do muro P2: nasce recuada do recorte da Escada 1 (zero encosto no meio-fio/mureta!)
+	const muroP2Pts: [number, number][] = [
+		recuarInicio(c12[7], c12[8], h(0.016)),
+		c12[8],
+		c12[9],
+		recuarFim(c12[9], [mx - folgaJunta * 2, c12[10][1]], h(0.012)),
+	];
+	// Polilinha do muro P3: nasce recuada do recorte da Escada 2 (zero encosto no meio-fio/mureta!)
+	const muroP3Pts: [number, number][] = [
+		recuarInicio(c23[6], c23[7], h(0.024)),
+		c23[7],
+		c23[8],
+		recuarFim(c23[8], [mx - folgaJunta * 3, c23[9][1]], h(0.012)),
+	];
+
+	const folgaMuro = h(0.0009); // 0,09% H à frente do talude vertical (> 0,05% H anti z-fighting, sem interpenetração!)
+	const espMuro = h(0.02);
+	const espCap = h(0.024);
+
+	const muros: THREE.BufferGeometry[] = [
+		// Corpo contínuo do muro P2 (3 facetas contínuas sem fenda!)
+		criarMuroContinuo({
+			pontosXZ: muroP2Pts,
+			yBase: PATAMARES.p1 + folgaJunta,
+			yTopo: PATAMARES.p1 + h(0.088),
+			folgaFrente: folgaMuro,
+			espessura: espMuro,
+			coresSegmento: [pedraMedio, pedraClaro, pedraMedio],
+			corTopo: pedraClaro,
+		}),
+		// Capeamento contínuo do muro P2
+		criarMuroContinuo({
+			pontosXZ: muroP2Pts,
+			yBase: PATAMARES.p1 + h(0.088) + folgaJunta,
+			yTopo: PATAMARES.p2,
+			folgaFrente: folgaMuro,
+			espessura: espCap,
+			coresSegmento: [pedraClaro, pedraClaro, pedraClaro],
+			corTopo: pedraClaro,
+		}),
+		// Corpo contínuo do muro P3 sob a Casa do Mel (3 facetas contínuas sem fenda!)
+		criarMuroContinuo({
+			pontosXZ: muroP3Pts,
+			yBase: PATAMARES.p2 + folgaJunta,
+			yTopo: PATAMARES.p2 + h(0.106),
+			folgaFrente: folgaMuro,
+			espessura: espMuro,
+			coresSegmento: [pedraClaro, pedraMedio, pedraEscuro],
+			corTopo: pedraClaro,
+		}),
+		// Capeamento contínuo do muro P3
+		criarMuroContinuo({
+			pontosXZ: muroP3Pts,
+			yBase: PATAMARES.p2 + h(0.106) + folgaJunta,
+			yTopo: PATAMARES.p3,
+			folgaFrente: folgaMuro,
+			espessura: espCap,
+			coresSegmento: [pedraClaro, pedraClaro, pedraClaro],
+			corTopo: pedraClaro,
+		}),
+	];
+
+	let geoMuros = mesclarGeometrias(muros);
+	if (opcoes.modoCor === 'id') {
+		geoMuros = pintarConstante(geoMuros, CORES_ID.miniMundo);
+	}
+
+	const meshMuros = new THREE.Mesh(geoMuros, mat);
+	meshMuros.name = 'terreno-muros';
+	meshMuros.castShadow = true;
+	meshMuros.receiveShadow = true;
+
+	const grupo = new THREE.Group();
+	grupo.name = 'terreno';
+	grupo.add(meshSolo);
+	grupo.add(meshMuros);
+	return grupo;
 }

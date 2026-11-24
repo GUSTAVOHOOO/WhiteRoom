@@ -15,7 +15,7 @@ export interface OpcoesAgua {
  */
 export function criarAgua(opcoes: OpcoesAgua): THREE.Object3D {
 	const [aguaClaro, aguaMedio, aguaEscuro] = PALETA_V0.aguaNascente;
-	const folga = h(0.0006);
+	const folga = h(0.0008); // 0,08% H > 0,05% H (anti z-fighting com o terreno)
 
 	// Recua 0,6 mm nas paredes internas encostadas no barranco do bolsão; rente ao corte externo (-0,53 / +0,405)
 	const bordaXZ: [number, number][] = AGUA_BOLSAO_FRAC.map(([x, z]) => [
