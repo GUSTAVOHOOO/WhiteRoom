@@ -6,7 +6,7 @@ import {
 	calcularEscalaEnquadramento,
 	criarCameraCubo,
 } from '../splash/cena/camera';
-import { CORES, LIMIAR_ARESTAS_GRAUS } from '../splash/cena/constantes';
+import { CORES } from '../splash/cena/constantes';
 import { criarLinhasHLR, type LinhasHLR } from '../splash/cena/linhas';
 import { criarLuzCena, type LuzCena } from '../splash/cena/luz';
 import { criarPecasCubo, type PecasCubo } from '../splash/cena/pecas';
@@ -14,19 +14,22 @@ import {
 	aplicarEstadoNaCameraPerspectiva,
 	avaliarEntradaP1,
 	BORDA_INTERNA,
+	calcularVetorSombraCoreografada,
 	type EstadoCameraEntrada,
-	smootherstep,
 	VERTICES_REFERENCIA_P1,
 } from './cinematica';
+import { criarLinhas3DP1, type Linhas3DP1 } from './linhas-p1';
 import {
 	criarMaterialParedeP1,
 	criarMaterialPisoP1,
-	criarTexturaLetrasVarianteB,
+	criarTexturaLetrasP1,
 	LAYOUT_SOMBRA_VARIANTE_B,
 	type UniformesMaterialParedeP1,
 	type UniformesMaterialPisoP1,
 } from './materiais-p1';
 import {
+	ENQUADRAMENTO_PADRAO_P1,
+	type IdEnquadramentoP1,
 	type ModoCameraP1,
 	PARAMETROS_P1,
 	type VarianteSombraP1,
@@ -54,12 +57,16 @@ export interface MetricaLetraPiso {
 
 export interface MetricaLegibilidadeP1 {
 	variante: VarianteSombraP1;
+	enquadramento: IdEnquadramentoP1;
 	viewport: { largura: number; altura: number };
 	w: MetricaLetraPiso;
 	r: MetricaLetraPiso;
+	letrasSemSobreposicao: boolean;
+	amostrasSobreposicaoWR: number;
 	fracaoPisoTelaVertical: number;
-	portaVisivel: boolean;
-	janelaVisivel: boolean;
+	fracaoPortaVisivel: number;
+	fracaoJanelaVisivel: number;
+	topoAbertoVisivel: boolean;
 	solFinal: { x: number; y: number; z: number; azimuteGraus: number; elevacaoGraus: number };
 }
 
@@ -68,6 +75,7 @@ export interface ResumoTelemetriaP1 {
 	largura: number;
 	altura: number;
 	dpr: number;
+	enquadramento: IdEnquadramentoP1;
 	yawConstanteOk: boolean;
 	yawDesvioMaxGraus: number;
 	rollConstanteOk: boolean;
@@ -104,17 +112,19 @@ export interface CenaP1 {
 	redimensionar: (largura: number, altura: number, dpr?: number) => void;
 	definirModoCamera: (modo: ModoCameraP1) => void;
 	definirVariante: (variante: VarianteSombraP1) => void;
+	definirEnquadramento: (enquadramento: IdEnquadramentoP1) => void;
 	obterEstado: () => {
 		estado: EstadoCameraEntrada;
 		modoCamera: ModoCameraP1;
 		variante: VarianteSombraP1;
+		enquadramento: IdEnquadramentoP1;
 		largura: number;
 		altura: number;
 		dpr: number;
 	};
 	medirTrocaProjecao: () => MetricaTrocaProjecao;
 	coletarTelemetria: (numAmostras?: number) => ResumoTelemetriaP1;
-	medirLegibilidadeFinal: () => MetricaLegibilidadeP1;
+	medirLegibilidadeFinal: (varianteAlvo?: VarianteSombraP1) => MetricaLegibilidadeP1;
 	destruir: () => void;
 }
 
@@ -143,70 +153,6 @@ function criarRasterLetra2D(svgRaw: string, N = 160): Uint8Array {
 	return out;
 }
 
-function criarLinhasArquitetonicasInternas(pecas: PecasCubo): {
-	grupo: THREE.Group;
-	material: THREE.LineBasicMaterial;
-	geometrias: THREE.BufferGeometry[];
-} {
-	const grupo = new THREE.Group();
-	grupo.name = 'p1-linhas-arquitetonicas';
-	const material = new THREE.LineBasicMaterial({
-		color: new THREE.Color(PARAMETROS_P1.corLinhaInterna),
-		transparent: true,
-		opacity: 0,
-		depthTest: true,
-		depthWrite: false,
-	});
-	const geometrias: THREE.BufferGeometry[] = [];
-
-	// Arestas arquitetônicas das peças do cubo (mesmo limiar de 25° da splash)
-	const malhasAlvo = [
-		'malha-fundo-esquerda',
-		'malha-fundo-direita',
-		'malha-w',
-		'malha-r-corpo',
-	];
-	for (const grp of [pecas.quarto, pecas.w, pecas.r]) {
-		grp.updateWorldMatrix(true, true);
-		grp.traverse((obj) => {
-			if (!(obj instanceof THREE.Mesh)) return;
-			if (!malhasAlvo.includes(obj.name)) return;
-			const edges = new THREE.EdgesGeometry(obj.geometry, LIMIAR_ARESTAS_GRAUS);
-			geometrias.push(edges);
-			const segs = new THREE.LineSegments(edges, material);
-			segs.name = `linhas-${obj.name}`;
-			segs.matrixAutoUpdate = true;
-			// Anexa ao mesmo pai local para acompanhar a pose exata da malha
-			obj.parent?.add(segs);
-		});
-	}
-
-	// Perímetro fino do encontro paredes-piso em y = -0,4995 (linha arquitetônica do rodapé)
-	const y = -0.4992;
-	const b = BORDA_INTERNA;
-	const ptsRodape = [
-		// Fundo-esquerda (interrompido no vão da porta z ∈ [-0,105; +0,155])
-		-b, y, -b, -b, y, -0.105,
-		-b, y, 0.155, -b, y, b,
-		// Batentes da soleira da porta
-		-b, y, -0.105, -0.435, y, -0.105,
-		-b, y, 0.155, -0.435, y, 0.155,
-		// Fundo-direita
-		-b, y, -b, b, y, -b,
-		// Encontro com W e R
-		-b, y, b, b, y, b,
-		b, y, -b, b, y, b,
-	];
-	const geomRodape = new THREE.BufferGeometry();
-	geomRodape.setAttribute('position', new THREE.Float32BufferAttribute(ptsRodape, 3));
-	geometrias.push(geomRodape);
-	const segsRodape = new THREE.LineSegments(geomRodape, material);
-	segsRodape.name = 'linhas-rodape';
-	grupo.add(segsRodape);
-
-	return { grupo, material, geometrias };
-}
-
 export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement): CenaP1 {
 	const renderer = new THREE.WebGLRenderer({
 		canvas,
@@ -218,18 +164,14 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 	renderer.toneMapping = THREE.NoToneMapping;
 	renderer.setClearColor(0x000000, 0);
 	renderer.shadowMap.enabled = true;
-	// Sombra dura em dois tons, fiel à linguagem da marca (sem borrão PCFSoft)
 	renderer.shadowMap.type = THREE.BasicShadowMap;
 
 	const scene = new THREE.Scene();
 
-	// Câmeras: ortográfica (splash 2,60 s), perspectiva (entrada completa) e topo (auditoria de sombras)
 	const cameraOrtho = criarCameraCubo();
 	const cameraPersp = new THREE.PerspectiveCamera(0.25, 1, 0.015, 2000);
 	const cameraTopo = new THREE.OrthographicCamera(-0.56, 0.56, 0.56, -0.56, 0.1, 10);
 	cameraTopo.position.set(0, 3.0, 0);
-	// Orienta a câmera de cima com o mesmo norte visual do visitante:
-	// topo da imagem = canto de trás (-X, -Z), base = canto da frente (+X, +Z), esquerda = W, direita = R
 	cameraTopo.up.set(-Math.SQRT1_2, 0, -Math.SQRT1_2);
 	cameraTopo.lookAt(0, -0.5, 0);
 	cameraTopo.updateMatrixWorld(true);
@@ -245,8 +187,6 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 	scene.add(pecas.w);
 	scene.add(pecas.r);
 
-	// Substitui os materiais da splash por materiais próprios de P1 que começam idênticos em t=0
-	// e dissolvem suavemente as máscaras isométricas ao longo da descida.
 	const materiaisP1: THREE.MeshLambertMaterial[] = [];
 	const uniformesParedes: UniformesMaterialParedeP1[] = [];
 
@@ -288,18 +228,16 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 	aplicarMat(pecas.quarto, 'malha-fundo-esquerda', matFE);
 	aplicarMat(pecas.quarto, 'malha-fundo-direita', matFD);
 
-	// Descarta materiais originais não mais referenciados (mantendo as geometrias intactas)
 	for (const matAntigo of construcao.descartaveis.materiais) {
 		matAntigo.dispose();
 	}
 
-	// Piso interno do Quarto em y = -0,5 (cobre interior [-0,365; +0,365]² e soleira da porta até x = -0,435).
-	// Inicia invisível em t = 0 para preservar o quadro de 2,60 s da splash sem salto.
-	const texturaLetras = criarTexturaLetrasVarianteB();
+	// Piso interno do Quarto em y = -0,5
+	const texturaLetras = criarTexturaLetrasP1();
 	const matPiso = criarMaterialPisoP1(texturaLetras);
 	const uniformesPiso = matPiso.userData.uniformesPisoP1 as UniformesMaterialPisoP1;
-	const larguraPisoX = BORDA_INTERNA - -0.435 + 0.002; // 0.802
-	const larguraPisoZ = BORDA_INTERNA * 2 + 0.002; // 0.732
+	const larguraPisoX = BORDA_INTERNA - -0.435 + 0.002;
+	const larguraPisoZ = BORDA_INTERNA * 2 + 0.002;
 	const geomPiso = new THREE.PlaneGeometry(larguraPisoX, larguraPisoZ);
 	geomPiso.rotateX(-Math.PI / 2);
 	geomPiso.translate((-0.435 + BORDA_INTERNA) / 2, -0.5, 0);
@@ -310,14 +248,11 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 	meshPiso.visible = false;
 	scene.add(meshPiso);
 
-	// Linhas HLR (da splash, tipadas para cameraOrtho)
+	// Linhas HLR (splash) e linhas 3D espessas/finas limpas (LineSegments2)
 	const linhas = criarLinhasHLR(pecas, cameraOrtho, svgLinhas);
-
-	// Linhas finas arquitetônicas 3D (assumem suavemente depois que o HLR SVG some)
-	const linhas3d = criarLinhasArquitetonicasInternas(pecas);
+	const linhas3d: Linhas3DP1 = criarLinhas3DP1(pecas);
 	scene.add(linhas3d.grupo);
 
-	// Cache de rasterização das letras para medição exata de legibilidade
 	const rasN = 160;
 	const rasW = criarRasterLetra2D(wSvgRaw, rasN);
 	const rasR = criarRasterLetra2D(rSvgRaw, rasN);
@@ -327,10 +262,11 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 	let dprAtual = 1;
 	let tempoAtual = 0;
 	let modoCamera: ModoCameraP1 = 'persp';
-	let variante: VarianteSombraP1 = 'a';
+	let variante: VarianteSombraP1 = 'c';
+	let enquadramento: IdEnquadramentoP1 = ENQUADRAMENTO_PADRAO_P1;
 	let inicializada = false;
 	let destruida = false;
-	let ultimoEstado = avaliarEntradaP1(0, larguraAtual, alturaAtual, dprAtual);
+	let ultimoEstado = avaliarEntradaP1(0, larguraAtual, alturaAtual, dprAtual, enquadramento);
 
 	const atualizarLuzEShadowMap = (estado: EstadoCameraEntrada): void => {
 		const dir = estado.direcaoSol;
@@ -339,8 +275,6 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 		luz.direcional.target.position.set(0, 0, 0);
 		luz.direcional.target.updateMatrixWorld();
 
-		// Aperta o frustum do mapa de sombra de ±0,95 (splash) para ±0,68 (interior do Quarto)
-		// conforme o cubo entra em foco, aumentando a densidade de texels da sombra no piso (~0,33 mm/texel).
 		const frustum = THREE.MathUtils.lerp(0.95, 0.68, estado.progressoSol);
 		const sc = luz.direcional.shadow.camera;
 		sc.left = -frustum;
@@ -354,11 +288,12 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 		luz.direcional.shadow.bias = THREE.MathUtils.lerp(-0.0005, -0.00035, estado.progressoSol);
 		luz.direcional.shadow.normalBias = THREE.MathUtils.lerp(0.002, 0.0012, estado.progressoSol);
 
+		const modoCoreo = variante === 'c' ? 1.0 : 0.0;
 		for (const u of uniformesParedes) {
 			u.uDirLuz.value.copy(dir);
 			u.uModoQuarto.value = estado.misturaMateriais;
+			u.uModoCoreografado.value = modoCoreo;
 		}
-		// Desliga o discard isométrico de fundo-direita e ombro-R quando a silhueta externa do R já saiu do quadro
 		const uFD = matFD.userData.uniformesP1 as UniformesMaterialParedeP1;
 		uFD.uDiscardDireitaR.value = estado.mascaraDireitaRAtiva ? 1.0 : 0.0;
 		const uR = matR.userData.uniformesP1 as UniformesMaterialParedeP1;
@@ -377,8 +312,9 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 		const forcaSombra = modoCamera === 'topo' ? 1.0 : estado.forcaSombraPiso;
 		uniformesPiso.uOpacidade.value = opPiso;
 		uniformesPiso.uForcaSombra.value = forcaSombra;
-		uniformesPiso.uUsarVarianteB.value = variante === 'b' ? 1.0 : 0.0;
+		uniformesPiso.uModoVariante.value = variante === 'c' ? 2.0 : variante === 'b' ? 1.0 : 0.0;
 		uniformesPiso.uProgressoSol.value = estado.progressoSol;
+		uniformesPiso.uDirLuz.value.copy(estado.direcaoSol);
 		meshPiso.visible = opPiso > 0.002;
 		const pisoOpaco = opPiso >= 0.995;
 		if (matPiso.depthWrite !== pisoOpaco) {
@@ -386,12 +322,25 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 			matPiso.transparent = !pisoOpaco;
 		}
 
-		// Atualiza linhas 3D finas (invisíveis em t = 0, entram suavemente após o HLR)
-		const opLinhas3d = modoCamera === 'ortho' ? 0 : modoCamera === 'topo' ? 0.55 : estado.opacidadeLinhas3d * 0.42;
-		linhas3d.material.opacity = opLinhas3d;
-		linhas3d.material.visible = opLinhas3d > 0.004;
+		// Atualiza LineSegments2 (sem degrau: assume 5,5 px sob HLR e afina continuamente até 1,15 px)
+		const escalaCubo = calcularEscalaEnquadramento(larguraAtual, alturaAtual);
+		const opRodape =
+			modoCamera === 'ortho'
+				? 0
+				: Math.max(0, Math.min(1, (estado.t - 0.72) / 0.32)) * 0.44;
+		linhas3d.atualizar({
+			largura: larguraAtual,
+			altura: alturaAtual,
+			escalaCubo,
+			opacidadeContorno: modoCamera === 'ortho' ? 0 : estado.opacidadeLine2,
+			fatorEspessura: estado.fatorEspessuraLine2,
+			suavizacaoCor: estado.suavizacaoCorLine2,
+			opacidadeRodape: opRodape,
+			mostrarPosMascara: !estado.mascaraDireitaRAtiva,
+			modoTopo: modoCamera === 'topo',
+		});
 
-		// Atualiza HLR SVG (some antes de a perspectiva abrir; escondido na câmera de topo)
+		// Atualiza HLR SVG
 		const opHlr = modoCamera === 'topo' ? 0 : modoCamera === 'ortho' ? 1 : estado.opacidadeHlr;
 		if (opHlr > 0.002) {
 			svgLinhas.style.display = 'block';
@@ -402,7 +351,6 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 			svgLinhas.style.display = 'none';
 		}
 
-		// Seleciona câmera ativa
 		let camAtiva: THREE.Camera = cameraPersp;
 		if (modoCamera === 'ortho') {
 			camAtiva = cameraOrtho;
@@ -422,7 +370,7 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 
 	const aplicarTempo = (tSeg: number): EstadoCameraEntrada => {
 		tempoAtual = Math.max(0, Math.min(PARAMETROS_P1.duracaoEntradaS, tSeg));
-		const estado = avaliarEntradaP1(tempoAtual, larguraAtual, alturaAtual, dprAtual);
+		const estado = avaliarEntradaP1(tempoAtual, larguraAtual, alturaAtual, dprAtual, enquadramento);
 		renderizarComEstado(estado);
 		return estado;
 	};
@@ -448,17 +396,29 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 	const definirModoCamera = (modo: ModoCameraP1): void => {
 		modoCamera = modo;
 		if (!inicializada) return;
-		renderizarComEstado(avaliarEntradaP1(tempoAtual, larguraAtual, alturaAtual, dprAtual));
+		renderizarComEstado(
+			avaliarEntradaP1(tempoAtual, larguraAtual, alturaAtual, dprAtual, enquadramento),
+		);
 	};
 
 	const definirVariante = (v: VarianteSombraP1): void => {
 		variante = v;
 		if (!inicializada) return;
-		renderizarComEstado(avaliarEntradaP1(tempoAtual, larguraAtual, alturaAtual, dprAtual));
+		renderizarComEstado(
+			avaliarEntradaP1(tempoAtual, larguraAtual, alturaAtual, dprAtual, enquadramento),
+		);
+	};
+
+	const definirEnquadramento = (enq: IdEnquadramentoP1): void => {
+		enquadramento = enq;
+		if (!inicializada) return;
+		renderizarComEstado(
+			avaliarEntradaP1(tempoAtual, larguraAtual, alturaAtual, dprAtual, enquadramento),
+		);
 	};
 
 	const medirTrocaProjecao = (): MetricaTrocaProjecao => {
-		const st0 = avaliarEntradaP1(0, larguraAtual, alturaAtual, dprAtual);
+		const st0 = avaliarEntradaP1(0, larguraAtual, alturaAtual, dprAtual, enquadramento);
 		const camP = new THREE.PerspectiveCamera();
 		aplicarEstadoNaCameraPerspectiva(camP, st0, larguraAtual, alturaAtual);
 		cameraOrtho.updateMatrixWorld(true);
@@ -521,7 +481,7 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 
 		for (let i = 0; i <= n; i++) {
 			const t = (i / n) * PARAMETROS_P1.duracaoEntradaS;
-			const st = avaliarEntradaP1(t, larguraAtual, alturaAtual, dprAtual);
+			const st = avaliarEntradaP1(t, larguraAtual, alturaAtual, dprAtual, enquadramento);
 			aplicarEstadoNaCameraPerspectiva(camTemp, st, larguraAtual, alturaAtual);
 
 			eulerCheck.setFromQuaternion(camTemp.quaternion, 'YXZ');
@@ -590,6 +550,7 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 			largura: larguraAtual,
 			altura: alturaAtual,
 			dpr: dprAtual,
+			enquadramento,
 			yawConstanteOk: yawDesvioMax < 1e-4,
 			yawDesvioMaxGraus: Number(yawDesvioMax.toFixed(6)),
 			rollConstanteOk: rollDesvioMax < 1e-4,
@@ -623,12 +584,13 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 		return ras[iy * rasN + ix] === 1;
 	};
 
-	const medirLegibilidadeFinal = (): MetricaLegibilidadeP1 => {
+	const medirLegibilidadeFinal = (varianteAlvo: VarianteSombraP1 = variante): MetricaLegibilidadeP1 => {
 		const stFim = avaliarEntradaP1(
 			PARAMETROS_P1.duracaoEntradaS,
 			larguraAtual,
 			alturaAtual,
 			dprAtual,
+			enquadramento,
 		);
 		const camFim = new THREE.PerspectiveCamera();
 		aplicarEstadoNaCameraPerspectiva(camFim, stFim, larguraAtual, alturaAtual);
@@ -678,9 +640,68 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 
 		let metricaW: MetricaLetraPiso;
 		let metricaR: MetricaLetraPiso;
+		let amostrasSobreposicaoWR = 0;
 
-		if (variante === 'b') {
-			// Variante B: avalia exatamente os retângulos projetados no piso
+		if (varianteAlvo === 'c') {
+			// Variante C: projeção oblíqua coreografada (mesma fórmula do shader GLSL)
+			const sc = PARAMETROS_P1.sombraC;
+			const { sx, sz } = calcularVetorSombraCoreografada(L);
+			const xW0 = sc.xW1 - sc.span;
+			const xR0 = sc.zW0;
+			const zR0 = sc.xW1;
+
+			const ptsW: THREE.Vector3[] = [];
+			const ptsR: THREE.Vector3[] = [];
+			let wTot = 0;
+			let wPiso = 0;
+			let rTot = 0;
+			let rPiso = 0;
+			const M = 56;
+			for (let iy = 0; iy < M; iy++) {
+				const v = (iy + 0.5) / M;
+				const h = 1 - v;
+				for (let ix = 0; ix < M; ix++) {
+					const u = (ix + 0.5) / M;
+					if (amostrarRaster(rasW, u, v)) {
+						wTot++;
+						const x = xW0 + u * sc.span - h * sx;
+						const z = sc.zW0 - h * sz;
+						if (Math.abs(x) <= BORDA_INTERNA && Math.abs(z) <= BORDA_INTERNA) {
+							wPiso++;
+							ptsW.push(new THREE.Vector3(x, -0.5, z));
+						}
+					}
+					if (amostrarRaster(rasR, u, v)) {
+						rTot++;
+						const x = xR0 - h * sx;
+						const z = zR0 - u * sc.span - h * sz;
+						if (Math.abs(x) <= BORDA_INTERNA && Math.abs(z) <= BORDA_INTERNA) {
+							rPiso++;
+							ptsR.push(new THREE.Vector3(x, -0.5, z));
+						}
+					}
+				}
+			}
+
+			// Checa sobreposição W ∩ R diretamente na grade do piso
+			const G = 80;
+			for (let iz = 0; iz < G; iz++) {
+				const z = -BORDA_INTERNA + ((iz + 0.5) / G) * (2 * BORDA_INTERNA);
+				for (let ix = 0; ix < G; ix++) {
+					const x = -BORDA_INTERNA + ((ix + 0.5) / G) * (2 * BORDA_INTERNA);
+					const hW = (sc.zW0 - z) / sz;
+					const uW = (x + hW * sx - xW0) / sc.span;
+					const hitW = hW >= 0 && hW <= 1 && uW >= 0 && uW <= 1 && amostrarRaster(rasW, uW, 1 - hW);
+					const hR = (xR0 - x) / sx;
+					const uR = (zR0 - z - hR * sz) / sc.span;
+					const hitR = hR >= 0 && hR <= 1 && uR >= 0 && uR <= 1 && amostrarRaster(rasR, uR, 1 - hR);
+					if (hitW && hitR) amostrasSobreposicaoWR++;
+				}
+			}
+
+			metricaW = medirConjunto(ptsW, wTot > 0 ? wPiso / wTot : 0, true);
+			metricaR = medirConjunto(ptsR, rTot > 0 ? rPiso / rTot : 0, true);
+		} else if (varianteAlvo === 'b') {
 			const gerarPontosB = (
 				ras: Uint8Array,
 				rect: { uMin: number; uMax: number; sMin: number; sMax: number },
@@ -712,7 +733,7 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 			metricaW = medirConjunto(bw.pts, bw.fracaoPiso, true);
 			metricaR = medirConjunto(br.pts, br.fracaoPiso, true);
 		} else {
-			// Variante A (padrão): traçado geométrico exato pela espessura real das paredes W e R
+			// Variante A: traçado geométrico pela espessura real das paredes W e R
 			const acertaW = (x: number, z: number): boolean => {
 				if (L.z <= 1e-4) return false;
 				const t0 = (BORDA_INTERNA - z) / L.z;
@@ -749,7 +770,6 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 				return false;
 			};
 
-			// Fração da silhueta de cada letra que cai no piso interno
 			let wTot = 0;
 			let wPiso = 0;
 			let rTot = 0;
@@ -775,7 +795,6 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 				}
 			}
 
-			// Pontos reais de sombra no piso + checagem dos vãos abertos (vales do W e furo do R)
 			const G = 72;
 			const ptsW: THREE.Vector3[] = [];
 			const ptsR: THREE.Vector3[] = [];
@@ -790,6 +809,7 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 					const hr = acertaR(x, z);
 					if (hw) ptsW.push(new THREE.Vector3(x, -0.5, z));
 					if (hr) ptsR.push(new THREE.Vector3(x, -0.5, z));
+					if (hw && hr) amostrasSobreposicaoWR++;
 					if (!hw && !hr) {
 						const tw = (BORDA_INTERNA - z) / L.z;
 						if (tw > 0) {
@@ -814,29 +834,39 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 				}
 			}
 
-			// W precisa dos dois vales abertos para ter as hastes separadas; R precisa do furo aberto
 			metricaW = medirConjunto(ptsW, wTot > 0 ? wPiso / wTot : 0, wValeEsqLit >= 15 && wValeDirLit >= 15);
 			metricaR = medirConjunto(ptsR, rTot > 0 ? rPiso / rTot : 0, rFuroLit >= 20);
 		}
 
-		// Fração vertical da tela ocupada pelo piso (a partir do rodapé do canto de trás)
+		// Fração vertical do piso + frações visíveis da porta, da janela e do topo aberto
 		const cantoFundoPiso = new THREE.Vector3(-BORDA_INTERNA, -0.5, -BORDA_INTERNA).project(camFim);
+		const cantoFundoTopo = new THREE.Vector3(-BORDA_INTERNA, 0.5, -BORDA_INTERNA).project(camFim);
 		const yBasePx = (0.5 - cantoFundoPiso.y * 0.5) * alturaAtual;
 		const fracaoPisoTelaVertical = Math.max(0, Math.min(1, (alturaAtual - yBasePx) / alturaAtual));
 
-		const portaC = new THREE.Vector3(-BORDA_INTERNA, -0.16, 0.025).project(camFim);
-		const janelaC = new THREE.Vector3(0, 0.175, -BORDA_INTERNA).project(camFim);
-		const portaVisivel = Math.abs(portaC.x) <= 0.95 && Math.abs(portaC.y) <= 0.95 && portaC.z <= 1;
-		const janelaVisivel = Math.abs(janelaC.x) <= 0.95 && Math.abs(janelaC.y) <= 0.95 && janelaC.z <= 1;
+		let portaIn = 0;
+		let janelaIn = 0;
+		for (let i = 0; i < 10; i++) {
+			for (let j = 0; j < 10; j++) {
+				vTmp.set(-BORDA_INTERNA, -0.5 + ((i + 0.5) / 10) * 0.675, -0.105 + ((j + 0.5) / 10) * 0.26).project(camFim);
+				if (Math.abs(vTmp.x) <= 1 && Math.abs(vTmp.y) <= 1 && vTmp.z >= -1 && vTmp.z <= 1) portaIn++;
+				vTmp.set(-0.19 + ((j + 0.5) / 10) * 0.38, 0.025 + ((i + 0.5) / 10) * 0.3, -BORDA_INTERNA).project(camFim);
+				if (Math.abs(vTmp.x) <= 1 && Math.abs(vTmp.y) <= 1 && vTmp.z >= -1 && vTmp.z <= 1) janelaIn++;
+			}
+		}
 
 		return {
-			variante,
+			variante: varianteAlvo,
+			enquadramento,
 			viewport: { largura: larguraAtual, altura: alturaAtual },
 			w: metricaW,
 			r: metricaR,
+			letrasSemSobreposicao: amostrasSobreposicaoWR === 0,
+			amostrasSobreposicaoWR,
 			fracaoPisoTelaVertical: Number(fracaoPisoTelaVertical.toFixed(4)),
-			portaVisivel,
-			janelaVisivel,
+			fracaoPortaVisivel: Number((portaIn / 100).toFixed(2)),
+			fracaoJanelaVisivel: Number((janelaIn / 100).toFixed(2)),
+			topoAbertoVisivel: cantoFundoTopo.y <= 1.0 && cantoFundoTopo.z <= 1.0,
 			solFinal: {
 				x: Number(L.x.toFixed(4)),
 				y: Number(L.y.toFixed(4)),
@@ -851,18 +881,14 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 		if (destruida) return;
 		destruida = true;
 		linhas.destruir();
+		linhas3d.destruir();
 		for (const g of construcao.descartaveis.geometrias) g.dispose();
-		for (const g of linhas3d.geometrias) g.dispose();
 		geomPiso.dispose();
 		for (const m of materiaisP1) m.dispose();
 		matPiso.dispose();
-		linhas3d.material.dispose();
 		texturaLetras.dispose();
 		renderer.dispose();
 	};
-
-	// Mantém `smootherstep` referenciado sem lint warning
-	void smootherstep;
 
 	return {
 		renderer,
@@ -877,10 +903,12 @@ export function criarCenaP1(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement)
 		redimensionar,
 		definirModoCamera,
 		definirVariante,
+		definirEnquadramento,
 		obterEstado: () => ({
 			estado: ultimoEstado,
 			modoCamera,
 			variante,
+			enquadramento,
 			largura: larguraAtual,
 			altura: alturaAtual,
 			dpr: dprAtual,

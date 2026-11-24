@@ -6,6 +6,7 @@ import {
 	type ResumoTelemetriaP1,
 } from './cena-p1';
 import {
+	type IdEnquadramentoP1,
 	lerConfigUrlP1,
 	type ModoCameraP1,
 	PARAMETROS_P1,
@@ -16,6 +17,7 @@ export interface ApiDebugP1 {
 	seek: (tSeg: number) => void;
 	setCameraMode: (modo: ModoCameraP1) => void;
 	setVariant: (variante: VarianteSombraP1) => void;
+	setFraming: (enquadramento: IdEnquadramentoP1) => void;
 	skip: () => Promise<number>;
 	replay: () => void;
 	getState: () => {
@@ -29,9 +31,12 @@ export interface ApiDebugP1 {
 		far: number;
 		folgaSolidos: number;
 		opacidadeHlr: number;
+		opacidadeLine2: number;
+		fatorEspessuraLine2: number;
 		opacidadePiso: number;
 		modoCamera: ModoCameraP1;
 		variante: VarianteSombraP1;
+		enquadramento: IdEnquadramentoP1;
 		movimentoReduzido: boolean;
 		cameraMoveuEmReduzido: boolean;
 		concluida: boolean;
@@ -40,7 +45,7 @@ export interface ApiDebugP1 {
 	};
 	getOrthoVsPerspError: () => MetricaTrocaProjecao;
 	sampleTelemetry: (numAmostras?: number) => ResumoTelemetriaP1;
-	measureShadowLegibility: () => MetricaLegibilidadeP1;
+	measureShadowLegibility: (variante?: VarianteSombraP1) => MetricaLegibilidadeP1;
 }
 
 declare global {
@@ -48,6 +53,18 @@ declare global {
 		__wrP1?: ApiDebugP1;
 	}
 }
+
+const ROTULO_VARIANTE: Record<VarianteSombraP1, string> = {
+	c: 'Variante C (coreografada)',
+	a: 'Variante A (sol real)',
+	b: 'Variante B (desenhada)',
+};
+
+const PROXIMA_VARIANTE: Record<VarianteSombraP1, VarianteSombraP1> = {
+	c: 'a',
+	a: 'b',
+	b: 'c',
+};
 
 export function iniciarPrototipoP1(): void {
 	const palco = document.querySelector<HTMLElement>('[data-p1-palco]');
@@ -75,6 +92,7 @@ export function iniciarPrototipoP1(): void {
 
 	const cena: CenaP1 = criarCenaP1(canvas, svgLinhas);
 	cena.definirVariante(config.variante);
+	cena.definirEnquadramento(config.enquadramento);
 	cena.definirModoCamera(config.modoCamera);
 
 	let rafId = 0;
@@ -98,8 +116,8 @@ export function iniciarPrototipoP1(): void {
 		}
 		if (btnVariante) {
 			const v = cena.obterEstado().variante;
-			btnVariante.textContent = v === 'a' ? 'Sol real (padrão)' : 'Variante B (desenhada)';
-			btnVariante.setAttribute('aria-pressed', String(v === 'b'));
+			btnVariante.textContent = ROTULO_VARIANTE[v];
+			btnVariante.setAttribute('aria-pressed', String(v !== 'c'));
 		}
 		if (btnPular) {
 			btnPular.disabled = concluida && tempoAtual >= PARAMETROS_P1.duracaoEntradaS - 1e-4;
@@ -156,7 +174,6 @@ export function iniciarPrototipoP1(): void {
 				}
 				if (!trocou) {
 					trocou = true;
-					// Em movimento reduzido ou pular, troca diretamente para o estado final sem câmera intermediária
 					irParaTempo(PARAMETROS_P1.duracaoEntradaS);
 				}
 				const resto = Math.min(1, (dt - metadeMs) / (durMs - metadeMs));
@@ -199,7 +216,6 @@ export function iniciarPrototipoP1(): void {
 		const disparar = (): void => {
 			timerEsperaId = 0;
 			if (movimentoReduzidoAtivo()) {
-				// Prefers-reduced-motion: sem movimento de câmera, troca por esmaecimento direto para o estado final
 				void executarEsmaecimentoParaFim(PARAMETROS_P1.duracaoReduzidoS);
 				return;
 			}
@@ -239,7 +255,6 @@ export function iniciarPrototipoP1(): void {
 		cena.redimensionar(w, h, window.devicePixelRatio || 1);
 	};
 
-	// Eventos de interação (pular por clique, toque, Esc, Enter, Espaço)
 	let toqueInicioX = 0;
 	let toqueInicioY = 0;
 	palco.addEventListener(
@@ -277,7 +292,7 @@ export function iniciarPrototipoP1(): void {
 	});
 	btnVariante?.addEventListener('click', () => {
 		const atual = cena.obterEstado().variante;
-		cena.definirVariante(atual === 'a' ? 'b' : 'a');
+		cena.definirVariante(PROXIMA_VARIANTE[atual]);
 		atualizarUi(tempoAtual);
 	});
 	sliderTempo?.addEventListener('input', () => {
@@ -289,7 +304,6 @@ export function iniciarPrototipoP1(): void {
 	observer.observe(palco);
 	window.addEventListener('resize', redimensionar);
 
-	// Inicialização determinística
 	redimensionar();
 	if (config.congelar) {
 		irParaTempo(config.tempoInicial ?? 0);
@@ -308,6 +322,9 @@ export function iniciarPrototipoP1(): void {
 		setVariant: (variante: VarianteSombraP1) => {
 			cena.definirVariante(variante);
 			atualizarUi(tempoAtual);
+		},
+		setFraming: (enquadramento: IdEnquadramentoP1) => {
+			cena.definirEnquadramento(enquadramento);
 		},
 		skip: () => pular(),
 		replay: () => iniciarReproducao(true),
@@ -328,9 +345,12 @@ export function iniciarPrototipoP1(): void {
 				far: s.estado.far,
 				folgaSolidos: s.estado.folgaSolidos,
 				opacidadeHlr: s.estado.opacidadeHlr,
+				opacidadeLine2: s.estado.opacidadeLine2,
+				fatorEspessuraLine2: s.estado.fatorEspessuraLine2,
 				opacidadePiso: s.estado.opacidadePiso,
 				modoCamera: s.modoCamera,
 				variante: s.variante,
+				enquadramento: s.enquadramento,
 				movimentoReduzido: movimentoReduzidoAtivo(),
 				cameraMoveuEmReduzido,
 				concluida,
@@ -340,7 +360,7 @@ export function iniciarPrototipoP1(): void {
 		},
 		getOrthoVsPerspError: () => cena.medirTrocaProjecao(),
 		sampleTelemetry: (n = 200) => cena.coletarTelemetria(n),
-		measureShadowLegibility: () => cena.medirLegibilidadeFinal(),
+		measureShadowLegibility: (v?: VarianteSombraP1) => cena.medirLegibilidadeFinal(v),
 	};
 
 	document.documentElement.dataset.p1Pronto = '1';

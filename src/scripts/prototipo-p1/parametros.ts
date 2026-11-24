@@ -1,8 +1,19 @@
 import * as THREE from 'three';
 import { DIRECAO_LUZ_RAW } from '../splash/cena/constantes';
 
-export type VarianteSombraP1 = 'a' | 'b';
+export type VarianteSombraP1 = 'a' | 'b' | 'c';
 export type ModoCameraP1 = 'persp' | 'ortho' | 'topo';
+export type IdEnquadramentoP1 = 1 | 2 | 3;
+
+export interface PresetEnquadramentoP1 {
+	id: IdEnquadramentoP1;
+	rotulo: string;
+	cFinal: number;
+	yOlhosFinal: number;
+	pitchFinalGraus: number;
+	fovFinalPaisagemGraus: number;
+	fovFinalRetratoGraus: number;
+}
 
 export interface ConfigUrlP1 {
 	tempoInicial: number | null;
@@ -10,12 +21,51 @@ export interface ConfigUrlP1 {
 	semUi: boolean;
 	variante: VarianteSombraP1;
 	modoCamera: ModoCameraP1;
+	enquadramento: IdEnquadramentoP1;
 	reduzidoForcado: boolean;
 }
 
 /**
- * Parâmetros calibrados na varredura numérica de P1 (docs/gauntlet/p1/estado.md).
- * O Quarto é o cubo ampliado [-0,5, +0,5]³ com paredes de 0,135 (interior [-0,365, +0,365]²).
+ * 3 candidatos de enquadramento final para o Quarto (olhos em h ∈ [0,20; 0,30] da altura da parede
+ * e FOV contido para evitar deformação em retrato e deixar o espaço amplo para 4 a 6 Vitrines).
+ * O candidato 2 é o escolhido como padrão.
+ */
+export const ENQUADRAMENTOS_P1: Record<IdEnquadramentoP1, PresetEnquadramentoP1> = {
+	1: {
+		id: 1,
+		rotulo: 'C1 — Olho baixo (0,22), FOV fechado (62°/76°)',
+		cFinal: 0.31,
+		yOlhosFinal: -0.28, // h = 0,22
+		pitchFinalGraus: 8.0,
+		fovFinalPaisagemGraus: 62,
+		fovFinalRetratoGraus: 76,
+	},
+	2: {
+		id: 2,
+		rotulo: 'C2 — Equilibrado (olho 0,28, FOV 68°/80°, pitch -7°)',
+		cFinal: 0.305,
+		yOlhosFinal: -0.22, // h = 0,28
+		pitchFinalGraus: 7.0,
+		fovFinalPaisagemGraus: 68,
+		fovFinalRetratoGraus: 80,
+	},
+	3: {
+		id: 3,
+		rotulo: 'C3 — Olho 0,30 + FOV aberto (74°/84°, pitch -5,5°)',
+		cFinal: 0.315,
+		yOlhosFinal: -0.2, // h = 0,30
+		pitchFinalGraus: 5.5,
+		fovFinalPaisagemGraus: 74,
+		fovFinalRetratoGraus: 84,
+	},
+};
+
+export const ENQUADRAMENTO_PADRAO_P1: IdEnquadramentoP1 = 2;
+
+/**
+ * Parâmetros calibrados na rodada 2 de P1 (docs/gauntlet/p1/estado.md).
+ * A Variante C (sombra coreografada oblíqua) é o novo padrão; ?variante=a (1 sol real)
+ * e ?variante=b (sombra desenhada alinhada à tela) permanecem disponíveis para comparação.
  */
 export const PARAMETROS_P1 = {
 	esperaInicialS: 0.4,
@@ -23,46 +73,56 @@ export const PARAMETROS_P1 = {
 	duracaoPularS: 0.24,
 	duracaoReduzidoS: 0.26,
 
-	// Pose final da câmera (no plano diagonal X = Z, azimute 45° fixo, roll 0° fixo)
-	// cFinal = 0,305 → distância às paredes W e R = 0,365 - 0,305 = 0,060 u (folga segura ≥ 4× near)
-	cFinal: 0.305,
-	// yOlhos = -0,14 → altura relativa h = 0,36 da altura da parede (porta inteira, janela inteira e piso equilibrado)
-	yOlhosFinal: -0.14,
-	// Cabeça levanta de 33,37° para 8,0° para baixo, concentrada no fim da descida
-	pitchFinalGraus: 8.0,
 	// Distância ao ponto de foco interno na pose final (determina h_foco final)
 	distanciaFocoFinal: 0.65,
-	// FOV vertical final (mais aberto em retrato para preservar largura horizontal de W e R)
-	fovFinalPaisagemGraus: 72,
-	fovFinalRetratoGraus: 94,
 
 	// Sol: sai da posição da splash (-0,335, 1, 0,26) e vai para trás do visitante (+X, +Y, +Z).
-	// Varredura 1-sol real: azimute 45° e elevação 52° maximizam o compromisso entre fração no piso
-	// (~53% W / ~52% R), abertura do furo do R e área iluminada clara no fundo do Quarto.
+	// Azimute 47° e elevação 52° criam leve diferença tonal natural entre as duas paredes do fundo
+	// e orientam as sombras oblíquas da Variante C apontando para o canto do fundo.
 	solSplashRaw: new THREE.Vector3(DIRECAO_LUZ_RAW.x, DIRECAO_LUZ_RAW.y, DIRECAO_LUZ_RAW.z).normalize(),
-	solFinalAzimuteGraus: 45,
+	solFinalAzimuteGraus: 47,
 	solFinalElevacaoGraus: 52,
 
-	// Janelas temporais de transição de camadas (em fração u = t / duracaoEntradaS)
-	hlrFimS: 0.12, // HLR SVG some completamente antes de o FOV passar de 0,5°
-	linhas3dInicioS: 0.08,
-	linhas3dFimS: 0.28,
-	pisoInicioS: 0.2,
-	pisoFimS: 0.62,
-	sombraPisoInicioS: 0.3,
-	sombraPisoFimS: 0.78,
+	// Geometria da sombra coreografada oblíqua (Variante C):
+	// Pés do W paralelos à parede W (Z = zW0, +X) à esquerda da diagonal;
+	// pés do R paralelos à parede R (X = xR0, -Z) à direita da diagonal, simétricos sem se tocar.
+	sombraC: {
+		zW0: 0.09,
+		xW1: 0.056, // folga até a diagonal X=Z → vão total de luz ≈ 0,048 u entre W e R
+		span: 0.195,
+		baseSlope: 0.075,
+		escalaSlopeSol: 0.28,
+		slopeMin: 0.055,
+	},
+
+	// Janelas temporais de transição de camadas
+	// LineSegments2 assume a mesma espessura do contorno da logo sob o HLR (0..0,045 s),
+	// HLR some em 0,045..0,115 s (enquanto fov <= 0,41°), e LineSegments2 afina continuamente em 0,08..0,85 s.
+	line2FadeInFimS: 0.045,
+	hlrFadeOutInicioS: 0.045,
+	hlrFimS: 0.115,
+	line2AfinaInicioS: 0.08,
+	line2AfinaFimS: 0.85,
+	line2SuavizaInicioS: 0.55,
+	line2SuavizaFimS: 1.15,
+	espessuraLinhaQuartoPx: 1.15,
+
+	pisoInicioS: 0.18,
+	pisoFimS: 0.56,
+	sombraPisoInicioS: 0.22,
+	sombraPisoFimS: 0.56,
 	materiaisInicioS: 0.22,
 	materiaisFimS: 0.68,
 	// Desliga o discard isométrico de fundo-direita quando a silhueta externa do R já saiu do quadro
 	desmascaraDireitaRS: 0.86,
 
-	// Cores adicionais do Quarto (linguagem da marca: branco quente, plano chapado, sombra 2 tons)
-	corPisoLit: '#F5F4F0',
+	// Cores do Quarto (linguagem da marca: branco quente, plano chapado, 2 tons duros, linha fina)
+	corPisoLit: '#F6F5F1',
+	corParedeFundoDirLit: '#ECEBE7',
+	corParedeFundoEsqMedia: '#E3E2DD',
 	corLinhaInterna: '#2A2A27',
 
-	// Limites de continuidade de telemetria (justificados em docs/gauntlet/p1/estado.md):
-	// Velocidade de pico de um vértice cruzando 60% da tela em ~0,4 s de entrada suave ≈ 2400 px/s;
-	// limite conservador de 3200 px/s (em 1440×900) e salto máximo entre quadros a 60 Hz de 55 px.
+	// Limites de continuidade de telemetria (justificados em docs/gauntlet/p1/estado.md)
 	limiteVelocidadePxPorS: 3200,
 	limiteAceleracaoPxPorS2: 24000,
 	folgaMinimaSolidos: 0.04,
@@ -76,6 +136,10 @@ export function calcularDirecaoSolFinal(): THREE.Vector3 {
 		Math.sin(el),
 		Math.cos(el) * Math.sin(az),
 	).normalize();
+}
+
+export function obterPresetEnquadramento(id: IdEnquadramentoP1 = ENQUADRAMENTO_PADRAO_P1): PresetEnquadramentoP1 {
+	return ENQUADRAMENTOS_P1[id] ?? ENQUADRAMENTOS_P1[ENQUADRAMENTO_PADRAO_P1];
 }
 
 export function lerConfigUrlP1(search: string = window.location.search): ConfigUrlP1 {
@@ -98,14 +162,19 @@ export function lerConfigUrlP1(search: string = window.location.search): ConfigU
 	const semUiParam = params.get('sem-ui');
 	const semUi = params.has('sem-ui') && semUiParam !== '0' && semUiParam !== 'false';
 
-	const varRaw = (params.get('variante') ?? 'a').trim().toLowerCase();
-	const variante: VarianteSombraP1 = varRaw === 'b' ? 'b' : 'a';
+	// Variante C (sombra coreografada) é o padrão da rodada 2
+	const varRaw = (params.get('variante') ?? 'c').trim().toLowerCase();
+	const variante: VarianteSombraP1 = varRaw === 'a' ? 'a' : varRaw === 'b' ? 'b' : 'c';
 
 	const camRaw = (params.get('camera') ?? (params.has('topo') ? 'topo' : 'persp'))
 		.trim()
 		.toLowerCase();
 	const modoCamera: ModoCameraP1 =
 		camRaw === 'ortho' ? 'ortho' : camRaw === 'topo' ? 'topo' : 'persp';
+
+	const enqRaw = Number(params.get('enquadramento') ?? ENQUADRAMENTO_PADRAO_P1);
+	const enquadramento: IdEnquadramentoP1 =
+		enqRaw === 1 ? 1 : enqRaw === 3 ? 3 : ENQUADRAMENTO_PADRAO_P1;
 
 	const redParam = params.get('reduzido');
 	const reduzidoForcado = params.has('reduzido') && redParam !== '0' && redParam !== 'false';
@@ -116,6 +185,7 @@ export function lerConfigUrlP1(search: string = window.location.search): ConfigU
 		semUi,
 		variante,
 		modoCamera,
+		enquadramento,
 		reduzidoForcado,
 	};
 }

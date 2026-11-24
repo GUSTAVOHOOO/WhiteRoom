@@ -9,7 +9,13 @@ import {
 	FRUSTUM_CUBO,
 	REFERENCIA_PX,
 } from '../splash/cena/constantes';
-import { calcularDirecaoSolFinal, PARAMETROS_P1 } from './parametros';
+import {
+	calcularDirecaoSolFinal,
+	ENQUADRAMENTO_PADRAO_P1,
+	type IdEnquadramentoP1,
+	obterPresetEnquadramento,
+	PARAMETROS_P1,
+} from './parametros';
 
 export const BORDA_INTERNA = 0.5 - ESPESSURA_PAREDE; // 0.365
 
@@ -47,13 +53,16 @@ export interface EstadoCameraEntrada {
 	viewOffsetY: number;
 	folgaSolidos: number;
 	opacidadeHlr: number;
-	opacidadeLinhas3d: number;
+	opacidadeLine2: number;
+	fatorEspessuraLine2: number;
+	suavizacaoCorLine2: number;
 	opacidadePiso: number;
 	forcaSombraPiso: number;
 	misturaMateriais: number;
 	mascaraDireitaRAtiva: boolean;
 	direcaoSol: THREE.Vector3;
 	progressoSol: number;
+	enquadramento: IdEnquadramentoP1;
 }
 
 interface CaixaSolida {
@@ -108,13 +117,11 @@ export function calcularEnquadramentoOrtho(
 
 /**
  * Escolhe o FOV vertical inicial a partir da resolução física da tela (largura, altura, dpr)
- * para garantir desvio máximo dos vértices projetados ≤ 0,20 px físico (muito abaixo da meta de 0,5 px)
- * em qualquer viewport e DPR (1440×900 dpr1, 1920×1080 dpr2, 390×844 dpr3).
+ * para garantir desvio máximo dos vértices projetados ≤ 0,20 px físico (muito abaixo da meta de 0,5 px).
  */
 export function calcularFovInicialGraus(largura: number, altura: number, dpr: number): number {
 	const p = calcularEnquadramentoOrtho(largura, altura);
 	const pxPorUnidadeFisico = (p.lado * Math.max(1, dpr)) / FRUSTUM_CUBO;
-	// Para vértices em [-0.5, +0.5]³, |Δz * r_xy| <= 0,42; alvo 0,18 px físico (margem 2,7x)
 	const maxTanMetade = (0.18 * p.alturaFrustum) / (2 * 0.42 * pxPorUnidadeFisico);
 	const fovGraus = THREE.MathUtils.radToDeg(2 * Math.atan(maxTanMetade));
 	return Math.max(0.08, Math.min(0.45, fovGraus));
@@ -150,17 +157,15 @@ export function calcularFolgaSolidos(pos: THREE.Vector3): number {
 const SOL_FINAL_CACHE = calcularDirecaoSolFinal();
 
 /**
- * Interpola a direção do sol em arco esférico suave (sem atravessar o zênite bruscamente)
- * da direção da splash (-0,335, 1, 0,26) até atrás do visitante (+X, +Y, +Z).
+ * Interpola a direção do sol em arco esférico suave da posição da splash (-0,335, 1, 0,26)
+ * até atrás do visitante (+X, +Y, +Z).
  */
 export function avaliarDirecaoSol(tSeg: number): { direcao: THREE.Vector3; progresso: number } {
 	const u = clamp01(tSeg / PARAMETROS_P1.duracaoEntradaS);
-	// Começa a girar suavemente após o primeiro instante (t=0 idêntico à splash) e conclui em t=1,42s
 	const s = smootherstep((u - 0.08) / 0.87);
 	const inicio = PARAMETROS_P1.solSplashRaw;
 	const fim = SOL_FINAL_CACHE;
 
-	// SLERP geodésico entre vetores unitários (como ambos têm y > 0, o arco passa suavemente pelo alto)
 	const dot = THREE.MathUtils.clamp(inicio.dot(fim), -1, 1);
 	const omega = Math.acos(dot);
 	const direcao = new THREE.Vector3();
@@ -171,85 +176,92 @@ export function avaliarDirecaoSol(tSeg: number): { direcao: THREE.Vector3; progr
 		const a = Math.sin((1 - s) * omega) / sinO;
 		const b = Math.sin(s * omega) / sinO;
 		direcao
-			.set(
-				inicio.x * a + fim.x * b,
-				inicio.y * a + fim.y * b,
-				inicio.z * a + fim.z * b,
-			)
+			.set(inicio.x * a + fim.x * b, inicio.y * a + fim.y * b, inicio.z * a + fim.z * b)
 			.normalize();
 	}
 	return { direcao, progresso: s };
 }
 
 /**
+ * Converte a direção contínua do sol `L = (Lx, Ly, Lz)` no vetor de projeção oblíqua `(sx, sz)`
+ * usado pela Variante C (mesma função usada em TypeScript e no shader GLSL do piso).
+ * Assim a sombra viaja, gira e se alonga continuamente durante a descida e responde à hora do dia (Q7).
+ */
+export function calcularVetorSombraCoreografada(direcaoSol: THREE.Vector3): {
+	sx: number;
+	sz: number;
+} {
+	const cfg = PARAMETROS_P1.sombraC;
+	const invY = 1 / Math.max(direcaoSol.y, 0.45);
+	const sx = Math.max(cfg.slopeMin, cfg.baseSlope + cfg.escalaSlopeSol * direcaoSol.x * invY);
+	const sz = Math.max(cfg.slopeMin, cfg.baseSlope + cfg.escalaSlopeSol * direcaoSol.z * invY);
+	return { sx, sz };
+}
+
+/**
  * Avalia o estado completo da câmera, projeção, camadas e sol no instante `tSeg ∈ [0, 1.5]`.
- * Usa dolly zoom puro via tan(fov/2), sem yaw nem roll, com arco sobre a quina frontal.
  */
 export function avaliarEntradaP1(
 	tSeg: number,
 	largura: number,
 	altura: number,
 	dpr: number,
+	enquadramento: IdEnquadramentoP1 = ENQUADRAMENTO_PADRAO_P1,
 ): EstadoCameraEntrada {
 	const t = Math.max(0, Math.min(PARAMETROS_P1.duracaoEntradaS, tSeg));
 	const u = t / PARAMETROS_P1.duracaoEntradaS;
+	const preset = obterPresetEnquadramento(enquadramento);
 
 	const p = calcularEnquadramentoOrtho(largura, altura);
 	const retrato = altura > largura;
 	const fovInicialGraus = calcularFovInicialGraus(largura, altura, dpr);
-	const fovFinalGraus = retrato
-		? PARAMETROS_P1.fovFinalRetratoGraus
-		: PARAMETROS_P1.fovFinalPaisagemGraus;
+	const fovFinalGraus = retrato ? preset.fovFinalRetratoGraus : preset.fovFinalPaisagemGraus;
 
 	const tan0 = Math.tan(THREE.MathUtils.degToRad(fovInicialGraus / 2));
 	const tan1 = Math.tan(THREE.MathUtils.degToRad(fovFinalGraus / 2));
 
-	const sFinal = PARAMETROS_P1.cFinal * Math.SQRT2;
-	const yFinal = PARAMETROS_P1.yOlhosFinal;
-	const pitchFinalRad = THREE.MathUtils.degToRad(PARAMETROS_P1.pitchFinalGraus);
+	const sFinal = preset.cFinal * Math.SQRT2;
+	const yFinal = preset.yOlhosFinal;
+	const pitchFinalRad = THREE.MathUtils.degToRad(preset.pitchFinalGraus);
 	const dFinal = PARAMETROS_P1.distanciaFocoFinal;
 
 	const sTFinal = sFinal - dFinal * Math.cos(pitchFinalRad);
 	const yTFinal = yFinal - dFinal * Math.sin(pitchFinalRad);
 	const hFocoFinal = 2 * dFinal * tan1;
 
-	// 1. Abertura de perspectiva via tan(fov/2):
-	//    Fica < 0,45° durante t ∈ [0; 0,12 s] (enquanto o HLR SVG some), depois abre de modo contínuo e C².
+	// 1. Abertura de perspectiva via tan(fov/2)
 	const sFov = smootherstep(u / 0.9);
 	const sTan = Math.pow(0.95 * sFov + 0.05 * smootherstep(u), 1.38);
 	const tanMetade = tan0 + (tan1 - tan0) * sTan;
 	const fovGraus = THREE.MathUtils.radToDeg(2 * Math.atan(tanMetade));
 
-	// 2. Altura visível no plano de foco (dolly zoom):
-	//    Interpolação exponencial dá taxa de aproximação visual uniforme, sem salto no fim.
+	// 2. Altura visível no plano de foco (dolly zoom)
 	const sZoom = smootherstep((u - 0.08) / 0.88);
 	const hFoco = p.alturaFrustum * Math.pow(hFocoFinal / p.alturaFrustum, sZoom);
 	const distanciaFoco = hFoco / (2 * tanMetade);
 
-	// 3. Inclinação (pitch): constante em 33,37° enquanto passa sobre a quina,
-	//    levantando a cabeça suavemente até 8,5° no trecho final (u ∈ [0,68; 1,00]), com perspectiva já aberta.
-	const sPitch = smootherstep((u - 0.68) / 0.32);
+	// 3. Inclinação (pitch): constante em 33,37° sobre a quina, levantando no fim da descida
+	const sPitch = smootherstep((u - 0.7) / 0.3);
 	const pitchRad = ELEVACAO_RAD + (pitchFinalRad - ELEVACAO_RAD) * sPitch;
 	const pitchGraus = THREE.MathUtils.radToDeg(pitchRad);
 
-	// 4. Alvo T(u) = (sT, yT) com arco suave por cima da quina da frente (s ∈ [0,516; 0,707], y <= 0,5)
+	// 4. Alvo T(u) = (sT, yT) com arco suave por cima da quina frontal (garante folga ≥ 0,05 u mesmo em FOV 80°)
 	const sTMoveS = smootherstep((u - 0.16) / 0.54);
-	const sTMoveY = smootherstep((u - 0.68) / 0.32);
+	const sTMoveY = smootherstep((u - 0.7) / 0.3);
 	const arcBell = Math.sin(Math.PI * smootherstep((u - 0.3) / 0.66));
-	const yArc = 0.32 * arcBell * arcBell;
+	const yArc = 0.4 * arcBell * arcBell;
 	const sT = sTFinal * sTMoveS;
 	const yT = yTFinal * sTMoveY + yArc;
 
-	// 5. Posição da câmera no plano diagonal X = Z (azimute 45° exato)
+	// 5. Posição da câmera no plano diagonal X = Z (azimute 45° fixo, roll 0° fixo)
 	const sCam = sT + distanciaFoco * Math.cos(pitchRad);
 	const yCam = yT + distanciaFoco * Math.sin(pitchRad);
 	const posicao = new THREE.Vector3(sCam / Math.SQRT2, yCam, sCam / Math.SQRT2);
 
-	// 6. Orientação em Euler YXZ: yaw = 45° fixo, pitch = -pitchRad, roll = 0° fixo
 	const euler = new THREE.Euler(-pitchRad, AZIMUTE_RAD, 0, 'YXZ');
 	const quaternion = new THREE.Quaternion().setFromEuler(euler);
 
-	// 7. Ajuste dinâmico de near/far justo ao cubo [-0,55; +0,55]³ para máxima precisão do z-buffer
+	// 6. Ajuste dinâmico de near/far justo ao cubo [-0,55; +0,55]³
 	const frente = new THREE.Vector3(0, 0, -1).applyQuaternion(quaternion);
 	let zMin = Infinity;
 	let zMax = -Infinity;
@@ -265,17 +277,37 @@ export function avaliarEntradaP1(
 	const near = Math.max(0.015, zMin - 0.25);
 	const far = Math.max(near + 2.5, zMax + 0.6);
 
-	// 8. Reprodução nativa do frustum assimétrico da ortográfica via setViewOffset, zerando suavemente
+	// 7. Reprodução nativa do frustum assimétrico via setViewOffset
 	const offsetWeight = 1 - smootherstep(u / 0.55);
 	const viewOffsetX = p.largura * (p.deslocamentoX / p.larguraFrustum) * offsetWeight;
 	const viewOffsetY = -p.altura * (p.deslocamentoY / p.alturaFrustum) * offsetWeight;
 
-	// 9. Transições de camadas (sem salto em t=0)
-	const opacidadeHlr = 1 - smootherstep(t / PARAMETROS_P1.hlrFimS);
-	const opacidadeLinhas3d = smootherstep(
-		(t - PARAMETROS_P1.linhas3dInicioS) /
-			(PARAMETROS_P1.linhas3dFimS - PARAMETROS_P1.linhas3dInicioS),
+	// 8. Transição contínua de linhas (sem degrau):
+	//    - t = 0: HLR=1, Line2=0 (100% splash)
+	//    - t ∈ [0; 0,045 s]: Line2 sobe 0→1 sob o HLR opaco com a mesma espessura (5,5 px @ 1024²)
+	//    - t ∈ [0,045; 0,115 s]: HLR desce 1→0 revelando Line2 já opaca na mesma espessura
+	//    - t ∈ [0,08; 0,85 s]: Line2 afina continuamente de 5,5 px até 1,15 px
+	const opacidadeHlr =
+		t <= PARAMETROS_P1.hlrFadeOutInicioS
+			? 1
+			: 1 -
+				smootherstep(
+					(t - PARAMETROS_P1.hlrFadeOutInicioS) /
+						(PARAMETROS_P1.hlrFimS - PARAMETROS_P1.hlrFadeOutInicioS),
+				);
+	const line2FadeIn = smootherstep(t / PARAMETROS_P1.line2FadeInFimS);
+	const suavizacaoCorLine2 = smootherstep(
+		(t - PARAMETROS_P1.line2SuavizaInicioS) /
+			(PARAMETROS_P1.line2SuavizaFimS - PARAMETROS_P1.line2SuavizaInicioS),
 	);
+	const opacidadeLine2 = line2FadeIn * (1 - 0.56 * suavizacaoCorLine2);
+	const fatorEspessuraLine2 =
+		1 -
+		smootherstep(
+			(t - PARAMETROS_P1.line2AfinaInicioS) /
+				(PARAMETROS_P1.line2AfinaFimS - PARAMETROS_P1.line2AfinaInicioS),
+		);
+
 	const opacidadePiso = smootherstep(
 		(t - PARAMETROS_P1.pisoInicioS) / (PARAMETROS_P1.pisoFimS - PARAMETROS_P1.pisoInicioS),
 	);
@@ -312,13 +344,16 @@ export function avaliarEntradaP1(
 		viewOffsetY,
 		folgaSolidos: calcularFolgaSolidos(posicao),
 		opacidadeHlr,
-		opacidadeLinhas3d,
+		opacidadeLine2,
+		fatorEspessuraLine2,
+		suavizacaoCorLine2,
 		opacidadePiso,
 		forcaSombraPiso,
 		misturaMateriais,
 		mascaraDireitaRAtiva,
 		direcaoSol: sol.direcao,
 		progressoSol: sol.progresso,
+		enquadramento,
 	};
 }
 
@@ -346,7 +381,6 @@ export function aplicarEstadoNaCameraPerspectiva(
 	camera.updateProjectionMatrix();
 }
 
-/** Vértices de referência dentro/no contorno do Quarto usados na telemetria de continuidade */
 export const VERTICES_REFERENCIA_P1: ReadonlyArray<{ nome: string; pos: THREE.Vector3 }> = [
 	{ nome: 'canto-fundo-piso', pos: new THREE.Vector3(-BORDA_INTERNA, -0.5, -BORDA_INTERNA) },
 	{ nome: 'canto-fundo-topo', pos: new THREE.Vector3(-BORDA_INTERNA, 0.5, -BORDA_INTERNA) },
