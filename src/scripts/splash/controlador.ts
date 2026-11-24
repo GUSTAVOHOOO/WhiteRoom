@@ -164,7 +164,7 @@ export function iniciarSplash(): void {
 
 	const fundoEl = document.querySelector<HTMLElement>('[data-splash-fundo]');
 	const logoEl = document.querySelector<HTMLElement>('[data-splash-logo]');
-	const canvasEl = document.querySelector<HTMLCanvasElement>('[data-splash-canvas]');
+	const canvasEl = document.querySelector<HTMLCanvasElement>('[data-palco]');
 	const linhasEl = document.querySelector<SVGSVGElement>('[data-splash-linhas]');
 	const svgFinalEl = document.querySelector<HTMLElement>('[data-splash-svg-final]');
 	const alvoEl = document.querySelector<HTMLElement>('[data-splash-alvo]');
@@ -354,6 +354,8 @@ export function iniciarSplash(): void {
 		}
 
 		alvoEl.style.removeProperty('visibility');
+		canvasEl.style.opacity = '0';
+		canvasEl.style.visibility = 'hidden';
 		root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta');
 		overlayEl.remove();
 		publicarEstado('finalizada');
@@ -520,6 +522,7 @@ export function iniciarSplash(): void {
 
 		// Mostra a logo do header por trás antes do fade para não piscar
 		alvoEl.style.visibility = 'visible';
+		overlayEl.style.zIndex = '9999';
 
 		tweenReduzida?.kill();
 		tweenReduzida = gsap.to(overlayEl, {
@@ -549,6 +552,7 @@ export function iniciarSplash(): void {
 		}
 
 		armarRedesSegurancaAnimacao('fallback');
+		overlayEl.style.zIndex = '9999';
 		tweenPularBarra?.kill();
 		tweenPularBarra = gsap.to(overlayEl, {
 			opacity: 0,
@@ -795,6 +799,7 @@ export function iniciarSplash(): void {
 			// 3D pronto: mantém a logo de reserva oculta, exibe canvas + camada SVG de linhas e toca.
 			// O fade do fundo acontece durante o voo do SVG (2,60 → 3,10 s) dentro de `instancia.tocar()`.
 			logoEl.style.visibility = 'hidden';
+			canvasEl.style.visibility = 'visible';
 			canvasEl.style.opacity = '1';
 			if (linhasEl) {
 				linhasEl.classList.remove('hidden');

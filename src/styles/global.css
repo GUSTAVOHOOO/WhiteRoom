@@ -31,6 +31,10 @@ html.splash-ativa #wr-splash {
 	place-items: center;
 }
 
+html.splash-ativa [data-palco] {
+	z-index: 9992;
+}
+
 @media (orientation: portrait) {
 	#wr-splash [data-splash-logo] {
 		width: 117.5%;

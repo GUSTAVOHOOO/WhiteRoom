@@ -1,0 +1,13 @@
+export {
+	obterCanvasPalco,
+	obterPalco,
+	POLITICA_DPR_PADRAO,
+	POLITICA_DPR_SPLASH,
+} from './palco';
+export type {
+	CenaPalco,
+	ContextoPalco,
+	OpcoesDefinirCena,
+	Palco,
+	PoliticaDpr,
+} from './tipos';
