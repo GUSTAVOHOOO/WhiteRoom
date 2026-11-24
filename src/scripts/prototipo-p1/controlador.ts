@@ -1,23 +1,28 @@
 import {
+	type AmostrasPlanosTela,
 	criarCenaP1,
 	type CenaP1,
-	type MetricaLegibilidadeP1,
+	type MetricaSalaELuzP1,
 	type MetricaTrocaProjecao,
 	type ResumoTelemetriaP1,
+	type SondasPenumbraTela,
 } from './cena-p1';
 import {
-	type IdEnquadramentoP1,
 	lerConfigUrlP1,
+	type ModoBordaSombraP1,
 	type ModoCameraP1,
+	type ModoProjetorP1,
+	type ModoSalaP1,
 	PARAMETROS_P1,
-	type VarianteSombraP1,
 } from './parametros';
 
 export interface ApiDebugP1 {
 	seek: (tSeg: number) => void;
 	setCameraMode: (modo: ModoCameraP1) => void;
-	setVariant: (variante: VarianteSombraP1) => void;
-	setFraming: (enquadramento: IdEnquadramentoP1) => void;
+	setRoomMode: (sala: ModoSalaP1) => void;
+	setShadowEdge: (borda: ModoBordaSombraP1) => void;
+	setProjector: (projetor: ModoProjetorP1) => void;
+	setVitrines: (visiveis: boolean) => void;
 	skip: () => Promise<number>;
 	replay: () => void;
 	getState: () => {
@@ -34,9 +39,12 @@ export interface ApiDebugP1 {
 		opacidadeLine2: number;
 		fatorEspessuraLine2: number;
 		opacidadePiso: number;
+		expansaoSala: number;
 		modoCamera: ModoCameraP1;
-		variante: VarianteSombraP1;
-		enquadramento: IdEnquadramentoP1;
+		sala: ModoSalaP1;
+		borda: ModoBordaSombraP1;
+		projetor: ModoProjetorP1;
+		vitrines: boolean;
 		movimentoReduzido: boolean;
 		cameraMoveuEmReduzido: boolean;
 		concluida: boolean;
@@ -45,7 +53,9 @@ export interface ApiDebugP1 {
 	};
 	getOrthoVsPerspError: () => MetricaTrocaProjecao;
 	sampleTelemetry: (numAmostras?: number) => ResumoTelemetriaP1;
-	measureShadowLegibility: (variante?: VarianteSombraP1) => MetricaLegibilidadeP1;
+	measureRoomAndLight: () => MetricaSalaELuzP1;
+	getPlaneSamplePoints: (tSeg: number) => AmostrasPlanosTela;
+	getPenumbraProbes: () => SondasPenumbraTela;
 }
 
 declare global {
@@ -54,16 +64,18 @@ declare global {
 	}
 }
 
-const ROTULO_VARIANTE: Record<VarianteSombraP1, string> = {
-	c: 'Variante C (coreografada)',
-	a: 'Variante A (sol real)',
-	b: 'Variante B (desenhada)',
+const ROTULO_SALA: Record<ModoSalaP1, string> = {
+	mista: 'Sala: Mista',
+	planta: 'Sala: Planta',
+	menor: 'Sala: Menor',
+	cubo: 'Sala: Cubo',
 };
 
-const PROXIMA_VARIANTE: Record<VarianteSombraP1, VarianteSombraP1> = {
-	c: 'a',
-	a: 'b',
-	b: 'c',
+const PROXIMA_SALA: Record<ModoSalaP1, ModoSalaP1> = {
+	mista: 'planta',
+	planta: 'menor',
+	menor: 'cubo',
+	cubo: 'mista',
 };
 
 export function iniciarPrototipoP1(): void {
@@ -74,7 +86,10 @@ export function iniciarPrototipoP1(): void {
 	const barraControles = document.querySelector<HTMLElement>('[data-p1-controles]');
 	const btnRepetir = document.querySelector<HTMLButtonElement>('[data-p1-repetir]');
 	const btnPular = document.querySelector<HTMLButtonElement>('[data-p1-pular]');
-	const btnVariante = document.querySelector<HTMLButtonElement>('[data-p1-variante]');
+	const btnSala = document.querySelector<HTMLButtonElement>('[data-p1-sala]');
+	const btnBorda = document.querySelector<HTMLButtonElement>('[data-p1-borda]');
+	const btnProjetor = document.querySelector<HTMLButtonElement>('[data-p1-projetor]');
+	const btnVitrines = document.querySelector<HTMLButtonElement>('[data-p1-vitrines]');
 	const sliderTempo = document.querySelector<HTMLInputElement>('[data-p1-slider]');
 	const labelTempo = document.querySelector<HTMLElement>('[data-p1-tempo]');
 
@@ -91,8 +106,10 @@ export function iniciarPrototipoP1(): void {
 	}
 
 	const cena: CenaP1 = criarCenaP1(canvas, svgLinhas);
-	cena.definirVariante(config.variante);
-	cena.definirEnquadramento(config.enquadramento);
+	cena.definirSala(config.sala);
+	cena.definirBordaSombra(config.borda);
+	cena.definirProjetor(config.projetor);
+	cena.definirVitrines(config.vitrines);
 	cena.definirModoCamera(config.modoCamera);
 
 	let rafId = 0;
@@ -114,10 +131,21 @@ export function iniciarPrototipoP1(): void {
 		if (labelTempo) {
 			labelTempo.textContent = `${tSeg.toFixed(2).replace('.', ',')} s / ${PARAMETROS_P1.duracaoEntradaS.toFixed(1).replace('.', ',')} s`;
 		}
-		if (btnVariante) {
-			const v = cena.obterEstado().variante;
-			btnVariante.textContent = ROTULO_VARIANTE[v];
-			btnVariante.setAttribute('aria-pressed', String(v !== 'c'));
+		const st = cena.obterEstado();
+		if (btnSala) {
+			btnSala.textContent = ROTULO_SALA[st.sala];
+			btnSala.setAttribute('aria-pressed', String(st.sala !== 'mista'));
+		}
+		if (btnBorda) {
+			btnBorda.textContent = st.borda === 'dura' ? 'Borda: Dura' : 'Borda: Macia';
+			btnBorda.setAttribute('aria-pressed', String(st.borda === 'dura'));
+		}
+		if (btnProjetor) {
+			btnProjetor.textContent = st.projetor === 'espesso' ? 'Proj.: Espesso' : 'Proj.: Fino';
+			btnProjetor.setAttribute('aria-pressed', String(st.projetor === 'espesso'));
+		}
+		if (btnVitrines) {
+			btnVitrines.setAttribute('aria-pressed', String(st.vitrines));
 		}
 		if (btnPular) {
 			btnPular.disabled = concluida && tempoAtual >= PARAMETROS_P1.duracaoEntradaS - 1e-4;
@@ -290,9 +318,23 @@ export function iniciarPrototipoP1(): void {
 	btnPular?.addEventListener('click', () => {
 		void pular();
 	});
-	btnVariante?.addEventListener('click', () => {
-		const atual = cena.obterEstado().variante;
-		cena.definirVariante(PROXIMA_VARIANTE[atual]);
+	btnSala?.addEventListener('click', () => {
+		const atual = cena.obterEstado().sala;
+		cena.definirSala(PROXIMA_SALA[atual]);
+		atualizarUi(tempoAtual);
+	});
+	btnBorda?.addEventListener('click', () => {
+		const atual = cena.obterEstado().borda;
+		cena.definirBordaSombra(atual === 'macia' ? 'dura' : 'macia');
+		atualizarUi(tempoAtual);
+	});
+	btnProjetor?.addEventListener('click', () => {
+		const atual = cena.obterEstado().projetor;
+		cena.definirProjetor(atual === 'fino' ? 'espesso' : 'fino');
+		atualizarUi(tempoAtual);
+	});
+	btnVitrines?.addEventListener('click', () => {
+		cena.definirVitrines(!cena.obterEstado().vitrines);
 		atualizarUi(tempoAtual);
 	});
 	sliderTempo?.addEventListener('input', () => {
@@ -319,12 +361,21 @@ export function iniciarPrototipoP1(): void {
 		setCameraMode: (modo: ModoCameraP1) => {
 			cena.definirModoCamera(modo);
 		},
-		setVariant: (variante: VarianteSombraP1) => {
-			cena.definirVariante(variante);
+		setRoomMode: (sala: ModoSalaP1) => {
+			cena.definirSala(sala);
 			atualizarUi(tempoAtual);
 		},
-		setFraming: (enquadramento: IdEnquadramentoP1) => {
-			cena.definirEnquadramento(enquadramento);
+		setShadowEdge: (borda: ModoBordaSombraP1) => {
+			cena.definirBordaSombra(borda);
+			atualizarUi(tempoAtual);
+		},
+		setProjector: (projetor: ModoProjetorP1) => {
+			cena.definirProjetor(projetor);
+			atualizarUi(tempoAtual);
+		},
+		setVitrines: (visiveis: boolean) => {
+			cena.definirVitrines(visiveis);
+			atualizarUi(tempoAtual);
 		},
 		skip: () => pular(),
 		replay: () => iniciarReproducao(true),
@@ -348,9 +399,12 @@ export function iniciarPrototipoP1(): void {
 				opacidadeLine2: s.estado.opacidadeLine2,
 				fatorEspessuraLine2: s.estado.fatorEspessuraLine2,
 				opacidadePiso: s.estado.opacidadePiso,
+				expansaoSala: s.estado.expansaoSala,
 				modoCamera: s.modoCamera,
-				variante: s.variante,
-				enquadramento: s.enquadramento,
+				sala: s.sala,
+				borda: s.borda,
+				projetor: s.projetor,
+				vitrines: s.vitrines,
 				movimentoReduzido: movimentoReduzidoAtivo(),
 				cameraMoveuEmReduzido,
 				concluida,
@@ -360,7 +414,9 @@ export function iniciarPrototipoP1(): void {
 		},
 		getOrthoVsPerspError: () => cena.medirTrocaProjecao(),
 		sampleTelemetry: (n = 200) => cena.coletarTelemetria(n),
-		measureShadowLegibility: (v?: VarianteSombraP1) => cena.medirLegibilidadeFinal(v),
+		measureRoomAndLight: () => cena.medirSalaELuzFinal(),
+		getPlaneSamplePoints: (tSeg: number) => cena.obterPontosPlanosTela(tSeg),
+		getPenumbraProbes: () => cena.obterSondasPenumbra(),
 	};
 
 	document.documentElement.dataset.p1Pronto = '1';

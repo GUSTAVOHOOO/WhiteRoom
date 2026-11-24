@@ -2,10 +2,16 @@ import * as THREE from 'three';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
-import { CORES, ESPESSURA_CONTORNO_1024_PX, LIMIAR_ARESTAS_GRAUS, REFERENCIA_PX } from '../splash/cena/constantes';
+import {
+	CORES,
+	ESPESSURA_CONTORNO_1024_PX,
+	LIMIAR_ARESTAS_GRAUS,
+	REFERENCIA_PX,
+} from '../splash/cena/constantes';
 import { pontoEstaADireitaDoR } from '../splash/cena/linhas/mascaras';
 import type { PecasCubo } from '../splash/cena/pecas';
 import { BORDA_INTERNA } from './cinematica';
+import { mapearPontoFundoDireita, mapearPontoFundoEsquerda } from './geometria-sala';
 import { PARAMETROS_P1 } from './parametros';
 
 export interface Linhas3DP1 {
@@ -20,6 +26,9 @@ export interface Linhas3DP1 {
 		opacidadeRodape: number;
 		mostrarPosMascara: boolean;
 		modoTopo: boolean;
+		expansaoSala: number;
+		kPorta: number;
+		kJanela: number;
 	}) => void;
 	destruir: () => void;
 }
@@ -42,10 +51,6 @@ function chaveSegmento(ax: number, ay: number, az: number, bx: number, by: numbe
 	return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
 }
 
-/**
- * Testa se um ponto no espaço local do cubo pertence à extrusão curva do ombro superior
- * direito do R descartada por `uMascaraOmbroR` (evita aresta fantasma acima da curva ocre).
- */
 function pontoNoOmbroDescartadoR(x: number, y: number, z: number): boolean {
 	if (x >= 0.495 || y >= 0.495 || y <= 0.16 || z >= -0.155) return false;
 	const xR = (0.5 - z) * 1000;
@@ -56,10 +61,6 @@ function pontoNoOmbroDescartadoR(x: number, y: number, z: number): boolean {
 	return dx * dx + dy * dy > 0.85;
 }
 
-/**
- * Identifica emendas coplanares internas no topo branco (y = +0,5) onde as malhas
- * separadas de W, R, fundo-esquerda e fundo-direita se encostam nos 4 cantos.
- */
 function ehEmendaCoplanarTopo(
 	ax: number,
 	ay: number,
@@ -71,26 +72,31 @@ function ehEmendaCoplanarTopo(
 	if (!perto(ay, 0.5) || !perto(by, 0.5)) return false;
 	const mx = (ax + bx) * 0.5;
 	const mz = (az + bz) * 0.5;
-	// Emenda em z = +B dentro da espessura lateral esquerda (x < -B) ou direita (x > +B)
 	if (perto(az, B) && perto(bz, B) && (mx < -B + EPS || mx > B - EPS)) return true;
-	// Emenda em z = -B dentro da espessura lateral esquerda (x < -B) ou direita (x > +B)
 	if (perto(az, -B) && perto(bz, -B) && (mx < -B + EPS || mx > B - EPS)) return true;
-	// Emenda em x = -B dentro da espessura frontal (z > +B) ou traseira (z < -B)
 	if (perto(ax, -B) && perto(bx, -B) && (mz > B - EPS || mz < -B + EPS)) return true;
-	// Emenda em x = +B dentro da espessura frontal (z > +B) ou traseira (z < -B)
 	if (perto(ax, B) && perto(bx, B) && (mz > B - EPS || mz < -B + EPS)) return true;
 	return false;
 }
 
-function extrairSegmentosLimpos(pecas: PecasCubo): {
-	principais: number[];
-	posMascara: number[];
-	rodape: number[];
+function extrairSegmentosPorPeca(pecas: PecasCubo): {
+	segW: number[];
+	segR: number[];
+	segFE: number[];
+	segFD: number[];
+	posMascaraFD: number[];
 } {
-	const principais: number[] = [];
-	const posMascara: number[] = [];
-	const vistosPrincipais = new Set<string>();
-	const vistosPosMascara = new Set<string>();
+	const segW: number[] = [];
+	const segR: number[] = [];
+	const segFE: number[] = [];
+	const segFD: number[] = [];
+	const posMascaraFD: number[] = [];
+
+	const vistosW = new Set<string>();
+	const vistosR = new Set<string>();
+	const vistosFE = new Set<string>();
+	const vistosFD = new Set<string>();
+	const vistosPos = new Set<string>();
 
 	const emitir = (
 		destino: number[],
@@ -135,39 +141,27 @@ function extrairSegmentosLimpos(pecas: PecasCubo): {
 			const my = (ay + by) * 0.5;
 			const mz = (az + bz) * 0.5;
 
-			// 1. Elimina emendas coplanares no topo branco entre as 4 paredes
 			if (ehEmendaCoplanarTopo(ax, ay, az, bx, by, bz)) continue;
 
-			// 2. Filtros específicos por peça (elimina tampas internas coplanares entre peças adjacentes)
 			if (papel === 'w') {
-				// Tampa direita recuada do W encostada dentro do R (x ≈ +0,4992)
 				if (ax >= 0.494 && bx >= 0.494) continue;
-				// Tampa esquerda encostada dentro de fundo-esquerda (x = -0,5, z = +B) — mantém aresta externa z=+0,5
 				if (perto(ax, -0.5) && perto(bx, -0.5) && perto(az, B) && perto(bz, B)) continue;
-				// Emenda vertical falsa na base entre W e fundo-esquerda
 				if (perto(ay, -0.5) && perto(by, -0.5) && perto(az, B) && perto(bz, B) && mx < -B + EPS) continue;
+				emitir(segW, vistosW, ax, ay, az, bx, by, bz);
 			} else if (papel === 'r') {
-				// Usa malha-r-solido (sem emenda vertical na quina ocre!). Remove tampa frontal recuada dentro do W (z ≈ +0,4992)
 				if (az >= 0.494 && bz >= 0.494) continue;
-				// Remove curva extrudada oculta do ombro superior direito do R (`uMascaraOmbroR`)
 				if (pontoNoOmbroDescartadoR(mx, my, mz)) continue;
-				// Remove tampa traseira do R encostada atrás de fundo-direita (z = -0,5, x < 0,495)
 				if (perto(az, -0.5) && perto(bz, -0.5) && mx < 0.495 && my > -0.495 && my < 0.495) continue;
+				emitir(segR, vistosR, ax, ay, az, bx, by, bz);
 			} else if (papel === 'fe') {
-				// Tampa frontal de fundo-esquerda encostada no verso do W (z = +B), preservando só o canto interno x = -B
 				if (perto(az, B) && perto(bz, B) && !(perto(ax, -B) && perto(bx, -B))) continue;
-				// Emenda na base em x = -0,5..-B na quina traseira
 				if (perto(ay, -0.5) && perto(by, -0.5) && perto(az, -B) && perto(bz, -B)) continue;
+				emitir(segFE, vistosFE, ax, ay, az, bx, by, bz);
 			} else if (papel === 'fd') {
-				// Tampa esquerda encostada dentro de fundo-esquerda (x = -B), preservando só o canto interno z = -B
 				if (perto(ax, -B) && perto(bx, -B) && !(perto(az, -B) && perto(bz, -B))) continue;
-				// Tampa direita recuada encostada atrás do R (x ≈ +0,4992) — elimina linha vertical fantasma à direita
 				if (ax >= 0.494 && bx >= 0.494) continue;
-				// Emenda vertical da parede traseira na quina com o R (x > B + EPS e y < 0,495): fica atrás do R, nunca visível por fora
 				if (ax > B + EPS && bx > B + EPS && my < 0.495) continue;
 
-				// Subdivide em 12 trechos para respeitar exatamente a máscara `pontoEstaADireitaDoR`
-				// (nenhuma linha fantasma onde a logo é vazia à direita do bojo do R!)
 				const passos = 12;
 				for (let s = 0; s < passos; s++) {
 					const t0 = s / passos;
@@ -184,16 +178,12 @@ function extrairSegmentosLimpos(pecas: PecasCubo): {
 
 					const mascarado = pontoEstaADireitaDoR(pmx, pmy, pmz);
 					if (!mascarado) {
-						emitir(principais, vistosPrincipais, p0x, p0y, p0z, p1x, p1y, p1z);
+						emitir(segFD, vistosFD, p0x, p0y, p0z, p1x, p1y, p1z);
 					} else if (pmx <= B + EPS && pmz >= -B - EPS && pmy < 0.495) {
-						// Trecho interior real da parede fundo-direita (só aparece quando já estamos dentro do Quarto)
-						emitir(posMascara, vistosPosMascara, p0x, p0y, p0z, p1x, p1y, p1z);
+						emitir(posMascaraFD, vistosPos, p0x, p0y, p0z, p1x, p1y, p1z);
 					}
 				}
-				continue;
 			}
-
-			emitir(principais, vistosPrincipais, ax, ay, az, bx, by, bz);
 		}
 
 		edges.dispose();
@@ -208,26 +198,19 @@ function extrairSegmentosLimpos(pecas: PecasCubo): {
 	processarMalha(pecas.quarto.getObjectByName('malha-fundo-esquerda') as THREE.Mesh | null, 'fe');
 	processarMalha(pecas.quarto.getObjectByName('malha-fundo-direita') as THREE.Mesh | null, 'fd');
 
-	// Arestas arquitetônicas limpas que fecham o cubo unificado:
-	// 1. Quina vertical frontal externa (união W + R em x = +0,5, z = +0,5)
-	emitir(principais, vistosPrincipais, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5);
-	// 2. Borda branca superior reta acima do ombro curvo do R (`meshRTopoContinuo`: z ∈ [-0,5; +0,16])
-	emitir(principais, vistosPrincipais, 0.5, 0.5, 0.16, 0.5, 0.5, -0.5);
-	emitir(principais, vistosPrincipais, B, 0.5, 0.16, B, 0.5, -B);
-	// 3. Quina vertical interna traseira direita (entre fundo-direita e R, visível de dentro do Quarto)
-	emitir(posMascara, vistosPosMascara, B, -0.5, -B, B, 0.5, -B);
+	// Arestas arquitetônicas limpas que fecham o cubo unificado
+	emitir(segW, vistosW, 0.5, -0.5, 0.5, 0.5, 0.5, 0.5);
+	emitir(segR, vistosR, 0.5, 0.5, 0.16, 0.5, 0.5, -0.5);
+	emitir(segR, vistosR, B, 0.5, 0.16, B, 0.5, -B);
+	emitir(posMascaraFD, vistosPos, B, -0.5, -B, B, 0.5, -B);
 
-	// Rodapé fino interno apenas nas paredes do fundo (sem cruzar os vãos inferiores de W e R por fora)
-	const y = -0.499;
-	const rodape = [
-		-B, y, -B, -B, y, -0.105,
-		-B, y, 0.155, -B, y, B,
-		-B, y, -0.105, -0.435, y, -0.105,
-		-B, y, 0.155, -0.435, y, 0.155,
-		-B, y, -B, B, y, -B,
-	];
+	return { segW, segR, segFE, segFD, posMascaraFD };
+}
 
-	return { principais, posMascara, rodape };
+interface CamadaLine2 {
+	obj: LineSegments2;
+	geom: LineSegmentsGeometry;
+	mat: LineMaterial;
 }
 
 function criarCamadaLine2(
@@ -235,7 +218,7 @@ function criarCamadaLine2(
 	posicoes: number[],
 	cor: string,
 	renderOrder: number,
-): { obj: LineSegments2; geom: LineSegmentsGeometry; mat: LineMaterial } {
+): CamadaLine2 {
 	const geom = new LineSegmentsGeometry();
 	geom.setPositions(posicoes.length >= 6 ? posicoes : [0, 0, 0, 0, 0, 0]);
 	const mat = new LineMaterial({
@@ -255,27 +238,121 @@ function criarCamadaLine2(
 	return { obj, geom, mat };
 }
 
+function calcularRodape(expansao: number, kPorta: number): number[] {
+	const bMin = -B - expansao;
+	const zP0 = -0.105 - kPorta * expansao;
+	const zP1 = 0.155 - kPorta * expansao;
+	const xPortaTras = bMin - 0.07;
+	const y = -0.499;
+	return [
+		bMin, y, bMin, bMin, y, zP0,
+		bMin, y, zP1, bMin, y, B,
+		bMin, y, zP0, xPortaTras, y, zP0,
+		bMin, y, zP1, xPortaTras, y, zP1,
+		bMin, y, bMin, B, y, bMin,
+	];
+}
+
 /**
- * Pipeline de linhas 3D em perspectiva com `LineSegments2`:
- * - Sem emendas coplanares entre peças nem caixa fantasma à direita do bojo do R.
- * - Começa com a espessura exata do contorno da logo (`5,5 px` em 1024²) sob o HLR
- *   e afina continuamente até a linha fina do Quarto (`1,15 px`), sem degrau.
+ * Pipeline de linhas 3D em perspectiva com `LineSegments2` adaptado à expansão contínua da sala:
+ * - Mantém espessura constante em pixels de tela (nunca estica durante o crescimento da sala).
+ * - Atualiza as arestas de fundo-esquerda, fundo-direita e rodapé exatamente pelas mesmas fórmulas
+ *   da geometria da sala, preservando 100% da proporção da porta e da janela.
  */
 export function criarLinhas3DP1(pecas: PecasCubo): Linhas3DP1 {
-	const { principais, posMascara, rodape } = extrairSegmentosLimpos(pecas);
+	const { segW, segR, segFE, segFD, posMascaraFD } = extrairSegmentosPorPeca(pecas);
+	const origFE = new Float32Array(segFE);
+	const origFD = new Float32Array(segFD);
+	const origPosFD = new Float32Array(posMascaraFD);
+	const bufFE = new Float32Array(origFE.length);
+	const bufFD = new Float32Array(origFD.length);
+	const bufPosFD = new Float32Array(origPosFD.length);
 
 	const grupo = new THREE.Group();
 	grupo.name = 'p1-linhas-3d';
 
-	const camPrinc = criarCamadaLine2('p1-linhas-principais', principais, CORES.contorno, 2);
-	const camPos = criarCamadaLine2('p1-linhas-pos-mascara', posMascara, PARAMETROS_P1.corLinhaInterna, 2);
-	const camRodape = criarCamadaLine2('p1-linhas-rodape', rodape, PARAMETROS_P1.corLinhaInterna, 2);
+	const camW = criarCamadaLine2('p1-linhas-w', segW, CORES.contorno, 2);
+	const camR = criarCamadaLine2('p1-linhas-r', segR, CORES.contorno, 2);
+	const camFE = criarCamadaLine2('p1-linhas-fe', segFE, CORES.contorno, 2);
+	const camFD = criarCamadaLine2('p1-linhas-fd', segFD, CORES.contorno, 2);
+	const camPos = criarCamadaLine2('p1-linhas-pos-mascara', posMascaraFD, PARAMETROS_P1.corLinhaInterna, 2);
+	const camRodape = criarCamadaLine2('p1-linhas-rodape', calcularRodape(0, 0), PARAMETROS_P1.corLinhaInterna, 2);
 
-	grupo.add(camPrinc.obj, camPos.obj, camRodape.obj);
+	const todasPrincipais = [camW, camR, camFE, camFD];
+	const todasCamadas = [...todasPrincipais, camPos, camRodape];
+	for (const c of todasCamadas) grupo.add(c.obj);
 
 	const corInicio = new THREE.Color(CORES.contorno);
 	const corQuarto = new THREE.Color(PARAMETROS_P1.corLinhaInterna);
 	const corTemp = new THREE.Color();
+
+	let ultimaExpansao = 0;
+	let ultimoKP = 0;
+	let ultimoKJ = 0;
+
+	const atualizarGeometriasExpandidas = (expansao: number, kPorta: number, kJanela: number): void => {
+		if (
+			Math.abs(expansao - ultimaExpansao) < 1e-7 &&
+			kPorta === ultimoKP &&
+			kJanela === ultimoKJ
+		) {
+			return;
+		}
+		ultimaExpansao = expansao;
+		ultimoKP = kPorta;
+		ultimoKJ = kJanela;
+
+		// W e R acompanham a escala da parede; LineMaterial mantém espessura fixa em px de tela
+		const sWR = 1 + expansao;
+		camW.obj.scale.set(sWR, 1, 1);
+		camW.obj.position.set(-0.5 * expansao, 0, 0);
+		camR.obj.scale.set(1, 1, sWR);
+		camR.obj.position.set(0, 0, -0.5 * expansao);
+
+		for (let i = 0; i < origFE.length; i += 3) {
+			const [nx, ny, nz] = mapearPontoFundoEsquerda(
+				origFE[i],
+				origFE[i + 1],
+				origFE[i + 2],
+				expansao,
+				kPorta,
+			);
+			bufFE[i] = nx;
+			bufFE[i + 1] = ny;
+			bufFE[i + 2] = nz;
+		}
+		camFE.geom.setPositions(bufFE);
+
+		for (let i = 0; i < origFD.length; i += 3) {
+			const [nx, ny, nz] = mapearPontoFundoDireita(
+				origFD[i],
+				origFD[i + 1],
+				origFD[i + 2],
+				expansao,
+				kJanela,
+			);
+			bufFD[i] = nx;
+			bufFD[i + 1] = ny;
+			bufFD[i + 2] = nz;
+		}
+		camFD.geom.setPositions(bufFD);
+
+		for (let i = 0; i < origPosFD.length; i += 3) {
+			const [nx, ny, nz] = mapearPontoFundoDireita(
+				origPosFD[i],
+				origPosFD[i + 1],
+				origPosFD[i + 2],
+				expansao,
+				kJanela,
+			);
+			bufPosFD[i] = nx;
+			bufPosFD[i + 1] = ny;
+			bufPosFD[i + 2] = nz;
+		}
+		camPos.geom.setPositions(bufPosFD);
+
+		camRodape.geom.setPositions(calcularRodape(expansao, kPorta));
+	};
 
 	const atualizar: Linhas3DP1['atualizar'] = ({
 		largura,
@@ -287,14 +364,18 @@ export function criarLinhas3DP1(pecas: PecasCubo): Linhas3DP1 {
 		opacidadeRodape,
 		mostrarPosMascara,
 		modoTopo,
+		expansaoSala,
+		kPorta,
+		kJanela,
 	}) => {
 		const w = Math.max(1, largura);
 		const h = Math.max(1, altura);
-		camPrinc.mat.resolution.set(w, h);
-		camPos.mat.resolution.set(w, h);
-		camRodape.mat.resolution.set(w, h);
+		for (const c of todasCamadas) {
+			c.mat.resolution.set(w, h);
+		}
 
-		// Mesma fórmula de espessura de `src/scripts/splash/cena/linhas/svg.ts`
+		atualizarGeometriasExpandidas(expansaoSala, kPorta, kJanela);
+
 		const escala = Math.min(w, h) / REFERENCIA_PX;
 		const fator = Math.max(0.01, escalaCubo);
 		const espLogo =
@@ -306,21 +387,20 @@ export function criarLinhas3DP1(pecas: PecasCubo): Linhas3DP1 {
 
 		corTemp.copy(corInicio).lerp(corQuarto, modoTopo ? 1 : suavizacaoCor);
 
-		// Camada principal
 		const opPrinc = modoTopo ? 0.55 : opacidadeContorno;
-		camPrinc.mat.linewidth = espAtual;
-		camPrinc.mat.color.copy(corTemp);
-		camPrinc.mat.opacity = opPrinc;
-		camPrinc.obj.visible = opPrinc > 0.004;
+		for (const c of todasPrincipais) {
+			c.mat.linewidth = espAtual;
+			c.mat.color.copy(corTemp);
+			c.mat.opacity = opPrinc;
+			c.obj.visible = opPrinc > 0.004;
+		}
 
-		// Arestas internas antes mascaradas à direita do R (só visíveis após t >= 0,86 s ou câmera de topo)
 		const opPos = modoTopo ? 0.55 : mostrarPosMascara ? opacidadeContorno : 0;
 		camPos.mat.linewidth = modoTopo ? 1.25 : espQuarto;
 		camPos.mat.color.copy(corQuarto);
 		camPos.mat.opacity = opPos;
 		camPos.obj.visible = opPos > 0.004;
 
-		// Rodapé fino no encontro parede-piso
 		const opRod = modoTopo ? 0.55 : opacidadeRodape;
 		camRodape.mat.linewidth = modoTopo ? 1.25 : espQuarto;
 		camRodape.mat.color.copy(corQuarto);
@@ -329,12 +409,10 @@ export function criarLinhas3DP1(pecas: PecasCubo): Linhas3DP1 {
 	};
 
 	const destruir = (): void => {
-		camPrinc.geom.dispose();
-		camPrinc.mat.dispose();
-		camPos.geom.dispose();
-		camPos.mat.dispose();
-		camRodape.geom.dispose();
-		camRodape.mat.dispose();
+		for (const c of todasCamadas) {
+			c.geom.dispose();
+			c.mat.dispose();
+		}
 	};
 
 	return { grupo, atualizar, destruir };

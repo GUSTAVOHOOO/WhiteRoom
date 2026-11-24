@@ -16,7 +16,7 @@
 				--carbono: #171717;
 				--muted: #575652;
 				--borda: rgba(23, 23, 23, 0.14);
-				--painel: rgba(250, 250, 248, 0.86);
+				--painel: rgba(250, 250, 248, 0.88);
 			}
 			* {
 				box-sizing: border-box;
@@ -71,7 +71,7 @@
 				flex-wrap: wrap;
 				align-items: center;
 				justify-content: center;
-				gap: 8px 10px;
+				gap: 6px 8px;
 				max-width: calc(100vw - 24px);
 				padding: 8px 12px;
 				border-radius: 999px;
@@ -87,8 +87,8 @@
 				background: #ffffff;
 				color: var(--carbono);
 				border-radius: 999px;
-				padding: 5px 11px;
-				min-height: 30px;
+				padding: 5px 10px;
+				min-height: 29px;
 				font: inherit;
 				font-weight: 500;
 				cursor: pointer;
@@ -112,7 +112,7 @@
 				gap: 8px;
 			}
 			.p1-slider {
-				width: clamp(110px, 24vw, 220px);
+				width: clamp(100px, 18vw, 190px);
 				accent-color: var(--carbono);
 				cursor: pointer;
 			}
@@ -123,14 +123,14 @@
 				min-width: 78px;
 				text-align: right;
 			}
-			@media (max-width: 540px) {
+			@media (max-width: 720px) {
 				.p1-controles {
 					border-radius: 16px;
 					padding: 8px 10px;
-					gap: 6px 8px;
+					gap: 6px;
 				}
 				.p1-slider {
-					width: 140px;
+					width: 120px;
 				}
 			}
 		</style>
@@ -158,9 +158,10 @@
 					/>
 					<span class="p1-tempo" data-p1-tempo>0,00 s / 1,5 s</span>
 				</div>
-				<button type="button" class="p1-btn" data-p1-variante aria-pressed="false">
-					Variante C (coreografada)
-				</button>
+				<button type="button" class="p1-btn" data-p1-sala aria-pressed="false">Sala: Mista</button>
+				<button type="button" class="p1-btn" data-p1-borda aria-pressed="false">Borda: Macia</button>
+				<button type="button" class="p1-btn" data-p1-projetor aria-pressed="false">Proj.: Fino</button>
+				<button type="button" class="p1-btn" data-p1-vitrines aria-pressed="false">Vitrines</button>
 			</aside>
 		</main>
 

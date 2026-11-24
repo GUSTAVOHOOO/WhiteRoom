@@ -1,0 +1,1262 @@
+{
+  "rodada": 3,
+  "geradoEm": "2026-11-24T21:19:14.390Z",
+  "porta": 4406,
+  "erroGate": null,
+  "todosPassaram": true,
+  "gates": [
+    {
+      "id": "build",
+      "nome": "astro check e astro build sem erros",
+      "ok": true
+    },
+    {
+      "id": "troca",
+      "nome": "Troca ortográfica → perspectiva em t=0 (≤ 0,5 px físico + 0% pixelmatch)",
+      "ok": true
+    },
+    {
+      "id": "contorno",
+      "nome": "Continuidade do contorno 0..0,6 s @ 60 Hz (degrau ≤ 12%)",
+      "ok": true
+    },
+    {
+      "id": "luminancia",
+      "nome": "Luminância contínua por plano 0..1,5 s @ 60 Hz (degrau ≤ 6 sRGB)",
+      "ok": true
+    },
+    {
+      "id": "telemetria",
+      "nome": "Telemetria + cantos 60 Hz + proporção porta/janela (erro ≤ 1%) + folga sólidos",
+      "ok": true
+    },
+    {
+      "id": "sala-ampla",
+      "nome": "Sala ampla padrão (≥ 9×9 m, FOV ≤ 68°/80°, vitrines 4/4 paisagem e ≥ 2 retrato)",
+      "ok": true
+    },
+    {
+      "id": "luz-real",
+      "nome": "Luz do sol real (≥ 35% piso sol em 2 formatos, 4 manchas nomeadas, contraste e paredes distintas)",
+      "ok": true
+    },
+    {
+      "id": "penumbra",
+      "nome": "Penumbra PCSS abre com a distância (longe > 1,4× perto; borda=dura nítida)",
+      "ok": true
+    },
+    {
+      "id": "pular",
+      "nome": "Pular em ≤ 300 ms com quadro final idêntico (desktop + celular)",
+      "ok": true
+    },
+    {
+      "id": "reduzido",
+      "nome": "prefers-reduced-motion sem movimento de câmera e quadro final idêntico",
+      "ok": true
+    },
+    {
+      "id": "console",
+      "nome": "Console sem erro nem aviso de WebGL",
+      "ok": true
+    }
+  ],
+  "checkRes": {
+    "ok": true,
+    "duracaoMs": 14996
+  },
+  "buildRes": {
+    "ok": true,
+    "duracaoMs": 5269
+  },
+  "trocaProjecao": [
+    {
+      "id": "1440x900-dpr1",
+      "label": "1440×900 dpr 1",
+      "largura": 1440,
+      "altura": 900,
+      "dpr": 1,
+      "fovInicialGraus": 0.2498,
+      "desvioMaxPxFisico": 0.1091,
+      "desvioMaxPxCss": 0.1091,
+      "passou": true,
+      "pixelmatchPct": 0,
+      "pixelsDiferentes": 0,
+      "diffImagem": "docs/gauntlet/p1/rodada-3/capturas/troca-1440x900-dpr1-diff.png",
+      "ok": true
+    },
+    {
+      "id": "1920x1080-dpr2",
+      "label": "1920×1080 dpr 2",
+      "largura": 1920,
+      "altura": 1080,
+      "dpr": 2,
+      "fovInicialGraus": 0.1041,
+      "desvioMaxPxFisico": 0.1091,
+      "desvioMaxPxCss": 0.0545,
+      "passou": true,
+      "pixelmatchPct": 0,
+      "pixelsDiferentes": 1,
+      "diffImagem": "docs/gauntlet/p1/rodada-3/capturas/troca-1920x1080-dpr2-diff.png",
+      "ok": true
+    },
+    {
+      "id": "390x844-dpr3",
+      "label": "390×844 dpr 3",
+      "largura": 390,
+      "altura": 844,
+      "dpr": 3,
+      "fovInicialGraus": 0.3015,
+      "desvioMaxPxFisico": 0.1091,
+      "desvioMaxPxCss": 0.0364,
+      "passou": true,
+      "pixelmatchPct": 0,
+      "pixelsDiferentes": 0,
+      "diffImagem": "docs/gauntlet/p1/rodada-3/capturas/troca-390x844-dpr3-diff.png",
+      "ok": true
+    }
+  ],
+  "contornoResumo": {
+    "amostras": 37,
+    "intervaloS": "0..0,60 s (1/60 s)",
+    "limiteDegrauMaxPct": 12,
+    "degrauMaxPct": 8.46,
+    "degrauMaxEmT": 0.0833,
+    "pixelsInicio": 25208,
+    "pixelsEm012s": 22691,
+    "pixelsEm025s": 22530,
+    "pixelsFim060s": 20979,
+    "ok": true
+  },
+  "luminanciaResumo": {
+    "amostras": 91,
+    "intervaloS": "0..1,50 s (1/60 s)",
+    "limiteDegrauMaxSrgb": 6,
+    "paredeEsquerda": {
+      "max": 4.48,
+      "emT": 0.4167,
+      "amostrasValidas": 90
+    },
+    "paredeDireita": {
+      "max": 3.07,
+      "emT": 0.0333,
+      "amostrasValidas": 90
+    },
+    "piso": {
+      "max": 5.31,
+      "emT": 0.4333,
+      "amostrasValidas": 59
+    },
+    "degrauMaxGeralSrgb": 5.31,
+    "ok": true,
+    "serieResumida": [
+      {
+        "k": 0,
+        "t": 0,
+        "paredeEsquerda": 233.44,
+        "nEsq": 68,
+        "paredeDireita": 222.38,
+        "nDir": 50,
+        "piso": null,
+        "nPiso": 0
+      },
+      {
+        "k": 3,
+        "t": 0.05,
+        "paredeEsquerda": 233.44,
+        "nEsq": 68,
+        "paredeDireita": 224.67,
+        "nDir": 48,
+        "piso": null,
+        "nPiso": 0
+      },
+      {
+        "k": 6,
+        "t": 0.1,
+        "paredeEsquerda": 233.89,
+        "nEsq": 68,
+        "paredeDireita": 222.68,
+        "nDir": 49,
+        "piso": null,
+        "nPiso": 0
+      },
+      {
+        "k": 9,
+        "t": 0.15,
+        "paredeEsquerda": 233.92,
+        "nEsq": 68,
+        "paredeDireita": 222.72,
+        "nDir": 49,
+        "piso": null,
+        "nPiso": 0
+      },
+      {
+        "k": 12,
+        "t": 0.2,
+        "paredeEsquerda": 233.92,
+        "nEsq": 68,
+        "paredeDireita": 225.05,
+        "nDir": 49,
+        "piso": null,
+        "nPiso": 0
+      },
+      {
+        "k": 15,
+        "t": 0.25,
+        "paredeEsquerda": 232.68,
+        "nEsq": 68,
+        "paredeDireita": 222.57,
+        "nDir": 49,
+        "piso": 248.09,
+        "nPiso": 30
+      },
+      {
+        "k": 18,
+        "t": 0.3,
+        "paredeEsquerda": 228.16,
+        "nEsq": 68,
+        "paredeDireita": 224.1,
+        "nDir": 47,
+        "piso": 245.94,
+        "nPiso": 30
+      },
+      {
+        "k": 21,
+        "t": 0.35,
+        "paredeEsquerda": 225,
+        "nEsq": 67,
+        "paredeDireita": 222.65,
+        "nDir": 47,
+        "piso": 243.69,
+        "nPiso": 30
+      },
+      {
+        "k": 24,
+        "t": 0.4,
+        "paredeEsquerda": 218.8,
+        "nEsq": 67,
+        "paredeDireita": 218.59,
+        "nDir": 48,
+        "piso": 240.49,
+        "nPiso": 30
+      },
+      {
+        "k": 27,
+        "t": 0.45,
+        "paredeEsquerda": 210.15,
+        "nEsq": 67,
+        "paredeDireita": 219.06,
+        "nDir": 49,
+        "piso": 228.92,
+        "nPiso": 29
+      },
+      {
+        "k": 30,
+        "t": 0.5,
+        "paredeEsquerda": 203.44,
+        "nEsq": 67,
+        "paredeDireita": 217.78,
+        "nDir": 48,
+        "piso": 231.25,
+        "nPiso": 25
+      },
+      {
+        "k": 33,
+        "t": 0.55,
+        "paredeEsquerda": 197.4,
+        "nEsq": 68,
+        "paredeDireita": 216.43,
+        "nDir": 48,
+        "piso": 235.79,
+        "nPiso": 22
+      },
+      {
+        "k": 36,
+        "t": 0.6,
+        "paredeEsquerda": 191.77,
+        "nEsq": 69,
+        "paredeDireita": 219.81,
+        "nDir": 47,
+        "piso": 237.58,
+        "nPiso": 19
+      },
+      {
+        "k": 39,
+        "t": 0.65,
+        "paredeEsquerda": 189.33,
+        "nEsq": 71,
+        "paredeDireita": 218.85,
+        "nDir": 46,
+        "piso": 233.09,
+        "nPiso": 15
+      },
+      {
+        "k": 42,
+        "t": 0.7,
+        "paredeEsquerda": 188.51,
+        "nEsq": 72,
+        "paredeDireita": 222.49,
+        "nDir": 45,
+        "piso": 224.79,
+        "nPiso": 7
+      },
+      {
+        "k": 45,
+        "t": 0.75,
+        "paredeEsquerda": 192.2,
+        "nEsq": 78,
+        "paredeDireita": 222.23,
+        "nDir": 41,
+        "piso": 177.37,
+        "nPiso": 1
+      },
+      {
+        "k": 48,
+        "t": 0.8,
+        "paredeEsquerda": 195.48,
+        "nEsq": 82,
+        "paredeDireita": 224.15,
+        "nDir": 43,
+        "piso": 243.28,
+        "nPiso": 1
+      },
+      {
+        "k": 51,
+        "t": 0.85,
+        "paredeEsquerda": 198.51,
+        "nEsq": 94,
+        "paredeDireita": 226.82,
+        "nDir": 56,
+        "piso": 239.99,
+        "nPiso": 1
+      },
+      {
+        "k": 54,
+        "t": 0.9,
+        "paredeEsquerda": 201.39,
+        "nEsq": 101,
+        "paredeDireita": 228.15,
+        "nDir": 80,
+        "piso": 240.31,
+        "nPiso": 33
+      },
+      {
+        "k": 57,
+        "t": 0.95,
+        "paredeEsquerda": 204.78,
+        "nEsq": 110,
+        "paredeDireita": 226.23,
+        "nDir": 102,
+        "piso": 231.38,
+        "nPiso": 43
+      },
+      {
+        "k": 60,
+        "t": 1,
+        "paredeEsquerda": 208.38,
+        "nEsq": 117,
+        "paredeDireita": 224.32,
+        "nDir": 118,
+        "piso": 225.86,
+        "nPiso": 55
+      },
+      {
+        "k": 63,
+        "t": 1.05,
+        "paredeEsquerda": 211.67,
+        "nEsq": 119,
+        "paredeDireita": 225.85,
+        "nDir": 128,
+        "piso": 220.35,
+        "nPiso": 80
+      },
+      {
+        "k": 66,
+        "t": 1.1,
+        "paredeEsquerda": 214.97,
+        "nEsq": 120,
+        "paredeDireita": 226.87,
+        "nDir": 128,
+        "piso": 218.08,
+        "nPiso": 100
+      },
+      {
+        "k": 69,
+        "t": 1.15,
+        "paredeEsquerda": 217.32,
+        "nEsq": 115,
+        "paredeDireita": 227.85,
+        "nDir": 120,
+        "piso": 218.91,
+        "nPiso": 113
+      },
+      {
+        "k": 72,
+        "t": 1.2,
+        "paredeEsquerda": 218.49,
+        "nEsq": 102,
+        "paredeDireita": 228.47,
+        "nDir": 107,
+        "piso": 220.06,
+        "nPiso": 121
+      },
+      {
+        "k": 75,
+        "t": 1.25,
+        "paredeEsquerda": 220.35,
+        "nEsq": 96,
+        "paredeDireita": 229.4,
+        "nDir": 102,
+        "piso": 220.63,
+        "nPiso": 128
+      },
+      {
+        "k": 78,
+        "t": 1.3,
+        "paredeEsquerda": 221.55,
+        "nEsq": 92,
+        "paredeDireita": 230,
+        "nDir": 100,
+        "piso": 221.48,
+        "nPiso": 132
+      },
+      {
+        "k": 81,
+        "t": 1.35,
+        "paredeEsquerda": 222.14,
+        "nEsq": 98,
+        "paredeDireita": 230.06,
+        "nDir": 105,
+        "piso": 221.44,
+        "nPiso": 135
+      },
+      {
+        "k": 84,
+        "t": 1.4,
+        "paredeEsquerda": 222.39,
+        "nEsq": 99,
+        "paredeDireita": 230.25,
+        "nDir": 106,
+        "piso": 221.01,
+        "nPiso": 141
+      },
+      {
+        "k": 87,
+        "t": 1.45,
+        "paredeEsquerda": 222.37,
+        "nEsq": 99,
+        "paredeDireita": 230.24,
+        "nDir": 106,
+        "piso": 221.05,
+        "nPiso": 141
+      },
+      {
+        "k": 90,
+        "t": 1.5,
+        "paredeEsquerda": 222.5,
+        "nEsq": 100,
+        "paredeDireita": 230.36,
+        "nDir": 107,
+        "piso": 221.05,
+        "nPiso": 141
+      }
+    ]
+  },
+  "telemetriaPorVp": {
+    "1440x900": {
+      "amostras": 201,
+      "largura": 1440,
+      "altura": 900,
+      "dpr": 1,
+      "sala": "mista",
+      "yawConstanteOk": true,
+      "yawDesvioMaxGraus": 0,
+      "rollConstanteOk": true,
+      "rollDesvioMaxGraus": 0,
+      "pitchMonotonoOk": true,
+      "pitchInicioGraus": 33.371,
+      "pitchFimGraus": 6,
+      "fovMonotonoOk": true,
+      "fovInicioGraus": 0.2498,
+      "fovFimGraus": 65,
+      "fovEmHlrFimGraus": 0.2986,
+      "hlrSumiuAntesPerspectivaOk": true,
+      "folgaMinimaSolidos": 0.0945,
+      "folgaMinimaEmT": 1.133,
+      "folgaSolidosOk": true,
+      "velocidadeMaxPxPorS": 1990.7,
+      "velocidadeMaxEmT": 1.08,
+      "aceleracaoMaxPxPorS2": 19400,
+      "aceleracaoMaxEmT": 0.953,
+      "saltoMaxEntreQuadros60HzPx": 33.18,
+      "semSaltoOk": true,
+      "cantos60HzSaltoMaxPx": 33.16,
+      "cantos60HzAcelMaxPxPorS2": 19265.1,
+      "cantos60HzOk": true,
+      "portaErroRazaoMaxPct": 0,
+      "janelaErroRazaoMaxPct": 0,
+      "proporcaoAberturasOk": true
+    },
+    "1920x1080": {
+      "amostras": 201,
+      "largura": 1920,
+      "altura": 1080,
+      "dpr": 1,
+      "sala": "mista",
+      "yawConstanteOk": true,
+      "yawDesvioMaxGraus": 0,
+      "rollConstanteOk": true,
+      "rollDesvioMaxGraus": 0,
+      "pitchMonotonoOk": true,
+      "pitchInicioGraus": 33.371,
+      "pitchFimGraus": 6,
+      "fovMonotonoOk": true,
+      "fovInicioGraus": 0.2081,
+      "fovFimGraus": 65,
+      "fovEmHlrFimGraus": 0.257,
+      "hlrSumiuAntesPerspectivaOk": true,
+      "folgaMinimaSolidos": 0.0945,
+      "folgaMinimaEmT": 1.133,
+      "folgaSolidosOk": true,
+      "velocidadeMaxPxPorS": 2388.9,
+      "velocidadeMaxEmT": 1.08,
+      "aceleracaoMaxPxPorS2": 23280.8,
+      "aceleracaoMaxEmT": 0.953,
+      "saltoMaxEntreQuadros60HzPx": 39.81,
+      "semSaltoOk": true,
+      "cantos60HzSaltoMaxPx": 39.79,
+      "cantos60HzAcelMaxPxPorS2": 23118.8,
+      "cantos60HzOk": true,
+      "portaErroRazaoMaxPct": 0,
+      "janelaErroRazaoMaxPct": 0,
+      "proporcaoAberturasOk": true
+    },
+    "390x844": {
+      "amostras": 201,
+      "largura": 390,
+      "altura": 844,
+      "dpr": 3,
+      "sala": "mista",
+      "yawConstanteOk": true,
+      "yawDesvioMaxGraus": 0,
+      "rollConstanteOk": true,
+      "rollDesvioMaxGraus": 0,
+      "pitchMonotonoOk": true,
+      "pitchInicioGraus": 33.371,
+      "pitchFimGraus": 6,
+      "fovMonotonoOk": true,
+      "fovInicioGraus": 0.3015,
+      "fovFimGraus": 78,
+      "fovEmHlrFimGraus": 0.3636,
+      "hlrSumiuAntesPerspectivaOk": true,
+      "folgaMinimaSolidos": 0.0812,
+      "folgaMinimaEmT": 1.133,
+      "folgaSolidosOk": true,
+      "velocidadeMaxPxPorS": 1449.1,
+      "velocidadeMaxEmT": 1.08,
+      "aceleracaoMaxPxPorS2": 13558.5,
+      "aceleracaoMaxEmT": 0.96,
+      "saltoMaxEntreQuadros60HzPx": 24.15,
+      "semSaltoOk": true,
+      "cantos60HzSaltoMaxPx": 24.12,
+      "cantos60HzAcelMaxPxPorS2": 13516.2,
+      "cantos60HzOk": true,
+      "portaErroRazaoMaxPct": 0,
+      "janelaErroRazaoMaxPct": 0,
+      "proporcaoAberturasOk": true
+    }
+  },
+  "telemetriaPorSala": {
+    "cubo": {
+      "amostras": 201,
+      "largura": 1440,
+      "altura": 900,
+      "dpr": 1,
+      "sala": "cubo",
+      "yawConstanteOk": true,
+      "yawDesvioMaxGraus": 0,
+      "rollConstanteOk": true,
+      "rollDesvioMaxGraus": 0,
+      "pitchMonotonoOk": true,
+      "pitchInicioGraus": 33.371,
+      "pitchFimGraus": 7,
+      "fovMonotonoOk": true,
+      "fovInicioGraus": 0.2498,
+      "fovFimGraus": 68,
+      "fovEmHlrFimGraus": 0.3015,
+      "hlrSumiuAntesPerspectivaOk": true,
+      "folgaMinimaSolidos": 0.06,
+      "folgaMinimaEmT": 1.5,
+      "folgaSolidosOk": true,
+      "velocidadeMaxPxPorS": 2246,
+      "velocidadeMaxEmT": 1.125,
+      "aceleracaoMaxPxPorS2": 17754.1,
+      "aceleracaoMaxEmT": 0.982,
+      "saltoMaxEntreQuadros60HzPx": 37.43,
+      "semSaltoOk": true,
+      "cantos60HzSaltoMaxPx": 37.4,
+      "cantos60HzAcelMaxPxPorS2": 17683.3,
+      "cantos60HzOk": true,
+      "portaErroRazaoMaxPct": 0,
+      "janelaErroRazaoMaxPct": 0,
+      "proporcaoAberturasOk": true
+    },
+    "menor": {
+      "amostras": 201,
+      "largura": 1440,
+      "altura": 900,
+      "dpr": 1,
+      "sala": "menor",
+      "yawConstanteOk": true,
+      "yawDesvioMaxGraus": 0,
+      "rollConstanteOk": true,
+      "rollDesvioMaxGraus": 0,
+      "pitchMonotonoOk": true,
+      "pitchInicioGraus": 33.371,
+      "pitchFimGraus": 5,
+      "fovMonotonoOk": true,
+      "fovInicioGraus": 0.2498,
+      "fovFimGraus": 68,
+      "fovEmHlrFimGraus": 0.3015,
+      "hlrSumiuAntesPerspectivaOk": true,
+      "folgaMinimaSolidos": 0.055,
+      "folgaMinimaEmT": 1.5,
+      "folgaSolidosOk": true,
+      "velocidadeMaxPxPorS": 2792.7,
+      "velocidadeMaxEmT": 1.23,
+      "aceleracaoMaxPxPorS2": 19384.6,
+      "aceleracaoMaxEmT": 1.432,
+      "saltoMaxEntreQuadros60HzPx": 46.55,
+      "semSaltoOk": true,
+      "cantos60HzSaltoMaxPx": 46.49,
+      "cantos60HzAcelMaxPxPorS2": 18571.7,
+      "cantos60HzOk": true,
+      "portaErroRazaoMaxPct": 0,
+      "janelaErroRazaoMaxPct": 0,
+      "proporcaoAberturasOk": true
+    },
+    "planta": {
+      "amostras": 201,
+      "largura": 1440,
+      "altura": 900,
+      "dpr": 1,
+      "sala": "planta",
+      "yawConstanteOk": true,
+      "yawDesvioMaxGraus": 0,
+      "rollConstanteOk": true,
+      "rollDesvioMaxGraus": 0,
+      "pitchMonotonoOk": true,
+      "pitchInicioGraus": 33.371,
+      "pitchFimGraus": 7,
+      "fovMonotonoOk": true,
+      "fovInicioGraus": 0.2498,
+      "fovFimGraus": 64,
+      "fovEmHlrFimGraus": 0.2977,
+      "hlrSumiuAntesPerspectivaOk": true,
+      "folgaMinimaSolidos": 0.1032,
+      "folgaMinimaEmT": 1.133,
+      "folgaSolidosOk": true,
+      "velocidadeMaxPxPorS": 2065.2,
+      "velocidadeMaxEmT": 1.057,
+      "aceleracaoMaxPxPorS2": 20560.1,
+      "aceleracaoMaxEmT": 0.938,
+      "saltoMaxEntreQuadros60HzPx": 34.42,
+      "semSaltoOk": true,
+      "cantos60HzSaltoMaxPx": 34.34,
+      "cantos60HzAcelMaxPxPorS2": 20496.9,
+      "cantos60HzOk": true,
+      "portaErroRazaoMaxPct": 0,
+      "janelaErroRazaoMaxPct": 0,
+      "proporcaoAberturasOk": true
+    },
+    "mista": {
+      "amostras": 201,
+      "largura": 1440,
+      "altura": 900,
+      "dpr": 1,
+      "sala": "mista",
+      "yawConstanteOk": true,
+      "yawDesvioMaxGraus": 0,
+      "rollConstanteOk": true,
+      "rollDesvioMaxGraus": 0,
+      "pitchMonotonoOk": true,
+      "pitchInicioGraus": 33.371,
+      "pitchFimGraus": 6,
+      "fovMonotonoOk": true,
+      "fovInicioGraus": 0.2498,
+      "fovFimGraus": 65,
+      "fovEmHlrFimGraus": 0.2986,
+      "hlrSumiuAntesPerspectivaOk": true,
+      "folgaMinimaSolidos": 0.0945,
+      "folgaMinimaEmT": 1.133,
+      "folgaSolidosOk": true,
+      "velocidadeMaxPxPorS": 1990.7,
+      "velocidadeMaxEmT": 1.08,
+      "aceleracaoMaxPxPorS2": 19400,
+      "aceleracaoMaxEmT": 0.953,
+      "saltoMaxEntreQuadros60HzPx": 33.18,
+      "semSaltoOk": true,
+      "cantos60HzSaltoMaxPx": 33.16,
+      "cantos60HzAcelMaxPxPorS2": 19265.1,
+      "cantos60HzOk": true,
+      "portaErroRazaoMaxPct": 0,
+      "janelaErroRazaoMaxPct": 0,
+      "proporcaoAberturasOk": true
+    }
+  },
+  "metricasSalaLuzPorVp": {
+    "1440x900": {
+      "sala": "mista",
+      "borda": "macia",
+      "projetor": "fino",
+      "viewport": {
+        "largura": 1440,
+        "altura": 900
+      },
+      "escala": {
+        "olhoAlturaUnidades": 0.215,
+        "metrosPorUnidade": 7.442,
+        "pisoUtilLarguraMetros": 10.27,
+        "alturaParedeMetros": 7.44,
+        "passa9x9m": true
+      },
+      "aberturas": {
+        "fracaoPortaVisivel": 1,
+        "fracaoJanelaVisivel": 1,
+        "topoAbertoVisivel": true,
+        "portaErroRazaoPct": 0,
+        "janelaErroRazaoPct": 0
+      },
+      "vitrines": {
+        "total": 6,
+        "primeiras4Visiveis": 4,
+        "totalVisiveis": 6,
+        "passagemMinimaMetros": 1.65,
+        "larguraMetros": 1.15,
+        "alturaTotalMetros": 1.75
+      },
+      "luz": {
+        "fracaoPisoSolDireto": 0.5057,
+        "amostrasPisoVisiveis": 6546,
+        "amostrasPisoSol": 3310,
+        "manchasNomeadas": {
+          "valeWEsq": {
+            "ok": true,
+            "amostras": 358
+          },
+          "valeWDir": {
+            "ok": true,
+            "amostras": 698
+          },
+          "furoR": {
+            "ok": true,
+            "amostras": 459
+          },
+          "vaoSobR": {
+            "ok": true,
+            "amostras": 443
+          },
+          "contagem": 4
+        },
+        "paredeEsqNdotL": 0.475,
+        "paredeDirNdotL": 0.5865,
+        "razaoParedesNdotL": 1.235,
+        "fracaoPisoTelaVertical": 0.4898,
+        "solFinal": {
+          "x": 0.475,
+          "y": 0.6561,
+          "z": 0.5865,
+          "azimuteGraus": 51,
+          "elevacaoGraus": 41
+        }
+      }
+    },
+    "1920x1080": {
+      "sala": "mista",
+      "borda": "macia",
+      "projetor": "fino",
+      "viewport": {
+        "largura": 1920,
+        "altura": 1080
+      },
+      "escala": {
+        "olhoAlturaUnidades": 0.215,
+        "metrosPorUnidade": 7.442,
+        "pisoUtilLarguraMetros": 10.27,
+        "alturaParedeMetros": 7.44,
+        "passa9x9m": true
+      },
+      "aberturas": {
+        "fracaoPortaVisivel": 1,
+        "fracaoJanelaVisivel": 1,
+        "topoAbertoVisivel": true,
+        "portaErroRazaoPct": 0,
+        "janelaErroRazaoPct": 0
+      },
+      "vitrines": {
+        "total": 6,
+        "primeiras4Visiveis": 4,
+        "totalVisiveis": 6,
+        "passagemMinimaMetros": 1.65,
+        "larguraMetros": 1.15,
+        "alturaTotalMetros": 1.75
+      },
+      "luz": {
+        "fracaoPisoSolDireto": 0.51,
+        "amostrasPisoVisiveis": 6900,
+        "amostrasPisoSol": 3519,
+        "manchasNomeadas": {
+          "valeWEsq": {
+            "ok": true,
+            "amostras": 358
+          },
+          "valeWDir": {
+            "ok": true,
+            "amostras": 698
+          },
+          "furoR": {
+            "ok": true,
+            "amostras": 459
+          },
+          "vaoSobR": {
+            "ok": true,
+            "amostras": 561
+          },
+          "contagem": 4
+        },
+        "paredeEsqNdotL": 0.475,
+        "paredeDirNdotL": 0.5865,
+        "razaoParedesNdotL": 1.235,
+        "fracaoPisoTelaVertical": 0.4898,
+        "solFinal": {
+          "x": 0.475,
+          "y": 0.6561,
+          "z": 0.5865,
+          "azimuteGraus": 51,
+          "elevacaoGraus": 41
+        }
+      }
+    },
+    "390x844": {
+      "sala": "mista",
+      "borda": "macia",
+      "projetor": "fino",
+      "viewport": {
+        "largura": 390,
+        "altura": 844
+      },
+      "escala": {
+        "olhoAlturaUnidades": 0.215,
+        "metrosPorUnidade": 7.442,
+        "pisoUtilLarguraMetros": 10.27,
+        "alturaParedeMetros": 7.44,
+        "passa9x9m": true
+      },
+      "aberturas": {
+        "fracaoPortaVisivel": 0.51,
+        "fracaoJanelaVisivel": 0.5,
+        "topoAbertoVisivel": true,
+        "portaErroRazaoPct": 0,
+        "janelaErroRazaoPct": 0
+      },
+      "vitrines": {
+        "total": 6,
+        "primeiras4Visiveis": 3,
+        "totalVisiveis": 4,
+        "passagemMinimaMetros": 1.65,
+        "larguraMetros": 1.15,
+        "alturaTotalMetros": 1.75
+      },
+      "luz": {
+        "fracaoPisoSolDireto": 0.5916,
+        "amostrasPisoVisiveis": 3648,
+        "amostrasPisoSol": 2158,
+        "manchasNomeadas": {
+          "valeWEsq": {
+            "ok": true,
+            "amostras": 76
+          },
+          "valeWDir": {
+            "ok": true,
+            "amostras": 698
+          },
+          "furoR": {
+            "ok": true,
+            "amostras": 85
+          },
+          "vaoSobR": {
+            "ok": false,
+            "amostras": 0
+          },
+          "contagem": 3
+        },
+        "paredeEsqNdotL": 0.475,
+        "paredeDirNdotL": 0.5865,
+        "razaoParedesNdotL": 1.235,
+        "fracaoPisoTelaVertical": 0.4919,
+        "solFinal": {
+          "x": 0.475,
+          "y": 0.6561,
+          "z": 0.5865,
+          "azimuteGraus": 51,
+          "elevacaoGraus": 41
+        }
+      }
+    }
+  },
+  "contrasteRenderPorVp": {
+    "1440x900": {
+      "pisoSolP90": 244.93,
+      "pisoSombraP10": 195.51,
+      "contrastePisoSrgb": 49.42,
+      "paredeEsqMedia": 222.5,
+      "paredeDirMedia": 230.36,
+      "difParedesSrgb": 7.86,
+      "pisoRgbMedio": [
+        219,
+        221,
+        224
+      ],
+      "paredeEsqRgb": [
+        222,
+        223,
+        223
+      ],
+      "paredeDirRgb": [
+        230,
+        230,
+        230
+      ]
+    },
+    "1920x1080": {
+      "pisoSolP90": 244.93,
+      "pisoSombraP10": 195.51,
+      "contrastePisoSrgb": 49.42,
+      "paredeEsqMedia": 220.74,
+      "paredeDirMedia": 228.92,
+      "difParedesSrgb": 8.18,
+      "pisoRgbMedio": [
+        219,
+        221,
+        224
+      ],
+      "paredeEsqRgb": [
+        220,
+        221,
+        221
+      ],
+      "paredeDirRgb": [
+        229,
+        229,
+        228
+      ]
+    },
+    "390x844": {
+      "pisoSolP90": 245.93,
+      "pisoSombraP10": 200.3,
+      "contrastePisoSrgb": 45.63,
+      "paredeEsqMedia": 226.81,
+      "paredeDirMedia": 236.6,
+      "difParedesSrgb": 9.79,
+      "pisoRgbMedio": [
+        223,
+        225,
+        228
+      ],
+      "paredeEsqRgb": [
+        227,
+        227,
+        226
+      ],
+      "paredeDirRgb": [
+        237,
+        237,
+        235
+      ]
+    }
+  },
+  "penumbraResumo": {
+    "sondas": {
+      "modoCamera": "topo",
+      "largura": 1024,
+      "altura": 1024,
+      "perto": {
+        "descricao": "Borda do vão sob o R perto da parede R (h = 0,10 u)",
+        "distanciaProjetorU": 0.152,
+        "x0": 560.59,
+        "y0": 956.18,
+        "x1": 648.36,
+        "y1": 868.42
+      },
+      "longe": {
+        "descricao": "Borda superior do topo do W projetada no fundo do piso (h = 1,00 u)",
+        "distanciaProjetorU": 1.524,
+        "x0": 497.46,
+        "y0": 462.35,
+        "x1": 625.12,
+        "y1": 334.69
+      }
+    },
+    "macia": {
+      "perto": {
+        "larguraPx": 4.5,
+        "deltaLumSrgb": 47.89,
+        "lumMin": 188.4,
+        "lumMax": 236.3,
+        "valido": true
+      },
+      "longe": {
+        "larguraPx": 18,
+        "deltaLumSrgb": 41.89,
+        "lumMin": 204.1,
+        "lumMax": 246,
+        "valido": true
+      },
+      "razaoLongeSobrePerto": 4
+    },
+    "dura": {
+      "perto": {
+        "larguraPx": 1.5,
+        "deltaLumSrgb": 47.93,
+        "lumMin": 188.4,
+        "lumMax": 236.4,
+        "valido": true
+      },
+      "longe": {
+        "larguraPx": 1.5,
+        "deltaLumSrgb": 43.08,
+        "lumMin": 203.6,
+        "lumMax": 246.6,
+        "valido": true
+      }
+    },
+    "ok": true
+  },
+  "comparacaoSalasResumo": [
+    {
+      "id": "cubo",
+      "nome": "Cubo (4,2×4,2 m · R2)",
+      "pisoUtilLarguraMetros": 4.17,
+      "alturaParedeMetros": 5.71,
+      "passa9x9m": false,
+      "porta1440": 0.93,
+      "janela1440": 0.35,
+      "topo1440": false,
+      "vitrines4Em1440": 4,
+      "vitrinesEm390": 1,
+      "solPiso1440": 0.3515,
+      "solPiso390": 0.1536
+    },
+    {
+      "id": "menor",
+      "nome": "Menor (9,3×9,3 m · H 12,8 m)",
+      "pisoUtilLarguraMetros": 9.34,
+      "alturaParedeMetros": 12.8,
+      "passa9x9m": true,
+      "porta1440": 0.75,
+      "janela1440": 0.04,
+      "topo1440": false,
+      "vitrines4Em1440": 4,
+      "vitrinesEm390": 4,
+      "solPiso1440": 0.3783,
+      "solPiso390": 0.1392
+    },
+    {
+      "id": "planta",
+      "nome": "Planta (9,7×9,7 m · H 5,7 m)",
+      "pisoUtilLarguraMetros": 9.66,
+      "alturaParedeMetros": 5.71,
+      "passa9x9m": true,
+      "porta1440": 1,
+      "janela1440": 1,
+      "topo1440": true,
+      "vitrines4Em1440": 4,
+      "vitrinesEm390": 4,
+      "solPiso1440": 0.5869,
+      "solPiso390": 0.7262
+    },
+    {
+      "id": "mista",
+      "nome": "Mista (padrão · 10,3×10,3 m · H 7,4 m)",
+      "pisoUtilLarguraMetros": 10.27,
+      "alturaParedeMetros": 7.44,
+      "passa9x9m": true,
+      "porta1440": 1,
+      "janela1440": 1,
+      "topo1440": true,
+      "vitrines4Em1440": 4,
+      "vitrinesEm390": 4,
+      "solPiso1440": 0.5057,
+      "solPiso390": 0.5916
+    }
+  ],
+  "comparacaoLuzResumo": [
+    {
+      "id": "padrao",
+      "nome": "Padrão (mista · macia · fino)",
+      "solPiso1440Pct": 50.6,
+      "solPiso390Pct": 59.2,
+      "manchas1440": {
+        "valeWEsq": {
+          "ok": true,
+          "amostras": 358
+        },
+        "valeWDir": {
+          "ok": true,
+          "amostras": 698
+        },
+        "furoR": {
+          "ok": true,
+          "amostras": 459
+        },
+        "vaoSobR": {
+          "ok": true,
+          "amostras": 443
+        },
+        "contagem": 4
+      }
+    },
+    {
+      "id": "borda-dura",
+      "nome": "borda=dura (mesma luz, borda dura)",
+      "solPiso1440Pct": 50.6,
+      "solPiso390Pct": 59.2,
+      "manchas1440": {
+        "valeWEsq": {
+          "ok": true,
+          "amostras": 358
+        },
+        "valeWDir": {
+          "ok": true,
+          "amostras": 698
+        },
+        "furoR": {
+          "ok": true,
+          "amostras": 459
+        },
+        "vaoSobR": {
+          "ok": true,
+          "amostras": 443
+        },
+        "contagem": 4
+      }
+    },
+    {
+      "id": "projetor-espesso",
+      "nome": "projetor=espesso (parede 0,135)",
+      "solPiso1440Pct": 36.2,
+      "solPiso390Pct": 52.3,
+      "manchas1440": {
+        "valeWEsq": {
+          "ok": true,
+          "amostras": 345
+        },
+        "valeWDir": {
+          "ok": true,
+          "amostras": 534
+        },
+        "furoR": {
+          "ok": true,
+          "amostras": 138
+        },
+        "vaoSobR": {
+          "ok": true,
+          "amostras": 140
+        },
+        "contagem": 4
+      }
+    },
+    {
+      "id": "sala-cubo",
+      "nome": "sala=cubo (luz nova no cubo R2)",
+      "solPiso1440Pct": 35.1,
+      "solPiso390Pct": 15.4,
+      "manchas1440": {
+        "valeWEsq": {
+          "ok": true,
+          "amostras": 108
+        },
+        "valeWDir": {
+          "ok": true,
+          "amostras": 646
+        },
+        "furoR": {
+          "ok": true,
+          "amostras": 211
+        },
+        "vaoSobR": {
+          "ok": true,
+          "amostras": 715
+        },
+        "contagem": 4
+      }
+    }
+  ],
+  "custoQuadroResumo": {
+    "desktop1440Macia": {
+      "medianaMs": 1.3,
+      "p95Ms": 2,
+      "mediaMs": 1.34
+    },
+    "desktop1440Dura": {
+      "medianaMs": 1.2,
+      "p95Ms": 1.8,
+      "mediaMs": 1.28
+    },
+    "mobile390Dpr3Cpu4xMacia": {
+      "medianaMs": 8.4,
+      "p95Ms": 12.8,
+      "mediaMs": 8.38
+    },
+    "mobile390Dpr3Cpu4xDura": {
+      "medianaMs": 8,
+      "p95Ms": 10.1,
+      "mediaMs": 7.89
+    },
+    "ok": true
+  },
+  "pularResumo": {
+    "desktopEscape": {
+      "duracaoInternaMs": 246.6,
+      "duracaoWallMs": 250,
+      "pixelmatchPct": 0,
+      "ok": true
+    },
+    "mobileToque": {
+      "duracaoInternaMs": 248.2,
+      "duracaoWallMs": 268,
+      "pixelmatchPct": 0,
+      "ok": true
+    },
+    "ok": true
+  },
+  "reduzidoResumo": {
+    "movimentoReduzidoDetectado": true,
+    "cameraMoveuEmReduzido": false,
+    "duracaoEsmaecimentoMs": 266.1,
+    "pixelmatchVsFinalPct": 0,
+    "ok": true
+  },
+  "folhasContato": {
+    "1440x900": "docs/gauntlet/p1/rodada-3/folha-contato-1440x900.png",
+    "390x844": "docs/gauntlet/p1/rodada-3/folha-contato-390x844.png"
+  },
+  "capturasFinais": {
+    "1440x900": "docs/gauntlet/p1/rodada-3/capturas/1440x900-t-1.50s.png",
+    "1920x1080": "docs/gauntlet/p1/rodada-3/capturas/1920x1080-t-1.50s.png",
+    "390x844": "docs/gauntlet/p1/rodada-3/capturas/390x844-t-1.50s.png"
+  },
+  "capturasTopo": {
+    "padrao": "docs/gauntlet/p1/rodada-3/topo-luz-padrao.png",
+    "bordaDura": "docs/gauntlet/p1/rodada-3/topo-luz-borda-dura.png",
+    "espesso": "docs/gauntlet/p1/rodada-3/topo-luz-espesso.png"
+  },
+  "pranchaSalas": "docs/gauntlet/p1/rodada-3/comparacao-sala.png",
+  "pranchaLuz": "docs/gauntlet/p1/rodada-3/comparacao-luz.png",
+  "consoleMensagens": {
+    "erros": [],
+    "pageErrors": [],
+    "avisosWebgl": [],
+    "totalAvisosOutros": 0
+  }
+}

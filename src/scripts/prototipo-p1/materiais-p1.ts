@@ -1,6 +1,4 @@
 import * as THREE from 'three';
-import rSvgRaw from '../../assets/logo/perfis/r.svg?raw';
-import wSvgRaw from '../../assets/logo/perfis/w.svg?raw';
 import { CORES, RAZAO_PROJECAO_Y_SOBRE_X } from '../splash/cena/constantes';
 import { PARAMETROS_P1 } from './parametros';
 
@@ -13,40 +11,45 @@ export interface OpcoesMaterialParedeP1 {
 	direcaoLuz: THREE.Vector3;
 }
 
-export interface UniformesMaterialParedeP1 {
+export interface UniformesLuzQuartoComuns {
+	uDirLuz: { value: THREE.Vector3 };
+	// vec4(xMin, xMax, zMin, zMax) — limites internos do piso e da abertura do topo em y = +0,5
+	uSalaBounds: { value: THREE.Vector4 };
+	// vec2(zPortaMin, zPortaMax) — abertura da porta em fundo-esquerda
+	uPortaZ: { value: THREE.Vector2 };
+	// vec2(xJanelaMin, xJanelaMax) — abertura da janela em fundo-direita
+	uJanelaX: { value: THREE.Vector2 };
+	// vec4(frustumWidth, depthRange, tanSunRadius, bordaDura)
+	uShadowParams: { value: THREE.Vector4 };
+}
+
+export interface UniformesMaterialParedeP1 extends UniformesLuzQuartoComuns {
 	uCorExterna: { value: THREE.Color };
 	uNormalExterna: { value: THREE.Vector3 };
 	uTemFaceExterna: { value: number };
 	uCorTopo: { value: THREE.Color };
 	uCorInterna: { value: THREE.Color };
-	uCorParedeDir: { value: THREE.Color };
-	uCorParedeEsq: { value: THREE.Color };
 	uCorSombra: { value: THREE.Color };
 	uCorSombraPernaR: { value: THREE.Color };
 	uCorBatentePorta: { value: THREE.Color };
-	uDirLuz: { value: THREE.Vector3 };
 	uIgnoraSombraInternaX: { value: number };
 	uMascaraDireitaR: { value: number };
 	uMascaraOmbroR: { value: number };
 	uRazaoProjYX: { value: number };
 	uModoQuarto: { value: number };
-	// 1 = Variante C (paredes claras coerentes com sol atrás do visitante, sem sombra falsa de W/R)
-	uModoCoreografado: { value: number };
 	uDiscardDireitaR: { value: number };
 	uDiscardOmbroR: { value: number };
+	// Correção de normal sob escala não-uniforme: (1/sx^2, 1/sy^2, 1/sz^2)
+	uInvEscala2: { value: THREE.Vector3 };
 }
 
-export interface UniformesMaterialPisoP1 {
-	uCorPiso: { value: THREE.Color };
-	uCorSombra: { value: THREE.Color };
+export interface UniformesMaterialPisoP1 extends UniformesLuzQuartoComuns {
 	uCorFundo: { value: THREE.Color };
 	uOpacidade: { value: number };
-	uForcaSombra: { value: number };
-	// 0 = Variante A (sol real), 1 = Variante B (alinhada à tela), 2 = Variante C (coreografada oblíqua)
-	uModoVariante: { value: number };
-	uProgressoSol: { value: number };
-	uDirLuz: { value: THREE.Vector3 };
-	uTexLetras: { value: THREE.Texture };
+}
+
+export interface UniformesMaterialPedestalP1 extends UniformesLuzQuartoComuns {
+	uCorBase: { value: THREE.Color };
 }
 
 const GLSL_MASCARA_DIREITA_R = /* glsl */ `
@@ -97,8 +100,9 @@ bool wrEstaADireitaDoR(vec3 localPos, float razaoProjYX) {
 }
 `;
 
-const GLSL_AMOSTRA_SOMBRA_8X = /* glsl */ `
-float wrAmostrarSombra8x() {
+// Amostragem exata da splash (usada somente quando uModoQuarto < 0,999 para preservar 0% pixelmatch em t=0)
+const GLSL_AMOSTRA_SOMBRA_SPLASH = /* glsl */ `
+float wrAmostrarSombraSplash8x() {
 	float wrEmSombra = 0.0;
 	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
 		if ( receiveShadow ) {
@@ -125,6 +129,309 @@ float wrAmostrarSombra8x() {
 }
 `;
 
+/**
+ * Modelo unificado de sombra PCSS (sem granulado, com abertura proporcional à distância do projetor)
+ * + ?borda=dura (PCF bilinear 2×2 anti-serrilhado)
+ * + Modelo analítico coerente de iluminação arquitetônica do Quarto:
+ *   - sol direcional quente com N·L;
+ *   - luz do céu fria pelo topo aberto via integral de contorno exata do retângulo (Lambert/Arvo);
+ *   - rebatimento quente do piso iluminado via fator de forma do retângulo do piso;
+ *   - oclusão de contato curta e suave nos encontros de planos (respeitando o vão da porta);
+ *   - preenchimento suave de luz externa nos batentes da porta e da janela;
+ *   - micro-dither triangular invisível para eliminar banding de 8 bits.
+ */
+const GLSL_LUZ_E_PCSS_QUARTO = /* glsl */ `
+float wrLerProfundidadeSombra(sampler2D smap, vec2 uv) {
+	#if __VERSION__ >= 300
+		return textureLod( smap, uv, 0.0 ).r;
+	#else
+		return texture2D( smap, uv ).r;
+	#endif
+}
+
+vec2 wrVogel(int i, int total) {
+	float r = sqrt( ( float( i ) + 0.5 ) / float( total ) );
+	float theta = float( i ) * 2.399963229728653 + 0.41;
+	return vec2( cos( theta ), sin( theta ) ) * r;
+}
+
+float wrPcfBilinear2x2(sampler2D smap, vec2 uv, float zRef, vec2 smSize) {
+	vec2 texel = vec2( 1.0 ) / smSize;
+	vec2 p = uv * smSize - 0.5;
+	vec2 f = fract( p );
+	vec2 base = ( floor( p ) + 0.5 ) * texel;
+
+	float s00 = step( wrLerProfundidadeSombra( smap, base ), zRef );
+	float s10 = step( wrLerProfundidadeSombra( smap, base + vec2( texel.x, 0.0 ) ), zRef );
+	float s01 = step( wrLerProfundidadeSombra( smap, base + vec2( 0.0, texel.y ) ), zRef );
+	float s11 = step( wrLerProfundidadeSombra( smap, base + texel ), zRef );
+	return mix( mix( s00, s10, f.x ), mix( s01, s11, f.x ), f.y );
+}
+
+float wrAmostrarSombraQuarto(vec3 N, vec3 L, vec4 shadowParams) {
+	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+		if ( !receiveShadow ) return 0.0;
+		vec4 sc = vDirectionalShadowCoord[ 0 ];
+		vec3 proj = sc.xyz / sc.w;
+		if ( proj.x <= 0.001 || proj.x >= 0.999 || proj.y <= 0.001 || proj.y >= 0.999 || proj.z > 1.0 ) {
+			return 0.0;
+		}
+
+		float ndotl = max( dot( N, L ), 0.0 );
+		if ( ndotl < 0.002 ) return 1.0;
+
+		vec2 smSize = directionalLightShadows[ 0 ].shadowMapSize;
+		vec2 texel = vec2( 1.0 ) / smSize;
+		float frustumW = max( shadowParams.x, 0.5 );
+		float depthRange = max( shadowParams.y, 0.5 );
+		float tanSun = shadowParams.z;
+		float bordaDura = shadowParams.w;
+
+		// Bias pequeno dependente da inclinação: evita acne sem causar peter panning
+		float bias = 0.00020 + 0.00048 * ( 1.0 - ndotl );
+		float zRef = proj.z - bias;
+
+		// Modo ?borda=dura: sombra nítida de 2 tons com anti-aliasing bilinear 2×2
+		if ( bordaDura > 0.5 ) {
+			return wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
+		}
+
+		// 1. Busca de oclusores (12 amostras em disco de Vogel fixo — zero ruído granulado e zero aviso de derivada)
+		float maxPenumbraUv = clamp( ( 1.35 * tanSun ) / frustumW, 2.0 * texel.x, 0.0088 );
+		float searchR = maxPenumbraUv * 0.90;
+
+		float blockerSum = 0.0;
+		int numBlockers = 0;
+
+		float dCentro = wrLerProfundidadeSombra( directionalShadowMap[ 0 ], proj.xy );
+		if ( dCentro < zRef ) {
+			blockerSum += dCentro;
+			numBlockers++;
+		}
+		for ( int i = 0; i < 11; i++ ) {
+			vec2 off = wrVogel( i, 11 ) * searchR;
+			vec2 uv = clamp( proj.xy + off, vec2( 0.001 ), vec2( 0.999 ) );
+			float d = wrLerProfundidadeSombra( directionalShadowMap[ 0 ], uv );
+			if ( d < zRef ) {
+				blockerSum += d;
+				numBlockers++;
+			}
+		}
+
+		// Early-out rápido para zonas totalmente ao sol
+		if ( numBlockers == 0 ) return 0.0;
+
+		// 2. Largura física da penumbra cresce linearmente com a distância ao oclusor
+		float avgBlocker = blockerSum / float( numBlockers );
+		float distWorld = max( 0.0, ( proj.z - avgBlocker ) * depthRange );
+		float penumbraWorld = distWorld * tanSun;
+		float penumbraUv = clamp( penumbraWorld / frustumW, 0.75 * texel.x, maxPenumbraUv );
+
+		// Early-out rápido para o miolo profundo da sombra
+		if ( numBlockers == 12 && penumbraUv <= searchR * 0.68 ) return 1.0;
+
+		// 3. Filtro suave sem ruído nem degrau: bilinear perto do contato → 24-tap Vogel ponderado longe
+		float sPerto = wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
+		if ( penumbraUv <= 1.35 * texel.x ) return sPerto;
+
+		float soma = 0.0;
+		float pesoTot = 0.0;
+		for ( int i = 0; i < 24; i++ ) {
+			vec2 v = wrVogel( i, 24 );
+			float w = 1.0 - 0.48 * length( v );
+			vec2 uv = clamp( proj.xy + v * penumbraUv, vec2( 0.001 ), vec2( 0.999 ) );
+			float d = wrLerProfundidadeSombra( directionalShadowMap[ 0 ], uv );
+			soma += step( d, zRef ) * w;
+			pesoTot += w;
+		}
+		float sLonge = soma / max( pesoTot, 1e-4 );
+		float blend = smoothstep( 1.35 * texel.x, 2.5 * texel.x, penumbraUv );
+		return mix( sPerto, sLonge, blend );
+	#else
+		return 0.0;
+	#endif
+}
+
+float wrBordaIntegral(vec3 a, vec3 b, vec3 N) {
+	vec3 c = cross( a, b );
+	float lenC = length( c );
+	if ( lenC < 1e-5 ) return 0.0;
+	float ang = acos( clamp( dot( a, b ), -1.0, 1.0 ) );
+	return ang * dot( c / lenC, N );
+}
+
+// Fator de forma analítico exato (Lambert/Arvo) de um retângulo horizontal luminoso em y = yPlano
+// para um ponto P com normal unitária N. orientacao = +1 para teto (y > P.y), -1 para piso (y < P.y).
+float wrFatorFormaRetangulo(vec3 P, vec3 N, vec4 bounds, float yPlano, float orientacao) {
+	vec3 v0 = vec3( bounds.x, yPlano, bounds.z );
+	vec3 v1 = vec3( bounds.x, yPlano, bounds.w );
+	vec3 v2 = vec3( bounds.y, yPlano, bounds.w );
+	vec3 v3 = vec3( bounds.y, yPlano, bounds.z );
+
+	vec3 d0 = normalize( v0 - P );
+	vec3 d1 = normalize( v1 - P );
+	vec3 d2 = normalize( v2 - P );
+	vec3 d3 = normalize( v3 - P );
+
+	float s = 0.0;
+	if ( orientacao > 0.0 ) {
+		s += wrBordaIntegral( d0, d1, N );
+		s += wrBordaIntegral( d1, d2, N );
+		s += wrBordaIntegral( d2, d3, N );
+		s += wrBordaIntegral( d3, d0, N );
+	} else {
+		s += wrBordaIntegral( d0, d3, N );
+		s += wrBordaIntegral( d3, d2, N );
+		s += wrBordaIntegral( d2, d1, N );
+		s += wrBordaIntegral( d1, d0, N );
+	}
+	return clamp( s * 0.15915494, 0.0, 1.0 ); // 1 / (2 * PI)
+}
+
+// Oclusão de contato curta e analítica nos encontros de planos do Quarto
+float wrOclusaoContato(vec3 P, vec3 N, vec4 bounds, vec2 portaZ, vec2 janelaX) {
+	float xMin = bounds.x;
+	float xMax = bounds.y;
+	float zMin = bounds.z;
+	float zMax = bounds.w;
+	float r = 0.115;
+
+	float dxMin = max( P.x - xMin, 0.0 );
+	float dxMax = max( xMax - P.x, 0.0 );
+	float dzMin = max( P.z - zMin, 0.0 );
+	float dzMax = max( zMax - P.z, 0.0 );
+	float dyPiso = max( P.y + 0.5, 0.0 );
+
+	// Suaviza a oclusão onde existe o vão aberto da porta (z ∈ [portaZ.x, portaZ.y], y < 0,175)
+	float naPortaZ = smoothstep( portaZ.x - 0.015, portaZ.x + 0.02, P.z )
+		* ( 1.0 - smoothstep( portaZ.y - 0.02, portaZ.y + 0.015, P.z ) );
+	float naPorta = naPortaZ * ( 1.0 - smoothstep( 0.15, 0.19, P.y ) );
+
+	// Suaviza nos limites da janela (x ∈ [janelaX.x, janelaX.y], y ∈ [0,025; 0,325])
+	float naJanela = smoothstep( janelaX.x - 0.015, janelaX.x + 0.02, P.x )
+		* ( 1.0 - smoothstep( janelaX.y - 0.02, janelaX.y + 0.015, P.x ) )
+		* smoothstep( 0.01, 0.04, P.y ) * ( 1.0 - smoothstep( 0.30, 0.34, P.y ) );
+
+	float occ = 0.0;
+	if ( N.y > 0.75 ) {
+		// Piso: oclusão curta junto às 4 paredes, sem escurecer a soleira aberta da porta
+		occ += ( 1.0 - naPortaZ ) * exp( -dxMin / r );
+		occ += exp( -dxMax / r );
+		occ += exp( -dzMin / r );
+		occ += exp( -dzMax / r );
+		occ = min( occ, 1.35 );
+	} else if ( abs( N.x ) > 0.75 ) {
+		// Paredes X (fundo-esquerda e R): rodapé + cantos verticais Z
+		occ += 0.95 * exp( -dyPiso / r );
+		occ += 0.85 * exp( -dzMin / ( r * 1.1 ) );
+		occ += 0.75 * exp( -dzMax / ( r * 1.1 ) );
+		occ *= ( 1.0 - 0.45 * naPorta );
+		occ = min( occ, 1.35 );
+	} else if ( abs( N.z ) > 0.75 ) {
+		// Paredes Z (fundo-direita e W): rodapé + cantos verticais X
+		occ += 0.95 * exp( -dyPiso / r );
+		occ += 0.85 * exp( -dxMin / ( r * 1.1 ) );
+		occ += 0.75 * exp( -dxMax / ( r * 1.1 ) );
+		occ *= ( 1.0 - 0.45 * naJanela );
+		occ = min( occ, 1.35 );
+	} else {
+		// Faces inferiores (lintéis / topo de janela) ou chanfros inclinados
+		occ += 0.45 * exp( -min( dxMin, dzMin ) / r );
+	}
+
+	// Leve oclusão de recesso dentro dos batentes da porta (P.x < xMin) e janela (P.z < zMin)
+	float recPorta = clamp( ( xMin - P.x ) / 0.07, 0.0, 1.0 );
+	float recJanela = clamp( ( zMin - P.z ) / 0.135, 0.0, 1.0 );
+	float rec = max( recPorta, recJanela );
+	// Nos recessos, o meio do batente tem suave escurecimento de contato; a borda externa abre para o céu branco
+	occ += 0.35 * sin( rec * 3.14159265 );
+
+	return clamp( 1.0 - 0.145 * occ, 0.76, 1.0 );
+}
+
+// Modelo de luz unificado para todas as superfícies brancas do Quarto
+vec3 wrCalcularLuzQuarto(
+	vec3 P,
+	vec3 N,
+	vec3 L,
+	float sombra,
+	vec4 bounds,
+	vec2 portaZ,
+	vec2 janelaX,
+	vec3 albedo
+) {
+	// 1. Sol direcional quente com N·L contínuo (sem degrau quando L cruza o plano da parede)
+	float ndotl = max( dot( N, L ), 0.0 );
+	vec3 corSol = vec3( 1.18, 1.07, 0.88 );
+	vec3 luzSol = corSol * ( 0.48 * ndotl * ( 1.0 - sombra ) );
+
+	// 2. Luz do céu fria pelo topo aberto (analítica exata)
+	float fCeu;
+	if ( P.y >= 0.494 ) {
+		fCeu = 0.58 + 0.42 * max( N.y, 0.0 );
+	} else {
+		// Clampa suavemente P.xz para o interior da sala caso seja um batente recuado na espessura
+		vec3 Pclamped = vec3(
+			clamp( P.x, bounds.x + 0.002, bounds.y - 0.002 ),
+			min( P.y, 0.492 ),
+			clamp( P.z, bounds.z + 0.002, bounds.w - 0.002 )
+		);
+		fCeu = wrFatorFormaRetangulo( Pclamped, N, bounds, 0.5, 1.0 );
+
+		// Batentes da porta/janela voltados para o exterior aberto recebem luz difusa branca do exterior
+		float foraPorta = smoothstep( 0.0, 0.065, bounds.x - P.x );
+		float foraJanela = smoothstep( 0.0, 0.125, bounds.z - P.z );
+		float foraExt = max( foraPorta, foraJanela );
+		fCeu = mix( fCeu, max( fCeu, 0.46 + 0.25 * max( N.y, 0.0 ) ), foraExt * 0.78 );
+	}
+
+	// 3. Rebatimento quente do piso iluminado (analítico via fator de forma do piso)
+	float fPiso = 0.0;
+	if ( P.y > -0.496 && N.y < 0.85 ) {
+		vec3 Pclamped = vec3(
+			clamp( P.x, bounds.x + 0.002, bounds.y - 0.002 ),
+			max( P.y, -0.494 ),
+			clamp( P.z, bounds.z + 0.002, bounds.w - 0.002 )
+		);
+		fPiso = wrFatorFormaRetangulo( Pclamped, N, bounds, -0.5, -1.0 );
+	}
+	float forcaSolPiso = clamp( L.y * 1.15, 0.25, 1.0 );
+	// O rebatimento cai suavemente com a altura e aquece a base das paredes e faces inferiores (lintéis)
+	float hNorm = clamp( P.y + 0.5, 0.0, 1.0 );
+	float perfilBounce = mix( 1.0, 0.30, smoothstep( 0.0, 0.78, hNorm ) );
+	float extraInferior = clamp( -N.y, 0.0, 1.0 ) * 0.70;
+	vec3 corBounce = vec3( 1.10, 1.00, 0.85 );
+	vec3 luzBounce = corBounce * ( 0.27 * forcaSolPiso * ( fPiso * perfilBounce + fPiso * extraInferior ) );
+
+	// 4. Oclusão de contato curta + inter-reflexão global luminosa do quarto branco
+	float ao = wrOclusaoContato( P, N, bounds, portaZ, janelaX );
+	vec3 corCeu = vec3( 0.81, 0.89, 1.03 );
+	vec3 luzCeu = corCeu * ( 0.44 * fCeu );
+	// Preenchimento difuso da cavidade branca: área em sombra permanece clara, fria e legível
+	vec3 cavidade = vec3( 0.44, 0.47, 0.515 );
+
+	vec3 indireta = ( cavidade + luzCeu + luzBounce ) * ao;
+
+	// Diferença direcional sutil de céu/cavidade nas faces verticais (ajuda a ler a quina mesmo na sombra)
+	float variacaoPlano = 1.0 + 0.024 * N.z - 0.020 * N.x + 0.025 * N.y;
+	vec3 total = albedo * ( indireta * variacaoPlano + luzSol );
+
+	// Compressão suave apenas perto do teto (0,93+): preserva luz solar quente radiante (#FAF6EC) sem estourar
+	float pico = max( total.r, max( total.g, total.b ) );
+	if ( pico > 0.93 ) {
+		float excesso = pico - 0.93;
+		float novoPico = 0.93 + excesso / ( 1.0 + excesso * 2.4 );
+		total *= ( novoPico / pico );
+	}
+
+	// Micro-dither determinístico sub-LSB (~0,5/255) para eliminar banding de 8 bits sem ruído visível
+	float ign = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+	total += vec3( ( ign - 0.5 ) * 0.0020 );
+
+	return clamp( total, 0.0, 0.996 );
+}
+`;
+
 export function criarMaterialParedeP1(opcoes: OpcoesMaterialParedeP1): THREE.MeshLambertMaterial {
 	const uniformes: UniformesMaterialParedeP1 = {
 		uCorExterna: { value: new THREE.Color(opcoes.corExterna ?? CORES.interna) },
@@ -134,8 +441,6 @@ export function criarMaterialParedeP1(opcoes: OpcoesMaterialParedeP1): THREE.Mes
 		uTemFaceExterna: { value: opcoes.corExterna ? 1.0 : 0.0 },
 		uCorTopo: { value: new THREE.Color(CORES.topo) },
 		uCorInterna: { value: new THREE.Color(CORES.interna) },
-		uCorParedeDir: { value: new THREE.Color(PARAMETROS_P1.corParedeFundoDirLit) },
-		uCorParedeEsq: { value: new THREE.Color(PARAMETROS_P1.corParedeFundoEsqMedia) },
 		uCorSombra: { value: new THREE.Color(CORES.sombra) },
 		uCorSombraPernaR: { value: new THREE.Color(CORES.sombraPernaR) },
 		uCorBatentePorta: { value: new THREE.Color(CORES.batentePorta) },
@@ -145,9 +450,13 @@ export function criarMaterialParedeP1(opcoes: OpcoesMaterialParedeP1): THREE.Mes
 		uMascaraOmbroR: { value: opcoes.mascaraOmbroR ? 1.0 : 0.0 },
 		uRazaoProjYX: { value: RAZAO_PROJECAO_Y_SOBRE_X },
 		uModoQuarto: { value: 0.0 },
-		uModoCoreografado: { value: 1.0 },
 		uDiscardDireitaR: { value: opcoes.mascaraDireitaR ? 1.0 : 0.0 },
 		uDiscardOmbroR: { value: opcoes.mascaraOmbroR ? 1.0 : 0.0 },
+		uInvEscala2: { value: new THREE.Vector3(1, 1, 1) },
+		uSalaBounds: { value: new THREE.Vector4(-0.365, 0.365, -0.365, 0.365) },
+		uPortaZ: { value: new THREE.Vector2(-0.105, 0.155) },
+		uJanelaX: { value: new THREE.Vector2(-0.19, 0.19) },
+		uShadowParams: { value: new THREE.Vector4(1.9, 6.0, PARAMETROS_P1.tanRaioSolarPcss, 0.0) },
 	};
 
 	const material = new THREE.MeshLambertMaterial({
@@ -157,7 +466,7 @@ export function criarMaterialParedeP1(opcoes: OpcoesMaterialParedeP1): THREE.Mes
 		polygonOffsetUnits: 1.5,
 	});
 
-	const chaveCache = `wr-p1r2-parede-${opcoes.corExterna ?? 'quarto'}-${opcoes.ignoraSombraInternaX ? 1 : 0}-${opcoes.mascaraDireitaR ? 1 : 0}-${opcoes.mascaraOmbroR ? 1 : 0}`;
+	const chaveCache = `wr-p1r3-parede-${opcoes.corExterna ?? 'quarto'}-${opcoes.ignoraSombraInternaX ? 1 : 0}-${opcoes.mascaraDireitaR ? 1 : 0}-${opcoes.mascaraOmbroR ? 1 : 0}`;
 	material.customProgramCacheKey = () => chaveCache;
 
 	material.onBeforeCompile = (shader) => {
@@ -168,8 +477,10 @@ export function criarMaterialParedeP1(opcoes: OpcoesMaterialParedeP1): THREE.Mes
 				'#include <common>',
 				/* glsl */ `
 				#include <common>
+				uniform vec3 uInvEscala2;
 				varying vec3 vWrLocalPos;
 				varying vec3 vWrLocalNormal;
+				varying vec3 vWrWorldPos;
 				varying vec3 vWrWorldNormal;
 				`,
 			)
@@ -179,7 +490,8 @@ export function criarMaterialParedeP1(opcoes: OpcoesMaterialParedeP1): THREE.Mes
 				#include <begin_vertex>
 				vWrLocalPos = position;
 				vWrLocalNormal = normal;
-				vWrWorldNormal = normalize( mat3( modelMatrix ) * normal );
+				vWrWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+				vWrWorldNormal = normalize( mat3( modelMatrix ) * ( normal * uInvEscala2 ) );
 				`,
 			);
 
@@ -193,8 +505,6 @@ export function criarMaterialParedeP1(opcoes: OpcoesMaterialParedeP1): THREE.Mes
 				uniform float uTemFaceExterna;
 				uniform vec3 uCorTopo;
 				uniform vec3 uCorInterna;
-				uniform vec3 uCorParedeDir;
-				uniform vec3 uCorParedeEsq;
 				uniform vec3 uCorSombra;
 				uniform vec3 uCorSombraPernaR;
 				uniform vec3 uCorBatentePorta;
@@ -204,18 +514,22 @@ export function criarMaterialParedeP1(opcoes: OpcoesMaterialParedeP1): THREE.Mes
 				uniform float uMascaraOmbroR;
 				uniform float uRazaoProjYX;
 				uniform float uModoQuarto;
-				uniform float uModoCoreografado;
 				uniform float uDiscardDireitaR;
 				uniform float uDiscardOmbroR;
+				uniform vec4 uSalaBounds;
+				uniform vec2 uPortaZ;
+				uniform vec2 uJanelaX;
+				uniform vec4 uShadowParams;
 				varying vec3 vWrLocalPos;
 				varying vec3 vWrLocalNormal;
+				varying vec3 vWrWorldPos;
 				varying vec3 vWrWorldNormal;
 				${GLSL_MASCARA_DIREITA_R}
 				`,
 			)
 			.replace(
 				'#include <shadowmap_pars_fragment>',
-				`#include <shadowmap_pars_fragment>\n${GLSL_AMOSTRA_SOMBRA_8X}`,
+				`#include <shadowmap_pars_fragment>\n${GLSL_AMOSTRA_SOMBRA_SPLASH}\n${GLSL_LUZ_E_PCSS_QUARTO}`,
 			)
 			.replace(
 				'#include <opaque_fragment>',
@@ -239,43 +553,37 @@ export function criarMaterialParedeP1(opcoes: OpcoesMaterialParedeP1): THREE.Mes
 					discard;
 				}
 
-				float wrSombraMap = wrAmostrarSombra8x();
-				float wrContraLuz = ( wrNWorld.y < -0.15 || dot( wrNWorld, uDirLuz ) < -0.05 ) ? 1.0 : 0.0;
-
-				// 1. Cor do Quarto em perspectiva
-				vec3 wrCorQuarto;
-				if ( uTemFaceExterna > 0.5 && dot( wrNLocal, uNormalExterna ) > 0.85 ) {
-					wrCorQuarto = uCorExterna;
-				} else if ( wrNLocal.y > 0.85 && vWrLocalPos.y > 0.495 ) {
-					wrCorQuarto = uCorTopo;
-				} else if ( uModoCoreografado > 0.5 ) {
-					// Variante C (padrão): paredes claras em 2 tons duros coerentes com sol atrás do visitante
-					// (sem sombra projetada contraditória das letras W/R sobre as paredes do fundo).
-					if ( wrContraLuz > 0.5 ) {
-						// Faces contra o sol: batentes sombreados de porta/janela, lintéis e faces internas de W/R
-						wrCorQuarto = uCorSombra;
-					} else if ( wrNWorld.y > 0.85 ) {
-						// Peitoril da janela (horizontal voltado para cima)
-						wrCorQuarto = uCorTopo;
-					} else if ( wrNWorld.x > 0.85 && uIgnoraSombraInternaX > 0.5 ) {
-						// Parede fundo-esquerda: levemente mais fechada que fundo-direita (az = 47° → Lz > Lx)
-						wrCorQuarto = uCorParedeEsq;
-					} else if ( wrNWorld.z > 0.85 && uMascaraDireitaR > 0.5 ) {
-						// Parede fundo-direita: branca quente iluminada mais diretamente pelo sol
-						wrCorQuarto = uCorParedeDir;
+				// 1. Cor unificada do Quarto em perspectiva (luz do sol real + céu + bounce + AO + PCSS)
+				vec3 wrCorQuarto = uCorInterna;
+				if ( uModoQuarto > 0.001 ) {
+					if ( uTemFaceExterna > 0.5 && dot( wrNLocal, uNormalExterna ) > 0.85 ) {
+						wrCorQuarto = uCorExterna;
 					} else {
-						// Batentes iluminados de porta e janela
-						wrCorQuarto = uCorInterna;
+						float wrSombraQ = wrAmostrarSombraQuarto( wrNWorld, uDirLuz, uShadowParams );
+						vec3 wrAlbedo = ( wrNLocal.y > 0.85 && vWrWorldPos.y > 0.494 )
+							? vec3( 0.99, 0.985, 0.975 )
+							: vec3( 0.955, 0.948, 0.930 );
+						wrCorQuarto = wrCalcularLuzQuarto(
+							vWrWorldPos,
+							wrNWorld,
+							uDirLuz,
+							wrSombraQ,
+							uSalaBounds,
+							uPortaZ,
+							uJanelaX,
+							wrAlbedo
+						);
 					}
-				} else {
-					// Variantes A e B: shadow map real nas paredes
-					float wrSombraReal = max( wrSombraMap, wrContraLuz );
-					wrCorQuarto = mix( uCorInterna, uCorSombra, wrSombraReal );
 				}
 
-				// 2. Cor exata da splash isométrica (t = 0)
+				// 2. Cor exata da splash isométrica em t = 0 (garante 0% pixelmatch com a splash)
 				vec3 wrCorSplash = wrCorQuarto;
 				if ( uModoQuarto < 0.999 ) {
+					float wrSombraMap = wrAmostrarSombraSplash8x();
+					float wrContraLuz = max(
+						smoothstep( -0.08, -0.18, wrNWorld.y ),
+						smoothstep( 0.02, -0.08, dot( wrNWorld, uDirLuz ) )
+					);
 					float wrSombraSplash = max( wrSombraMap, wrContraLuz );
 					if ( uTemFaceExterna > 0.5 && dot( wrNLocal, uNormalExterna ) > 0.85 ) {
 						wrCorSplash = uCorExterna;
@@ -348,66 +656,15 @@ export function criarMaterialParedeP1(opcoes: OpcoesMaterialParedeP1): THREE.Mes
 	return material;
 }
 
-function extrairPathD(svgRaw: string): string {
-	const m = svgRaw.match(/d="([^"]+)"/);
-	if (!m) throw new Error('Atributo d não encontrado no SVG de perfil.');
-	return m[1];
-}
-
-export function criarTexturaLetrasP1(): THREE.CanvasTexture {
-	const size = 1024;
-	const canvas = document.createElement('canvas');
-	canvas.width = size;
-	canvas.height = size;
-	const ctx = canvas.getContext('2d');
-	if (!ctx) throw new Error('Contexto 2D indisponível para textura de letras.');
-
-	ctx.clearRect(0, 0, size, size);
-	ctx.fillStyle = '#000000';
-	ctx.fillRect(0, 0, size, size);
-
-	const desenharCanal = (d: string, cor: string): void => {
-		ctx.save();
-		ctx.globalCompositeOperation = 'lighter';
-		const pad = 64;
-		const escala = (size - pad * 2) / 1000;
-		ctx.translate(pad, pad);
-		ctx.scale(escala, escala);
-		ctx.fillStyle = cor;
-		ctx.fill(new Path2D(d), 'evenodd');
-		ctx.restore();
-	};
-
-	desenharCanal(extrairPathD(wSvgRaw), '#ff0000');
-	desenharCanal(extrairPathD(rSvgRaw), '#00ff00');
-
-	const tex = new THREE.CanvasTexture(canvas);
-	tex.colorSpace = THREE.NoColorSpace;
-	tex.minFilter = THREE.LinearFilter;
-	tex.magFilter = THREE.LinearFilter;
-	tex.wrapS = THREE.ClampToEdgeWrapping;
-	tex.wrapT = THREE.ClampToEdgeWrapping;
-	tex.generateMipmaps = false;
-	tex.needsUpdate = true;
-	return tex;
-}
-
-export const LAYOUT_SOMBRA_VARIANTE_B = {
-	w: { uMin: -0.2, uMax: -0.02, sMin: -0.295, sMax: 0.015 },
-	r: { uMin: 0.02, uMax: 0.2, sMin: -0.295, sMax: 0.015 },
-} as const;
-
-export function criarMaterialPisoP1(texturaLetras: THREE.Texture): THREE.MeshLambertMaterial {
+export function criarMaterialPisoP1(direcaoLuz: THREE.Vector3): THREE.MeshLambertMaterial {
 	const uniformes: UniformesMaterialPisoP1 = {
-		uCorPiso: { value: new THREE.Color(PARAMETROS_P1.corPisoLit) },
-		uCorSombra: { value: new THREE.Color(CORES.sombra) },
 		uCorFundo: { value: new THREE.Color(CORES.fundo) },
 		uOpacidade: { value: 0.0 },
-		uForcaSombra: { value: 0.0 },
-		uModoVariante: { value: 2.0 }, // Padrão: Variante C (coreografada oblíqua)
-		uProgressoSol: { value: 0.0 },
-		uDirLuz: { value: PARAMETROS_P1.solSplashRaw.clone() },
-		uTexLetras: { value: texturaLetras },
+		uDirLuz: { value: direcaoLuz.clone().normalize() },
+		uSalaBounds: { value: new THREE.Vector4(-0.365, 0.365, -0.365, 0.365) },
+		uPortaZ: { value: new THREE.Vector2(-0.105, 0.155) },
+		uJanelaX: { value: new THREE.Vector2(-0.19, 0.19) },
+		uShadowParams: { value: new THREE.Vector4(1.9, 6.0, PARAMETROS_P1.tanRaioSolarPcss, 0.0) },
 	};
 
 	const material = new THREE.MeshLambertMaterial({
@@ -419,7 +676,7 @@ export function criarMaterialPisoP1(texturaLetras: THREE.Texture): THREE.MeshLam
 		polygonOffsetUnits: 1.5,
 	});
 
-	material.customProgramCacheKey = () => 'wr-p1r2-piso-v1';
+	material.customProgramCacheKey = () => 'wr-p1r3-piso-v1';
 
 	material.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, uniformes);
@@ -440,94 +697,42 @@ export function criarMaterialPisoP1(texturaLetras: THREE.Texture): THREE.MeshLam
 				`,
 			);
 
-		const wL = LAYOUT_SOMBRA_VARIANTE_B.w;
-		const rL = LAYOUT_SOMBRA_VARIANTE_B.r;
-		const sc = PARAMETROS_P1.sombraC;
-		const xW0 = sc.xW1 - sc.span;
-		const xR0 = sc.zW0;
-		const zR0 = sc.xW1;
-
 		shader.fragmentShader = shader.fragmentShader
 			.replace(
 				'#include <common>',
 				/* glsl */ `
 				#include <common>
-				uniform vec3 uCorPiso;
-				uniform vec3 uCorSombra;
 				uniform vec3 uCorFundo;
 				uniform float uOpacidade;
-				uniform float uForcaSombra;
-				uniform float uModoVariante;
-				uniform float uProgressoSol;
 				uniform vec3 uDirLuz;
-				uniform sampler2D uTexLetras;
+				uniform vec4 uSalaBounds;
+				uniform vec2 uPortaZ;
+				uniform vec2 uJanelaX;
+				uniform vec4 uShadowParams;
 				varying vec3 vWrWorldPos;
 				`,
 			)
 			.replace(
 				'#include <shadowmap_pars_fragment>',
-				`#include <shadowmap_pars_fragment>\n${GLSL_AMOSTRA_SOMBRA_8X}`,
+				`#include <shadowmap_pars_fragment>\n${GLSL_LUZ_E_PCSS_QUARTO}`,
 			)
 			.replace(
 				'#include <opaque_fragment>',
 				/* glsl */ `
-				float wrSombra = 0.0;
-				float padUv = 64.0 / 1024.0;
-				float spanUv = 1.0 - 2.0 * padUv;
+				vec3 wrN = vec3( 0.0, 1.0, 0.0 );
+				float wrSombra = wrAmostrarSombraQuarto( wrN, uDirLuz, uShadowParams );
+				vec3 wrCorPiso = wrCalcularLuzQuarto(
+					vWrWorldPos,
+					wrN,
+					uDirLuz,
+					wrSombra,
+					uSalaBounds,
+					uPortaZ,
+					uJanelaX,
+					vec3( 0.975, 0.968, 0.948 )
+				);
 
-				if ( uModoVariante > 1.5 ) {
-					// Variante C (padrão): sombra coreografada oblíqua projetada dos planos W e R
-					// com espessura zero, função contínua de uDirLuz (viaja na descida e na hora do dia).
-					float invY = 1.0 / max( uDirLuz.y, 0.45 );
-					float sx = max( ${sc.slopeMin.toFixed(4)}, ${sc.baseSlope.toFixed(4)} + ${sc.escalaSlopeSol.toFixed(4)} * uDirLuz.x * invY );
-					float sz = max( ${sc.slopeMin.toFixed(4)}, ${sc.baseSlope.toFixed(4)} + ${sc.escalaSlopeSol.toFixed(4)} * uDirLuz.z * invY );
-
-					// Recorta estritamente ao piso útil interno [-0,365; +0,365]² (soleira da porta permanece limpa)
-					float dentroPiso = step( -0.365, vWrWorldPos.x ) * step( vWrWorldPos.x, 0.365 )
-						* step( -0.365, vWrWorldPos.z ) * step( vWrWorldPos.z, 0.365 );
-
-					// W: base paralela à parede W (+X), altura projetada ao longo de (-sx, -sz)
-					float hW = ( ${sc.zW0.toFixed(4)} - vWrWorldPos.z ) / sz;
-					float uW = ( vWrWorldPos.x + hW * sx - (${xW0.toFixed(4)}) ) / ${sc.span.toFixed(4)};
-					// v_tex = hW (porque flipY=true no CanvasTexture → topo do canvas é v=1, base é v=0)
-					vec2 uvW = clamp( vec2( padUv + uW * spanUv, padUv + hW * spanUv ), 0.0, 1.0 );
-					float mW = texture2D( uTexLetras, uvW ).r;
-					float aaW = max( fwidth( mW ), 0.025 );
-					wrSombra = max( wrSombra, smoothstep( 0.5 - aaW, 0.5 + aaW, mW ) * dentroPiso );
-
-					// R: base paralela à parede R (-Z), altura projetada ao longo do MESMO sol (-sx, -sz)
-					float hR = ( ${xR0.toFixed(4)} - vWrWorldPos.x ) / sx;
-					float uR = ( ${zR0.toFixed(4)} - vWrWorldPos.z - hR * sz ) / ${sc.span.toFixed(4)};
-					vec2 uvR = clamp( vec2( padUv + uR * spanUv, padUv + hR * spanUv ), 0.0, 1.0 );
-					float mR = texture2D( uTexLetras, uvR ).g;
-					float aaR = max( fwidth( mR ), 0.025 );
-					wrSombra = max( wrSombra, smoothstep( 0.5 - aaR, 0.5 + aaR, mR ) * dentroPiso );
-				} else if ( uModoVariante > 0.5 ) {
-					// Variante B: sombra desenhada alinhada ao eixo do visitante (referência da rodada 1)
-					float uRight = ( vWrWorldPos.x - vWrWorldPos.z ) * 0.70710678;
-					float sDiag  = ( vWrWorldPos.x + vWrWorldPos.z ) * 0.70710678;
-					float restoSol = 1.0 - uProgressoSol;
-
-					float vW = ( sDiag - (${wL.sMin.toFixed(4)}) ) / (${(wL.sMax - wL.sMin).toFixed(4)});
-					float uW = ( ( uRight + restoSol * 0.08 * ( 1.0 - vW ) ) - (${wL.uMin.toFixed(4)}) ) / (${(wL.uMax - wL.uMin).toFixed(4)});
-					vec2 uvW = clamp( vec2( padUv + uW * spanUv, padUv + ( 1.0 - vW ) * spanUv ), 0.0, 1.0 );
-					float mW = texture2D( uTexLetras, uvW ).r;
-					float aaW = max( fwidth( mW ), 0.03 );
-					wrSombra = max( wrSombra, smoothstep( 0.5 - aaW, 0.5 + aaW, mW ) );
-
-					float vR = ( sDiag - (${rL.sMin.toFixed(4)}) ) / (${(rL.sMax - rL.sMin).toFixed(4)});
-					float uR = ( ( uRight + restoSol * 0.08 * ( 1.0 - vR ) ) - (${rL.uMin.toFixed(4)}) ) / (${(rL.uMax - rL.uMin).toFixed(4)});
-					vec2 uvR = clamp( vec2( padUv + uR * spanUv, padUv + ( 1.0 - vR ) * spanUv ), 0.0, 1.0 );
-					float mR = texture2D( uTexLetras, uvR ).g;
-					float aaR = max( fwidth( mR ), 0.03 );
-					wrSombra = max( wrSombra, smoothstep( 0.5 - aaR, 0.5 + aaR, mR ) );
-				} else {
-					// Variante A: shadow map real de um único sol (referência física)
-					wrSombra = wrAmostrarSombra8x();
-				}
-
-				vec3 wrCorFinal = mix( uCorPiso, uCorSombra, wrSombra * uForcaSombra );
-				outgoingLight = mix( uCorFundo, wrCorFinal, uOpacidade );
+				outgoingLight = wrCorPiso;
 				diffuseColor.a = uOpacidade;
 
 				#include <opaque_fragment>
@@ -536,5 +741,86 @@ export function criarMaterialPisoP1(texturaLetras: THREE.Texture): THREE.MeshLam
 	};
 
 	material.userData.uniformesPisoP1 = uniformes;
+	return material;
+}
+
+/**
+ * Material simples para os pedestais cinza da régua de Vitrines (?vitrines),
+ * usando o mesmo modelo unificado de luz + PCSS para pousarem no piso com sombra coerente.
+ */
+export function criarMaterialPedestalP1(direcaoLuz: THREE.Vector3): THREE.MeshLambertMaterial {
+	const uniformes: UniformesMaterialPedestalP1 = {
+		uCorBase: { value: new THREE.Color('#B4B3AD') },
+		uDirLuz: { value: direcaoLuz.clone().normalize() },
+		uSalaBounds: { value: new THREE.Vector4(-0.365, 0.365, -0.365, 0.365) },
+		uPortaZ: { value: new THREE.Vector2(-0.105, 0.155) },
+		uJanelaX: { value: new THREE.Vector2(-0.19, 0.19) },
+		uShadowParams: { value: new THREE.Vector4(1.9, 6.0, PARAMETROS_P1.tanRaioSolarPcss, 0.0) },
+	};
+
+	const material = new THREE.MeshLambertMaterial({ color: 0xffffff });
+	material.customProgramCacheKey = () => 'wr-p1r3-pedestal-v1';
+
+	material.onBeforeCompile = (shader) => {
+		Object.assign(shader.uniforms, uniformes);
+
+		shader.vertexShader = shader.vertexShader
+			.replace(
+				'#include <common>',
+				/* glsl */ `
+				#include <common>
+				varying vec3 vWrWorldPos;
+				varying vec3 vWrWorldNormal;
+				`,
+			)
+			.replace(
+				'#include <begin_vertex>',
+				/* glsl */ `
+				#include <begin_vertex>
+				vWrWorldPos = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+				vWrWorldNormal = normalize( mat3( modelMatrix ) * normal );
+				`,
+			);
+
+		shader.fragmentShader = shader.fragmentShader
+			.replace(
+				'#include <common>',
+				/* glsl */ `
+				#include <common>
+				uniform vec3 uCorBase;
+				uniform vec3 uDirLuz;
+				uniform vec4 uSalaBounds;
+				uniform vec2 uPortaZ;
+				uniform vec2 uJanelaX;
+				uniform vec4 uShadowParams;
+				varying vec3 vWrWorldPos;
+				varying vec3 vWrWorldNormal;
+				`,
+			)
+			.replace(
+				'#include <shadowmap_pars_fragment>',
+				`#include <shadowmap_pars_fragment>\n${GLSL_LUZ_E_PCSS_QUARTO}`,
+			)
+			.replace(
+				'#include <opaque_fragment>',
+				/* glsl */ `
+				vec3 wrN = normalize( vWrWorldNormal );
+				float wrSombra = wrAmostrarSombraQuarto( wrN, uDirLuz, uShadowParams );
+				outgoingLight = wrCalcularLuzQuarto(
+					vWrWorldPos,
+					wrN,
+					uDirLuz,
+					wrSombra,
+					uSalaBounds,
+					uPortaZ,
+					uJanelaX,
+					uCorBase
+				);
+				#include <opaque_fragment>
+				`,
+			);
+	};
+
+	material.userData.uniformesPedestalP1 = uniformes;
 	return material;
 }

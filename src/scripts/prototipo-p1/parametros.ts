@@ -1,103 +1,123 @@
 import * as THREE from 'three';
 import { DIRECAO_LUZ_RAW } from '../splash/cena/constantes';
 
-export type VarianteSombraP1 = 'a' | 'b' | 'c';
+export type ModoSalaP1 = 'mista' | 'planta' | 'menor' | 'cubo';
+export type ModoBordaSombraP1 = 'macia' | 'dura';
+export type ModoProjetorP1 = 'fino' | 'espesso';
 export type ModoCameraP1 = 'persp' | 'ortho' | 'topo';
-export type IdEnquadramentoP1 = 1 | 2 | 3;
 
-export interface PresetEnquadramentoP1 {
-	id: IdEnquadramentoP1;
+export interface PresetSalaP1 {
+	id: ModoSalaP1;
 	rotulo: string;
-	cFinal: number;
-	yOlhosFinal: number;
+	expansaoFinal: number;
+	hOlhosFinal: number;
+	folgaFinal: number;
 	pitchFinalGraus: number;
 	fovFinalPaisagemGraus: number;
 	fovFinalRetratoGraus: number;
+	kPorta: number;
+	kJanela: number;
 }
 
 export interface ConfigUrlP1 {
 	tempoInicial: number | null;
 	congelar: boolean;
 	semUi: boolean;
-	variante: VarianteSombraP1;
+	sala: ModoSalaP1;
+	borda: ModoBordaSombraP1;
+	projetor: ModoProjetorP1;
+	vitrines: boolean;
 	modoCamera: ModoCameraP1;
-	enquadramento: IdEnquadramentoP1;
 	reduzidoForcado: boolean;
 }
 
 /**
- * 3 candidatos de enquadramento final para o Quarto (olhos em h ∈ [0,20; 0,30] da altura da parede
- * e FOV contido para evitar deformação em retrato e deixar o espaço amplo para 4 a 6 Vitrines).
- * O candidato 2 é o escolhido como padrão.
+ * Quatro modos de sala da rodada 3b (briefing-r3b.md):
+ * - `mista` (padrão): visitante moderadamente menor (h = 0,215 u → 1 u = 7,44 m) +
+ *   planta cresce 0,65 u → piso útil 10,27 × 10,27 m, pé-direito 7,44 m, porta e janela
+ *   íntegras e topo aberto visível em paisagem e retrato.
+ * - `planta`: só a planta cresce (h = 0,28 u → 1 u = 5,71 m, expansão 0,96 u → 9,66 × 9,66 m).
+ * - `menor`: só o visitante encolhe (h = 0,125 u → 1 u = 12,80 m, sem expandir planta → 9,34 × 9,34 m).
+ * - `cubo`: proporções originais da rodada 2 (4,17 × 4,17 m), apenas para comparação.
  */
-export const ENQUADRAMENTOS_P1: Record<IdEnquadramentoP1, PresetEnquadramentoP1> = {
-	1: {
-		id: 1,
-		rotulo: 'C1 — Olho baixo (0,22), FOV fechado (62°/76°)',
-		cFinal: 0.31,
-		yOlhosFinal: -0.28, // h = 0,22
-		pitchFinalGraus: 8.0,
-		fovFinalPaisagemGraus: 62,
-		fovFinalRetratoGraus: 76,
+export const PRESETS_SALA_P1: Record<ModoSalaP1, PresetSalaP1> = {
+	mista: {
+		id: 'mista',
+		rotulo: 'Mista (padrão · 10,3×10,3 m)',
+		expansaoFinal: 0.65,
+		hOlhosFinal: 0.215,
+		folgaFinal: 0.095,
+		pitchFinalGraus: 6.0,
+		fovFinalPaisagemGraus: 65,
+		fovFinalRetratoGraus: 78,
+		kPorta: 0.54,
+		kJanela: 0.52,
 	},
-	2: {
-		id: 2,
-		rotulo: 'C2 — Equilibrado (olho 0,28, FOV 68°/80°, pitch -7°)',
-		cFinal: 0.305,
-		yOlhosFinal: -0.22, // h = 0,28
+	planta: {
+		id: 'planta',
+		rotulo: 'Planta (9,7×9,7 m · H 5,7 m)',
+		expansaoFinal: 0.96,
+		hOlhosFinal: 0.28,
+		folgaFinal: 0.105,
+		pitchFinalGraus: 7.0,
+		fovFinalPaisagemGraus: 64,
+		fovFinalRetratoGraus: 78,
+		kPorta: 0.56,
+		kJanela: 0.54,
+	},
+	menor: {
+		id: 'menor',
+		rotulo: 'Menor (9,3×9,3 m · H 12,8 m)',
+		expansaoFinal: 0.0,
+		hOlhosFinal: 0.125,
+		folgaFinal: 0.055,
+		pitchFinalGraus: 5.0,
+		fovFinalPaisagemGraus: 68,
+		fovFinalRetratoGraus: 80,
+		kPorta: 0.0,
+		kJanela: 0.0,
+	},
+	cubo: {
+		id: 'cubo',
+		rotulo: 'Cubo (4,2×4,2 m · R2)',
+		expansaoFinal: 0.0,
+		hOlhosFinal: 0.28,
+		folgaFinal: 0.06,
 		pitchFinalGraus: 7.0,
 		fovFinalPaisagemGraus: 68,
 		fovFinalRetratoGraus: 80,
-	},
-	3: {
-		id: 3,
-		rotulo: 'C3 — Olho 0,30 + FOV aberto (74°/84°, pitch -5,5°)',
-		cFinal: 0.315,
-		yOlhosFinal: -0.2, // h = 0,30
-		pitchFinalGraus: 5.5,
-		fovFinalPaisagemGraus: 74,
-		fovFinalRetratoGraus: 84,
+		kPorta: 0.0,
+		kJanela: 0.0,
 	},
 };
 
-export const ENQUADRAMENTO_PADRAO_P1: IdEnquadramentoP1 = 2;
+export const SALA_PADRAO_P1: ModoSalaP1 = 'mista';
 
-/**
- * Parâmetros calibrados na rodada 2 de P1 (docs/gauntlet/p1/estado.md).
- * A Variante C (sombra coreografada oblíqua) é o novo padrão; ?variante=a (1 sol real)
- * e ?variante=b (sombra desenhada alinhada à tela) permanecem disponíveis para comparação.
- */
 export const PARAMETROS_P1 = {
 	esperaInicialS: 0.4,
 	duracaoEntradaS: 1.5,
 	duracaoPularS: 0.24,
 	duracaoReduzidoS: 0.26,
 
-	// Distância ao ponto de foco interno na pose final (determina h_foco final)
+	// Altura humana de referência para a régua de escala das Vitrines (briefing-r3b.md)
+	alturaOlhosMetros: 1.6,
 	distanciaFocoFinal: 0.65,
 
-	// Sol: sai da posição da splash (-0,335, 1, 0,26) e vai para trás do visitante (+X, +Y, +Z).
-	// Azimute 47° e elevação 52° criam leve diferença tonal natural entre as duas paredes do fundo
-	// e orientam as sombras oblíquas da Variante C apontando para o canto do fundo.
+	// Sol real único (rodada 3): sai da posição da splash (-0,335, 1, 0,26) até az=51°, el=41°.
+	// Produz ~50% do piso visível ao sol direto, 4 manchas nomeadas (2 vales do W, furo do R,
+	// vão sob o R) visíveis em paisagem (e traz o furo do R para o retrato) e contraste natural
+	// entre fundo-direita e fundo-esquerda.
 	solSplashRaw: new THREE.Vector3(DIRECAO_LUZ_RAW.x, DIRECAO_LUZ_RAW.y, DIRECAO_LUZ_RAW.z).normalize(),
-	solFinalAzimuteGraus: 47,
-	solFinalElevacaoGraus: 52,
+	solFinalAzimuteGraus: 51,
+	solFinalElevacaoGraus: 41,
 
-	// Geometria da sombra coreografada oblíqua (Variante C):
-	// Pés do W paralelos à parede W (Z = zW0, +X) à esquerda da diagonal;
-	// pés do R paralelos à parede R (X = xR0, -Z) à direita da diagonal, simétricos sem se tocar.
-	sombraC: {
-		zW0: 0.09,
-		xW1: 0.056, // folga até a diagonal X=Z → vão total de luz ≈ 0,048 u entre W e R
-		span: 0.195,
-		baseSlope: 0.075,
-		escalaSlopeSol: 0.28,
-		slopeMin: 0.055,
-	},
+	// Projetor fino invisível de W e R (meio-termo no plano interno das paredes para abrir os vãos
+	// sem contradição nos encontros de piso/parede)
+	espessuraProjetorFino: 0.02,
+	// Raio angular efetivo do sol para PCSS (tan θ = 0,0155 → borda nítida ~4 px perto e penumbra macia ~20 px longe sem ghosting)
+	tanRaioSolarPcss: 0.0155,
 
-	// Janelas temporais de transição de camadas
-	// LineSegments2 assume a mesma espessura do contorno da logo sob o HLR (0..0,045 s),
-	// HLR some em 0,045..0,115 s (enquanto fov <= 0,41°), e LineSegments2 afina continuamente em 0,08..0,85 s.
+	// Janelas temporais de transição (todas contínuas via smootherstep)
 	line2FadeInFimS: 0.045,
 	hlrFadeOutInicioS: 0.045,
 	hlrFimS: 0.115,
@@ -107,22 +127,25 @@ export const PARAMETROS_P1 = {
 	line2SuavizaFimS: 1.15,
 	espessuraLinhaQuartoPx: 1.15,
 
-	pisoInicioS: 0.18,
-	pisoFimS: 0.56,
-	sombraPisoInicioS: 0.22,
-	sombraPisoFimS: 0.56,
-	materiaisInicioS: 0.22,
-	materiaisFimS: 0.68,
-	// Desliga o discard isométrico de fundo-direita quando a silhueta externa do R já saiu do quadro
-	desmascaraDireitaRS: 0.86,
+	pisoInicioS: 0.14,
+	pisoFimS: 0.64,
+	materiaisInicioS: 0.16,
+	materiaisFimS: 0.72,
+	desmascaraDireitaRS: 0.84,
 
-	// Cores do Quarto (linguagem da marca: branco quente, plano chapado, 2 tons duros, linha fina)
-	corPisoLit: '#F6F5F1',
-	corParedeFundoDirLit: '#ECEBE7',
-	corParedeFundoEsqMedia: '#E3E2DD',
+	// Crescimento da sala: começa quando W e R já passaram do meio da tela (0,74 s)
+	// e termina antes da cabeça terminar de subir (1,40 s < 1,50 s).
+	crescimentoInicioS: 0.74,
+	crescimentoFimS: 1.4,
+
+	// Projetor fino troca ainda com o piso quase invisível (0,24 s, mesma espessura 0,135) e afina suavemente
+	projetorTrocaS: 0.24,
+	projetorAfinaInicioS: 0.48,
+	projetorAfinaFimS: 1.12,
+
 	corLinhaInterna: '#2A2A27',
 
-	// Limites de continuidade de telemetria (justificados em docs/gauntlet/p1/estado.md)
+	// Limites de continuidade de telemetria
 	limiteVelocidadePxPorS: 3200,
 	limiteAceleracaoPxPorS2: 24000,
 	folgaMinimaSolidos: 0.04,
@@ -138,8 +161,8 @@ export function calcularDirecaoSolFinal(): THREE.Vector3 {
 	).normalize();
 }
 
-export function obterPresetEnquadramento(id: IdEnquadramentoP1 = ENQUADRAMENTO_PADRAO_P1): PresetEnquadramentoP1 {
-	return ENQUADRAMENTOS_P1[id] ?? ENQUADRAMENTOS_P1[ENQUADRAMENTO_PADRAO_P1];
+export function obterPresetSala(id: ModoSalaP1 = SALA_PADRAO_P1): PresetSalaP1 {
+	return PRESETS_SALA_P1[id] ?? PRESETS_SALA_P1[SALA_PADRAO_P1];
 }
 
 export function lerConfigUrlP1(search: string = window.location.search): ConfigUrlP1 {
@@ -162,19 +185,30 @@ export function lerConfigUrlP1(search: string = window.location.search): ConfigU
 	const semUiParam = params.get('sem-ui');
 	const semUi = params.has('sem-ui') && semUiParam !== '0' && semUiParam !== 'false';
 
-	// Variante C (sombra coreografada) é o padrão da rodada 2
-	const varRaw = (params.get('variante') ?? 'c').trim().toLowerCase();
-	const variante: VarianteSombraP1 = varRaw === 'a' ? 'a' : varRaw === 'b' ? 'b' : 'c';
+	const salaRaw = (params.get('sala') ?? SALA_PADRAO_P1).trim().toLowerCase();
+	const sala: ModoSalaP1 =
+		salaRaw === 'cubo'
+			? 'cubo'
+			: salaRaw === 'menor'
+				? 'menor'
+				: salaRaw === 'planta'
+					? 'planta'
+					: 'mista';
+
+	const bordaRaw = (params.get('borda') ?? 'macia').trim().toLowerCase();
+	const borda: ModoBordaSombraP1 = bordaRaw === 'dura' ? 'dura' : 'macia';
+
+	const projRaw = (params.get('projetor') ?? 'fino').trim().toLowerCase();
+	const projetor: ModoProjetorP1 = projRaw === 'espesso' ? 'espesso' : 'fino';
+
+	const vitParam = params.get('vitrines');
+	const vitrines = params.has('vitrines') && vitParam !== '0' && vitParam !== 'false';
 
 	const camRaw = (params.get('camera') ?? (params.has('topo') ? 'topo' : 'persp'))
 		.trim()
 		.toLowerCase();
 	const modoCamera: ModoCameraP1 =
 		camRaw === 'ortho' ? 'ortho' : camRaw === 'topo' ? 'topo' : 'persp';
-
-	const enqRaw = Number(params.get('enquadramento') ?? ENQUADRAMENTO_PADRAO_P1);
-	const enquadramento: IdEnquadramentoP1 =
-		enqRaw === 1 ? 1 : enqRaw === 3 ? 3 : ENQUADRAMENTO_PADRAO_P1;
 
 	const redParam = params.get('reduzido');
 	const reduzidoForcado = params.has('reduzido') && redParam !== '0' && redParam !== 'false';
@@ -183,9 +217,11 @@ export function lerConfigUrlP1(search: string = window.location.search): ConfigU
 		tempoInicial,
 		congelar,
 		semUi,
-		variante,
+		sala,
+		borda,
+		projetor,
+		vitrines,
 		modoCamera,
-		enquadramento,
 		reduzidoForcado,
 	};
 }
