@@ -86,6 +86,6 @@ Porta e página de contato e time, inglês em `/en/`, cookies e medição, SEO, 
 Sistema de rastreabilidade da TraceFarm (5ª Obra), Vitrines da casa, som, janela mostrando o céu da hora.
 
 ## Pendências do dono
-- Um iPhone e um Android intermediário para testar (bloqueia P3 e a medição de P4).
+- ~~Um iPhone e um Android intermediário para testar~~: iPhone 13 (dono) e Redmi Note 9S (Caio).
 - LinkedIn do Gustavo, dados dos demais do time, WhatsApp e e-mail (fase 6).
 - Domínio (fase 6).

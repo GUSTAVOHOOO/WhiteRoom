@@ -119,3 +119,10 @@ O dono navegou pelas três e escolheu a **C, caminho até a porta, com pedestal*
 - Na chegada, o vidro da TraceFarm tem cerca de 222 px em 1440x900 e 160 px em 390x844.
 - A resolver na Q3: luz própria discreta nas Vitrines que ficam na sombra do W e do R (TraceFarm, PDE e Clipes), sem mexer no sol; com 7 Vitrines, aliviar o fundo.
 - Código de referência: branch `GUSTAVOHOOO/galeria-p2-composicoes` (`c62553e`), que não é mergeada.
+
+## A3 aprovada: composição da Vitrine da TraceFarm (2026-11-24)
+O dono viu a rodada 2 e aprovou ("de resto tá perfeito, perfeito mesmo, eu aprovo"), com um conserto: as escadas e as emendas da trilha. Ficam a composição, o relevo, as massas, o percurso, a posição do passaporte, a paleta e a luz. Próximo passo: conserto (rodada 3), estudo estilizado pelo Codex, uma peça por vez, e A4.
+
+## Celulares de teste (2026-11-24)
+- iPhone 13 (do dono) e Xiaomi Redmi Note 9S (do Caio). O Redmi é o "Android intermediário" das metas.
+- Nada pode ser marcado como aprovado em celular sem rodar neles. O teste é feito por túnel temporário, com o dono avisado.
