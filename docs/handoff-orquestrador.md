@@ -4,6 +4,8 @@ Data: 2026-11-23. De: orquestrador anterior (Claude Code). Para: novo orquestrad
 
 Você é o **orquestrador**. Não implemente você mesmo: escreva briefings, despache workers, revise diffs, rode gates, faça merges e converse com o dono. Fale com o dono em **português**, frases simples (ele usa voz, a transcrição vem bagunçada; interprete com boa vontade).
 
+> **Atualização de 2026-11-24: a galeria.** O dono aprovou o plano do site inteiro e **reabriu o final da splash** (a partir de 2,60 s): o cubo não encolhe mais até o header, a câmera entra nele e o interior vira o Quarto da home. A montagem de W, R e quarto continua fechada. Onde este arquivo falar em voo, encolhimento, troca para SVG e pouso no header, valem os documentos novos. Leia nesta ordem: `GLOSSARY.md`, `docs/decisoes-galeria.md`, `docs/plano-galeria.md`, `docs/adr/`. No glossário, a peça "quarto branco" do cubo passa a se chamar **Paredes do fundo**.
+
 ## O produto
 Splash screen da home do site WhiteRoom (Astro 7 + TS + Tailwind 4 + Three.js r187 + GSAP 3.15). A logo (cubo isométrico aberto em cima: parede W preta, parede R ocre, quarto branco com porta e janela, linhas finas de construção) se monta em 3D e depois encolhe até a logo do header. Plano original: `SPLASH-THREEJS.md`. Referência visual que manda em tudo: `75bd2ea1-dad6-4791-aad9-9eb8a08a2b09.jpg`.
 
@@ -42,7 +44,7 @@ Splash screen da home do site WhiteRoom (Astro 7 + TS + Tailwind 4 + Three.js r1
    - **T6b (em paralelo):** entradas do W e do R com mais força; glitch da perna do R no celular corrigido (caminho em retrato, z-fighting e emenda falsa no HLR).
    - **Gates:** `node tools/gauntlet/t6-rodada.mjs <n>` (produção, porta 4403) e `t6b-rodada.mjs` (porta 4404).
    - Detalhes em `docs/gauntlet/t6/estado.md` e `docs/gauntlet/t6b/estado.md`.
-5. **Próximo:** não há fase planejada depois da T6. Combinar com o dono.
+5. **Próximo:** fases 1 e 2 de `docs/plano-galeria.md`, começando por P1 (entrada no cubo) e A1 (guia low-poly).
 
 ## Como orquestrar (regras do dono)
 - **Workers só pelo Antigravity CLI** (`--agent antigravity` no Orca), modelos Google. Construtor `gemini-4-neon-*`: **xhigh só em tarefa difícil**, high/medium nas tranquilas. Crítico do Gauntlet: `gemini-4-hydrogen-xhigh`, **sempre um worker novo por rodada**, sem histórico, só vê JPG/captura/sobreposição/diff/métricas, responde PASS/FAIL + até 3 falhas + nota (modelo do briefing do crítico: ver `docs/gauntlet/t2/rodada-*/critica.md` para o formato). O construtor corrige só a falha nº 1 por rodada; teto de rodadas combinado com o dono; ficar com a melhor rodada.

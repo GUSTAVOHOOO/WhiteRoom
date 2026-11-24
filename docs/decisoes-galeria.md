@@ -1,0 +1,97 @@
+# Decisões da galeria
+
+Fechadas com o dono em 2026-11-24. Termos em `GLOSSARY.md`, decisões difíceis de desfazer em `docs/adr/`. Os arquivos de `ideias/` são referência, não especificação.
+
+## Objetivo
+- Público: cliente que pode contratar. O site é a própria prova de capacidade técnica e artística. Ação final: falar com a WhiteRoom.
+
+## Leis
+1. A home é um Quarto branco.
+2. Cada projeto é uma Obra com Vitrine própria.
+3. Entrar na Obra transforma o próprio Quarto.
+4. A apresentação acontece dentro da WhiteRoom.
+5. A cor vem das Obras.
+6. Os Mini-mundos são low-poly.
+
+## Obras
+- Lançamento: TraceFarm (site), Clipes, PDE Solver Studio, SETAC² 2026. Cada uma terá um plano próprio.
+- Depois: sistema de rastreabilidade da TraceFarm (Obra separada) e Vitrines da casa (sobre, contato). O espaço já é composto contando com elas. Nada de vitrine vazia nem "em breve".
+- TraceFarm: só marca, paleta, fontes, stack, site público e conceito do passaporte. Nenhum código, tela interna ou dado real. Lote fictício, rotulado na tela.
+- SETAC²: é uma homenagem e isso é dito. O que construímos usa um desktop retrô nosso, sem logo da Microsoft nem BonziBuddy.
+- PDE Solver Studio: do Caio, que é do time e autoriza tudo.
+
+## Quarto
+- É o interior do cubo da logo, ampliado: porta e janela nas Paredes do fundo, topo aberto, recortes do W e do R nas outras paredes. Branco por dentro; preto e ocre só por fora.
+- Linguagem da marca (branco quente, plano chapado, sombra dura de 2 tons, linha fina). Mini-mundo low-poly sem contorno, com cor e luz ricas.
+- Posição das Vitrines: escolher num protótipo em blocos cinza com 3 composições.
+- Navegação guiada: arrastar para olhar, clicar para aproximar, rolar ou setas para a próxima. Navbar simples com Menu de Obras, contato e idioma, sempre em HTML.
+- A porta leva à página simples de contato e time.
+
+## Chegada
+- A montagem de W, R e Paredes do fundo não muda. O cubo não encolhe mais: a câmera segue no eixo em que está, passa sobre a quina da frente, desce pelo topo aberto e pousa na altura dos olhos. Nada gira, exceto um "levantar a cabeça" suave que termina perto de 8° para baixo. Cerca de 1,5 s, com pular.
+- O sol vai para trás do visitante durante a descida e as sombras do W e do R param legíveis no piso. (O sol da splash, sozinho, não projeta o R.)
+- A logo do header se desenha em traço no fim.
+- Home: splash em todo carregamento. Link direto para Obra: só barra de carregamento. Volta ao Quarto: Passagem inversa curta, sem splash.
+
+## Passagem
+- Dois cliques explorando (aproximar, entrar); um clique pelo Menu de Obras.
+- Três tempos comuns, de 1,6 a 2,4 s: o Objeto-símbolo reage, uma linha sai da aresta do vidro e corre pelo piso, o Quarto assume a Obra. O gesto é de cada Obra.
+
+## Exposição
+- Ordem: abertura, problema e público, Demonstração, identidade visual, como foi feito, link do projeto + próxima Obra + contato.
+- Uma Demonstração por Obra, refeita, com dados de exemplo. Textos escritos pelo Claude e aprovados pelo dono.
+
+## Plataforma
+- Fixos: Three.js, WebGL, GSAP, TypeScript. Resto da stack na seção Stack, abaixo.
+- Mesma experiência no celular, com enquadramento próprio. Sem WebGL ou com movimento reduzido: versão em HTML.
+- Português na raiz e inglês em `/en/`, sem redirecionamento automático. Texto que é parte da Obra fica em português.
+- Som: decidir depois.
+- Blender: o dono instala depois.
+
+## Ordem
+1. Pesquisa de referências: guia low-poly, prancha por Obra, estudo conceitual, modelagem. Aprovação do dono em cada passo.
+2. Fatia completa: Quarto, chegada e TraceFarm do começo ao fim, com as outras em blocos cinza. Depois, uma Obra por vez.
+
+## Rodada 4 (2026-11-24)
+- Time na página da porta: com GitHub e LinkedIn de cada um. Gustavo e Caio já autorizados; o dono envia os dados dos demais.
+- Sem prazo. Deploy e domínio são pensados depois do site pronto. SEO completo também vem depois, mas URLs e HTML já nascem preparados.
+- Processo: Claude orquestra, workers `agy` Neon implementam, crítico Hydrogen novo por rodada, aprovação visual do dono antes de cada merge. O alvo do crítico é o estudo conceitual aprovado mais o guia low-poly.
+- Fluxo de cada asset: (1) pesquisa de low-poly; (2) protótipo simplificado em Three.js, com a composição da Vitrine; (3) captura do protótipo vai para o Codex, que gera a arte estilizada, uma peça por vez; (4) aprovação do dono; (5) construção final em código e SVG. Imagem gerada é estudo interno e não vai para o site.
+- Plaqueta na base identifica a Obra (primeira versão); nome em HTML ao passar o mouse ou focar.
+- Quarto parado: só um movimento próprio por Mini-mundo; a Obra em foco ganha vida e as outras pausam.
+- O sol do Quarto segue a hora do visitante. Entra no lançamento.
+- Medição com cookies e consentimento.
+- Frase inicial curta existe, texto a definir. A obra fala primeiro.
+
+## Rodadas 5 a 8 (2026-11-24, aprovadas em bloco)
+
+### Hora do dia
+- Quatro climas contínuos: manhã, meio-dia, fim de tarde dourado e noite. Usa só o relógio do aparelho, sem localização.
+- À noite o Quarto continua branco, em meia-luz azulada. Cada Mini-mundo acende por dentro e uma luz de lua fraca ainda desenha o W e o R no piso.
+- Sol coreografado: a hora define cor, comprimento e um arco limitado de direção. As letras leem sempre e nenhuma Vitrine fica no escuro. Na chegada, o sol viaja da posição da splash até a da hora atual.
+- Um relógio de sol pequeno na barra permite arrastar a hora. O padrão é a hora real.
+
+### Arte
+- Corrente: facetado de escultura e papel dobrado, montado como miniatura de museu.
+- Natureza facetada; objeto fabricado liso, com um chanfro fino. Vale para todas as Obras.
+- Cor dominante no Mini-mundo: TraceFarm oliva e mel; Clipes grafite clareado com laranja; PDE índigo, com mapa de calor na superfície; SETAC² teal e cinza, com o amarelo só na marca. A marca original continua intacta na Exposição.
+- Texto e marca reais nas peças: permitidos como plano vetorial. Pós-processamento: fora da aprovação de forma e cor; depois, no máximo um brilho leve à noite, se o celular aguentar.
+- O guia de `docs/pesquisa-referencias-low-poly.md` (seção 6) é a versão 0. Os números são calibrados em 5 peças da TraceFarm: árvore, colmeia, pedra, abrigo e passaporte.
+
+### Movimento e toque
+- Celular: no Quarto, tela cheia sem rolagem, arrastar para o lado troca de Obra, tocar aproxima, nome da Obra enquadrada sempre visível. Na Exposição, rolagem normal. Na Demonstração, botões "Interagir" e "Sair".
+- Voltar: botão sempre no mesmo lugar, Esc e voltar do navegador, um nível por vez. A aproximação termina de frente para a Obra e pode ser interrompida.
+- Passagem completa na primeira vez em cada Obra na sessão; curta (cerca de 1 s) nas repetidas e pelo Menu de Obras.
+- A porta tem plaqueta "Contato", fresta de luz e reage. Janela e recortes do W e do R nunca reagem.
+- A versão simples em HTML oferece "ver em 3D", e o 3D oferece "versão simples". Com movimento reduzido, o 3D entra com o Quarto montado e trocas por esmaecimento.
+
+### Cookies
+- Aviso pequeno, depois da chegada, com "Aceitar" e "Recusar" do mesmo tamanho. Sem aceite, nenhum cookie de medição. Ferramenta escolhida na fase de SEO e deploy.
+
+### Stack
+- Astro 7 estático, Tailwind 4, Three.js r187 com `WebGLRenderer`, GSAP 3.15, TypeScript. Sem React. Rolagem nativa. Roteador próprio (ADR 0004).
+- Vidro sem `transmission`; um único renderer para splash e Quarto; PDE em JS num Worker.
+- Hospedagem (Cloudflare) e Blender por script são só recomendação, a decidir depois.
+
+### Fases
+- Ordem em `docs/plano-galeria.md`: protótipos de risco, calibração da arte em paralelo, Quarto e chegada, TraceFarm, PDE, SETAC², Clipes, acabamento.
