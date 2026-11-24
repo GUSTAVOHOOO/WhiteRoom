@@ -156,6 +156,18 @@ export function iniciarSplash(): void {
 
 	const root = document.documentElement;
 	const overlayEl = document.querySelector<HTMLElement>('[data-splash-overlay]');
+	const paramsUrl = new URLSearchParams(window.location.search);
+
+	if (paramsUrl.has('quarto')) {
+		const modoQuarto = (paramsUrl.get('quarto') ?? '').trim().toLowerCase();
+		if (modoQuarto !== 'entrada') {
+			overlayEl?.remove();
+			void import('../quarto/modo-quarto').then(({ iniciarModoQuarto }) => {
+				iniciarModoQuarto({ modo: 'parado' });
+			});
+			return;
+		}
+	}
 
 	if (!root.classList.contains('splash-ativa')) {
 		overlayEl?.remove();

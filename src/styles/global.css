@@ -35,6 +35,23 @@ html.splash-ativa [data-palco] {
 	z-index: 9992;
 }
 
+html.quarto-ativo,
+html.quarto-ativo body {
+	overflow: hidden;
+	overscroll-behavior: none;
+	height: 100%;
+	background: var(--color-papel);
+}
+
+html.quarto-ativo header,
+html.quarto-ativo main {
+	display: none;
+}
+
+html.quarto-ativo [data-palco] {
+	z-index: 1;
+}
+
 @media (orientation: portrait) {
 	#wr-splash [data-splash-logo] {
 		width: 117.5%;

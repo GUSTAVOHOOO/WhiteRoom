@@ -20,6 +20,15 @@ const projetos = (await getCollection('projetos')).sort((a, b) => a.data.ordem -
 				return;
 			}
 
+			if (params.has('quarto')) {
+				const modoQuarto = (params.get('quarto') || '').trim().toLowerCase();
+				if (modoQuarto !== 'entrada') {
+					root.classList.add('quarto-ativo');
+					return;
+				}
+				root.classList.add('quarto-entrada');
+			}
+
 			// Restauração pelo histórico (bfcache) preserva a página como estava, sem repetir a splash
 			window.addEventListener('pageshow', (event) => {
 				if (event.persisted) {
