@@ -1,0 +1,171 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { oklchParaHex } from '../cor.mjs';
+import { analisarGeometria } from '../geometria.mjs';
+import { analisarPaletaECores } from '../paleta.mjs';
+
+function criarPaletaValida() {
+  // 5 famílias x 3 degraus + acento + luz = 17 cores-base (<= 24)
+  // ΔL = 0.09 (em 0.06..0.12), ΔH = 12° (em 6..20°), L em 0.34..0.86
+  const defs = [
+    { nome: 'oliva', L: 0.56, C: 0.09, h: 120 },
+    { nome: 'pedra', L: 0.58, C: 0.03, h: 95 },
+    { nome: 'terra', L: 0.48, C: 0.07, h: 55 },
+    { nome: 'madeira', L: 0.52, C: 0.08, h: 68 },
+    { nome: 'agua', L: 0.60, C: 0.08, h: 215 },
+  ];
+  return {
+    familias: defs.map((d) => ({
+      nome: d.nome,
+      degraus: [
+        oklchParaHex(d.L + 0.09, d.C, d.h - 12),
+        oklchParaHex(d.L, d.C, d.h),
+        oklchParaHex(d.L - 0.09, d.C, d.h + 12),
+      ],
+    })),
+    acento: oklchParaHex(0.82, 0.14, 88),
+    luz: '#fff4dc',
+  };
+}
+
+test('paleta válida passa em contagem, famílias, degraus e luminosidade', () => {
+  const paleta = criarPaletaValida();
+  const geo = new THREE.BoxGeometry(0.4, 0.3, 0.2).toNonIndexed();
+  const mat = new THREE.MeshStandardMaterial({
+    color: paleta.familias[1].degraus[1],
+    flatShading: true,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  const geomInfo = analisarGeometria(mesh, { alturaH: 1.0 });
+  const r = analisarPaletaECores(paleta, geomInfo, { categoria: 'fabricado' });
+
+  assert.equal(r.contagem.status, 'PASS');
+  assert.equal(r.contagem.totalCoresBase, 17);
+  assert.equal(r.degraus.status, 'PASS');
+  assert.equal(r.luminosidade.status, 'PASS');
+  assert.equal(r.variacaoPorFace.status, 'PASS');
+});
+
+test('preto puro (#0f1012) sem exceção declarada reprova em luminosidade', () => {
+  const paleta = criarPaletaValida();
+  const geo = new THREE.BoxGeometry(0.4, 0.3, 0.2).toNonIndexed();
+  const mat = new THREE.MeshStandardMaterial({
+    color: '#0f1012',
+    flatShading: true,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  const geomInfo = analisarGeometria(mesh, { alturaH: 1.0 });
+  const r = analisarPaletaECores(paleta, geomInfo, { categoria: 'fabricado' });
+
+  assert.equal(r.luminosidade.status, 'FAIL');
+  assert.ok(r.luminosidade.violacoes.length > 0);
+});
+
+test('preto puro com exceção declarada (fresta) passa em luminosidade', () => {
+  const paleta = criarPaletaValida();
+  const geo = new THREE.BoxGeometry(0.4, 0.3, 0.2).toNonIndexed();
+  const mat = new THREE.MeshStandardMaterial({
+    color: '#0f1012',
+    flatShading: true,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  const geomInfo = analisarGeometria(mesh, { alturaH: 1.0 });
+  const r = analisarPaletaECores(paleta, geomInfo, {
+    categoria: 'fabricado',
+    excecoesLuminosidade: [{ hex: '#0f1012', motivo: 'fresta' }],
+  });
+
+  assert.equal(r.luminosidade.status, 'PASS');
+});
+
+test('ruído de cor por triângulo isolado reprova na regra 9; grupos de 2–4 faces passam', () => {
+  const paleta = criarPaletaValida();
+  const baseL = 0.58, baseC = 0.03, baseH = 95;
+
+  // Caso 1: cada triângulo do icosaedro (20 tris) com cor diferente -> ilhas de tamanho 1 -> FAIL
+  const geoRuido = new THREE.IcosahedronGeometry(0.25, 0); // 20 tris não indexados
+  const coresRuido = new Float32Array(20 * 3 * 3);
+  const c = new THREE.Color();
+  for (let t = 0; t < 20; t++) {
+    const dL = ((t % 5) - 2) * 0.012;
+    const dH = ((t * 7) % 11) - 5;
+    c.set(oklchParaHex(baseL + dL, baseC, baseH + dH));
+    for (let k = 0; k < 3; k++) {
+      coresRuido[(t * 3 + k) * 3] = c.r;
+      coresRuido[(t * 3 + k) * 3 + 1] = c.g;
+      coresRuido[(t * 3 + k) * 3 + 2] = c.b;
+    }
+  }
+  geoRuido.setAttribute('color', new THREE.BufferAttribute(coresRuido, 3));
+  const meshRuido = new THREE.Mesh(
+    geoRuido,
+    new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true }),
+  );
+  const geomRuido = analisarGeometria(meshRuido, { alturaH: 1.0 });
+  const resRuido = analisarPaletaECores(paleta, geomRuido, { categoria: 'natureza' });
+  assert.equal(resRuido.variacaoPorFace.status, 'FAIL', 'ruído por triângulo isolado deve reprovar');
+
+  // Caso 2: agrupar faces vizinhas do icosaedro em grupos de 2-4 faces -> PASS
+  const geoGrupo = new THREE.IcosahedronGeometry(0.25, 0);
+  const geomTmp = analisarGeometria(
+    new THREE.Mesh(geoGrupo, new THREE.MeshStandardMaterial({ flatShading: true })),
+    { alturaH: 1.0 },
+  );
+  // BFS para formar grupos conexos de 2 a 4 facetas
+  const grupoDe = new Array(geomTmp.facetas.length).fill(-1);
+  let gid = 0;
+  for (let i = 0; i < geomTmp.facetas.length; i++) {
+    if (grupoDe[i] !== -1) continue;
+    const fila = [i];
+    grupoDe[i] = gid;
+    let tam = 1;
+    while (fila.length > 0 && tam < 3) {
+      const atual = fila.shift();
+      for (const viz of geomTmp.facetas[atual].vizinhos) {
+        if (grupoDe[viz] === -1 && tam < 3) {
+          grupoDe[viz] = gid;
+          fila.push(viz);
+          tam++;
+          fila.push(viz);
+        }
+      }
+    }
+    // Se sobrou ilha de 1 face, fundir com um vizinho existente de tamanho < 4
+    if (tam === 1) {
+      const viz = geomTmp.facetas[i].vizinhos[0];
+      grupoDe[i] = grupoDe[viz];
+    } else {
+      gid++;
+    }
+  }
+  const variacoes = [
+    { dL: 0.0, dH: 0 },
+    { dL: 0.025, dH: -5 },
+    { dL: -0.025, dH: 5 },
+    { dL: 0.028, dH: 6 },
+    { dL: -0.022, dH: -4 },
+    { dL: 0.021, dH: -6 },
+    { dL: -0.028, dH: 4 },
+  ];
+  const coresGrupo = new Float32Array(20 * 3 * 3);
+  for (let f = 0; f < geomTmp.facetas.length; f++) {
+    const v = variacoes[grupoDe[f] % variacoes.length];
+    c.set(oklchParaHex(baseL + v.dL, baseC, baseH + v.dH));
+    for (const triIdx of geomTmp.facetas[f].triangulos) {
+      for (let k = 0; k < 3; k++) {
+        coresGrupo[(triIdx * 3 + k) * 3] = c.r;
+        coresGrupo[(triIdx * 3 + k) * 3 + 1] = c.g;
+        coresGrupo[(triIdx * 3 + k) * 3 + 2] = c.b;
+      }
+    }
+  }
+  geoGrupo.setAttribute('color', new THREE.BufferAttribute(coresGrupo, 3));
+  const meshGrupo = new THREE.Mesh(
+    geoGrupo,
+    new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true }),
+  );
+  const geomGrupo = analisarGeometria(meshGrupo, { alturaH: 1.0 });
+  const resGrupo = analisarPaletaECores(paleta, geomGrupo, { categoria: 'natureza' });
+  assert.equal(resGrupo.variacaoPorFace.status, 'PASS', `esperado PASS em grupos 2-4, veio ${JSON.stringify(resGrupo.variacaoPorFace)}`);
+});

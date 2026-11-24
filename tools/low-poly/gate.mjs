@@ -1,0 +1,431 @@
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { LIMITES } from './limites.mjs';
+import { analisarGeometria } from './geometria.mjs';
+import { analisarPaletaECores } from './paleta.mjs';
+import { analisarSilhueta } from './silhueta.mjs';
+import { verificarMaterialECodigo } from './regras-codigo.mjs';
+import { verificarDeterminismo } from './determinismo.mjs';
+
+function formatarNum(n, casas = 2) {
+  return Number.isFinite(n) ? Number(n).toFixed(casas) : String(n);
+}
+
+function avaliarContratoFicha(modulo) {
+  const problemas = [];
+  const ficha = modulo.ficha;
+  if (!ficha || typeof ficha !== 'object') {
+    problemas.push('Módulo não exporta `ficha`');
+  } else {
+    if (!ficha.id || typeof ficha.id !== 'string') problemas.push('ficha.id ausente');
+    if (!ficha.tipo || !LIMITES.triangulosPorTipo[ficha.tipo]) {
+      problemas.push(`ficha.tipo inválido: "${ficha.tipo}"`);
+    }
+    if (!['natureza', 'fabricado'].includes(ficha.categoria)) {
+      problemas.push(`ficha.categoria deve ser "natureza" ou "fabricado" (recebido: "${ficha.categoria}")`);
+    }
+    if (!ficha.fraseMinima || String(ficha.fraseMinima).trim().length < 5) {
+      problemas.push('ficha.fraseMinima ausente (Regra 18)');
+    }
+    if (!ficha.decisaoManual || String(ficha.decisaoManual).trim().length < 5) {
+      problemas.push('ficha.decisaoManual ausente (Regra 18)');
+    }
+  }
+  if (!modulo.paleta || typeof modulo.paleta !== 'object') {
+    problemas.push('Módulo não exporta `paleta`');
+  }
+  if (typeof modulo.criarPeca !== 'function') {
+    problemas.push('Módulo não exporta função `criarPeca(semente)`');
+  }
+
+  return {
+    id: 'ficha-contrato',
+    regra: 'Contrato e Regra 18 (ficha da peça)',
+    status: problemas.length > 0 ? 'FAIL' : 'PASS',
+    medido: problemas.length === 0 ? `${ficha.tipo} (${ficha.categoria})` : problemas.join('; '),
+    limite: 'id, tipo válido, categoria, fraseMinima, decisaoManual, paleta, criarPeca',
+    detalhes: { problemas },
+  };
+}
+
+export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
+  const caminhoAbs = path.resolve(caminhoModulo);
+  const codigoFonte = readFileSync(caminhoAbs, 'utf8');
+  const url = pathToFileURL(caminhoAbs).href;
+  const modulo = await import(url);
+
+  const limites = opcoes.limites ?? LIMITES;
+  const regraContrato = avaliarContratoFicha(modulo);
+  if (regraContrato.status === 'FAIL') {
+    return {
+      versaoLimites: limites.versao,
+      modulo: path.relative(process.cwd(), caminhoAbs).replace(/\\/g, '/'),
+      ficha: modulo.ficha ?? null,
+      veredito: 'FAIL',
+      regras: [regraContrato],
+      silhuetasPng: [],
+    };
+  }
+
+  const ficha = modulo.ficha;
+  const semente = modulo.semente ?? ficha.semente ?? ficha.id;
+  const alturaH = ficha.alturaH ?? limites.unidade.alturaHPadrao;
+  const objeto3d = modulo.criarPeca(semente);
+
+  const geom = analisarGeometria(objeto3d, { alturaH, limites });
+  const pal = analisarPaletaECores(modulo.paleta, geom, {
+    limites,
+    categoria: ficha.categoria,
+    excecoesLuminosidade: ficha.excecoesLuminosidade ?? [],
+  });
+  const sil = analisarSilhueta(objeto3d, geom, {
+    limites,
+    alturaH,
+    gerarPngs: opcoes.gerarPngs ?? true,
+  });
+  const matCod = verificarMaterialECodigo(objeto3d, geom, ficha, codigoFonte);
+  const det = verificarDeterminismo(modulo.criarPeca, semente, codigoFonte);
+
+  const faixaTri = limites.triangulosPorTipo[ficha.tipo];
+  const regras = [regraContrato];
+
+  // a. Triângulos, chamadas de desenho e degenerados
+  const probTri = [];
+  if (geom.triangulos < faixaTri.min || geom.triangulos > faixaTri.max) {
+    probTri.push(`triângulos (${geom.triangulos}) fora da faixa ${faixaTri.min}–${faixaTri.max} para ${ficha.tipo}`);
+  }
+  if (geom.chamadasDesenho > limites.miniMundo.maxChamadasDesenho) {
+    probTri.push(`chamadas de desenho (${geom.chamadasDesenho}) excedem teto de ${limites.miniMundo.maxChamadasDesenho}`);
+  }
+  if (geom.triangulosDegenerados > 0) {
+    probTri.push(`${geom.triangulosDegenerados} triângulo(s) degenerado(s)`);
+  }
+  regras.push({
+    id: 'triangulos-e-desenho',
+    regra: 'Orçamento de triângulos, chamadas de desenho e degenerados (6.2)',
+    status: probTri.length > 0 ? 'FAIL' : 'PASS',
+    medido: `${geom.triangulos} tris, ${geom.chamadasDesenho} draw call(s), ${geom.triangulosDegenerados} degenerado(s)`,
+    limite: `${faixaTri.min}–${faixaTri.max} tris (${ficha.tipo}); ≤ ${limites.miniMundo.maxChamadasDesenho} draw calls; 0 degenerados`,
+    detalhes: {
+      triangulos: geom.triangulos,
+      chamadasDesenho: geom.chamadasDesenho,
+      triangulosDegenerados: geom.triangulosDegenerados,
+      problemas: probTri,
+    },
+  });
+
+  // b1. Topologia: bordas e não-manifold
+  const fechada = ficha.fechada !== false;
+  let statusTopo = 'PASS';
+  const notasTopo = [];
+  if (geom.arestasBorda > 0) {
+    if (fechada) {
+      statusTopo = 'FAIL';
+      notasTopo.push(`${geom.arestasBorda} aresta(s) de borda (fenda aberta) em peça declarada fechada`);
+    } else {
+      notasTopo.push(`${geom.arestasBorda} aresta(s) de borda (peça declarada aberta)`);
+    }
+  }
+  if (geom.arestasNaoManifold > 0) {
+    if (statusTopo === 'PASS') statusTopo = 'AVISO';
+    notasTopo.push(`${geom.arestasNaoManifold} aresta(s) não-manifold`);
+  }
+  regras.push({
+    id: 'topologia-fechamento',
+    regra: 'Soldagem, fendas (bordas) e arestas não-manifold',
+    status: statusTopo,
+    medido: `${geom.arestasBorda} borda(s), ${geom.arestasNaoManifold} não-manifold, ${geom.facetas.length} facetas`,
+    limite: fechada ? '0 arestas de borda (fechada); 0 não-manifold' : 'peça aberta permitida; 0 não-manifold',
+    detalhes: {
+      fechada,
+      arestasBorda: geom.arestasBorda,
+      arestasNaoManifold: geom.arestasNaoManifold,
+      facetas: geom.facetas.length,
+      notas: notasTopo,
+    },
+  });
+
+  // b2. Ângulos entre faces vizinhas (Regra 4)
+  const probAng = [];
+  if (geom.angulos.porcentagemFaixaProibida > limites.angulos.maxPorcentagemFaixaProibida) {
+    probAng.push(
+      `${formatarNum(geom.angulos.porcentagemFaixaProibida, 1)}% das arestas entre 3° e 12° (limite ≤ ${limites.angulos.maxPorcentagemFaixaProibida}%)`,
+    );
+  }
+  if (ficha.categoria === 'natureza' && geom.angulos.arestasEntreFacetas > 0) {
+    if (
+      geom.angulos.medianaGraus < limites.angulos.medianaNaturezaMinGraus ||
+      geom.angulos.medianaGraus > limites.angulos.medianaNaturezaMaxGraus
+    ) {
+      probAng.push(
+        `mediana ${formatarNum(geom.angulos.medianaGraus, 1)}° fora de ${limites.angulos.medianaNaturezaMinGraus}–${limites.angulos.medianaNaturezaMaxGraus}° (natureza)`,
+      );
+    }
+  }
+  regras.push({
+    id: 'angulos',
+    regra: 'Ângulos entre facetas vizinhas (Regra 4)',
+    status: probAng.length > 0 ? 'FAIL' : 'PASS',
+    medido: `${formatarNum(geom.angulos.porcentagemFaixaProibida, 1)}% em 3°–12°; mediana ${formatarNum(geom.angulos.medianaGraus, 1)}° (${geom.angulos.arestasEntreFacetas} arestas)`,
+    limite:
+      ficha.categoria === 'natureza'
+        ? `≤ ${limites.angulos.maxPorcentagemFaixaProibida}% em 3°–12°; mediana ${limites.angulos.medianaNaturezaMinGraus}–${limites.angulos.medianaNaturezaMaxGraus}°`
+        : `≤ ${limites.angulos.maxPorcentagemFaixaProibida}% em 3°–12° (mediana só para natureza)`,
+    detalhes: { ...geom.angulos, problemas: probAng },
+  });
+
+  // c. Tamanhos de faceta G/M/P (60/30/10) e razão maior/menor (Regra 5)
+  const tam = geom.tamanhos;
+  const b = limites.tamanhos.bandasAceitasPorcentagem;
+  const dentroBanda =
+    tam.porcentagemArea.G >= b.G.min && tam.porcentagemArea.G <= b.G.max &&
+    tam.porcentagemArea.M >= b.M.min && tam.porcentagemArea.M <= b.M.max &&
+    tam.porcentagemArea.P >= b.P.min && tam.porcentagemArea.P <= b.P.max;
+  const razaoOk = tam.razaoMaiorMenor >= limites.tamanhos.razaoMaiorMenorMin;
+  const avisosTam = [];
+  if (!dentroBanda) {
+    avisosTam.push(
+      `Distribuição G/M/P (${formatarNum(tam.porcentagemArea.G, 0)}/${formatarNum(tam.porcentagemArea.M, 0)}/${formatarNum(tam.porcentagemArea.P, 0)}%) fora da banda v0 de 60/30/10 — régua frágil em peça isolada ou fabricada; calibrar em A4/A5`,
+    );
+  }
+  if (!razaoOk) {
+    avisosTam.push(
+      `Razão maior/menor (${formatarNum(tam.razaoMaiorMenor, 2)}x) < ${limites.tamanhos.razaoMaiorMenorMin}x — verificar também no grupo de peças do Mini-mundo`,
+    );
+  }
+  regras.push({
+    id: 'tamanhos-facetas',
+    regra: 'Distribuição G/M/P (60/30/10) e razão maior/menor (Regra 5)',
+    status: avisosTam.length > 0 ? 'AVISO' : 'PASS',
+    medido: `G/M/P ${formatarNum(tam.porcentagemArea.G, 1)}/${formatarNum(tam.porcentagemArea.M, 1)}/${formatarNum(tam.porcentagemArea.P, 1)}%; razão ${formatarNum(tam.razaoMaiorMenor, 2)}x (${tam.totalFacetas} facetas)`,
+    limite: `alvo 60/30/10% (banda v0 G ${b.G.min}–${b.G.max} / M ${b.M.min}–${b.M.max} / P ${b.P.min}–${b.P.max}%); razão ≥ ${limites.tamanhos.razaoMaiorMenorMin}x`,
+    detalhes: { ...tam, avisos: avisosTam },
+  });
+
+  // d. Paleta OKLCH (Regras 7, 8, 11, 9, 10)
+  regras.push({
+    id: 'paleta-contagem',
+    regra: 'Contagem de cores-base, famílias e degraus (Regra 7)',
+    status: pal.contagem.status,
+    medido: `${pal.contagem.totalCoresBase} cores-base, ${pal.contagem.totalFamilias} famílias`,
+    limite: `5–7 famílias × 3 degraus; ≤ ${limites.paleta.maxCoresBase} cores-base`,
+    detalhes: pal.contagem,
+  });
+
+  regras.push({
+    id: 'paleta-degraus',
+    regra: 'ΔL e Δmatiz entre degraus (Regra 8)',
+    status: pal.degraus.status,
+    medido:
+      pal.degraus.problemas.length === 0
+        ? `${pal.degraus.pares.length} pares dentro da faixa`
+        : pal.degraus.problemas.join('; '),
+    limite: `ΔL ${limites.paleta.degrauDeltaLMin}–${limites.paleta.degrauDeltaLMax}; Δmatiz ${limites.paleta.degrauDeltaHMinGraus}–${limites.paleta.degrauDeltaHMaxGraus}°`,
+    detalhes: pal.degraus,
+  });
+
+  regras.push({
+    id: 'luminosidade',
+    regra: 'Luminosidade OKLCH dos materiais (Regra 11)',
+    status: pal.luminosidade.status,
+    medido: `L em [${formatarNum(pal.luminosidade.minL, 3)}, ${formatarNum(pal.luminosidade.maxL, 3)}] (${pal.luminosidade.violacoes.length} violação/ões)`,
+    limite: `${limites.paleta.luminosidadeMin} ≤ L ≤ ${limites.paleta.luminosidadeMax} (salvo exceção declarada: fresta, tela, nucleo-luz)`,
+    detalhes: pal.luminosidade,
+  });
+
+  regras.push({
+    id: 'variacao-cor-face',
+    regra: 'Variação por face em grupos de 2–4 faces (Regra 9)',
+    status: pal.variacaoPorFace.status,
+    medido: pal.variacaoPorFace.variacaoDetectada
+      ? `ΔL≤${pal.variacaoPorFace.maxDeltaL}, ΔH≤${pal.variacaoPorFace.maxDeltaHGraus}°, ${pal.variacaoPorFace.totalIlhasCor} ilhas (unitárias: ${formatarNum(pal.variacaoPorFace.fracaoIlhasUnitarias * 100, 1)}%, mediana=${pal.variacaoPorFace.medianaTamanhoIlha})`
+      : 'sem variação por face (cor sólida de paleta)',
+    limite: `ΔL ±${limites.paleta.variacaoFaceDeltaLMin}–${limites.paleta.variacaoFaceDeltaLMax}; ΔH ±${limites.paleta.variacaoFaceDeltaHMinGraus}–${limites.paleta.variacaoFaceDeltaHMaxGraus}°; grupos 2–4 faces (unitárias ≤ ${limites.paleta.maxFracaoIlhasUnitarias * 100}%)`,
+    detalhes: pal.variacaoPorFace,
+  });
+
+  regras.push({
+    id: 'contraste-faces-vizinhas',
+    regra: 'ΔE OKLab entre faces vizinhas — modelo Anexo A (Regra 10)',
+    status: pal.deltaEVizinhos.status,
+    medido: `claro: ${pal.deltaEVizinhos.pctClaroAcimaLimiar}% ≥ 0,02 (mediana ${pal.deltaEVizinhos.medianaDeltaEClaro}); sombra: ${pal.deltaEVizinhos.pctSombraAcimaLimiar}% ≥ 0,015 (mediana ${pal.deltaEVizinhos.medianaDeltaESombra})`,
+    limite: `≥ ${limites.paleta.deltaEVisivelClaroMin} (claro) e ≥ ${limites.paleta.deltaEVisivelSombraMin} (sombra) em ≥ 90% das arestas`,
+    detalhes: pal.deltaEVizinhos,
+  });
+
+  // e. Silhueta e detalhe mínimo (Regras 2, 6, 19)
+  const resumoVistas = sil.vistas.map(({ pngBuffer, ...resto }) => resto);
+  const frenteQuartoDesk = resumoVistas.find(
+    (v) => v.camera === 'quarto' && v.tela === 'desktop' && v.angulo === 'frente',
+  );
+  regras.push({
+    id: 'silhueta-e-detalhe',
+    regra: 'Silhueta (preenchimento, componentes) e detalhe mínimo ≥ 0,5% H (Regra 6)',
+    status: sil.status,
+    medido: `frente Quarto: ${formatarNum((frenteQuartoDesk?.fracaoPreenchida ?? 0) * 100, 1)}% preenchida, ${frenteQuartoDesk?.componentesConexos ?? 0} comp.; menor detalhe sub-malha=${formatarNum(sil.detalheMinimo.menorSubMalhaFracaoH * 100, 2)}% H, faceta=${formatarNum(sil.detalheMinimo.menorFacetaFrontalFracaoH * 100, 2)}% H`,
+    limite: `preenchimento ≥ ${limites.silhueta.preenchimentoMin * 100}%; nenhum detalhe < ${limites.silhueta.detalheMinimoAbsolutoFracaoH * 100}% H`,
+    detalhes: {
+      problemas: sil.problemas,
+      avisos: sil.avisos,
+      detalheMinimo: sil.detalheMinimo,
+      vistas: resumoVistas,
+    },
+  });
+
+  regras.push({
+    id: 'silhueta-reconhecimento',
+    regra: 'Reconhecimento da silhueta em preto em 3 ângulos (Regras 2 e 19)',
+    status: 'HUMANO',
+    medido: `${sil.vistas.length} vistas geradas (Quarto e Aproximação, desktop e celular)`,
+    limite: '4 de 5 pessoas descrevem o assunto em preto chapado',
+    detalhes: sil.reconhecimentoHumano,
+  });
+
+  // f. Regra 1 no material e código
+  regras.push({
+    id: 'material-e-codigo',
+    regra: 'Sem contorno (Line*), textura (map), gradiente ou transparência não declarada (Regra 1)',
+    status: matCod.status,
+    medido: matCod.violacoes.length === 0 ? '0 violações' : matCod.violacoes.join('; '),
+    limite: '0 violações (exceções permitidas: texto-vetorial, tela-pixel)',
+    detalhes: matCod,
+  });
+
+  // g. Determinismo (Regra 15)
+  regras.push({
+    id: 'determinismo',
+    regra: 'Determinismo e independência de ordem (Regra 15)',
+    status: det.status,
+    medido:
+      det.violacoes.length === 0
+        ? 'buffers idênticos em 2 execuções e independentes da ordem'
+        : det.violacoes.join('; '),
+    limite: '0 divergências; sem MathUtils.seededRandom global nem Math.random()',
+    detalhes: det,
+  });
+
+  const totalFail = regras.filter((r) => r.status === 'FAIL').length;
+  const totalAviso = regras.filter((r) => r.status === 'AVISO').length;
+  const totalHumano = regras.filter((r) => r.status === 'HUMANO').length;
+  const totalPass = regras.filter((r) => r.status === 'PASS').length;
+
+  return {
+    versaoLimites: limites.versao,
+    modulo: path.relative(process.cwd(), caminhoAbs).replace(/\\/g, '/'),
+    ficha,
+    semente,
+    veredito: totalFail === 0 ? 'PASS' : 'FAIL',
+    resumo: {
+      PASS: totalPass,
+      FAIL: totalFail,
+      AVISO: totalAviso,
+      HUMANO: totalHumano,
+    },
+    regras,
+    silhuetasPng: sil.vistas
+      .filter((v) => v.pngBuffer)
+      .map((v) => ({ arquivo: v.arquivo, buffer: v.pngBuffer })),
+  };
+}
+
+export function formatarRelatorioMarkdown(rel) {
+  const linhas = [];
+  linhas.push(`# Gate low-poly (${rel.versaoLimites}) — ${rel.ficha?.nome ?? rel.modulo}`);
+  linhas.push('');
+  linhas.push(`- **Veredito:** \`${rel.veredito}\``);
+  linhas.push(`- **Módulo:** \`${rel.modulo}\``);
+  if (rel.ficha) {
+    linhas.push(`- **Peça:** \`${rel.ficha.id}\` · tipo \`${rel.ficha.tipo}\` · categoria \`${rel.ficha.categoria}\` · fechada: \`${rel.ficha.fechada !== false}\``);
+    linhas.push(`- **Frase mínima:** ${rel.ficha.fraseMinima}`);
+    linhas.push(`- **Decisão manual:** ${rel.ficha.decisaoManual}`);
+  }
+  if (rel.resumo) {
+    linhas.push(`- **Contagem:** ${rel.resumo.PASS} PASS · ${rel.resumo.FAIL} FAIL · ${rel.resumo.AVISO} AVISO · ${rel.resumo.HUMANO} HUMANO`);
+  }
+  linhas.push('');
+  linhas.push('| Regra | Status | Medido | Limite |');
+  linhas.push('|---|---|---|---|');
+  for (const r of rel.regras) {
+    linhas.push(`| ${r.regra} | **${r.status}** | ${String(r.medido).replace(/\|/g, '\\|')} | ${String(r.limite).replace(/\|/g, '\\|')} |`);
+  }
+
+  const angRegra = rel.regras.find((r) => r.id === 'angulos');
+  if (angRegra?.detalhes?.histograma) {
+    linhas.push('');
+    linhas.push('## Histograma de ângulos entre facetas');
+    linhas.push('');
+    linhas.push('| Faixa | Arestas |');
+    linhas.push('|---|---|');
+    for (const h of angRegra.detalhes.histograma) {
+      linhas.push(`| ${h.faixa} | ${h.contagem} |`);
+    }
+  }
+
+  const silRegra = rel.regras.find((r) => r.id === 'silhueta-e-detalhe');
+  if (silRegra?.detalhes?.vistas?.length) {
+    linhas.push('');
+    linhas.push('## Silhuetas geradas');
+    linhas.push('');
+    linhas.push('| Câmera | Tela | Quadro (px) | Ângulo | Preenchimento | Componentes | Caixa (px / % H) | Arquivo |');
+    linhas.push('|---|---|---|---|---|---|---|---|');
+    for (const v of silRegra.detalhes.vistas) {
+      linhas.push(
+        `| ${v.camera} | ${v.tela} | ${v.larguraPx}×${v.alturaPx} | ${v.angulo} | ${(v.fracaoPreenchida * 100).toFixed(1)}% | ${v.componentesConexos} | ${v.caixaProjetadaPx.larguraPx}×${v.caixaProjetadaPx.alturaPx} px (${(v.caixaFracaoH.largura * 100).toFixed(1)}×${(v.caixaFracaoH.altura * 100).toFixed(1)}%) | \`${v.arquivo}\` |`,
+      );
+    }
+  }
+
+  linhas.push('');
+  return linhas.join('\n');
+}
+
+async function executarCli() {
+  const args = process.argv.slice(2);
+  if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
+    console.log('Uso: node tools/low-poly/gate.mjs <modulo-da-peca> [--saida <pasta>]');
+    process.exit(args.length === 0 ? 1 : 0);
+  }
+
+  let moduloArg = null;
+  let pastaSaida = null;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--saida') {
+      pastaSaida = args[++i];
+    } else if (!moduloArg) {
+      moduloArg = args[i];
+    }
+  }
+
+  if (!moduloArg) {
+    console.error('Erro: informe o caminho do módulo da peça.');
+    process.exit(1);
+  }
+
+  const rel = await avaliarModuloPeca(moduloArg, { gerarPngs: Boolean(pastaSaida) });
+  const md = formatarRelatorioMarkdown(rel);
+
+  if (pastaSaida) {
+    const dirAbs = path.resolve(pastaSaida);
+    mkdirSync(dirAbs, { recursive: true });
+    const { silhuetasPng, ...jsonLimpo } = rel;
+    writeFileSync(path.join(dirAbs, 'relatorio.json'), JSON.stringify(jsonLimpo, null, 2) + '\n', 'utf8');
+    writeFileSync(path.join(dirAbs, 'relatorio.md'), md, 'utf8');
+    for (const img of silhuetasPng) {
+      writeFileSync(path.join(dirAbs, img.arquivo), img.buffer);
+    }
+  }
+
+  console.log(md);
+  process.exit(rel.veredito === 'PASS' ? 0 : 1);
+}
+
+const ehPrincipal =
+  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (ehPrincipal) {
+  executarCli().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

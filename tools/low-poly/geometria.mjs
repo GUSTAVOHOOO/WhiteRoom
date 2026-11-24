@@ -1,0 +1,628 @@
+import * as THREE from 'three';
+import { LIMITES } from './limites.mjs';
+import { linearSrgbParaOklab, deltaEOklab } from './cor.mjs';
+
+/**
+ * Solda vértices por posição com tolerância euclidiana usando grade espacial 27-vizinhos,
+ * evitando separação artificial em fronteiras de célula.
+ */
+export function soldarVertices(pontos, tolerancia = LIMITES.geometria.toleranciaSolda) {
+  const invTol = 1 / tolerancia;
+  const tol2 = tolerancia * tolerancia;
+  const celulas = new Map();
+  const unicos = [];
+  const indicesSoldados = new Int32Array(pontos.length);
+
+  for (let i = 0; i < pontos.length; i++) {
+    const p = pontos[i];
+    const cx = Math.floor(p[0] * invTol);
+    const cy = Math.floor(p[1] * invTol);
+    const cz = Math.floor(p[2] * invTol);
+
+    let encontrado = -1;
+    busca: for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const chave = `${cx + dx},${cy + dy},${cz + dz}`;
+          const lista = celulas.get(chave);
+          if (!lista) continue;
+          for (let j = 0; j < lista.length; j++) {
+            const idx = lista[j];
+            const u = unicos[idx];
+            const ex = p[0] - u[0];
+            const ey = p[1] - u[1];
+            const ez = p[2] - u[2];
+            if (ex * ex + ey * ey + ez * ez <= tol2) {
+              encontrado = idx;
+              break busca;
+            }
+          }
+        }
+      }
+    }
+
+    if (encontrado !== -1) {
+      indicesSoldados[i] = encontrado;
+    } else {
+      const novoIdx = unicos.length;
+      unicos.push([p[0], p[1], p[2]]);
+      indicesSoldados[i] = novoIdx;
+      const chave = `${cx},${cy},${cz}`;
+      let lista = celulas.get(chave);
+      if (!lista) {
+        lista = [];
+        celulas.set(chave, lista);
+      }
+      lista.push(novoIdx);
+    }
+  }
+
+  return { indicesSoldados, unicos, totalUnicos: unicos.length };
+}
+
+function mediana(valores) {
+  if (valores.length === 0) return 0;
+  const ord = [...valores].sort((a, b) => a - b);
+  const meio = Math.floor(ord.length / 2);
+  return ord.length % 2 === 1 ? ord[meio] : (ord[meio - 1] + ord[meio]) / 2;
+}
+
+function percentil(valores, p) {
+  if (valores.length === 0) return 0;
+  const ord = [...valores].sort((a, b) => a - b);
+  const pos = (ord.length - 1) * p;
+  const base = Math.floor(pos);
+  const resto = pos - base;
+  if (base + 1 < ord.length) {
+    return ord[base] + resto * (ord[base + 1] - ord[base]);
+  }
+  return ord[base];
+}
+
+function corMaterialLinear(material) {
+  if (material && material.color && material.color.isColor) {
+    return [material.color.r, material.color.g, material.color.b];
+  }
+  return [1, 1, 1];
+}
+
+function materialDoTriangulo(mesh, triIdx) {
+  const mat = mesh.material;
+  if (!Array.isArray(mat)) return mat;
+  const groups = mesh.geometry?.groups;
+  if (groups && groups.length > 0) {
+    const vertStart = triIdx * 3;
+    for (const g of groups) {
+      if (vertStart >= g.start && vertStart < g.start + g.count) {
+        return mat[g.materialIndex] ?? mat[0];
+      }
+    }
+  }
+  return mat[0];
+}
+
+function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
+  const geom = mesh.geometry;
+  const posAttr = geom?.attributes?.position;
+  if (!posAttr) return null;
+
+  const indexAttr = geom.getIndex();
+  const colorAttr = geom.attributes.color;
+  const totalTri = indexAttr ? Math.floor(indexAttr.count / 3) : Math.floor(posAttr.count / 3);
+  const det = matrizMundo.determinant();
+  const inverterWinding = det < 0;
+
+  const pontosBrutos = [];
+  const triangulos = [];
+  const v0 = new THREE.Vector3();
+  const v1 = new THREE.Vector3();
+  const v2 = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  const cross = new THREE.Vector3();
+
+  let triangulosDegenerados = 0;
+  let triangulosComGradiente = 0;
+
+  const limArea = opcoes.limites.geometria.areaDegeneradaMin;
+  const limAresta = opcoes.limites.geometria.arestaDegeneradaMin;
+  const limGrad = opcoes.limites.material.toleranciaGradienteVerticeDeltaE;
+
+  const verticesSubMalha = [];
+
+  for (let t = 0; t < totalTri; t++) {
+    const i0 = indexAttr ? indexAttr.getX(t * 3) : t * 3;
+    const i1 = indexAttr ? indexAttr.getX(t * 3 + (inverterWinding ? 2 : 1)) : t * 3 + (inverterWinding ? 2 : 1);
+    const i2 = indexAttr ? indexAttr.getX(t * 3 + (inverterWinding ? 1 : 2)) : t * 3 + (inverterWinding ? 1 : 2);
+
+    v0.fromBufferAttribute(posAttr, i0).applyMatrix4(matrizMundo);
+    v1.fromBufferAttribute(posAttr, i1).applyMatrix4(matrizMundo);
+    v2.fromBufferAttribute(posAttr, i2).applyMatrix4(matrizMundo);
+
+    const validoNum =
+      Number.isFinite(v0.x) && Number.isFinite(v0.y) && Number.isFinite(v0.z) &&
+      Number.isFinite(v1.x) && Number.isFinite(v1.y) && Number.isFinite(v1.z) &&
+      Number.isFinite(v2.x) && Number.isFinite(v2.y) && Number.isFinite(v2.z);
+
+    e1.subVectors(v1, v0);
+    e2.subVectors(v2, v0);
+    cross.crossVectors(e1, e2);
+    const lenCross = cross.length();
+    const area = 0.5 * lenCross;
+    const l0 = v0.distanceTo(v1);
+    const l1 = v1.distanceTo(v2);
+    const l2Real = v2.distanceTo(v0);
+
+    const degenerado = !validoNum || area <= limArea || l0 <= limAresta || l1 <= limAresta || l2Real <= limAresta;
+    if (degenerado) {
+      triangulosDegenerados++;
+    }
+
+    const normal = degenerado
+      ? [0, 1, 0]
+      : [cross.x / lenCross, cross.y / lenCross, cross.z / lenCross];
+
+    const centro = [
+      (v0.x + v1.x + v2.x) / 3,
+      (v0.y + v1.y + v2.y) / 3,
+      (v0.z + v1.z + v2.z) / 3,
+    ];
+
+    const mat = materialDoTriangulo(mesh, t);
+    const baseCor = corMaterialLinear(mat);
+    const instCor = corInstancia ?? [1, 1, 1];
+    const usaVertCor = Boolean(mat?.vertexColors && colorAttr);
+
+    const corVert = (idxVert) => {
+      const vr = usaVertCor ? colorAttr.getX(idxVert) : 1;
+      const vg = usaVertCor ? colorAttr.getY(idxVert) : 1;
+      const vb = usaVertCor ? colorAttr.getZ(idxVert) : 1;
+      return [
+        baseCor[0] * instCor[0] * vr,
+        baseCor[1] * instCor[1] * vg,
+        baseCor[2] * instCor[2] * vb,
+      ];
+    };
+
+    const c0 = corVert(i0);
+    const c1 = corVert(i1);
+    const c2 = corVert(i2);
+
+    if (usaVertCor) {
+      const lab0 = linearSrgbParaOklab(c0[0], c0[1], c0[2]);
+      const lab1 = linearSrgbParaOklab(c1[0], c1[1], c1[2]);
+      const lab2 = linearSrgbParaOklab(c2[0], c2[1], c2[2]);
+      if (
+        deltaEOklab(lab0, lab1) > limGrad ||
+        deltaEOklab(lab1, lab2) > limGrad ||
+        deltaEOklab(lab2, lab0) > limGrad
+      ) {
+        triangulosComGradiente++;
+      }
+    }
+
+    const corMedia = [
+      (c0[0] + c1[0] + c2[0]) / 3,
+      (c0[1] + c1[1] + c2[1]) / 3,
+      (c0[2] + c1[2] + c2[2]) / 3,
+    ];
+
+    const pIdxBase = pontosBrutos.length;
+    const p0 = [v0.x, v0.y, v0.z];
+    const p1 = [v1.x, v1.y, v1.z];
+    const p2 = [v2.x, v2.y, v2.z];
+    pontosBrutos.push(p0, p1, p2);
+    verticesSubMalha.push(p0, p1, p2);
+
+    triangulos.push({
+      malhaId,
+      indiceLocal: t,
+      pontos: [p0, p1, p2],
+      pIdxBase,
+      area,
+      normal,
+      centro,
+      corLinear: corMedia,
+      degenerado,
+    });
+  }
+
+  // Solda vértices desta malha/instância para topologia e ângulos
+  const { indicesSoldados } = soldarVertices(pontosBrutos, opcoes.limites.geometria.toleranciaSolda);
+
+  const arestas = new Map();
+  const addAresta = (a, b, triIdx) => {
+    const min = a < b ? a : b;
+    const max = a < b ? b : a;
+    const chave = `${min}:${max}`;
+    let lista = arestas.get(chave);
+    if (!lista) {
+      lista = [];
+      arestas.set(chave, lista);
+    }
+    lista.push(triIdx);
+  };
+
+  for (let t = 0; t < triangulos.length; t++) {
+    const tri = triangulos[t];
+    if (tri.degenerado) continue;
+    const a = indicesSoldados[tri.pIdxBase];
+    const b = indicesSoldados[tri.pIdxBase + 1];
+    const c = indicesSoldados[tri.pIdxBase + 2];
+    if (a === b || b === c || c === a) {
+      tri.degenerado = true;
+      triangulosDegenerados++;
+      continue;
+    }
+    tri.vertsSoldados = [a, b, c];
+    addAresta(a, b, t);
+    addAresta(b, c, t);
+    addAresta(c, a, t);
+  }
+
+  let arestasBorda = 0;
+  let arestasNaoManifold = 0;
+  const vizinhosTri = Array.from({ length: triangulos.length }, () => []);
+
+  for (const lista of arestas.values()) {
+    if (lista.length === 1) {
+      arestasBorda++;
+    } else if (lista.length === 2) {
+      const [tA, tB] = lista;
+      const nA = triangulos[tA].normal;
+      const nB = triangulos[tB].normal;
+      const dot = Math.max(-1, Math.min(1, nA[0] * nB[0] + nA[1] * nB[1] + nA[2] * nB[2]));
+      const ang = (Math.acos(dot) * 180) / Math.PI;
+      vizinhosTri[tA].push({ tri: tB, anguloGraus: ang });
+      vizinhosTri[tB].push({ tri: tA, anguloGraus: ang });
+    } else {
+      arestasNaoManifold++;
+      for (let i = 0; i < lista.length; i++) {
+        for (let j = i + 1; j < lista.length; j++) {
+          const tA = lista[i];
+          const tB = lista[j];
+          const nA = triangulos[tA].normal;
+          const nB = triangulos[tB].normal;
+          const dot = Math.max(-1, Math.min(1, nA[0] * nB[0] + nA[1] * nB[1] + nA[2] * nB[2]));
+          const ang = (Math.acos(dot) * 180) / Math.PI;
+          vizinhosTri[tA].push({ tri: tB, anguloGraus: ang });
+          vizinhosTri[tB].push({ tri: tA, anguloGraus: ang });
+        }
+      }
+    }
+  }
+
+  // Agrupamento de triângulos coplanares do mesmo plano em 1 faceta só
+  const limCoplanar = opcoes.limites.angulos.coplanarMaxGraus;
+  const tolPlano = opcoes.limites.geometria.toleranciaPlanoFracaoH * opcoes.alturaH;
+  const facetaDoTri = new Int32Array(triangulos.length).fill(-1);
+  const facetasLocais = [];
+  let facetasComCorDividida = 0;
+
+  for (let t = 0; t < triangulos.length; t++) {
+    if (triangulos[t].degenerado || facetaDoTri[t] !== -1) continue;
+    const fIdx = facetasLocais.length;
+    const seed = triangulos[t];
+    const fila = [t];
+    facetaDoTri[t] = fIdx;
+    const membros = [t];
+
+    while (fila.length > 0) {
+      const atual = fila.shift();
+      for (const viz of vizinhosTri[atual]) {
+        const j = viz.tri;
+        if (facetaDoTri[j] !== -1 || triangulos[j].degenerado) continue;
+        if (viz.anguloGraus >= limCoplanar) continue;
+        // Verifica ângulo e distância ao plano da semente para não fundir superfícies curvas suaves
+        const nJ = triangulos[j].normal;
+        const dotSeed = Math.max(
+          -1,
+          Math.min(1, seed.normal[0] * nJ[0] + seed.normal[1] * nJ[1] + seed.normal[2] * nJ[2]),
+        );
+        const angSeed = (Math.acos(dotSeed) * 180) / Math.PI;
+        if (angSeed >= limCoplanar) continue;
+
+        const cJ = triangulos[j].centro;
+        const distPlano = Math.abs(
+          (cJ[0] - seed.centro[0]) * seed.normal[0] +
+          (cJ[1] - seed.centro[1]) * seed.normal[1] +
+          (cJ[2] - seed.centro[2]) * seed.normal[2],
+        );
+        if (distPlano > tolPlano) continue;
+
+        facetaDoTri[j] = fIdx;
+        membros.push(j);
+        fila.push(j);
+      }
+    }
+
+    let areaTotal = 0;
+    let nx = 0, ny = 0, nz = 0;
+    let cx = 0, cy = 0, cz = 0;
+    let cr = 0, cg = 0, cb = 0;
+    const vertsUnicosMap = new Map();
+    const labSeed = linearSrgbParaOklab(seed.corLinear[0], seed.corLinear[1], seed.corLinear[2]);
+    let corDividida = false;
+
+    for (const m of membros) {
+      const tri = triangulos[m];
+      const w = tri.area;
+      areaTotal += w;
+      nx += tri.normal[0] * w;
+      ny += tri.normal[1] * w;
+      nz += tri.normal[2] * w;
+      cx += tri.centro[0] * w;
+      cy += tri.centro[1] * w;
+      cz += tri.centro[2] * w;
+      cr += tri.corLinear[0] * w;
+      cg += tri.corLinear[1] * w;
+      cb += tri.corLinear[2] * w;
+
+      for (let k = 0; k < 3; k++) {
+        const vs = tri.vertsSoldados[k];
+        if (!vertsUnicosMap.has(vs)) {
+          vertsUnicosMap.set(vs, tri.pontos[k]);
+        }
+      }
+
+      const labM = linearSrgbParaOklab(tri.corLinear[0], tri.corLinear[1], tri.corLinear[2]);
+      if (deltaEOklab(labSeed, labM) > opcoes.limites.paleta.toleranciaCorIgualDeltaE) {
+        corDividida = true;
+      }
+    }
+
+    if (corDividida) facetasComCorDividida++;
+
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    facetasLocais.push({
+      malhaId,
+      area: areaTotal,
+      normal: [nx / nLen, ny / nLen, nz / nLen],
+      centro: areaTotal > 0 ? [cx / areaTotal, cy / areaTotal, cz / areaTotal] : seed.centro,
+      corLinear: areaTotal > 0 ? [cr / areaTotal, cg / areaTotal, cb / areaTotal] : seed.corLinear,
+      triangulos: membros,
+      vertices: [...vertsUnicosMap.values()],
+      vizinhos: new Set(),
+      corDividida,
+    });
+  }
+
+  // Adjacência e ângulos entre facetas distintas
+  const arestasFacetas = new Map();
+  for (let t = 0; t < triangulos.length; t++) {
+    const fA = facetaDoTri[t];
+    if (fA === -1) continue;
+    for (const viz of vizinhosTri[t]) {
+      const fB = facetaDoTri[viz.tri];
+      if (fB === -1 || fB === fA) continue;
+      const min = fA < fB ? fA : fB;
+      const max = fA < fB ? fB : fA;
+      const chave = `${min}:${max}`;
+      if (!arestasFacetas.has(chave)) {
+        const nA = facetasLocais[min].normal;
+        const nB = facetasLocais[max].normal;
+        const dot = Math.max(-1, Math.min(1, nA[0] * nB[0] + nA[1] * nB[1] + nA[2] * nB[2]));
+        const anguloGraus = (Math.acos(dot) * 180) / Math.PI;
+        arestasFacetas.set(chave, { a: min, b: max, anguloGraus });
+        facetasLocais[min].vizinhos.add(max);
+        facetasLocais[max].vizinhos.add(min);
+      }
+    }
+  }
+
+  return {
+    malhaId,
+    nome: mesh.name || `malha-${malhaId}`,
+    triangulos,
+    triangulosDegenerados,
+    triangulosComGradiente,
+    arestasBorda,
+    arestasNaoManifold,
+    facetasLocais,
+    arestasFacetas: [...arestasFacetas.values()],
+    facetasComCorDividida,
+    verticesSubMalha,
+  };
+}
+
+export function analisarGeometria(objeto3d, opcoes = {}) {
+  const limites = opcoes.limites ?? LIMITES;
+  const alturaH = opcoes.alturaH ?? limites.unidade.alturaHPadrao;
+  objeto3d.updateMatrixWorld(true);
+
+  let chamadasDesenho = 0;
+  let totalTriangulos = 0;
+  let triangulosDegenerados = 0;
+  let triangulosComGradiente = 0;
+  let arestasBorda = 0;
+  let arestasNaoManifold = 0;
+  let facetasComCorDividida = 0;
+
+  const facetas = [];
+  const arestasEntreFacetas = [];
+  const subMalhas = [];
+  const todosTriangulosMundo = [];
+
+  const matInst = new THREE.Matrix4();
+  const matFinal = new THREE.Matrix4();
+  const corInstTmp = new THREE.Color();
+
+  let malhaSeq = 0;
+
+  objeto3d.traverse((no) => {
+    if (!no.visible) return;
+    if (!no.isMesh) return;
+
+    const mats = Array.isArray(no.material) ? no.material : [no.material];
+    const grupos = no.geometry?.groups?.length ? no.geometry.groups.length : mats.length;
+    chamadasDesenho += Math.max(1, Array.isArray(no.material) ? grupos : 1);
+
+    if (no.isInstancedMesh) {
+      const count = no.count;
+      for (let idx = 0; idx < count; idx++) {
+        no.getMatrixAt(idx, matInst);
+        matFinal.multiplyMatrices(no.matrixWorld, matInst);
+        let corInst = null;
+        if (no.instanceColor) {
+          no.getColorAt(idx, corInstTmp);
+          corInst = [corInstTmp.r, corInstTmp.g, corInstTmp.b];
+        }
+        const res = extrairMalhaUnica(no, matFinal, corInst, malhaSeq++, { limites, alturaH });
+        if (!res) continue;
+        incorporarResultado(res);
+      }
+    } else {
+      const res = extrairMalhaUnica(no, no.matrixWorld, null, malhaSeq++, { limites, alturaH });
+      if (!res) return;
+      incorporarResultado(res);
+    }
+  });
+
+  function incorporarResultado(res) {
+    const offsetFaceta = facetas.length;
+    const offsetTri = todosTriangulosMundo.length;
+
+    totalTriangulos += res.triangulos.length;
+    triangulosDegenerados += res.triangulosDegenerados;
+    triangulosComGradiente += res.triangulosComGradiente;
+    arestasBorda += res.arestasBorda;
+    arestasNaoManifold += res.arestasNaoManifold;
+    facetasComCorDividida += res.facetasComCorDividida;
+
+    for (const tri of res.triangulos) {
+      todosTriangulosMundo.push(tri);
+    }
+
+    for (const f of res.facetasLocais) {
+      facetas.push({
+        indice: facetas.length,
+        malhaId: f.malhaId,
+        area: f.area,
+        normal: f.normal,
+        centro: f.centro,
+        corLinear: f.corLinear,
+        triangulos: f.triangulos.map((t) => t + offsetTri),
+        vertices: f.vertices,
+        vizinhos: [...f.vizinhos].map((v) => v + offsetFaceta),
+        corDividida: f.corDividida,
+      });
+    }
+
+    for (const ar of res.arestasFacetas) {
+      arestasEntreFacetas.push({
+        a: ar.a + offsetFaceta,
+        b: ar.b + offsetFaceta,
+        anguloGraus: ar.anguloGraus,
+      });
+    }
+
+    subMalhas.push({
+      malhaId: res.malhaId,
+      nome: res.nome,
+      vertices: res.verticesSubMalha,
+    });
+  }
+
+  // Estatísticas de ângulos entre facetas vizinhas
+  const valoresAng = arestasEntreFacetas.map((e) => e.anguloGraus);
+  const binsLim = limites.angulos.binsHistogramaGraus;
+  const histograma = [];
+  for (let i = 0; i < binsLim.length - 1; i++) {
+    const de = binsLim[i];
+    const ate = binsLim[i + 1];
+    const contagem = valoresAng.filter((a) =>
+      i === binsLim.length - 2 ? a >= de && a <= ate : a >= de && a < ate,
+    ).length;
+    histograma.push({ faixa: `${de}°–${ate}°`, de, ate, contagem });
+  }
+
+  const naFaixaProibida = valoresAng.filter(
+    (a) => a >= limites.angulos.coplanarMaxGraus && a <= limites.angulos.visivelMinGraus,
+  ).length;
+  const pctProibida = valoresAng.length > 0 ? (naFaixaProibida / valoresAng.length) * 100 : 0;
+
+  const angulos = {
+    arestasEntreFacetas: valoresAng.length,
+    medianaGraus: mediana(valoresAng),
+    minGraus: valoresAng.length ? Math.min(...valoresAng) : 0,
+    maxGraus: valoresAng.length ? Math.max(...valoresAng) : 0,
+    contagemFaixaProibida: naFaixaProibida,
+    porcentagemFaixaProibida: pctProibida,
+    histograma,
+  };
+
+  // Estatísticas de tamanhos de facetas (Regra 5: 60/30/10 + razão maior/menor)
+  const areas = facetas.map((f) => f.area).filter((a) => a > 0);
+  const areaTotal = areas.reduce((acc, a) => acc + a, 0);
+  const areaMin = areas.length ? Math.min(...areas) : 0;
+  const areaMax = areas.length ? Math.max(...areas) : 0;
+  const areaRef =
+    areas.length >= 5
+      ? percentil(areas, limites.tamanhos.percentilReferencia)
+      : areaMax;
+
+  let areaG = 0, areaM = 0, areaP = 0;
+  let qtdG = 0, qtdM = 0, qtdP = 0;
+  for (const a of areas) {
+    const frac = areaRef > 0 ? a / areaRef : 1;
+    if (frac >= limites.tamanhos.limiarGFracaoRef) {
+      areaG += a;
+      qtdG++;
+    } else if (frac >= limites.tamanhos.limiarMFracaoRef) {
+      areaM += a;
+      qtdM++;
+    } else {
+      areaP += a;
+      qtdP++;
+    }
+  }
+
+  const p05 = percentil(areas, 0.05);
+  const p95 = percentil(areas, 0.95);
+  const tamanhos = {
+    totalFacetas: facetas.length,
+    areaTotal,
+    areaMin,
+    areaMax,
+    areaRefP95: areaRef,
+    razaoMaiorMenor: areaMin > 0 ? areaMax / areaMin : 0,
+    razaoP95P05: p05 > 0 ? p95 / p05 : 0,
+    porcentagemArea: {
+      G: areaTotal > 0 ? (areaG / areaTotal) * 100 : 0,
+      M: areaTotal > 0 ? (areaM / areaTotal) * 100 : 0,
+      P: areaTotal > 0 ? (areaP / areaTotal) * 100 : 0,
+    },
+    contagemFacetas: { G: qtdG, M: qtdM, P: qtdP },
+  };
+
+  // Bounding box mundial
+  const box = new THREE.Box3().setFromObject(objeto3d);
+  const dim = new THREE.Vector3();
+  const centroMundo = new THREE.Vector3();
+  if (!box.isEmpty()) {
+    box.getSize(dim);
+    box.getCenter(centroMundo);
+  }
+
+  return {
+    triangulos: totalTriangulos,
+    triangulosDegenerados,
+    triangulosComGradiente,
+    chamadasDesenho,
+    arestasBorda,
+    arestasNaoManifold,
+    facetasComCorDividida,
+    facetas,
+    arestasEntreFacetas,
+    triangulosMundo: todosTriangulosMundo,
+    subMalhas,
+    angulos,
+    tamanhos,
+    caixaMundo: {
+      min: [box.min.x, box.min.y, box.min.z],
+      max: [box.max.x, box.max.y, box.max.z],
+      tamanho: [dim.x, dim.y, dim.z],
+      centro: [centroMundo.x, centroMundo.y, centroMundo.z],
+    },
+  };
+}
