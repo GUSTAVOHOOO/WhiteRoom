@@ -8,12 +8,14 @@ export interface OpcoesAnimacaoSplash {
 	fundo?: HTMLElement;
 	container?: HTMLElement;
 	dpr?: number;
+	pararNaMontagem?: boolean;
 }
 
 export interface AnimacaoSplash {
 	duracao: number;
 	tocar(): Promise<void>;
 	pular(): Promise<void>;
+	transferirPecas?: () => unknown;
 	destruir(): void;
 }
 

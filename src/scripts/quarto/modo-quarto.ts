@@ -1,5 +1,10 @@
 import { obterPalco } from '../palco';
-import { criarQuarto, PARAMETROS_QUARTO, type InstanciaQuarto, type PecasReaproveitadas } from './index';
+import {
+	criarQuarto,
+	PARAMETROS_QUARTO,
+	type InstanciaQuarto,
+	type PecasReaproveitadas,
+} from './index';
 import { anexarTelemetriaQuarto } from './telemetria';
 
 export interface OpcoesIniciarModoQuarto {
@@ -7,6 +12,8 @@ export interface OpcoesIniciarModoQuarto {
 	pecasReaproveitadas?: PecasReaproveitadas;
 	svgLinhas?: SVGSVGElement | null;
 	overlayEl?: HTMLElement | null;
+	reduzido?: boolean;
+	pularImediato?: boolean;
 }
 
 function lerTempoInicialUrl(): number | null {
@@ -32,8 +39,44 @@ function criarSvgHlrTemporario(): SVGSVGElement {
 	return svg;
 }
 
+function animarOpacidade(
+	el: HTMLElement,
+	de: number,
+	para: number,
+	duracaoMs: number,
+	aoFinal: () => void,
+): () => void {
+	const inicio = performance.now();
+	let cancelado = false;
+	let raf = 0;
+
+	const passo = (agora: number): void => {
+		if (cancelado) return;
+		const f = Math.min(1, Math.max(0, (agora - inicio) / Math.max(1, duracaoMs)));
+		const suave = f * f * (3 - 2 * f);
+		el.style.opacity = (de + (para - de) * suave).toFixed(4);
+		if (f < 1) {
+			raf = window.requestAnimationFrame(passo);
+		} else {
+			raf = 0;
+			aoFinal();
+		}
+	};
+
+	el.style.opacity = String(de);
+	raf = window.requestAnimationFrame(passo);
+
+	return () => {
+		cancelado = true;
+		if (raf !== 0) {
+			window.cancelAnimationFrame(raf);
+			raf = 0;
+		}
+	};
+}
+
 /**
- * Monta o Quarto em `/?quarto` (pose final parada) ou `/?quarto=entrada` (etapa c),
+ * Monta o Quarto em `/?quarto` (pose final parada) ou `/?quarto=entrada` (após a montagem da splash, sem voo),
  * carregado exclusivamente sob demanda via `import()` quando a URL pede `?quarto`.
  */
 export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
@@ -41,13 +84,36 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	const palco = obterPalco();
 	const canvas = palco.canvas;
 
+	const movimentoReduzido =
+		Boolean(opcoes.reduzido) ||
+		(typeof window.matchMedia === 'function' &&
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
 	root.classList.add('quarto-ativo');
 	canvas.style.visibility = 'visible';
 	canvas.style.opacity = '1';
 
 	const svgHlr = opcoes.svgLinhas ?? criarSvgHlrTemporario();
+	let overlayEl = opcoes.overlayEl ?? null;
+	const limparOverlaySplash = (): void => {
+		if (overlayEl) {
+			if (overlayEl.contains(svgHlr)) {
+				svgHlr.style.display = 'none';
+				svgHlr.style.opacity = '0';
+				document.body.appendChild(svgHlr);
+			}
+			root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta', 'quarto-entrada');
+			overlayEl.remove();
+			overlayEl = null;
+		}
+	};
+
 	const tempoUrl = lerTempoInicialUrl();
-	const iniciarNaPoseFinal = opcoes.modo === 'parado' && tempoUrl === null;
+
+	const pularDireto = Boolean(opcoes.pularImediato);
+	const iniciarNaPoseFinal =
+		(opcoes.modo === 'parado' && tempoUrl === null) ||
+		(opcoes.modo === 'entrada' && (movimentoReduzido || pularDireto));
 
 	let quartoAtual: InstanciaQuarto | null = criarQuarto({
 		palco,
@@ -56,15 +122,167 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		iniciarNaPoseFinal,
 	});
 
-	if (tempoUrl !== null) {
-		quartoAtual.aplicarEntrada(tempoUrl, true);
-	} else if (opcoes.modo === 'parado') {
-		quartoAtual.aplicarPoseFinal(true);
-	}
+	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';
+	let cameraMoveuEmReduzido = false;
+	let rafEntrada = 0;
+	let cancelarFade: (() => void) | null = null;
+	let pulando = false;
+	let resolverPularAtual: ((ms: number) => void) | null = null;
 
-	if (opcoes.overlayEl) {
-		root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta');
-		opcoes.overlayEl.remove();
+	const cancelarAnimacao = (): void => {
+		if (rafEntrada !== 0) {
+			window.cancelAnimationFrame(rafEntrada);
+			rafEntrada = 0;
+		}
+		if (cancelarFade) {
+			cancelarFade();
+			cancelarFade = null;
+		}
+		canvas.style.opacity = '1';
+		limparOverlaySplash();
+		if (resolverPularAtual) {
+			const r = resolverPularAtual;
+			resolverPularAtual = null;
+			r(0);
+		}
+	};
+
+	const pularAnimacao = (): Promise<number> => {
+		if (concluida) return Promise.resolve(0);
+		if (pulando) {
+			return new Promise<number>((resolve) => {
+				const prev = resolverPularAtual;
+				resolverPularAtual = (ms) => {
+					prev?.(ms);
+					resolve(ms);
+				};
+			});
+		}
+
+		pulando = true;
+		if (rafEntrada !== 0) {
+			window.cancelAnimationFrame(rafEntrada);
+			rafEntrada = 0;
+		}
+		if (cancelarFade) {
+			cancelarFade();
+			cancelarFade = null;
+		}
+
+		const inicioMs = performance.now();
+		const durTotalMs = PARAMETROS_QUARTO.duracaoPularS * 1000;
+		const metadeMs = durTotalMs * 0.5;
+
+		return new Promise<number>((resolve) => {
+			resolverPularAtual = resolve;
+			cancelarFade = animarOpacidade(canvas, 1, 0.08, metadeMs, () => {
+				limparOverlaySplash();
+				quartoAtual?.aplicarPoseFinal(true);
+				cancelarFade = animarOpacidade(canvas, 0.08, 1, metadeMs, () => {
+					cancelarFade = null;
+					pulando = false;
+					concluida = true;
+					const decorrido = Math.round(performance.now() - inicioMs);
+					const r = resolverPularAtual;
+					resolverPularAtual = null;
+					r?.(decorrido);
+				});
+			});
+		});
+	};
+
+	let toqueX = 0;
+	let toqueY = 0;
+	const onPointerDown = (ev: PointerEvent): void => {
+		toqueX = ev.clientX;
+		toqueY = ev.clientY;
+	};
+	const onPointerUp = (ev: PointerEvent): void => {
+		if (concluida) return;
+		if (Math.hypot(ev.clientX - toqueX, ev.clientY - toqueY) > 18) return;
+		void pularAnimacao();
+	};
+	const onKeyDown = (ev: KeyboardEvent): void => {
+		if (concluida) return;
+		if (ev.key === 'Escape' || ev.key === 'Enter' || ev.key === ' ') {
+			ev.preventDefault();
+			void pularAnimacao();
+		}
+	};
+
+	const removerListenersEntrada = (): void => {
+		window.removeEventListener('pointerdown', onPointerDown);
+		window.removeEventListener('pointerup', onPointerUp);
+		window.removeEventListener('keydown', onKeyDown);
+	};
+
+	if (tempoUrl !== null) {
+		limparOverlaySplash();
+		quartoAtual.aplicarEntrada(tempoUrl, true);
+		concluida = tempoUrl >= PARAMETROS_QUARTO.duracaoEntradaS - 1e-4;
+	} else if (opcoes.modo === 'parado') {
+		limparOverlaySplash();
+		quartoAtual.aplicarPoseFinal(true);
+		concluida = true;
+	} else if (movimentoReduzido || pularDireto) {
+		// Esmaecimento curto sobre o Quarto já pousado, sem movimentar a câmera
+		quartoAtual.aplicarPoseFinal(true);
+		const durMs =
+			(movimentoReduzido ? PARAMETROS_QUARTO.duracaoReduzidoS : PARAMETROS_QUARTO.duracaoPularS) *
+			1000;
+		if (overlayEl) {
+			overlayEl.style.zIndex = '9999';
+			cancelarFade = animarOpacidade(overlayEl, 1, 0, durMs, () => {
+				cancelarFade = null;
+				limparOverlaySplash();
+				concluida = true;
+			});
+		} else {
+			cancelarFade = animarOpacidade(canvas, 0, 1, durMs, () => {
+				cancelarFade = null;
+				concluida = true;
+			});
+		}
+	} else {
+		// Entrada completa do Quarto (0 → 1,5 s) logo após a montagem da splash
+		quartoAtual.aplicarEntrada(0, true);
+		window.addEventListener('pointerdown', onPointerDown, { passive: true });
+		window.addEventListener('pointerup', onPointerUp, { passive: true });
+		window.addEventListener('keydown', onKeyDown);
+
+		let tempoAcumuladoS = 0;
+		let ultimoTickMs = performance.now();
+
+		const tickEntrada = (agora: number): void => {
+			if (pulando || concluida || !quartoAtual) {
+				rafEntrada = 0;
+				return;
+			}
+			const dtS = document.hidden ? 0 : Math.min(0.05, Math.max(0, (agora - ultimoTickMs) / 1000));
+			ultimoTickMs = agora;
+			tempoAcumuladoS = Math.min(PARAMETROS_QUARTO.duracaoEntradaS, tempoAcumuladoS + dtS);
+
+			if (movimentoReduzido && tempoAcumuladoS > 0 && tempoAcumuladoS < PARAMETROS_QUARTO.duracaoEntradaS) {
+				cameraMoveuEmReduzido = true;
+			}
+
+			quartoAtual.aplicarEntrada(tempoAcumuladoS, true);
+
+			if (overlayEl && tempoAcumuladoS >= PARAMETROS_QUARTO.hlrFimS) {
+				limparOverlaySplash();
+			}
+
+			if (tempoAcumuladoS < PARAMETROS_QUARTO.duracaoEntradaS) {
+				rafEntrada = window.requestAnimationFrame(tickEntrada);
+			} else {
+				rafEntrada = 0;
+				limparOverlaySplash();
+				concluida = true;
+				removerListenersEntrada();
+			}
+		};
+
+		rafEntrada = window.requestAnimationFrame(tickEntrada);
 	}
 
 	anexarTelemetriaQuarto({
@@ -74,16 +292,15 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		},
 		obterSvgHlr: () => svgHlr,
 		obterFlagsAnimacao: () => ({
-			concluida: true,
-			movimentoReduzido:
-				typeof window.matchMedia === 'function' &&
-				window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-			cameraMoveuEmReduzido: false,
+			concluida,
+			movimentoReduzido,
+			cameraMoveuEmReduzido,
 		}),
 		cancelarAnimacao: () => {
-			// Sem animação ativa no modo parado
+			removerListenersEntrada();
+			cancelarAnimacao();
 		},
-		pularAnimacao: async () => 0,
+		pularAnimacao,
 	});
 
 	document.documentElement.dataset.quartoPronto = '1';

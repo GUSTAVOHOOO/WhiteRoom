@@ -195,6 +195,7 @@ export function criarAnimacaoControlavel(
 	const svgFinalContorno =
 		svgFinal?.querySelector<SVGPathElement>('[data-logo-camada="contorno"]') ?? null;
 	const dprFixo = opcoes?.dpr;
+	const pararNaMontagem = Boolean(opcoes?.pararNaMontagem);
 
 	const cena = criarCena(canvas, svgLinhas, { registrarNoPalco: false });
 	const { palco, camera, scene, renderer, luz, pecas, linhas } = cena;
@@ -256,6 +257,7 @@ export function criarAnimacaoControlavel(
 	};
 
 	let destruida = false;
+	let pecasTransferidas = false;
 	let emPular = false;
 	let resizeRaf = 0;
 	let ultimoHlrMs = 0;
@@ -332,7 +334,7 @@ export function criarAnimacaoControlavel(
 	};
 
 	const modoSvgEstaAtivo = (): boolean =>
-		emPular || timeline.time() >= TEMPO_TROCA_SVG_S - 1e-6;
+		!pararNaMontagem && (emPular || timeline.time() >= TEMPO_TROCA_SVG_S - 1e-6);
 
 	const aplicarCamadaSvgEFundo = (modoSvgAtivo: boolean): void => {
 		const opFundo = Math.max(0, Math.min(1, estado.fundoOpacidade));
@@ -793,7 +795,14 @@ export function criarAnimacaoControlavel(
 		TEMPO_TROCA_SVG_S,
 	);
 
-	// Garante duração exata de 3,10 s
+	// Garante duração exata de 3,10 s (ou para em 2,60 s no modo entrada do Quarto, sem voo)
+	if (pararNaMontagem) {
+		timeline.addPause(TEMPO_TROCA_SVG_S, () => {
+			renderizarQuadro(true);
+			opcoes?.onPassagemCompleta?.();
+			concluir();
+		});
+	}
 	timeline.set({}, {}, DURACAO_SPLASH_S);
 
 	const cenaPalcoSplash: CenaPalco = {
@@ -1109,6 +1118,28 @@ export function criarAnimacaoControlavel(
 			};
 		},
 
+		transferirPecas() {
+			pecasTransferidas = true;
+			pecas.w.visible = true;
+			pecas.r.visible = true;
+			pecas.quarto.visible = true;
+			pecas.w.position.copy(POSICOES_FINAIS.w);
+			pecas.r.position.copy(POSICOES_FINAIS.r);
+			pecas.quarto.position.copy(POSICOES_FINAIS.quarto);
+			pecas.w.scale.set(1, 1, 1);
+			pecas.r.scale.set(1, 1, 1);
+			pecas.quarto.scale.set(1, 1, 1);
+			if (meshRSolido) meshRSolido.visible = false;
+			if (meshRCorpo) meshRCorpo.visible = true;
+			if (meshRLamina) meshRLamina.visible = true;
+			pivoShake.position.set(0, 0, 0);
+			pivoSquash.scale.set(1, 1, 1);
+			raizCubo.position.set(0, 0, 0);
+			raizCubo.scale.set(1, 1, 1);
+			raizCubo.updateMatrixWorld(true);
+			return cena.transferirPecas();
+		},
+
 		destruir(): void {
 			if (destruida) return;
 			destruida = true;
@@ -1117,7 +1148,7 @@ export function criarAnimacaoControlavel(
 			tlPular?.kill();
 			tlPular = null;
 			timeline.kill();
-			if (palco.obterCenaAtiva() === cenaPalcoSplash) {
+			if (!pecasTransferidas && palco.obterCenaAtiva() === cenaPalcoSplash) {
 				palco.definirCena(null, { destruirAnterior: false });
 			}
 			cena.destruir();
