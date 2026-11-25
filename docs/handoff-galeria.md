@@ -24,6 +24,11 @@ Você é o **orquestrador**. Não implemente: escreva briefings, despache worker
 
 Material do dono, fora do git e das worktrees: `C:/Users/Windows 11/Documents/WhiteRoom/ideias` (caminho absoluto nos briefings).
 
+## Atualização do sexto orquestrador (2026-11-25)
+- **Feito:** as 9 worktrees da seção 1 foram apagadas (git limpo, sem junction, sem processo); as branches estão todas lá.
+- **Disparada:** A4, as cinco juntas, em `galeria-a4-juntas` (`ctx_92453a676f8f`, porta 4422, briefing `docs/gauntlet/a4/juntas.md`). Começa com a pedra da rodada 2; avise o worker por mensagem quando a rodada 3 for aceita.
+- **Pronta para disparar:** Q4, com briefing em `docs/gauntlet/q4/briefing.md` (nasce da `c8c4283`, porta 4423). Espera a memória passar de 2 GB (estava entre 1,5 e 1,8 GB com 4 workers). Depois dela, a Q5.
+
 ## Estado agora
 Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id run_3c9ec08f0a41` e `orca orchestration check --run run_3c9ec08f0a41`. Worktrees em `C:/Users/Windows 11/orca/workspaces/WhiteRoom/galeria-<nome>`.
 
