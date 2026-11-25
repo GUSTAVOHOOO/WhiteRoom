@@ -241,12 +241,22 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
 	const incluirVitrines = opcoes?.vitrines ?? !(paramsUrl?.has('vazio') ?? false);
 	const incluirFuturas = opcoes?.futuras ?? (paramsUrl?.has('futuras') ?? false);
+	let rafSubidaFuturas = 0;
 	const vitrines: ConjuntoVitrinesQuarto | null = incluirVitrines
 		? criarConjuntoVitrinesQuarto({
 				estadoLuz: luz.estado,
 				futuras: incluirFuturas,
 				aoAtualizarFuturas: () => {
-					aplicarEntrada(tempoAtual, true);
+					if (destruida || !ativada || !vitrines) return;
+					for (const tex of vitrines.obterTexturasPlaquetas()) renderer.initTexture(tex);
+					window.cancelAnimationFrame(rafSubidaFuturas);
+					const passo = (): void => {
+						rafSubidaFuturas = 0;
+						if (destruida || !ativada || !vitrines) return;
+						aplicarEntrada(tempoAtual, true);
+						if (vitrines.temSubidaTardiaAtiva()) rafSubidaFuturas = window.requestAnimationFrame(passo);
+					};
+					passo();
 				},
 			})
 		: null;
@@ -402,7 +412,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			fatorEspessura: estado.fatorEspessuraLine2,
 			suavizacaoCor: estado.suavizacaoCorLine2,
 			opacidadeRodape: opRodape,
-			mostrarPosMascara: !estado.mascaraDireitaRAtiva,
+			pesoMascaraDireitaR: estado.pesoMascaraDireitaR,
 			expansaoQuarto: estado.expansaoQuarto,
 			modoQuarto: estado.misturaMateriais,
 		});
@@ -582,8 +592,10 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		palco.aplicarTamanho(cw, ch, novoDpr);
 	};
 
-	const aplicarPoseFinal = (renderizar = true): EstadoCameraQuarto =>
-		aplicarEntrada(duracaoEntradaS, renderizar);
+	const aplicarPoseFinal = (renderizar = true): EstadoCameraQuarto => {
+		vitrines?.concluirSubidasTardias();
+		return aplicarEntrada(duracaoEntradaS, renderizar);
+	};
 
 	const definirLuz = (novoEstado: EstadoLuz, renderizar = true): void => {
 		luzExternaSobrescrita = true;
@@ -621,6 +633,10 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		if (destruida) return;
 		destruida = true;
 		cancelarPreaquecimentoPendente();
+		if (rafSubidaFuturas !== 0) {
+			window.cancelAnimationFrame(rafSubidaFuturas);
+			rafSubidaFuturas = 0;
+		}
 
 		if (palco.obterCenaAtiva() === cenaPalco) {
 			palco.definirCena(null, { destruirAnterior: false });
@@ -649,74 +665,48 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	};
 
 	if (modoPreaquecer) {
-		// Pré-aquecimento não-bloqueante: dispara compilação paralela (`KHR_parallel_shader_compile`
-		// via `compileAsync`) sem renderizar nem travar a primeira tela, devolve imediatamente as
-		// peças à splash e distribui uploads de texturas/FBO em 1 passo leve por quadro ocioso.
 		if (!palco.estaContextoPerdido()) {
 			const autoUpdAntes = renderer.shadowMap.autoUpdate;
-			const stAquec = avaliar(0, larguraAtual, alturaAtual, dprAtual);
-			sincronizarCena(stAquec, 0, 0);
-			const gl = renderer.getContext();
-			const temParalela = Boolean(gl.getExtension('KHR_parallel_shader_compile'));
-
-			const etapasOciosas: Array<() => void> = [];
+			sincronizarCena(avaliar(0, larguraAtual, alturaAtual, dprAtual), 0, 0);
+			const etapas: Array<() => void> = [];
 			if (vitrines) {
-				const texturas = vitrines.obterTexturasPlaquetas();
-				for (let i = 0; i < texturas.length; i += 2) {
-					const lote = texturas.slice(i, i + 2);
-					etapasOciosas.push(() => {
+				const texs = vitrines.obterTexturasPlaquetas();
+				for (let i = 0; i < texs.length; i += 2) {
+					const lote = texs.slice(i, i + 2);
+					etapas.push(() => {
 						for (const tex of lote) renderer.initTexture(tex);
 					});
 				}
 			}
-			etapasOciosas.push(() => {
+			etapas.push(() => {
 				texturasAquecidas = true;
 				luz.garantirAlvoMomentos(renderer);
 			});
-
-			const iniciarEtapasOciosas = (): void => {
-				let idx = 0;
+			const rodarEtapas = (): void => {
+				let i = 0;
 				const passo = (): void => {
 					rafPreaquecimento = 0;
-					if (destruida || ativada || palco.estaContextoPerdido()) return;
-					if (idx < etapasOciosas.length) {
-						etapasOciosas[idx++]();
-						if (idx < etapasOciosas.length) {
-							rafPreaquecimento = window.requestAnimationFrame(passo);
-						}
-					}
+					if (destruida || ativada || palco.estaContextoPerdido() || i >= etapas.length) return;
+					etapas[i++]();
+					if (i < etapas.length) rafPreaquecimento = window.requestAnimationFrame(passo);
 				};
 				rafPreaquecimento = window.requestAnimationFrame(passo);
 			};
-
-			if (temParalela) {
-				// `compileAsync` enfileira os shaders em threads paralelas do ANGLE sem travar o frame
-				// e resolve quando `COMPLETION_STATUS_KHR` terminar; depois sobe texturas em lotes leves.
-				void Promise.all([
-					renderer.compileAsync(scene, camera),
-					luz.compilarMomentosAsync(renderer),
-				]).then(() => {
-					if (!destruida && !ativada) iniciarEtapasOciosas();
+			if (renderer.getContext().getExtension('KHR_parallel_shader_compile')) {
+				void Promise.all([renderer.compileAsync(scene, camera), luz.compilarMomentosAsync(renderer)]).then(() => {
+					if (!destruida && !ativada) rodarEtapas();
 				});
 			} else {
-				// Fallback sem compilação paralela: 1 grupo/programa por quadro ocioso durante a splash
-				// reutilizando a geometria do piso para aquecer o shader de parede sem tocar em `pecas`.
-				const meshMiniParede = new THREE.Mesh(geomQuarto.meshPiso.geometry, matW);
 				const cenaMini = new THREE.Scene();
-				cenaMini.add(meshMiniParede);
+				cenaMini.add(new THREE.Mesh(geomQuarto.meshPiso.geometry, matW));
 				const alvos: THREE.Object3D[] = [cenaMini, geomQuarto.meshPiso, linhas3d.grupo];
 				if (vitrines) alvos.push(vitrines.grupo);
-				etapasOciosas.unshift(
-					...alvos.map((alvo) => () => {
-						renderer.compile(alvo, camera, scene);
-					}),
-					() => {
-						void luz.compilarMomentosAsync(renderer);
-					},
+				etapas.unshift(
+					...alvos.map((a) => () => renderer.compile(a, camera, scene)),
+					() => void luz.compilarMomentosAsync(renderer),
 				);
-				iniciarEtapasOciosas();
+				rodarEtapas();
 			}
-
 			renderer.shadowMap.autoUpdate = autoUpdAntes;
 		}
 		for (const [mesh, matOrig] of origMateriais.entries()) {

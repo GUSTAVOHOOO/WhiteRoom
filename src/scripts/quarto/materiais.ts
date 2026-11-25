@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { CORES, RAZAO_PROJECAO_Y_SOBRE_X } from '../splash/cena/constantes';
-import { GLSL_MASCARA_DIREITA_R_ORTO } from '../splash/cena/materiais';
+import {
+	GLSL_AMOSTRA_SOMBRA_SPLASH,
+	GLSL_MASCARA_DIREITA_R_ORTO,
+} from '../splash/cena/materiais';
 import type { EstadoLuz, ParametrosSombraQuarto } from './luz';
 import {
 	BORDA_INTERNA,
@@ -150,34 +153,6 @@ bool wrEstaADireitaDoRNaTela(vec3 worldPos, vec3 camPos, float escalaR, float ra
 	return resultado;
 }
 `}`;
-
-const GLSL_AMOSTRA_SOMBRA_SPLASH = /* glsl */ `
-float wrAmostrarSombraSplash8x() {
-	float wrEmSombra = 0.0;
-	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-		if ( receiveShadow ) {
-			vec4 wrSc = vDirectionalShadowCoord[ 0 ];
-			vec3 wrDdx = dFdx( wrSc.xyz );
-			vec3 wrDdy = dFdy( wrSc.xyz );
-			vec2 wrSmSize = directionalLightShadows[ 0 ].shadowMapSize;
-			float wrSmInt = directionalLightShadows[ 0 ].shadowIntensity;
-			float wrSmBias = directionalLightShadows[ 0 ].shadowBias;
-			float wrSmRad = directionalLightShadows[ 0 ].shadowRadius;
-			float wrSom = 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.0625 + wrDdy * -0.1875, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.0625 + wrDdy *  0.1875, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.3125 + wrDdy *  0.0625, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.1875 + wrDdy * -0.3125, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.3125 + wrDdy *  0.3125, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.4375 + wrDdy * -0.0625, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.1875 + wrDdy *  0.4375, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.4375 + wrDdy * -0.4375, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrEmSombra = wrSom * 0.125;
-		}
-	#endif
-	return wrEmSombra;
-}
-`;
 
 export const GLSL_UNIFORMES_LUZ = /* glsl */ `
 uniform vec3 uDirLuz;
@@ -572,7 +547,7 @@ float wrAmostrarSombraQuartoComMaciez(vec3 N, vec3 L, vec3 shadowParams, float m
 }
 `;
 
-export const GLSL_LUZ_E_PCSS_QUARTO = `${GLSL_LUZ_BASE_QUARTO}\n${GLSL_PCSS_QUARTO}`;
+const GLSL_LUZ_E_PCSS_QUARTO = `${GLSL_LUZ_BASE_QUARTO}\n${GLSL_PCSS_QUARTO}`;
 
 export function criarMaterialParedeQuarto(
 	opcoes: OpcoesMaterialParedeQuarto,

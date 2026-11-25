@@ -32,7 +32,7 @@ export interface Linhas3DQuarto {
 		fatorEspessura: number;
 		suavizacaoCor: number;
 		opacidadeRodape: number;
-		mostrarPosMascara: boolean;
+		pesoMascaraDireitaR: number;
 		expansaoQuarto: number;
 		modoQuarto: number;
 	}) => void;
@@ -507,6 +507,12 @@ function calcularAtributosSegmentos(
 	return segInfo;
 }
 
+function substituirOuFalhar(fonte: string, padrao: string | RegExp, troca: string, id: string): string {
+	const r = fonte.replace(padrao, troca);
+	if (r === fonte) throw new Error(`LineMaterial: ancora ${id}`);
+	return r;
+}
+
 function criarCamadaLine2(
 	nome: string,
 	seg: ConjuntoSegmentos,
@@ -560,16 +566,14 @@ function criarCamadaLine2(
 	mat.customProgramCacheKey = () => (comMascaraDireitaR ? 'wr-line2-aa-fd-v3' : 'wr-line2-aa-v3');
 	mat.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, uniformesAA);
-		shader.vertexShader = shader.vertexShader
-			.replace(
-				'uniform float linewidth;',
-				comMascaraDireitaR
-					? 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;\nuniform vec3 uInvEscala2;\nattribute vec2 aSegInfo;\nattribute vec3 aNorm1;\nattribute vec3 aNorm2;\nvarying float vWrCapRedondo;\nvarying vec3 vWrWorldPos;'
-					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;\nuniform vec3 uInvEscala2;\nattribute vec2 aSegInfo;\nattribute vec3 aNorm1;\nattribute vec3 aNorm2;\nvarying float vWrCapRedondo;',
-			)
-			.replace(
-				/vec4 clipStart\s*=\s*projectionMatrix\s*\*\s*start;/,
-				/* glsl */ `vWrCapRedondo = aSegInfo.y;
+		const vsHead =
+			'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;\nuniform vec3 uInvEscala2;\nattribute vec2 aSegInfo;\nattribute vec3 aNorm1;\nattribute vec3 aNorm2;\nvarying float vWrCapRedondo;' +
+			(comMascaraDireitaR ? '\nvarying vec3 vWrWorldPos;' : '');
+		let vs = substituirOuFalhar(shader.vertexShader, 'uniform float linewidth;', vsHead, 'vs0');
+		vs = substituirOuFalhar(
+			vs,
+			/vec4 clipStart\s*=\s*projectionMatrix\s*\*\s*start;/,
+			/* glsl */ `vWrCapRedondo = aSegInfo.y;
 			bool wrCularCostas = false;
 			vec3 wrN1Loc = aNorm1 * uInvEscala2;
 			if ( dot( wrN1Loc, wrN1Loc ) > 0.01 ) {
@@ -588,36 +592,39 @@ function criarCamadaLine2(
 				if ( wrLenE > 0.05 ) end.xyz += ( -end.xyz / wrLenE ) * min( wrBiasEfetivo, wrLenE * 0.15 );
 			}
 			vec4 clipStart = projectionMatrix * start;`,
-			)
-			.replace(
-				/offset\s*\*=\s*linewidth;/,
-				'offset *= ( linewidth + 2.0 * uAaPadPx );',
-			)
-			.replace(
-				/gl_Position\s*=\s*clip;/,
-				comMascaraDireitaR
-					? /* glsl */ `vec3 wrWStart = ( modelMatrix * vec4( instanceStart, 1.0 ) ).xyz;
-				vec3 wrWEnd = ( modelMatrix * vec4( instanceEnd, 1.0 ) ).xyz;
-				vWrWorldPos = ( position.y < 0.5 ) ? wrWStart : wrWEnd;
-				gl_Position = wrCularCostas ? vec4( 2.0, 2.0, 2.0, 1.0 ) : clip;`
-					: 'gl_Position = wrCularCostas ? vec4( 2.0, 2.0, 2.0, 1.0 ) : clip;',
-			);
-		shader.fragmentShader = shader.fragmentShader
-			.replace(
-				'uniform float linewidth;',
-				comMascaraDireitaR
-					? `uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uDpr;\nuniform float uMascaraDireitaR;\nuniform float uEscalaR;\nuniform float uRazaoProjYX;\nvarying float vWrCapRedondo;\nvarying vec3 vWrWorldPos;\n${GLSL_MASCARA_DIREITA_R}`
-					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uDpr;\nvarying float vWrCapRedondo;',
-			)
-			.replace(
-				/#ifdef USE_ALPHA_TO_COVERAGE\s*(?:\/\/[^\n]*\n\s*)?float a\s*=\s*vUv\.x;[\s\S]*?#endif/,
-				/* glsl */ `				${comMascaraDireitaR ? 'if ( uMascaraDireitaR > 0.5 && wrEstaADireitaDoRNaTela( vWrWorldPos, cameraPosition, uEscalaR, uRazaoProjYX ) ) discard;\n\t\t\t\t' : ''}if ( uAaPadPx > 0.001 ) {
+			'vs1',
+		);
+		vs = substituirOuFalhar(
+			vs,
+			/offset\s*\*=\s*linewidth;/,
+			'offset *= ( linewidth + 2.0 * uAaPadPx );',
+			'vs2',
+		);
+		const glPos = 'gl_Position = wrCularCostas ? vec4( 2.0, 2.0, 2.0, 1.0 ) : clip;';
+		vs = substituirOuFalhar(
+			vs,
+			/gl_Position\s*=\s*clip;/,
+			comMascaraDireitaR
+				? /* glsl */ `vWrWorldPos = ( modelMatrix * vec4( ( position.y < 0.5 ) ? instanceStart : instanceEnd, 1.0 ) ).xyz;\n${glPos}`
+				: glPos,
+			'vs3',
+		);
+		shader.vertexShader = vs;
+
+		const fsHead =
+			'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uDpr;\nvarying float vWrCapRedondo;' +
+			(comMascaraDireitaR
+				? `\nuniform float uMascaraDireitaR;\nuniform float uEscalaR;\nuniform float uRazaoProjYX;\nvarying vec3 vWrWorldPos;\n${GLSL_MASCARA_DIREITA_R}`
+				: '');
+		let fs = substituirOuFalhar(shader.fragmentShader, 'uniform float linewidth;', fsHead, 'fs0');
+		fs = substituirOuFalhar(
+			fs,
+			/#ifdef USE_ALPHA_TO_COVERAGE\s*(?:\/\/[^\n]*\n\s*)?float a\s*=\s*vUv\.x;[\s\S]*?#endif/,
+			/* glsl */ `				${comMascaraDireitaR ? 'if ( uMascaraDireitaR > 0.001 && wrEstaADireitaDoRNaTela( vWrWorldPos, cameraPosition, uEscalaR, uRazaoProjYX ) ) { if ( uMascaraDireitaR >= 0.999 ) discard; alpha *= ( 1.0 - uMascaraDireitaR ); }\n\t\t\t\t' : ''}if ( uAaPadPx > 0.001 ) {
 					float wrHalfW = linewidth * 0.5;
 					float wrRaioQuad = wrHalfW + uAaPadPx;
 					float wrAx = abs( vUv.x ) * wrRaioQuad;
 					float wrAy = max( 0.0, abs( vUv.y ) - 1.0 ) * wrRaioQuad;
-					// Largura de filtro isotrópica simétrica ao redor de wrHalfW: acompanha o encolhimento de uAaPadPx
-					// na entrega ao MSAA (tQ ∈ 0,48..0,55 s) mantendo a espessura integrada exata sem degrau.
 					float wrDpr = max( uDpr, 1.0 );
 					float wrFw = min( 1.0 / wrDpr, 1.6 * uAaPadPx );
 					float wrDistPx = length( vec2( wrAx, wrAy ) );
@@ -626,8 +633,6 @@ function criarCamadaLine2(
 					if ( vWrCapRedondo > 0.5 ) {
 						wrCob = wrCobRedondo;
 					} else {
-						// Topo seco (butt cap, idêntico ao SVG HLR da splash) nos segmentos retos até t ≈ 0,51 s,
-						// arredondando de forma contínua até 0,55 s antes de entregar ao MSAA + stencil.
 						float wrCobX = 1.0 - smoothstep( wrHalfW - 0.5 * wrFw, wrHalfW + 0.5 * wrFw, wrAx );
 						float wrCobY = ( wrAy <= 0.0 ) ? 1.0 : ( 1.0 - smoothstep( 0.0, 0.35 * wrFw, wrAy ) );
 						float wrMisturaCap = clamp( 1.0 - ( uAaPadPx * wrDpr ) / 0.75, 0.0, 1.0 );
@@ -641,7 +646,9 @@ function criarCamadaLine2(
 					float len2 = a * a + b * b;
 					if ( len2 > 1.0 ) discard;
 				}`,
-			);
+			'fs1',
+		);
+		shader.fragmentShader = fs;
 	};
 
 	const obj = new LineSegments2(geom, mat);
@@ -1347,7 +1354,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		fatorEspessura,
 		suavizacaoCor,
 		opacidadeRodape,
-		mostrarPosMascara,
+		pesoMascaraDireitaR,
 		expansaoQuarto,
 		modoQuarto,
 	}) => {
@@ -1418,7 +1425,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			m.mesh.visible = mostrarMiter;
 		}
 
-		camFD.uniformesAA.uMascaraDireitaR.value = mostrarPosMascara ? 0 : 1;
+		camFD.uniformesAA.uMascaraDireitaR.value = pesoMascaraDireitaR;
 		camFD.uniformesAA.uEscalaR.value = 1 + expansaoQuarto;
 
 		camRodape.mat.linewidth = espQuarto;

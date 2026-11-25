@@ -56,6 +56,8 @@ export interface ConjuntoVitrinesQuarto {
 		aposCompilar?: () => void,
 	) => void;
 	obterTexturasPlaquetas: () => THREE.Texture[];
+	temSubidaTardiaAtiva: () => boolean;
+	concluirSubidasTardias: () => void;
 	atualizarEntrada: (opts: {
 		t: number;
 		expansaoQuarto: number;
@@ -177,21 +179,25 @@ export function criarConjuntoVitrinesQuarto(
 	};
 
 	let carregamentoFuturas: Promise<void> = Promise.resolve();
+	let ultimoTEntrada = 0;
+	const subidaTardia = new Map<IdObra, number>();
+
 	const dispararCarregamentoFuturas = (): Promise<void> => {
 		if (miniMundosFuturosProntos()) {
 			for (const pos of COMPOSICAO_C) {
-				if (MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) {
-					garantirInstancia(pos);
-				}
+				if (MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) garantirInstancia(pos);
 			}
 			return Promise.resolve();
 		}
 		carregamentoFuturas = carregarMiniMundosFuturos().then(() => {
 			if (!futurasAtivas) return;
+			const tardia = ultimoTEntrada >= 0.5;
+			let ord = 0;
 			for (const pos of COMPOSICAO_C) {
-				if (MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) {
-					garantirInstancia(pos);
-				}
+				if (!MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) continue;
+				const nova = !instancias[pos.obraId];
+				garantirInstancia(pos);
+				if (tardia && nova) subidaTardia.set(pos.obraId, performance.now() + ord++ * 240);
 			}
 			ultimaAssinaturaSombra = '';
 			opcoes.aoAtualizarFuturas?.();
@@ -353,9 +359,16 @@ export function criarConjuntoVitrinesQuarto(
 			// primeiro o pedestal e a base branca cruzam o piso; somente após a base estar visível
 			// acima do chão o Mini-mundo e a redoma de vidro emergem a partir do topo da base branca
 			// (nunca furando o piso sólido antes da base).
+			ultimoTEntrada = opts.t;
 			const [tIni, tFim] = JANELAS_SOBEM[item.obraId];
-			const uSubida =
+			let uSubida =
 				opts.t <= tIni ? 0 : Math.min(1, (opts.t - tIni) / Math.max(1e-4, tFim - tIni));
+			const iniTardia = subidaTardia.get(item.obraId);
+			if (iniTardia !== undefined) {
+				const uT = Math.max(0, Math.min(1, (performance.now() - iniTardia) / 460));
+				uSubida = Math.min(uSubida, uT);
+				if (uT >= 1) subidaTardia.delete(item.obraId);
+			}
 			const pBase = smootherstep(Math.min(1, uSubida / 0.62));
 			const elevacaoBaseM = -(1 - pBase) * (inst.alturaBaseTotalM + 0.012);
 			const pTopo = smootherstep(Math.max(0, (uSubida - 0.28) / 0.72));
@@ -485,7 +498,13 @@ export function criarConjuntoVitrinesQuarto(
 			direcaoSol,
 		});
 
+	const temSubidaTardiaAtiva = (): boolean => subidaTardia.size > 0;
+	const concluirSubidasTardias = (): void => {
+		subidaTardia.clear();
+	};
+
 	const destruir = (): void => {
+		concluirSubidasTardias();
 		for (const pos of COMPOSICAO_C) {
 			const inst = instancias[pos.obraId];
 			if (inst) {
@@ -513,6 +532,8 @@ export function criarConjuntoVitrinesQuarto(
 		obterLuzVitrines: () => clonarEstadoLuzVitrines(estadoLuzVitrines),
 		aquecerShaders,
 		obterTexturasPlaquetas,
+		temSubidaTardiaAtiva,
+		concluirSubidasTardias,
 		atualizarEntrada,
 		destruir,
 	};

@@ -168,6 +168,18 @@ function minificarGlslEmCodigo(codigo) {
 	return out;
 }
 
+/** @type {ReadonlyArray<{ rotulo: string; padrao: RegExp; minOcorrencias?: number }>} */
+const ANCORAS_LINE_MATERIAL = [
+	{ rotulo: 'uniform float linewidth;', padrao: /uniform float linewidth;/g, minOcorrencias: 2 },
+	{ rotulo: 'vec4 clipStart = projectionMatrix * start;', padrao: /vec4 clipStart\s*=\s*projectionMatrix\s*\*\s*start;/ },
+	{ rotulo: 'offset *= linewidth;', padrao: /offset\s*\*=\s*linewidth;/ },
+	{ rotulo: 'gl_Position = clip;', padrao: /gl_Position\s*=\s*clip;/ },
+	{
+		rotulo: '#ifdef USE_ALPHA_TO_COVERAGE ... #endif',
+		padrao: /#ifdef USE_ALPHA_TO_COVERAGE\s*(?:\/\/[^\n]*\n\s*)?float a\s*=\s*vUv\.x;[\s\S]*?#endif/,
+	},
+];
+
 /** @returns {import('vite').Plugin} */
 function pluginMinificarGlsl() {
 	return {
@@ -178,8 +190,23 @@ function pluginMinificarGlsl() {
 			const ehLineMaterial = /three[/\\]examples[/\\]jsm[/\\]lines[/\\]LineMaterial\.js$/.test(id);
 			if (id.includes('node_modules') && !ehLineMaterial) return null;
 			if (!/\.[cm]?[jt]sx?$/.test(id)) return null;
-			if (!code.includes('glsl')) return null;
+			if (!code.includes('glsl') && !ehLineMaterial) return null;
 			const transformado = minificarGlslEmCodigo(code);
+			if (ehLineMaterial) {
+				const codigoFinal = transformado ?? code;
+				for (const { rotulo, padrao, minOcorrencias = 1 } of ANCORAS_LINE_MATERIAL) {
+					const encontrados = padrao.global
+						? (codigoFinal.match(padrao)?.length ?? 0)
+						: padrao.test(codigoFinal)
+							? 1
+							: 0;
+					if (encontrados < minOcorrencias) {
+						throw new Error(
+							`[whiteroom] Âncora esperada ausente no LineMaterial do Three.js (${rotulo}).`,
+						);
+					}
+				}
+			}
 			if (!transformado) return null;
 			return { code: transformado, map: null };
 		},

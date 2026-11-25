@@ -82,6 +82,34 @@ bool wrEstaADireitaDoR(vec3 localPos, float razaoProjYX) {
 }
 `;
 
+export const GLSL_AMOSTRA_SOMBRA_SPLASH = /* glsl */ `
+float wrAmostrarSombraSplash8x() {
+	float wrEmSombra = 0.0;
+	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+		if ( receiveShadow ) {
+			vec4 wrSc = vDirectionalShadowCoord[ 0 ];
+			vec3 wrDdx = dFdx( wrSc.xyz );
+			vec3 wrDdy = dFdy( wrSc.xyz );
+			vec2 wrSmSize = directionalLightShadows[ 0 ].shadowMapSize;
+			float wrSmInt = directionalLightShadows[ 0 ].shadowIntensity;
+			float wrSmBias = directionalLightShadows[ 0 ].shadowBias;
+			float wrSmRad = directionalLightShadows[ 0 ].shadowRadius;
+			float wrSom = 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.0625 + wrDdy * -0.1875, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.0625 + wrDdy *  0.1875, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.3125 + wrDdy *  0.0625, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.1875 + wrDdy * -0.3125, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.3125 + wrDdy *  0.3125, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.4375 + wrDdy * -0.0625, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.1875 + wrDdy *  0.4375, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.4375 + wrDdy * -0.4375, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrEmSombra = wrSom * 0.125;
+		}
+	#endif
+	return wrEmSombra;
+}
+`;
+
 /**
  * Material técnico chapado por direção de face com sombra dura em dois tons:
  * - Face externa (W #171717 / R #CD9016): chapada, sem sombra.
@@ -166,6 +194,10 @@ export function criarMaterialChapado(opcoes: OpcoesMaterialChapado): THREE.MeshL
 				varying vec3 vWrWorldNormal;
 				${GLSL_MASCARA_DIREITA_R_ORTO}
 				`,
+			)
+			.replace(
+				'#include <shadowmap_pars_fragment>',
+				`#include <shadowmap_pars_fragment>\n${GLSL_AMOSTRA_SOMBRA_SPLASH}`,
 			)
 			.replace(
 				'#include <opaque_fragment>',
@@ -260,30 +292,7 @@ export function criarMaterialChapado(opcoes: OpcoesMaterialChapado): THREE.MeshL
 					bool wrIgnorar = ( uIgnoraSombraInternaX > 0.5 && wrNLocal.x > 0.85 );
 
 					if ( !wrIgnorar ) {
-						#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-							if ( receiveShadow ) {
-								// Superamostragem 8x em subpixel de tela (padrao MSAA 8x em [-0.4375, +0.4375] px)
-								// sobre o BasicShadowMap 4096^2: mantem sombra dura em dois tons sem borrao
-								// e aplica antialiasing exato de 1 pixel fisico nas bordas diagonais da sombra.
-								vec4 wrSc = vDirectionalShadowCoord[ 0 ];
-								vec3 wrDdx = dFdx( wrSc.xyz );
-								vec3 wrDdy = dFdy( wrSc.xyz );
-								vec2 wrSmSize = directionalLightShadows[ 0 ].shadowMapSize;
-								float wrSmInt = directionalLightShadows[ 0 ].shadowIntensity;
-								float wrSmBias = directionalLightShadows[ 0 ].shadowBias;
-								float wrSmRad = directionalLightShadows[ 0 ].shadowRadius;
-								float wrSom = 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.0625 + wrDdy * -0.1875, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.0625 + wrDdy *  0.1875, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.3125 + wrDdy *  0.0625, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.1875 + wrDdy * -0.3125, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.3125 + wrDdy *  0.3125, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.4375 + wrDdy * -0.0625, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.1875 + wrDdy *  0.4375, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.4375 + wrDdy * -0.4375, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrEmSombra = wrSom * 0.125;
-							}
-						#endif
+						wrEmSombra = wrAmostrarSombraSplash8x();
 
 						// Faces voltadas para baixo (sob W, sob perna do R)
 						// ou contra a luz direcional (ombreira esquerda da janela, entalhe esquerdo do W)
