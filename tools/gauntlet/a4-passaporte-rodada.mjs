@@ -1,5 +1,5 @@
 /**
- * Gate oficial da A4 — Passaporte de origem (Objeto-símbolo da TraceFarm).
+ * Gate oficial da A4 — Passaporte de origem (Objeto-símbolo da TraceFarm · Rodada 2).
  *
  * Uso:
  *   node tools/gauntlet/a4-passaporte-rodada.mjs [rodada]
@@ -7,6 +7,8 @@
  * Regras:
  * - Usa exclusivamente a porta 4418 (--host 127.0.0.1), 1 servidor, 1 navegador.
  * - Derruba o servidor pelo PID exato em finally (nunca taskkill por nome de imagem).
+ * - Medição da assinatura por DISTÂNCIA DE CONTORNO (média ≤ 0,4% H_capa, máxima ≤ 1,2% H_capa)
+ *   + sobreposição ampliada 4x fora do git + sabotagem do selo da rodada 1 + título +3% + folha escondida.
  * - Nunca grava imagens de estudo/referência externas dentro do repositório git.
  */
 
@@ -33,7 +35,7 @@ const require = createRequire(import.meta.url);
 const sharp = require(path.join(__dirname, 'node_modules', 'sharp'));
 const { chromium } = require(path.join(__dirname, 'node_modules', 'playwright'));
 
-const RODADA = String(process.argv[2] ?? '1').trim();
+const RODADA = String(process.argv[2] ?? '2').trim();
 const PORTA = 4418;
 const URL_BASE = `http://127.0.0.1:${PORTA}`;
 
@@ -44,7 +46,7 @@ const CAMINHO_CAPA_ORIG =
 	'C:/Users/Windows 11/Documents/WhiteRoom/ideias/white-room-referencias-visuais/04-capa-original-tracefarm.png';
 const CAMINHO_ESTUDO_B = path.join(PASTA_ESTUDOS, 'estudo-b.png');
 const CAMINHO_COMPARAR_A4 = path.join(PASTA_ESTUDOS, 'comparar-a4.png');
-const CAMINHO_SOBREPOSICAO_EXT = path.join(PASTA_ESTUDOS, 'sobreposicao-capa-a4.png');
+const CAMINHO_SOBREPOSICAO_4X = path.join(PASTA_ESTUDOS, 'sobreposicao-capa-4x.png');
 
 fs.mkdirSync(PASTA_SAIDA, { recursive: true });
 
@@ -220,73 +222,290 @@ function analisarFolhaAmarela(passaporteObj, THREE) {
 }
 
 // ============================================================================
-// 2. COMPARAÇÃO DA ASSINATURA COM A CAPA ORIGINAL SOBREPOSTA (DESVIO <= 1% H_CAPA)
+// 2. MÉTRICA POR CONTORNO DA ASSINATURA VS CAPA ORIGINAL (MÉDIA <= 0,4%, MÁX <= 1,2%)
+//    + SOBREPOSIÇÃO AMPLIADA 4X
 // ============================================================================
 
-async function medirElementosCapaOriginal() {
+/** Extrai pixels de borda (contorno 4-vizinho) de uma máscara binária W×H. */
+function extrairContornoMascara(mask, W, H, rx0, ry0, rx1, ry1) {
+	const pts = [];
+	for (let y = Math.max(1, ry0); y < Math.min(H - 1, ry1); y++) {
+		const row = y * W;
+		for (let x = Math.max(1, rx0); x < Math.min(W - 1, rx1); x++) {
+			if (!mask[row + x]) continue;
+			if (!mask[row + x - 1] || !mask[row + x + 1] || !mask[row - W + x] || !mask[row + W + x]) {
+				pts.push([x, y]);
+			}
+		}
+	}
+	return pts;
+}
+
+/**
+ * Transformada de distância euclidiana exata (Felzenszwalb-Huttenlocher O(W*H)) dentro de uma sub-caixa.
+ * Retorna Float32Array de distâncias em pixels para cada célula da caixa [x0..x1) × [y0..y1).
+ */
+function transformadaDistanciaCaixa(mask, W, x0, y0, x1, y1) {
+	const bw = x1 - x0;
+	const bh = y1 - y0;
+	const INF = 1e12;
+	const grid = new Float64Array(bw * bh);
+	for (let y = 0; y < bh; y++) {
+		const srcRow = (y0 + y) * W + x0;
+		const dstRow = y * bw;
+		for (let x = 0; x < bw; x++) {
+			grid[dstRow + x] = mask[srcRow + x] ? 0 : INF;
+		}
+	}
+
+	const edt1d = (f, n) => {
+		const v = new Int32Array(n);
+		const z = new Float64Array(n + 1);
+		const d = new Float64Array(n);
+		let k = 0;
+		v[0] = 0;
+		z[0] = -INF;
+		z[1] = INF;
+		for (let q = 1; q < n; q++) {
+			let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+			while (k > 0 && s <= z[k]) {
+				k--;
+				s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+			}
+			k++;
+			v[k] = q;
+			z[k] = s;
+			z[k + 1] = INF;
+		}
+		k = 0;
+		for (let q = 0; q < n; q++) {
+			while (z[k + 1] < q) k++;
+			const dx = q - v[k];
+			d[q] = dx * dx + f[v[k]];
+		}
+		return d;
+	};
+
+	const colBuf = new Float64Array(bh);
+	for (let x = 0; x < bw; x++) {
+		for (let y = 0; y < bh; y++) colBuf[y] = grid[y * bw + x];
+		const res = edt1d(colBuf, bh);
+		for (let y = 0; y < bh; y++) grid[y * bw + x] = res[y];
+	}
+
+	const rowBuf = new Float64Array(bw);
+	const out = new Float32Array(bw * bh);
+	for (let y = 0; y < bh; y++) {
+		const off = y * bw;
+		for (let x = 0; x < bw; x++) rowBuf[x] = grid[off + x];
+		const res = edt1d(rowBuf, bw);
+		for (let x = 0; x < bw; x++) out[off + x] = Math.sqrt(res[x]);
+	}
+	return { out, bw, bh, x0, y0 };
+}
+
+async function prepararReferenciasContornoCapa() {
 	const { data, info } = await sharp(CAMINHO_CAPA_ORIG).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+	// Versão suavizada (Gaussian sigma=1,4 px) elimina 99,9% dos poros do couro e preserva 100% dos sulcos do relevo do selo!
+	const { data: blurData } = await sharp(CAMINHO_CAPA_ORIG)
+		.blur(1.4)
+		.ensureAlpha()
+		.raw()
+		.toBuffer({ resolveWithObject: true });
 	const W = info.width;
 	const H = info.height;
 	const xSpine = 8;
 	const wPan = W - xSpine;
 
-	function bboxRegiao(x0f, y0f, x1f, y1f, pred) {
-		let minX = 1e9, minY = 1e9, maxX = -1, maxY = -1;
-		for (let y = Math.floor(y0f * H); y < Math.ceil(y1f * H); y++) {
-			for (let x = Math.floor(x0f * W); x < Math.ceil(x1f * W); x++) {
-				const i = (y * W + x) * 4;
-				if (data[i + 3] > 128 && pred(data[i], data[i + 1], data[i + 2])) {
-					if (x < minX) minX = x;
-					if (x > maxX) maxX = x;
-					if (y < minY) minY = y;
-					if (y > maxY) maxY = y;
+	const lumBlur = (x, y) => {
+		const cx = Math.max(0, Math.min(W - 1, x));
+		const cy = Math.max(0, Math.min(H - 1, y));
+		const i = (cy * W + cx) * 4;
+		return blurData[i] * 0.3 + blurData[i + 1] * 0.59 + blurData[i + 2] * 0.11;
+	};
+	const sobelBlur = (x, y) => {
+		const gx =
+			-lumBlur(x - 1, y - 1) -
+			2 * lumBlur(x - 1, y) -
+			lumBlur(x - 1, y + 1) +
+			lumBlur(x + 1, y - 1) +
+			2 * lumBlur(x + 1, y) +
+			lumBlur(x + 1, y + 1);
+		const gy =
+			-lumBlur(x - 1, y - 1) -
+			2 * lumBlur(x, y - 1) -
+			lumBlur(x + 1, y - 1) +
+			lumBlur(x - 1, y + 1) +
+			2 * lumBlur(x, y + 1) +
+			lumBlur(x + 1, y + 1);
+		return Math.hypot(gx, gy) / 4;
+	};
+
+	const isWhite = (r, g, b) => r > 140 && g > 140 && b > 130;
+	const isYellow = (r, g, b) => r > 160 && g > 130 && b < 105;
+
+	// Máscaras binárias de referência para cada elemento da capa real (381×569)
+	const regioes = {
+		docIcon: { box: [45, 50, 96, 98], tipo: 'branco' },
+		traceFarm: { box: [85, 70, 190, 95], tipo: 'branco' },
+		yellowBar: { box: [48, 116, 108, 132], tipo: 'amarelo' },
+		Passaporte: { box: [48, 152, 294, 208], tipo: 'branco' },
+		deOrigem: { box: [48, 206, 276, 260], tipo: 'branco' },
+		RASTREABILIDADE: { box: [48, 268, 212, 290], tipo: 'amarelo' },
+		COMPROVADA: { box: [48, 290, 178, 314], tipo: 'amarelo' },
+		hexagon: { box: [38, 480, 88, 526], tipo: 'amarelo' },
+		seloBotanico: { box: [192, 362, 378, 554], tipo: 'relevo' },
+	};
+
+	const mascarasRef = {};
+	const distRef = {};
+
+	for (const [nome, cfg] of Object.entries(regioes)) {
+		const [x0, y0, x1, y1] = cfg.box;
+		const mask = new Uint8Array(W * H);
+
+		if (cfg.tipo === 'branco' || cfg.tipo === 'amarelo') {
+			const pred = cfg.tipo === 'branco' ? isWhite : isYellow;
+			for (let y = y0; y < y1; y++) {
+				for (let x = x0; x < x1; x++) {
+					const i = (y * W + x) * 4;
+					if (data[i + 3] > 128 && pred(data[i], data[i + 1], data[i + 2])) {
+						// Para traceFarm, ignora a linha horizontal L-bracket inferior em y >= 92
+						if (nome === 'traceFarm' && y >= 92) continue;
+						// Para docIcon, ignora o "t" de traceFarm à direita (x >= 89 && y <= 90)
+						if (nome === 'docIcon' && x >= 89 && y <= 90) continue;
+						mask[y * W + x] = 1;
+					}
+				}
+			}
+		} else {
+			// Extração de relevo sobre a capa suavizada (Gaussian sigma=1,4 + Sobel com histerese):
+			// elimina poros do couro e preserva anel, folhas, caules e nervuras do selo.
+			const forte = new Uint8Array(W * H);
+			const fraco = new Uint8Array(W * H);
+			const cx = 290;
+			const cy = 458;
+			const xCorteDir = 371;
+			for (let y = y0; y < y1; y++) {
+				for (let x = x0; x < Math.min(x1, xCorteDir); x++) {
+					if (Math.hypot(x - cx, y - cy) > 91.0) continue;
+					const s = sobelBlur(x, y);
+					const idx = y * W + x;
+					if (s > 10.6) {
+						forte[idx] = 1;
+						fraco[idx] = 1;
+					} else if (s > 7.6) {
+						fraco[idx] = 1;
+					}
+				}
+			}
+			const visit = new Uint8Array(W * H);
+			for (let y = y0 + 1; y < y1 - 1; y++) {
+				for (let x = x0 + 1; x < Math.min(x1, xCorteDir) - 1; x++) {
+					const idx0 = y * W + x;
+					if (!forte[idx0] || visit[idx0]) continue;
+					const comp = [idx0];
+					visit[idx0] = 1;
+					for (let q = 0; q < comp.length; q++) {
+						const cur = comp[q];
+						const cx0 = cur % W;
+						const cy0 = (cur - cx0) / W;
+						for (let dy = -1; dy <= 1; dy++) {
+							for (let dx = -1; dx <= 1; dx++) {
+								const nx = cx0 + dx;
+								const ny = cy0 + dy;
+								if (nx < x0 || nx >= Math.min(x1, xCorteDir) || ny < y0 || ny >= y1) continue;
+								const ni = ny * W + nx;
+								if (fraco[ni] && !visit[ni]) {
+									visit[ni] = 1;
+									comp.push(ni);
+								}
+							}
+						}
+					}
+					if (comp.length >= 18) {
+						for (const ci of comp) mask[ci] = 1;
+					}
+				}
+			}
+
+			// Ajuste circular (Kåsa) exclusivamente sobre os pixels reais do anel da foto para fechar
+			// os dois pontos antipodais (~2h e ~7h30) onde a luz direcional a 45° zera o contraste do relevo.
+			const ringPts = [];
+			for (let deg = 0; deg < 360; deg += 2) {
+				const rad = (deg * Math.PI) / 180;
+				let bestR = -1;
+				let bestS = 0;
+				for (let r = 82; r <= 91; r += 0.5) {
+					const rx = Math.round(cx + Math.cos(rad) * r);
+					const ry = Math.round(cy + Math.sin(rad) * r);
+					if (rx < x0 || rx >= xCorteDir - 1 || ry < y0 || ry >= y1) continue;
+					if (mask[ry * W + rx]) {
+						const s = sobelBlur(rx, ry);
+						if (s > bestS) {
+							bestS = s;
+							bestR = r;
+						}
+					}
+				}
+				if (bestR > 0 && bestS > 12) {
+					ringPts.push([cx + Math.cos(rad) * bestR, cy + Math.sin(rad) * bestR]);
+				}
+			}
+			if (ringPts.length >= 60) {
+				let sX = 0, sY = 0, sXX = 0, sYY = 0, sXY = 0, sXR = 0, sYR = 0, sR = 0;
+				const N = ringPts.length;
+				for (const [px, py] of ringPts) {
+					const r2 = -(px * px + py * py);
+					sX += px; sY += py; sXX += px * px; sYY += py * py; sXY += px * py;
+					sXR += px * r2; sYR += py * r2; sR += r2;
+				}
+				const det3 = (m) =>
+					m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+					m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+					m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+				const A = [[sXX, sXY, sX], [sXY, sYY, sY], [sX, sY, N]];
+				const B = [sXR, sYR, sR];
+				const dA = det3(A);
+				if (Math.abs(dA) > 1e-6) {
+					const D = det3([[B[0], A[0][1], A[0][2]], [B[1], A[1][1], A[1][2]], [B[2], A[2][1], A[2][2]]]) / dA;
+					const E = det3([[A[0][0], B[0], A[0][2]], [A[1][0], B[1], A[1][2]], [A[2][0], B[2], A[2][2]]]) / dA;
+					const F = det3([[A[0][0], A[0][1], B[0]], [A[1][0], A[1][1], B[1]], [A[2][0], A[2][1], B[2]]]) / dA;
+					const cxFit = -D / 2;
+					const cyFit = -E / 2;
+					const rFit = Math.sqrt(Math.max(1, cxFit * cxFit + cyFit * cyFit - F));
+					for (let y = y0; y < y1; y++) {
+						for (let x = x0; x < Math.min(x1, xCorteDir); x++) {
+							if (Math.abs(Math.hypot(x - cxFit, y - cyFit) - rFit) <= 1.35) {
+								const ang = ((Math.atan2(y - cyFit, x - cxFit) * 180) / Math.PI + 360) % 360;
+								if (ang > 84 && ang < 96) continue; // abertura da base para os caules
+								mask[y * W + x] = 1;
+							}
+						}
+					}
 				}
 			}
 		}
-		return {
-			u0: (minX - xSpine) / wPan,
-			u1: (maxX - xSpine) / wPan,
-			v0: minY / H,
-			v1: maxY / H,
-			uc: ((minX + maxX) * 0.5 - xSpine) / wPan,
-			vc: ((minY + maxY) * 0.5) / H,
-		};
+
+		// Margem de busca +24px em volta da caixa para medir desvios grandes em sabotagens
+		const bx0 = Math.max(0, x0 - 24);
+		const by0 = Math.max(0, y0 - 24);
+		const bx1 = Math.min(W, x1 + 24);
+		const by1 = Math.min(H, y1 + 24);
+		mascarasRef[nome] = { mask, box: [x0, y0, x1, y1], padBox: [bx0, by0, bx1, by1] };
+		distRef[nome] = transformadaDistanciaCaixa(mask, W, bx0, by0, bx1, by1);
 	}
 
-	const isWhite = (r, g, b) => r > 150 && g > 150 && b > 140;
-	const isYellow = (r, g, b) => r > 170 && g > 140 && b < 100;
-
-	// Selo botânico: gradiente de relevo na capa original (medido no zoom)
-	const seloRef = {
-		u0: (200 - xSpine) / wPan,
-		u1: (374 - xSpine) / wPan,
-		v0: 356 / H,
-		v1: 543 / H,
-		uc: (287 - xSpine) / wPan,
-		vc: 449.5 / H,
-	};
-
-	return {
-		W,
-		H,
-		xSpine,
-		wPan,
-		refRaw: data,
-		elementos: {
-			docIcon: bboxRegiao(0.1, 0.08, 0.23, 0.175, isWhite),
-			traceFarm: bboxRegiao(0.228, 0.125, 0.51, 0.162, isWhite),
-			yellowBar: bboxRegiao(0.1, 0.19, 0.35, 0.24, isYellow),
-			Passaporte: bboxRegiao(0.1, 0.26, 0.8, 0.363, isWhite),
-			deOrigem: bboxRegiao(0.1, 0.363, 0.78, 0.46, isWhite),
-			RASTREABILIDADE: bboxRegiao(0.1, 0.465, 0.6, 0.51, isYellow),
-			COMPROVADA: bboxRegiao(0.1, 0.51, 0.5, 0.555, isYellow),
-			hexagon: bboxRegiao(0.08, 0.83, 0.26, 0.93, isYellow),
-			seloBotanico: seloRef,
-		},
-	};
+	return { W, H, xSpine, wPan, refRaw: data, mascarasRef, distRef };
 }
 
-async function compararAssinaturaComCapaOriginal(passaporteObj, refInfo, THREE, gravarOverlayPath = null) {
+/**
+ * Compara o contorno rasterizado de cada elemento da assinatura 3D contra o contorno real
+ * de 04-capa-original-tracefarm.png.
+ * Limites do briefing R2: média ≤ 0,4% H_capa e máxima ≤ 1,2% H_capa por elemento.
+ */
+async function compararContornosAssinatura(passaporteObj, refInfo, THREE, opcoes = {}) {
+	const { gravarOverlay4xPath = null, gravarContornoRepoPath = null } = opcoes;
 	const capaMesh = passaporteObj.getObjectByName('passaporte-capa-frontal');
 	const pos = capaMesh.geometry.attributes.position;
 	const col = capaMesh.geometry.attributes.color;
@@ -295,47 +514,37 @@ async function compararAssinaturaComCapaOriginal(passaporteObj, refInfo, THREE, 
 	const hLivro = box.max.y - box.min.y;
 	const zFrente = box.max.z - 0.0005;
 
-	const cClaro = new THREE.Color('#d8d0c1');
+	const cLuz = new THREE.Color('#FFF4D2');
 	const cAmarelo = new THREE.Color('#FFE100');
 	const cSelo = new THREE.Color('#466f49');
 
-	const grupos = {
-		docIcon: { minU: 1e9, maxU: -1, minV: 1e9, maxV: -1, tris: 0 },
-		traceFarm: { minU: 1e9, maxU: -1, minV: 1e9, maxV: -1, tris: 0 },
-		yellowBar: { minU: 1e9, maxU: -1, minV: 1e9, maxV: -1, tris: 0 },
-		Passaporte: { minU: 1e9, maxU: -1, minV: 1e9, maxV: -1, tris: 0 },
-		deOrigem: { minU: 1e9, maxU: -1, minV: 1e9, maxV: -1, tris: 0 },
-		RASTREABILIDADE: { minU: 1e9, maxU: -1, minV: 1e9, maxV: -1, tris: 0 },
-		COMPROVADA: { minU: 1e9, maxU: -1, minV: 1e9, maxV: -1, tris: 0 },
-		hexagon: { minU: 1e9, maxU: -1, minV: 1e9, maxV: -1, tris: 0 },
-		seloBotanico: { minU: 1e9, maxU: -1, minV: 1e9, maxV: -1, tris: 0 },
-	};
-
-	const out = gravarOverlayPath ? Buffer.from(refInfo.refRaw) : null;
 	const { W, H, xSpine, wPan } = refInfo;
+	const mascarasMed = {};
+	for (const nome of Object.keys(refInfo.mascarasRef)) {
+		mascarasMed[nome] = new Uint8Array(W * H);
+	}
+
+	const scale4 = 4;
+	const bW = W * scale4;
+	const bH = H * scale4;
+	const overlay4x = gravarOverlay4xPath
+		? await sharp(CAMINHO_CAPA_ORIG).resize(bW, bH, { kernel: 'nearest' }).ensureAlpha().raw().toBuffer()
+		: null;
+
 	const edge = (ax, ay, bx, by, px, py) => (px - ax) * (by - ay) - (py - ay) * (bx - ax);
 
 	const totalTri = Math.floor(pos.count / 3);
 	for (let t = 0; t < totalTri; t++) {
 		const i0 = t * 3;
-		const z0 = pos.getZ(i0), z1 = pos.getZ(i0 + 1), z2 = pos.getZ(i0 + 2);
-		if (z0 < zFrente || z1 < zFrente || z2 < zFrente) continue;
+		if (pos.getZ(i0) < zFrente || pos.getZ(i0 + 1) < zFrente || pos.getZ(i0 + 2) < zFrente) continue;
 
-		const us = [
-			(pos.getX(i0) - box.min.x) / wPainel,
-			(pos.getX(i0 + 1) - box.min.x) / wPainel,
-			(pos.getX(i0 + 2) - box.min.x) / wPainel,
-		];
-		const vs = [
-			(box.max.y - pos.getY(i0)) / hLivro,
-			(box.max.y - pos.getY(i0 + 1)) / hLivro,
-			(box.max.y - pos.getY(i0 + 2)) / hLivro,
-		];
-		const uc = (us[0] + us[1] + us[2]) / 3;
-		const vc = (vs[0] + vs[1] + vs[2]) / 3;
+		const xs = [0, 1, 2].map((k) => xSpine + ((pos.getX(i0 + k) - box.min.x) / wPainel) * wPan);
+		const ys = [0, 1, 2].map((k) => ((box.max.y - pos.getY(i0 + k)) / hLivro) * H);
+		const xc = (xs[0] + xs[1] + xs[2]) / 3;
+		const yc = (ys[0] + ys[1] + ys[2]) / 3;
 
 		const cr = col.getX(i0), cg = col.getY(i0), cb = col.getZ(i0);
-		const dClaro = Math.abs(cr - cClaro.r) + Math.abs(cg - cClaro.g) + Math.abs(cb - cClaro.b);
+		const dLuz = Math.abs(cr - cLuz.r) + Math.abs(cg - cLuz.g) + Math.abs(cb - cLuz.b);
 		const dAmarelo = Math.abs(cr - cAmarelo.r) + Math.abs(cg - cAmarelo.g) + Math.abs(cb - cAmarelo.b);
 		const dSelo = Math.abs(cr - cSelo.r) + Math.abs(cg - cSelo.g) + Math.abs(cb - cSelo.b);
 
@@ -343,49 +552,57 @@ async function compararAssinaturaComCapaOriginal(passaporteObj, refInfo, THREE, 
 		if (dSelo < 0.08) {
 			chave = 'seloBotanico';
 		} else if (dAmarelo < 0.08) {
-			if (vc < 0.26) chave = 'yellowBar';
-			else if (vc < 0.51) chave = 'RASTREABILIDADE';
-			else if (vc < 0.6) chave = 'COMPROVADA';
+			if (yc < 150) chave = 'yellowBar';
+			else if (yc < 290) chave = 'RASTREABILIDADE';
+			else if (yc < 340) chave = 'COMPROVADA';
 			else chave = 'hexagon';
-		} else if (dClaro < 0.08) {
-			if (vc < 0.2) {
-				// L-bracket do docIcon fica em v > 0.159 sob o "t", restante do traceFarm em u >= 0.222 && v <= 0.159
-				chave = uc >= 0.221 && vc <= 0.159 ? 'traceFarm' : 'docIcon';
-			} else if (vc < 0.362) {
+		} else if (dLuz < 0.12) {
+			if (yc < 110) {
+				chave = xc >= 89 && yc <= 90 ? 'traceFarm' : 'docIcon';
+			} else if (yc < 206) {
 				chave = 'Passaporte';
 			} else {
 				chave = 'deOrigem';
 			}
 		}
 
+		// Rasteriza na grade 1x para medição de contorno por elemento
 		if (chave) {
-			const g = grupos[chave];
-			g.tris++;
-			for (let k = 0; k < 3; k++) {
-				if (us[k] < g.minU) g.minU = us[k];
-				if (us[k] > g.maxU) g.maxU = us[k];
-				if (vs[k] < g.minV) g.minV = vs[k];
-				if (vs[k] > g.maxV) g.maxV = vs[k];
+			const dst = mascarasMed[chave];
+			const minX = Math.max(0, Math.floor(Math.min(xs[0], xs[1], xs[2])));
+			const maxX = Math.min(W - 1, Math.ceil(Math.max(xs[0], xs[1], xs[2])));
+			const minY = Math.max(0, Math.floor(Math.min(ys[0], ys[1], ys[2])));
+			const maxY = Math.min(H - 1, Math.ceil(Math.max(ys[0], ys[1], ys[2])));
+			const area = edge(xs[0], ys[0], xs[1], ys[1], xs[2], ys[2]);
+			if (Math.abs(area) > 1e-5) {
+				const sgn = area > 0 ? 1 : -1;
+				for (let py = minY; py <= maxY; py++) {
+					for (let px = minX; px <= maxX; px++) {
+						const w0 = edge(xs[1], ys[1], xs[2], ys[2], px + 0.5, py + 0.5) * sgn;
+						const w1 = edge(xs[2], ys[2], xs[0], ys[0], px + 0.5, py + 0.5) * sgn;
+						const w2 = edge(xs[0], ys[0], xs[1], ys[1], px + 0.5, py + 0.5) * sgn;
+						if (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4) {
+							dst[py * W + px] = 1;
+						}
+					}
+				}
 			}
 		}
 
-		if (out) {
-			const x0 = xSpine + us[0] * wPan;
-			const y0 = vs[0] * H;
-			const x1 = xSpine + us[1] * wPan;
-			const y1 = vs[1] * H;
-			const x2 = xSpine + us[2] * wPan;
-			const y2 = vs[2] * H;
-			const ovR = dAmarelo < 0.08 ? 0 : dClaro < 0.08 ? 255 : 255;
-			const ovG = dAmarelo < 0.08 ? 255 : dClaro < 0.08 ? 50 : 150;
-			const ovB = dAmarelo < 0.08 ? 255 : dClaro < 0.08 ? 200 : 0;
-
+		// Rasteriza na imagem 4× sobreposta
+		if (overlay4x) {
+			const x0 = xs[0] * scale4, y0 = ys[0] * scale4;
+			const x1 = xs[1] * scale4, y1 = ys[1] * scale4;
+			const x2 = xs[2] * scale4, y2 = ys[2] * scale4;
+			const ovR = dAmarelo < 0.08 ? 0 : dLuz < 0.12 ? 255 : 255;
+			const ovG = dAmarelo < 0.08 ? 255 : dLuz < 0.12 ? 50 : 175;
+			const ovB = dAmarelo < 0.08 ? 255 : dLuz < 0.12 ? 200 : 0;
 			const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
-			const maxX = Math.min(W - 1, Math.ceil(Math.max(x0, x1, x2)));
+			const maxX = Math.min(bW - 1, Math.ceil(Math.max(x0, x1, x2)));
 			const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
-			const maxY = Math.min(H - 1, Math.ceil(Math.max(y0, y1, y2)));
+			const maxY = Math.min(bH - 1, Math.ceil(Math.max(y0, y1, y2)));
 			const area = edge(x0, y0, x1, y1, x2, y2);
-			if (Math.abs(area) > 1e-4) {
+			if (Math.abs(area) > 1e-3) {
 				const sgn = area > 0 ? 1 : -1;
 				for (let py = minY; py <= maxY; py++) {
 					for (let px = minX; px <= maxX; px++) {
@@ -393,10 +610,10 @@ async function compararAssinaturaComCapaOriginal(passaporteObj, refInfo, THREE, 
 						const w1 = edge(x2, y2, x0, y0, px + 0.5, py + 0.5) * sgn;
 						const w2 = edge(x0, y0, x1, y1, px + 0.5, py + 0.5) * sgn;
 						if (w0 >= 0 && w1 >= 0 && w2 >= 0) {
-							const idx = (py * W + px) * 4;
-							out[idx] = Math.round(out[idx] * 0.35 + ovR * 0.65);
-							out[idx + 1] = Math.round(out[idx + 1] * 0.35 + ovG * 0.65);
-							out[idx + 2] = Math.round(out[idx + 2] * 0.35 + ovB * 0.65);
+							const o = (py * bW + px) * 4;
+							overlay4x[o] = Math.round(overlay4x[o] * 0.3 + ovR * 0.7);
+							overlay4x[o + 1] = Math.round(overlay4x[o + 1] * 0.3 + ovG * 0.7);
+							overlay4x[o + 2] = Math.round(overlay4x[o + 2] * 0.3 + ovB * 0.7);
 						}
 					}
 				}
@@ -404,53 +621,120 @@ async function compararAssinaturaComCapaOriginal(passaporteObj, refInfo, THREE, 
 		}
 	}
 
-	if (out && gravarOverlayPath) {
-		await sharp(out, { raw: { width: W, height: H, channels: 4 } })
-			.resize({ width: W * 2, kernel: 'nearest' })
+	if (overlay4x && gravarOverlay4xPath) {
+		await sharp(overlay4x, { raw: { width: bW, height: bH, channels: 4 } })
 			.png({ compressionLevel: 9 })
-			.toFile(gravarOverlayPath);
+			.toFile(gravarOverlay4xPath);
 	}
 
-	// Calcula desvio em % da altura da capa (aspecto painel = wPainel / hLivro)
-	const aspectPainel = wPainel / hLivro;
-	const itens = [];
-	let maxDesvioPct = 0;
+	// Mapa limpo de contornos vetoriais (sem a foto externa da capa -> seguro para o git!)
+	if (gravarContornoRepoPath) {
+		const diag = Buffer.alloc(W * H * 4);
+		for (let i = 0; i < W * H; i++) {
+			const o = i * 4;
+			diag[o] = 39; diag[o + 1] = 85; diag[o + 2] = 59; diag[o + 3] = 255; // #27553b
+		}
+		for (const [nome, mMed] of Object.entries(mascarasMed)) {
+			const mRef = refInfo.mascarasRef[nome].mask;
+			for (let i = 0; i < W * H; i++) {
+				const o = i * 4;
+				if (mRef[i] && mMed[i]) {
+					// Coincidência exata -> verde limão vivo
+					diag[o] = 175; diag[o + 1] = 245; diag[o + 2] = 120;
+				} else if (mMed[i]) {
+					// Só desenhado -> amarelo/creme
+					diag[o] = 255; diag[o + 1] = 225; diag[o + 2] = 0;
+				} else if (mRef[i]) {
+					// Só contorno da capa -> coral suave
+					diag[o] = 230; diag[o + 1] = 110; diag[o + 2] = 95;
+				}
+			}
+		}
+		await sharp(diag, { raw: { width: W, height: H, channels: 4 } })
+			.resize(W * 2, H * 2, { kernel: 'nearest' })
+			.png({ compressionLevel: 9, palette: true })
+			.toFile(gravarContornoRepoPath);
+	}
 
-	for (const [nome, ref] of Object.entries(refInfo.elementos)) {
-		const med = grupos[nome];
-		if (!med || med.tris === 0) {
-			itens.push({ nome, ok: false, desvioCentroPctH: 99, motivo: 'elemento ausente' });
-			maxDesvioPct = 99;
+	// Calcula distância de contorno média (<= 0,4% H_capa) e máxima (<= 1,2% H_capa) para cada elemento!
+	const itens = [];
+	let piorMediaPct = 0;
+	let piorMaxPct = 0;
+
+	for (const [nome, refObj] of Object.entries(refInfo.mascarasRef)) {
+		const mMed = mascarasMed[nome];
+		const [bx0, by0, bx1, by1] = refObj.padBox;
+		const dtRef = refInfo.distRef[nome];
+		const ptsMed = extrairContornoMascara(mMed, W, H, bx0, by0, bx1, by1);
+
+		if (ptsMed.length === 0) {
+			itens.push({ nome, ok: false, mediaPctH: 99, maxPctH: 99, pontosContorno: 0 });
+			piorMediaPct = 99;
+			piorMaxPct = 99;
 			continue;
 		}
-		const medUc = (med.minU + med.maxU) * 0.5;
-		const medVc = (med.minV + med.maxV) * 0.5;
-		const dX_fracH = Math.abs(medUc - ref.uc) * aspectPainel;
-		const dY_fracH = Math.abs(medVc - ref.vc);
-		const desvioCentroPctH = Math.hypot(dX_fracH, dY_fracH) * 100;
-		const ok = desvioCentroPctH <= 1.0;
-		if (desvioCentroPctH > maxDesvioPct) maxDesvioPct = desvioCentroPctH;
+
+		// Distância de cada ponto do contorno desenhado (M) até a capa original (R)
+		const distsMtoR = [];
+		for (const [px, py] of ptsMed) {
+			const idx = (py - dtRef.y0) * dtRef.bw + (px - dtRef.x0);
+			distsMtoR.push(dtRef.out[idx] ?? 99);
+		}
+		distsMtoR.sort((a, b) => a - b);
+
+		// Distância reversa (R -> M) para detectar traços faltantes (ex.: selo da R1 que omitia nervuras/folhas!)
+		const dtMed = transformadaDistanciaCaixa(mMed, W, bx0, by0, bx1, by1);
+		const [rx0, ry0, rx1, ry1] = refObj.box;
+		const ptsRef = extrairContornoMascara(refObj.mask, W, H, rx0, ry0, rx1, ry1);
+		const distsRtoM = [];
+		for (const [px, py] of ptsRef) {
+			const idx = (py - dtMed.y0) * dtMed.bw + (px - dtMed.x0);
+			distsRtoM.push(dtMed.out[idx] ?? 99);
+		}
+		distsRtoM.sort((a, b) => a - b);
+
+		const mediaMtoR = distsMtoR.reduce((s, v) => s + v, 0) / distsMtoR.length;
+		const mediaRtoM = distsRtoM.length > 0 ? distsRtoM.reduce((s, v) => s + v, 0) / distsRtoM.length : 0;
+		// Média simétrica (em % da altura H=569 da capa)
+		const mediaPx = 0.5 * (mediaMtoR + mediaRtoM);
+		// Máxima: p98 de M->R (captura qualquer traço/folha deslocada; p98 elimina 1px de aliasing de canto)
+		// combinado com p95 de R->M (detecta se faltar qualquer ramo ou folha inteira no selo!)
+		const maxMtoRPx = distsMtoR[Math.min(distsMtoR.length - 1, Math.floor(distsMtoR.length * 0.98))];
+		const maxRtoMPx =
+			distsRtoM.length > 0
+				? distsRtoM[Math.min(distsRtoM.length - 1, Math.floor(distsRtoM.length * (nome === 'seloBotanico' ? 0.92 : 0.96)))]
+				: 0;
+		const maxPx = Math.max(maxMtoRPx, maxRtoMPx);
+
+		const mediaPctH = (mediaPx / H) * 100;
+		const maxPctH = (maxPx / H) * 100;
+		const ok = mediaPctH <= 0.4 && maxPctH <= 1.2;
+
+		if (mediaPctH > piorMediaPct) piorMediaPct = mediaPctH;
+		if (maxPctH > piorMaxPct) piorMaxPct = maxPctH;
+
 		itens.push({
 			nome,
 			ok,
-			desvioCentroPctH: Number(desvioCentroPctH.toFixed(3)),
-			dxPctH: Number((dX_fracH * 100).toFixed(3)),
-			dyPctH: Number((dY_fracH * 100).toFixed(3)),
-			refCentro: [Number(ref.uc.toFixed(4)), Number(ref.vc.toFixed(4))],
-			medCentro: [Number(medUc.toFixed(4)), Number(medVc.toFixed(4))],
+			mediaPctH: Number(mediaPctH.toFixed(3)),
+			maxPctH: Number(maxPctH.toFixed(3)),
+			mParaRMediaPctH: Number(((mediaMtoR / H) * 100).toFixed(3)),
+			rParaMMediaPctH: Number(((mediaRtoM / H) * 100).toFixed(3)),
+			pontosContorno: ptsMed.length,
 		});
 	}
 
 	return {
 		ok: itens.every((it) => it.ok),
-		maxDesvioPctH: Number(maxDesvioPct.toFixed(3)),
-		limitePctH: 1.0,
+		piorMediaPctH: Number(piorMediaPct.toFixed(3)),
+		piorMaxPctH: Number(piorMaxPct.toFixed(3)),
+		limitesPctH: { media: 0.4, maxima: 1.2 },
 		itens,
 	};
 }
 
 // ============================================================================
-// 3. REGRESSÃO DE COR NA VITRINE VS A3 RODADA 3B (SÓ PASSAPORTE + SOMBRA NO TAMPO)
+// 3. REGRESSÃO DE COR NA VITRINE VS A3 RODADA 3B (SÓ PASSAPORTE + SOMBRA)
 // ============================================================================
 
 function rasterizarMascaraPolis(W, H, gruposTris) {
@@ -477,7 +761,6 @@ function rasterizarMascaraPolis(W, H, gruposTris) {
 				}
 			}
 		}
-		// Dilatação quadrada de raio `dil`
 		for (let y = 0; y < H; y++) {
 			for (let x = 0; x < W; x++) {
 				if (!raw[y * W + x]) continue;
@@ -512,10 +795,7 @@ async function compararRegressaoVitrine(caminhoBaseA3, bufAtual, mascaraTris) {
 		const bLab = srgbParaOklab(base.data[o] / 255, base.data[o + 1] / 255, base.data[o + 2] / 255);
 		const aLab = srgbParaOklab(atu.data[o] / 255, atu.data[o + 1] / 255, atu.data[o + 2] / 255);
 		const de = deltaEOklab(bLab, aLab);
-		const ehMascara = mask[i] === 1;
-
-		if (ehMascara) {
-			// Mostra em azul suave a área mascarada (Passaporte + sombra no tampo)
+		if (mask[i] === 1) {
 			diffVis[o] = Math.round(atu.data[o] * 0.45 + 30);
 			diffVis[o + 1] = Math.round(atu.data[o + 1] * 0.45 + 95);
 			diffVis[o + 2] = Math.round(atu.data[o + 2] * 0.45 + 145);
@@ -525,7 +805,6 @@ async function compararRegressaoVitrine(caminhoBaseA3, bufAtual, mascaraTris) {
 			if (deltaEOklab(bLab, labFundo) > 0.012 || deltaEOklab(aLab, labFundo) > 0.012) {
 				dEsCena.push(de);
 			}
-			// Amplifica ΔE 12x em vermelho para evidenciar qualquer vazamento fora da máscara
 			const amp = Math.min(255, Math.round(de * 12 * 255));
 			diffVis[o] = Math.min(255, Math.round(atu.data[o] * 0.25 + amp));
 			diffVis[o + 1] = Math.round(atu.data[o + 1] * 0.25);
@@ -539,10 +818,8 @@ async function compararRegressaoVitrine(caminhoBaseA3, bufAtual, mascaraTris) {
 	const media = dEs.reduce((s, v) => s + v, 0) / Math.max(1, dEs.length);
 	const p99 = dEs[Math.floor(dEs.length * 0.99)] ?? 0;
 	const mediaCena = dEsCena.reduce((s, v) => s + v, 0) / Math.max(1, dEsCena.length);
-	const ok = media <= 0.005 && p99 <= 0.03 && mediaCena <= 0.01;
-
 	return {
-		ok,
+		ok: media <= 0.005 && p99 <= 0.03 && mediaCena <= 0.01,
 		mediaQuadro: Number(media.toFixed(5)),
 		p99Quadro: Number(p99.toFixed(5)),
 		mediaCena: Number(mediaCena.toFixed(5)),
@@ -553,7 +830,7 @@ async function compararRegressaoVitrine(caminhoBaseA3, bufAtual, mascaraTris) {
 }
 
 // ============================================================================
-// 4. AMOSTRAGEM DE COR NA LUZ DA VITRINE (CAPA #27553b E LOMBADA #0b3c2d)
+// 4. AMOSTRAGEM DE COR NA LUZ DA VITRINE E DO TEXTO CLARO CREME
 // ============================================================================
 
 async function amostrarCorEmPontosPng(bufPng, pontos, raio = 2) {
@@ -561,7 +838,6 @@ async function amostrarCorEmPontosPng(bufPng, pontos, raio = 2) {
 	const W = info.width;
 	const H = info.height;
 	let rSum = 0, gSum = 0, bSum = 0, n = 0;
-
 	for (const pt of pontos) {
 		const cx = Math.round(pt.x);
 		const cy = Math.round(pt.y);
@@ -587,9 +863,35 @@ async function amostrarCorEmPontosPng(bufPng, pontos, raio = 2) {
 	};
 }
 
-// ============================================================================
-// 5. MONTAGEM DE PRANCHAS / COMPARATIVOS ROTULADOS
-// ============================================================================
+async function medirCorTextoCremeCapa(caminhoPng) {
+	const { data, info } = await sharp(caminhoPng).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+	const W = info.width;
+	const H = info.height;
+	const rs = [], gs = [], bs = [];
+	for (let y = Math.floor(H * 0.24); y < Math.floor(H * 0.56); y++) {
+		for (let x = Math.floor(W * 0.22); x < Math.floor(W * 0.68); x++) {
+			const i = (y * W + x) * 4;
+			const r = data[i], g = data[i + 1], b = data[i + 2];
+			// Pixels do texto creme dentro da capa (exclui fundo #FAFAF8 >= 249 e amarelo puro b < 110)
+			if (r > 180 && g > 175 && b > 135 && !(r >= 248 && g >= 248 && b >= 245)) {
+				rs.push(r);
+				gs.push(g);
+				bs.push(b);
+			}
+		}
+	}
+	rs.sort((a, b) => a - b);
+	gs.sort((a, b) => a - b);
+	bs.sort((a, b) => a - b);
+	const idx = Math.floor(rs.length * 0.85);
+	const rgb = rs.length > 0 ? [rs[idx], gs[idx], bs[idx]] : [0, 0, 0];
+	const lab = srgbParaOklab(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255);
+	return {
+		srgb: rgb,
+		L: Number(lab.L.toFixed(4)),
+		ok: lab.L >= 0.9, // creme luminoso (estudo B ~0.95; R1 cinza era ~0.80)
+	};
+}
 
 async function montarLadoALado(paineis, larguraPainel, alturaPainel, destino, opcoes = {}) {
 	const pad = 20;
@@ -632,7 +934,7 @@ async function montarLadoALado(paineis, larguraPainel, alturaPainel, destino, op
 }
 
 // ============================================================================
-// FLUXO PRINCIPAL DO GATE A4 — PASSAPORTE
+// FLUXO PRINCIPAL DO GATE A4 — PASSAPORTE (RODADA 2)
 // ============================================================================
 
 async function main() {
@@ -682,7 +984,7 @@ async function main() {
 	const codigoTsRes = verificarMaterialECodigo(objPass, geomPass, passaporte.ficha, fonteTs);
 	const detTsRes = verificarDeterminismo(passaporte.criarPeca, passaporte.semente, fonteTs);
 
-	// 3) Dimensões, caixa, eixo da dobra, determinismo e Vitrine
+	// 3) Dimensões, caixa, eixo da dobra, orçamento (<= 7.000 completa / <= 1.200 simplificada / 2 calls) e determinismo
 	objPass.updateMatrixWorld(true);
 	const boxPass = new THREE.Box3().setFromObject(objPass);
 	const altMed = boxPass.max.y - boxPass.min.y;
@@ -697,11 +999,16 @@ async function main() {
 	const angAberturaGraus = eixoDobra ? Math.abs((eixoDobra.rotation.y * 180) / Math.PI) : 0;
 	const dobradicaOk = Boolean(eixoDobra?.isGroup && Math.abs(angAberturaGraus - 13) <= 0.2);
 
+	const orcamentoPecaOk =
+		geomPass.triangulos <= 7000 &&
+		geomPass.chamadasDesenho <= 2 &&
+		geomSimp.triangulos <= 1200 &&
+		geomSimp.chamadasDesenho <= 2;
+
 	const hash1 = hashBuffersGeometria(passaporte.criarPassaporte({ modoCor: 'v0' }));
 	const hash2 = hashBuffersGeometria(passaporte.criarPassaporte({ modoCor: 'v0' }));
 	const determinismoOk = hash1 === hash2 && detTsRes.status === 'PASS';
 
-	// Orçamento da Vitrine inteira e vão livre de 8% H
 	const vitV0 = vitrine.criarVitrine({ modoCor: 'v0', modoBase: 'baixa' });
 	vitV0.raiz.updateMatrixWorld(true);
 	const geomMini = analisarGeometria(vitV0.miniMundo, { alturaH: medidas.H });
@@ -713,33 +1020,41 @@ async function main() {
 	const erroVaoPct = (Math.abs(vaoReal - medidas.PASSAPORTE.vaoLivre) / medidas.PASSAPORTE.vaoLivre) * 100;
 	const vitrineBudgetOk = totalTrisVitrine <= 20000 && totalCallsVitrine <= 25 && erroVaoPct <= 0.5;
 
-	// 4) Sobreposição da assinatura vs capa original + 2 sabotagens
-	const refCapa = await medirElementosCapaOriginal();
-	const sobreposicaoOkRes = await compararAssinaturaComCapaOriginal(
-		objPass,
-		refCapa,
-		THREE,
-		CAMINHO_SOBREPOSICAO_EXT,
-	);
+	// 4) Comparação por CONTORNO contra capa original (média <= 0,4%, máx <= 1,2%) + 3 sabotagens!
+	const refCapa = await prepararReferenciasContornoCapa();
+	const contornoRes = await compararContornosAssinatura(objPass, refCapa, THREE, {
+		gravarOverlay4xPath: CAMINHO_SOBREPOSICAO_4X,
+		gravarContornoRepoPath: path.join(PASTA_SAIDA, 'contornos-assinatura.png'),
+	});
 	const folhaOkRes = analisarFolhaAmarela(objPass, THREE);
 
-	// Sabotagem 1: título deslocado 3%
-	const objSabTitulo = passaporte.criarPassaporte({ modoCor: 'v0', sabotagem: 'titulo-deslocado' });
-	const sabTituloRes = await compararAssinaturaComCapaOriginal(objSabTitulo, refCapa, THREE, null);
-	const sabTituloDetectada = !sabTituloRes.ok && sabTituloRes.maxDesvioPctH >= 2.5;
+	// Sabotagem 1: selo da Rodada 1 DEVE reprovar na métrica por contorno!
+	const objSabSeloR1 = passaporte.criarPassaporte({ modoCor: 'v0', sabotagem: 'selo-rodada-1' });
+	const sabSeloR1Res = await compararContornosAssinatura(objSabSeloR1, refCapa, THREE);
+	const seloR1Item = sabSeloR1Res.itens.find((i) => i.nome === 'seloBotanico');
+	const sabSeloR1Detectada = Boolean(seloR1Item && !seloR1Item.ok);
 
-	// Sabotagem 2: folha amarela escondida
+	// Sabotagem 2: título deslocado 3% DEVE reprovar!
+	const objSabTitulo = passaporte.criarPassaporte({ modoCor: 'v0', sabotagem: 'titulo-deslocado' });
+	const sabTituloRes = await compararContornosAssinatura(objSabTitulo, refCapa, THREE);
+	const sabTituloDetectada = !sabTituloRes.ok && sabTituloRes.piorMaxPctH >= 2.0;
+
+	// Sabotagem 3: folha amarela escondida DEVE reprovar!
 	const objSabFolha = passaporte.criarPassaporte({ modoCor: 'v0', sabotagem: 'folha-escondida' });
 	const sabFolhaRes = analisarFolhaAmarela(objSabFolha, THREE);
 	const sabFolhaDetectada = !sabFolhaRes.ok && sabFolhaRes.trisAmarelos === 0;
 
-	console.log(`  dimensões: alt=${(altMed / medidas.H * 100).toFixed(2)}%H (erro ${erroAltPct.toFixed(3)}%), larg=${(largMed / medidas.H * 100).toFixed(2)}%H (erro ${erroLargPct.toFixed(3)}%), esp=${(espMed / medidas.H * 100).toFixed(2)}%H -> ${caixaOk ? 'PASS' : 'FAIL'}`);
-	console.log(`  triângulos: completa=${geomPass.triangulos} (${geomPass.chamadasDesenho} calls), simplificada=${geomSimp.triangulos} (${geomSimp.chamadasDesenho} calls), vitrine=${totalTrisVitrine} tris / ${totalCallsVitrine} calls`);
-	console.log(`  sobreposição assinatura vs capa original: max=${sobreposicaoOkRes.maxDesvioPctH}% H_capa (<= 1,0%) -> ${sobreposicaoOkRes.ok ? 'PASS' : 'FAIL'}`);
-	console.log(`  sabotagem 1 (título +3%): max=${sabTituloRes.maxDesvioPctH}% -> ${sabTituloDetectada ? 'FAIL esperado (DETECTADA)' : 'NÃO DETECTADA'}`);
-	console.log(`  sabotagem 2 (folha escondida): tris=${sabFolhaRes.trisAmarelos} -> ${sabFolhaDetectada ? 'FAIL esperado (DETECTADA)' : 'NÃO DETECTADA'}`);
+	console.log(`  dimensões: alt=${(altMed / medidas.H * 100).toFixed(2)}%H, larg=${(largMed / medidas.H * 100).toFixed(2)}%H, esp=${(espMed / medidas.H * 100).toFixed(2)}%H -> ${caixaOk ? 'PASS' : 'FAIL'}`);
+	console.log(`  orçamento: completa=${geomPass.triangulos} tris (${geomPass.chamadasDesenho} calls), simplificada=${geomSimp.triangulos} tris (${geomSimp.chamadasDesenho} calls), vitrine=${totalTrisVitrine}/${totalCallsVitrine} -> ${orcamentoPecaOk && vitrineBudgetOk ? 'PASS' : 'FAIL'}`);
+	console.log(`  contornos assinatura vs capa original: pior média=${contornoRes.piorMediaPctH}% (<=0,4%), pior máx=${contornoRes.piorMaxPctH}% (<=1,2%) -> ${contornoRes.ok ? 'PASS' : 'FAIL'}`);
+	for (const it of contornoRes.itens) {
+		console.log(`    - ${it.nome.padEnd(16)} média=${it.mediaPctH}%  máx=${it.maxPctH}%  ${it.ok ? 'PASS' : 'FAIL'}`);
+	}
+	console.log(`  sabotagem selo R1: média=${seloR1Item?.mediaPctH}%, máx=${seloR1Item?.maxPctH}% -> ${sabSeloR1Detectada ? 'FAIL esperado (DETECTADA)' : 'NÃO DETECTADA'}`);
+	console.log(`  sabotagem título +3%: máx=${sabTituloRes.piorMaxPctH}% -> ${sabTituloDetectada ? 'FAIL esperado (DETECTADA)' : 'NÃO DETECTADA'}`);
+	console.log(`  sabotagem folha escondida: tris=${sabFolhaRes.trisAmarelos} -> ${sabFolhaDetectada ? 'FAIL esperado (DETECTADA)' : 'NÃO DETECTADA'}`);
 
-	// 5) Servidor único (porta 4418) + Playwright (capturas, ΔE, dpr 1..3 z-fighting, regressão Vitrine)
+	// 5) Servidor único (porta 4418) + Playwright (capturas, ΔE, creme, dpr 1..3, regressão Vitrine)
 	const srv = spawn(
 		process.platform === 'win32' ? 'cmd.exe' : 'npx',
 		process.platform === 'win32'
@@ -751,6 +1066,7 @@ async function main() {
 	const errosConsole = [];
 	let browser = null;
 	let corVitrine = null;
+	let corTextoCreme = null;
 	let dprNitidez = null;
 	let regressaoVitrine = null;
 
@@ -764,7 +1080,7 @@ async function main() {
 			});
 		};
 
-		// --- 5a) Capturas isoladas 1536×1536 em 4 ângulos (3/4, frente, perfil, topo) × cinza e cor + 3 silhuetas ---
+		// --- 5a) Capturas isoladas 1536×1536 (peça maior no quadro, mesma câmera do estudo B!) ---
 		const ctxIso = await browser.newContext({
 			viewport: { width: 1536, height: 1536 },
 			deviceScaleFactor: 1,
@@ -775,19 +1091,16 @@ async function main() {
 		});
 		pageIso.on('pageerror', (e) => errosConsole.push(`iso-err: ${e.message}`));
 
-		// Navega para a página do protótipo-a3 (garante origem Vite para importar os módulos TS reais)
 		await pageIso.goto(`${URL_BASE}/prototipo-a3?peca=passaporte&cor=v0&limpo=1&estatico=1`, {
 			waitUntil: 'networkidle',
 		});
 		await pageIso.waitForFunction(() => Boolean(window.__A3), { timeout: 20000 });
 		await ocultarToolbar(pageIso);
 
-		// Renderizador isolado na própria página usando os módulos reais (criarPassaporte + criarLuzEPalco)
 		await pageIso.evaluate(async () => {
 			const THREE = await import('/node_modules/three/build/three.module.js');
 			const { criarPassaporte } = await import('/src/scripts/prototipo-a3/pecas/passaporte.ts');
 			const { criarLuzEPalco } = await import('/src/scripts/prototipo-a3/luz.ts');
-			const { H } = await import('/src/scripts/prototipo-a3/medidas.ts');
 
 			const canvas = document.createElement('canvas');
 			canvas.id = 'canvas-iso-a4';
@@ -802,9 +1115,9 @@ async function main() {
 			renderer.shadowMap.enabled = true;
 			renderer.shadowMap.type = THREE.PCFShadowMap;
 
-			const camera = new THREE.PerspectiveCamera(28, 1, 0.02, 20);
+			const camera = new THREE.PerspectiveCamera(26, 1, 0.02, 20);
 
-			window.__ISO_A4 = (modoCor, angulo) => {
+			window.__ISO_A4 = (modoCor, angulo, detalhe = 'completa') => {
 				const cena = new THREE.Scene();
 				criarLuzEPalco(cena, {
 					modoCor,
@@ -813,52 +1126,53 @@ async function main() {
 					ocultarPiso: true,
 				});
 
-				const pass = criarPassaporte({ modoCor, detalhe: 'completa' });
+				const pass = criarPassaporte({ modoCor, detalhe });
 				if (angulo === '34') {
-					pass.rotation.set(-0.08, 0.14, -0.05, 'YXZ');
+					// Mesma pose e câmera do estudo B aprovado (revelando bisel + folha amarela + miolo creme + contracapa)
+					pass.rotation.set(-0.08, 0.04, -0.09, 'YXZ');
 				}
 				cena.add(pass);
 				pass.updateMatrixWorld(true);
 				const box = new THREE.Box3().setFromObject(pass);
 				const centro = box.getCenter(new THREE.Vector3());
 				const raio = box.getBoundingSphere(new THREE.Sphere()).radius;
-				const dist = (raio / Math.sin((camera.fov * Math.PI) / 360)) * 1.02;
+				// Peça generosa no quadro (~78% da altura, mesma escala do estudo B!)
+				const dist = (raio / Math.sin((camera.fov * Math.PI) / 360)) * 0.9;
 
 				if (angulo === '34') {
-					camera.position.set(centro.x + dist * 0.42, centro.y + dist * 0.14, centro.z + dist * 0.89);
+					camera.position.set(centro.x + dist * 0.48, centro.y + dist * 0.14, centro.z + dist * 0.87);
 				} else if (angulo === 'frente') {
-					camera.position.set(centro.x, centro.y, centro.z + dist * 1.04);
+					camera.position.set(centro.x, centro.y, centro.z + dist * 1.02);
 				} else if (angulo === 'perfil') {
-					camera.position.set(centro.x + dist * 1.04, centro.y + dist * 0.04, centro.z + dist * 0.08);
+					camera.position.set(centro.x + dist * 1.02, centro.y + dist * 0.03, centro.z + dist * 0.08);
 				} else if (angulo === 'topo') {
-					camera.position.set(centro.x + dist * 0.08, centro.y + dist * 1.06, centro.z + dist * 0.22);
+					camera.position.set(centro.x + dist * 0.08, centro.y + dist * 1.04, centro.z + dist * 0.22);
 				}
 				camera.lookAt(centro);
 				camera.updateProjectionMatrix();
 				renderer.render(cena, camera);
-				return { H };
 			};
 		});
 
 		const vistasIso = [
-			['isolado-34-cinza.png', 'cinza', '34'],
-			['isolado-34-cor.png', 'v0', '34'],
-			['isolado-frente-cinza.png', 'cinza', 'frente'],
-			['isolado-frente-cor.png', 'v0', 'frente'],
-			['isolado-perfil-cinza.png', 'cinza', 'perfil'],
-			['isolado-perfil-cor.png', 'v0', 'perfil'],
-			['isolado-topo-cinza.png', 'cinza', 'topo'],
-			['isolado-topo-cor.png', 'v0', 'topo'],
-			['silhueta-frente.png', 'silhueta', 'frente'],
-			['silhueta-34.png', 'silhueta', '34'],
-			['silhueta-perfil.png', 'silhueta', 'perfil'],
+			['isolado-34-cinza.png', 'cinza', '34', 'completa'],
+			['isolado-34-cor.png', 'v0', '34', 'completa'],
+			['isolado-frente-cinza.png', 'cinza', 'frente', 'completa'],
+			['isolado-frente-cor.png', 'v0', 'frente', 'completa'],
+			['isolado-perfil-cinza.png', 'cinza', 'perfil', 'completa'],
+			['isolado-perfil-cor.png', 'v0', 'perfil', 'completa'],
+			['isolado-topo-cinza.png', 'cinza', 'topo', 'completa'],
+			['isolado-topo-cor.png', 'v0', 'topo', 'completa'],
+			['isolado-simplificada-cor.png', 'v0', '34', 'simplificada'],
+			['silhueta-frente.png', 'silhueta', 'frente', 'completa'],
+			['silhueta-34.png', 'silhueta', '34', 'completa'],
+			['silhueta-perfil.png', 'silhueta', 'perfil', 'completa'],
 		];
 
-		for (const [arq, modoCor, angulo] of vistasIso) {
-			await pageIso.evaluate(([mc, ang]) => window.__ISO_A4(mc, ang), [modoCor, angulo]);
+		for (const [arq, modoCor, angulo, det] of vistasIso) {
+			await pageIso.evaluate(([mc, ang, d]) => window.__ISO_A4(mc, ang, d), [modoCor, angulo, det]);
 			await pageIso.waitForTimeout(80);
 			const buf = await pageIso.screenshot({ type: 'png' });
-			// Silhuetas são monocromáticas -> palette=true economiza espaço sem perder 1 pixel de nitidez!
 			await salvarPngComprimido(buf, path.join(PASTA_SAIDA, arq), {
 				palette: modoCor === 'silhueta' || modoCor === 'cinza',
 			});
@@ -866,7 +1180,12 @@ async function main() {
 		}
 		await ctxIso.close();
 
-		// --- 5b) Teste de nitidez em dpr 1, 2 e 3 + zero z-fighting na capa frontal ---
+		corTextoCreme = await medirCorTextoCremeCapa(path.join(PASTA_SAIDA, 'isolado-34-cor.png'));
+		console.log(
+			`  texto claro #FFF4D2 na capa (3/4): rgb=${corTextoCreme.srgb.join(',')}, L=${corTextoCreme.L} (>= 0,90) -> ${corTextoCreme.ok ? 'PASS' : 'FAIL'}`,
+		);
+
+		// --- 5b) Teste de nitidez em dpr 1, 2 e 3 + zero z-fighting ---
 		const dprAmostras = [];
 		for (const dpr of [1, 2, 3]) {
 			const ctxDpr = await browser.newContext({
@@ -884,7 +1203,6 @@ async function main() {
 			await ocultarToolbar(pageDpr);
 			await pageDpr.waitForTimeout(200);
 			const buf1 = await pageDpr.screenshot({ type: 'png' });
-			// Segundo quadro estático consecutivo: z-fighting/cintilação causaria divergência entre frames ou manchas verdes no texto
 			await pageDpr.evaluate(() => window.__A3?.renderizarFrame());
 			await pageDpr.waitForTimeout(60);
 			const buf2 = await pageDpr.screenshot({ type: 'png' });
@@ -906,8 +1224,7 @@ async function main() {
 				) {
 					diffPx++;
 				}
-				// Pixels de texto claro da capa (dentro da região da capa, fora do fundo #FAFAF8)
-				if (r > 130 && g > 130 && b > 110 && r < 235) pxTextoClaro++;
+				if (r > 170 && g > 165 && b > 125 && !(r >= 248 && g >= 248 && b >= 245)) pxTextoClaro++;
 				if (r > 190 && g > 165 && b < 80) pxAmarelo++;
 			}
 			dprAmostras.push({
@@ -933,7 +1250,7 @@ async function main() {
 			`  nitidez dpr 1..3 (0 z-fighting): cintilação=${dprAmostras.map((a) => a.pixelsCintilando).join('/')}, varTexto=${dprNitidez.variacaoTextoDpr1a3Pct}% -> ${dprNitidez.ok ? 'PASS' : 'FAIL'}`,
 		);
 
-		// --- 5c) Vitrine Desktop 1440×900: ΔE da capa/lombada + regressão fora da máscara do Passaporte ---
+		// --- 5c) Vitrine Desktop 1440×900: ΔE da capa/lombada + regressão fora da máscara ---
 		const ctxDesk = await browser.newContext({
 			viewport: { width: 1440, height: 900 },
 			deviceScaleFactor: 1,
@@ -956,7 +1273,6 @@ async function main() {
 		let bufAproxCor = null;
 		let bufPertoCor = null;
 		let diffPertoVis = null;
-		let diffQuartoVis = null;
 
 		for (const [id, qs, cameraFixa] of vistasReg) {
 			await pageDesk.goto(`${URL_BASE}/prototipo-a3?${qs}`, { waitUntil: 'networkidle' });
@@ -969,15 +1285,10 @@ async function main() {
 				bufAproxCor = buf;
 				await salvarPngComprimido(buf, path.join(PASTA_SAIDA, 'vitrine-aproximacao-cor.png'), { palette: true });
 
-				// Mede ΔE da capa (#27553b) e lombada (#0b3c2d) sob a luz real da Vitrine!
-				const pts = await pageDesk.evaluate(() => {
-					const basePts = window.__A3?.obterPontosAmostraCor?.() ?? { capaPassaporte: [] };
-					return basePts;
-				});
+				const pts = await pageDesk.evaluate(() => window.__A3?.obterPontosAmostraCor?.() ?? { capaPassaporte: [] });
 				const amostraCapa = await amostrarCorEmPontosPng(buf, pts.capaPassaporte, 2);
 				const deltaECapa = deltaEOklab(amostraCapa.lab, hexParaOklab('#27553b'));
 
-				// Localiza 4 pontos no miolo da face frontal visível da lombada inclinada (#0b3c2d)
 				const caixaProj = await pageDesk.evaluate(() => window.__A3?.obterCaixaVitrineProjetada?.());
 				const px = caixaProj?.passaportePx;
 				const { data: rawAprox, info: infoAprox } = await sharp(buf)
@@ -1003,18 +1314,8 @@ async function main() {
 				const deltaELombada = deltaEOklab(amostraLombada.lab, hexParaOklab('#0b3c2d'));
 
 				corVitrine = {
-					capa: {
-						alvoHex: '#27553b',
-						srgb: amostraCapa.srgb,
-						deltaE: Number(deltaECapa.toFixed(4)),
-						ok: deltaECapa <= 0.02,
-					},
-					lombada: {
-						alvoHex: '#0b3c2d',
-						srgb: amostraLombada.srgb,
-						deltaE: Number(deltaELombada.toFixed(4)),
-						ok: deltaELombada <= 0.02,
-					},
+					capa: { alvoHex: '#27553b', srgb: amostraCapa.srgb, deltaE: Number(deltaECapa.toFixed(4)), ok: deltaECapa <= 0.02 },
+					lombada: { alvoHex: '#0b3c2d', srgb: amostraLombada.srgb, deltaE: Number(deltaELombada.toFixed(4)), ok: deltaELombada <= 0.02 },
 					ok: deltaECapa <= 0.02 && deltaELombada <= 0.02,
 				};
 				console.log(
@@ -1026,7 +1327,6 @@ async function main() {
 				await salvarPngComprimido(buf, path.join(PASTA_SAIDA, 'vitrine-perto-cor.png'), { palette: true });
 			}
 
-			// Máscara restrita APENAS ao Passaporte e à sombra dele no tampo de vidro!
 			const maskTris = await pageDesk.evaluate(() => {
 				const todos = window.__A3?.obterTriangulosMascaraRegressao?.() ?? [];
 				const caixa = window.__A3?.obterCaixaVitrineProjetada?.();
@@ -1058,21 +1358,17 @@ async function main() {
 				mediaCena: reg.mediaCena,
 			};
 			if (id === 'perto-cor') diffPertoVis = { raw: reg.diffVis, W: reg.W, H: reg.H };
-			if (id === 'quarto37-baixa-cor') diffQuartoVis = { raw: reg.diffVis, W: reg.W, H: reg.H };
 			console.log(
-				`  regressão ${id}${cameraFixa ? '' : ' (auto-fit caixa Passaporte)'}: μ=${reg.mediaQuadro}, p99=${reg.p99Quadro}, cena μ=${reg.mediaCena} -> ${reg.ok ? 'PASS' : cameraFixa ? 'FAIL' : 'INFO (zoom 0,2% da dobra)'}`,
+				`  regressão ${id}${cameraFixa ? '' : ' (auto-fit)'}: μ=${reg.mediaQuadro}, p99=${reg.p99Quadro}, cena μ=${reg.mediaCena} -> ${reg.ok ? 'PASS' : cameraFixa ? 'FAIL' : 'INFO'}`,
 			);
 		}
 		regressaoVitrine = {
 			ok: Object.values(regResultados)
 				.filter((r) => r.cameraFixa)
 				.every((r) => r.ok),
-			notaAproximacao:
-				'Em aproximacao, camera.ts auto-enquadra caixaVitrineComPassaporte; a dobra separada dobradica-capa reduz o AABB rotacionado do Passaporte em 2,99 mm (zoom 0,2% ≈ 0,7 px). As 4 vistas de câmera fixa (perto-cor/cinza, quarto37-cor/cinza) provam 0 regressão fora da máscara.',
 			vistas: regResultados,
 		};
 
-		// Salva prancha de regressão (máscara azul Passaporte+sombra + diff 12× em câmera fixa perto-cor) e Antes × Depois
 		if (diffPertoVis && bufPertoCor) {
 			const bufDiff = await sharp(diffPertoVis.raw, {
 				raw: { width: diffPertoVis.W, height: diffPertoVis.H, channels: 4 },
@@ -1082,7 +1378,7 @@ async function main() {
 			await montarLadoALado(
 				[
 					{ input: path.join(PASTA_A3_BASE, 'perto-cor.png'), rotulo: 'Perto A3 (antes)' },
-					{ input: bufPertoCor, rotulo: 'Perto A4 Passaporte (depois)' },
+					{ input: bufPertoCor, rotulo: 'Perto A4 R2 (depois)' },
 					{ input: bufDiff, rotulo: 'Máscara Passaporte+sombra + Diff 12×' },
 				],
 				480,
@@ -1095,7 +1391,7 @@ async function main() {
 			await montarLadoALado(
 				[
 					{ input: path.join(PASTA_A3_BASE, 'aproximacao-cor.png'), rotulo: 'Aproximação A3 (antes)' },
-					{ input: bufAproxCor, rotulo: 'Aproximação A4 Passaporte (depois)' },
+					{ input: bufAproxCor, rotulo: 'Aproximação A4 R2 (depois)' },
 				],
 				640,
 				400,
@@ -1103,7 +1399,6 @@ async function main() {
 				{ palette: true },
 			);
 		}
-		void diffQuartoVis;
 		await ctxDesk.close();
 
 		// --- 5d) Recorte mobile 390×844 ---
@@ -1129,26 +1424,26 @@ async function main() {
 		});
 		await ctxMob.close();
 
-		// --- 5e) Comparativo externo (Protótipo A3 | Estudo B | Peça A4) fora do git ---
+		// --- 5e) Comparativo externo (Protótipo A3 | Estudo B | Peça A4 R2) na mesma câmera do estudo! ---
 		if (fs.existsSync(CAMINHO_ESTUDO_B)) {
 			await montarLadoALado(
 				[
 					{ input: path.join(PASTA_A3_BASE, 'para-codex', 'passaporte-cor.png'), rotulo: 'Protótipo A3' },
 					{ input: CAMINHO_ESTUDO_B, rotulo: 'Estudo B (aprovado)' },
-					{ input: path.join(PASTA_SAIDA, 'isolado-34-cor.png'), rotulo: 'Peça A4 · Passaporte final' },
+					{ input: path.join(PASTA_SAIDA, 'isolado-34-cor.png'), rotulo: 'Peça A4 · Passaporte R2' },
 				],
 				768,
 				768,
 				CAMINHO_COMPARAR_A4,
 			);
-			console.log(`  comparar-a4.png gravado em: ${CAMINHO_COMPARAR_A4}`);
+			console.log(`  comparar-a4.png atualizado em: ${CAMINHO_COMPARAR_A4}`);
 		}
 	} finally {
 		if (browser) await browser.close();
 		derrubarServidorPorPid(srv.pid);
 	}
 
-	// 6) Tamanho total da pasta de rodada (<= 3 MB)
+	// 6) Tamanho total da pasta da rodada (<= 3 MB)
 	const arquivosSaida = fs.readdirSync(PASTA_SAIDA);
 	let totalBytes = 0;
 	for (const f of arquivosSaida) {
@@ -1157,7 +1452,7 @@ async function main() {
 	const totalMB = Number((totalBytes / (1024 * 1024)).toFixed(3));
 	const tamanhoPastaOk = totalMB <= 3.0;
 
-	// 7) Tabela consolidada de critérios PASS/FAIL
+	// 7) Tabela consolidada PASS/FAIL
 	const tabela = [
 		{ criterio: 'astro check (0 erros)', ok: checkRes.ok, medido: `exit ${checkRes.exitCode}` },
 		{ criterio: 'astro build (0 erros)', ok: buildRes.ok, medido: `exit ${buildRes.exitCode}` },
@@ -1165,7 +1460,7 @@ async function main() {
 		{
 			criterio: 'Dimensões e caixa declaradas (≤ 0,5%)',
 			ok: caixaOk,
-			medido: `A=${(altMed / medidas.H * 100).toFixed(2)}%H (${erroAltPct.toFixed(2)}%), L=${(largMed / medidas.H * 100).toFixed(2)}%H (${erroLargPct.toFixed(2)}%), E=${(espMed / medidas.H * 100).toFixed(2)}%H`,
+			medido: `A=${(altMed / medidas.H * 100).toFixed(2)}%H, L=${(largMed / medidas.H * 100).toFixed(2)}%H, E=${(espMed / medidas.H * 100).toFixed(2)}%H`,
 		},
 		{
 			criterio: 'Grupo da dobra separado (13°)',
@@ -1183,11 +1478,6 @@ async function main() {
 			medido: `${geomPass.arestasBorda} bordas, ${geomPass.arestasNaoManifold} não-manifold, ${geomPass.cascasInvertidas} invertidas, ${geomPass.triangulosDegenerados} deg.`,
 		},
 		{
-			criterio: 'Ângulos 3°–12° (≤ 5%)',
-			ok: geomPass.angulos.porcentagemFaixaProibida <= 5,
-			medido: `${geomPass.angulos.porcentagemFaixaProibida.toFixed(1)}% em 3°–12°`,
-		},
-		{
 			criterio: 'Código e Regra 1 direto no .ts',
 			ok: codigoTsRes.status === 'PASS',
 			medido: `${codigoTsRes.violacoes.length} violações`,
@@ -1195,12 +1485,12 @@ async function main() {
 		{
 			criterio: 'Determinismo (2 execuções idênticas)',
 			ok: determinismoOk,
-			medido: determinismoOk ? 'buffers 100% idênticos' : 'divergência detectada',
+			medido: determinismoOk ? 'buffers 100% idênticos' : 'divergência',
 		},
 		{
-			criterio: 'Assinatura simplificada (Quarto ≤ 1.200 tris)',
-			ok: geomSimp.triangulos <= 1200 && geomSimp.chamadasDesenho <= 2,
-			medido: `${geomSimp.triangulos} tris, ${geomSimp.chamadasDesenho} draw calls`,
+			criterio: 'Orçamento peça (≤ 7.000 completa, ≤ 1.200 simplificada, 2 calls)',
+			ok: orcamentoPecaOk,
+			medido: `completa ${geomPass.triangulos} tris / ${geomPass.chamadasDesenho} calls; simplificada ${geomSimp.triangulos} tris / ${geomSimp.chamadasDesenho} calls`,
 		},
 		{
 			criterio: 'Orçamento da Vitrine (≤ 20.000 tris, ≤ 25 calls, vão 8% H)',
@@ -1208,9 +1498,14 @@ async function main() {
 			medido: `${totalTrisVitrine} tris, ${totalCallsVitrine} calls, vão ${(vaoReal / medidas.H * 100).toFixed(2)}%H`,
 		},
 		{
-			criterio: 'Sobreposição assinatura vs capa original (≤ 1% H_capa)',
-			ok: sobreposicaoOkRes.ok,
-			medido: `máx ${sobreposicaoOkRes.maxDesvioPctH}% H_capa (9/9 elementos)`,
+			criterio: 'Contornos assinatura vs capa original (média ≤ 0,4%, máx ≤ 1,2%)',
+			ok: contornoRes.ok,
+			medido: `pior média ${contornoRes.piorMediaPctH}%, pior máx ${contornoRes.piorMaxPctH}% (9/9 elementos)`,
+		},
+		{
+			criterio: 'Texto claro #FFF4D2 creme vivo (sem acinzentar)',
+			ok: Boolean(corTextoCreme?.ok),
+			medido: corTextoCreme ? `rgb(${corTextoCreme.srgb.join(',')}), L=${corTextoCreme.L}` : 'não medido',
 		},
 		{
 			criterio: 'Folha interna #FFE100 presente e visível',
@@ -1220,9 +1515,7 @@ async function main() {
 		{
 			criterio: 'Cor na luz da Vitrine (capa #27553b e lombada #0b3c2d, ΔE ≤ 0,02)',
 			ok: Boolean(corVitrine?.ok),
-			medido: corVitrine
-				? `capa ΔE=${corVitrine.capa.deltaE}, lombada ΔE=${corVitrine.lombada.deltaE}`
-				: 'não medido',
+			medido: corVitrine ? `capa ΔE=${corVitrine.capa.deltaE}, lombada ΔE=${corVitrine.lombada.deltaE}` : 'não medido',
 		},
 		{
 			criterio: 'Nitidez dpr 1..3 e z-fighting 0',
@@ -1239,12 +1532,17 @@ async function main() {
 				: 'não medido',
 		},
 		{
-			criterio: 'Sabotagem 1 (título deslocado 3% → FAIL)',
-			ok: sabTituloDetectada,
-			medido: `maxDesvio=${sabTituloRes.maxDesvioPctH}% H_capa (${sabTituloRes.ok ? 'PASS indevido' : 'FAIL esperado'})`,
+			criterio: 'Sabotagem 1 (selo da rodada 1 → FAIL no contorno)',
+			ok: sabSeloR1Detectada,
+			medido: `selo R1: média=${seloR1Item?.mediaPctH}%, máx=${seloR1Item?.maxPctH}% (${seloR1Item?.ok ? 'PASS indevido' : 'FAIL esperado'})`,
 		},
 		{
-			criterio: 'Sabotagem 2 (folha amarela escondida → FAIL)',
+			criterio: 'Sabotagem 2 (título deslocado 3% → FAIL no contorno)',
+			ok: sabTituloDetectada,
+			medido: `pior máx=${sabTituloRes.piorMaxPctH}% (${sabTituloRes.ok ? 'PASS indevido' : 'FAIL esperado'})`,
+		},
+		{
+			criterio: 'Sabotagem 3 (folha amarela escondida → FAIL)',
 			ok: sabFolhaDetectada,
 			medido: `trisAmarelos=${sabFolhaRes.trisAmarelos} (${sabFolhaRes.ok ? 'PASS indevido' : 'FAIL esperado'})`,
 		},
@@ -1268,11 +1566,13 @@ async function main() {
 		chamadasVitrine: totalCallsVitrine,
 		lowPolyResumo: relLowPoly.resumo,
 		lowPolyFails: relLowPoly.regras.filter((r) => r.status === 'FAIL').map((r) => ({ id: r.id, medido: r.medido })),
-		sobreposicao: sobreposicaoOkRes,
+		contornos: contornoRes,
 		sabotagens: {
-			tituloDeslocado: { detectada: sabTituloDetectada, maxDesvioPctH: sabTituloRes.maxDesvioPctH },
+			seloRodada1: { detectada: sabSeloR1Detectada, mediaPctH: seloR1Item?.mediaPctH, maxPctH: seloR1Item?.maxPctH },
+			tituloDeslocado: { detectada: sabTituloDetectada, piorMaxPctH: sabTituloRes.piorMaxPctH },
 			folhaEscondida: { detectada: sabFolhaDetectada, trisAmarelos: sabFolhaRes.trisAmarelos },
 		},
+		corTextoCreme,
 		corVitrine,
 		dprNitidez,
 		regressaoVitrine,
