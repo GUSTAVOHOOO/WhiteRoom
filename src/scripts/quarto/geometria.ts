@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { ESPESSURA_PAREDE } from '../splash/cena/constantes';
 import { POSICOES_FINAIS, type PecasCubo } from '../splash/cena/pecas';
 import {
 	BORDA_INTERNA,
@@ -92,16 +91,16 @@ export interface ControladorGeometriaQuarto {
  * Gerencia a geometria do Quarto sobre a instância única de peças do cubo:
  * 1. Expansão contínua das Paredes do fundo preservando 100% da proporção de porta e janela.
  * 2. Escala de W e R ancorada na quina frontal (+0,5, +0,5), mantendo espessura real como projetor.
- * 3. Selos anti-fresta na face ocre do R e nas 5 emendas coplanares do topo branco.
+ * 3. Topo branco único (aro contínuo em y = +0,5 do W ao R às Paredes do fundo, sem emendas nem selos).
  * 4. Piso interno dinâmico em y = -0,5.
  */
 export function criarControladorGeometriaQuarto(opts: {
 	scene: THREE.Scene;
 	pecas: PecasCubo;
-	matTopoSelo: THREE.Material;
+	matTopoUnico: THREE.Material;
 	matPiso: THREE.MeshLambertMaterial;
 }): ControladorGeometriaQuarto {
-	const { scene, pecas, matTopoSelo, matPiso } = opts;
+	const { scene, pecas, matTopoUnico, matPiso } = opts;
 	const descartaveisGeom: THREE.BufferGeometry[] = [];
 	const descartaveisMat: THREE.Material[] = [];
 
@@ -111,6 +110,7 @@ export function criarControladorGeometriaQuarto(opts: {
 	const meshRCorpo = pecas.r.getObjectByName('malha-r-corpo') as THREE.Mesh;
 	const meshRSolido = pecas.r.getObjectByName('malha-r-solido') as THREE.Mesh | null;
 	const meshRLamina = pecas.r.getObjectByName('malha-r-quina') as THREE.Mesh;
+	const meshRTopoContinuo = pecas.r.getObjectByName('malha-r-topo-continuo') as THREE.Mesh | null;
 
 	// Garante pose limpa e sombra pela espessura real das peças (projetor espesso aprovado)
 	pecas.w.visible = true;
@@ -123,6 +123,7 @@ export function criarControladorGeometriaQuarto(opts: {
 	pecas.r.scale.set(1, 1, 1);
 	pecas.quarto.scale.set(1, 1, 1);
 	if (meshRSolido) meshRSolido.visible = false;
+	if (meshRTopoContinuo) meshRTopoContinuo.visible = false;
 	meshRCorpo.visible = true;
 	meshRLamina.visible = true;
 	meshW.castShadow = true;
@@ -156,28 +157,71 @@ export function criarControladorGeometriaQuarto(opts: {
 	const conteudoR = pecas.r.getObjectByName('peca-r-conteudo') ?? pecas.r;
 	conteudoR.add(meshSeloR);
 
-	// 2. Selos coplanares do topo branco (y = +0,500)
-	const grupoSelosTopo = new THREE.Group();
-	grupoSelosTopo.name = 'quarto-selos-topo';
-	const criarSeloTopo = (nome: string, w: number, d: number): THREE.Mesh => {
-		const g = new THREE.PlaneGeometry(w, d);
-		g.rotateX(-Math.PI / 2);
-		descartaveisGeom.push(g);
-		const m = new THREE.Mesh(g, matTopoSelo);
-		m.name = nome;
-		m.castShadow = false;
-		m.receiveShadow = false;
-		grupoSelosTopo.add(m);
-		return m;
+	// 2. Superfície única do topo branco (y = +0,500): 9 quads estanques sem T-junctions nem emendas
+	//    cobrindo W, FE, FD e R (incluindo o aro contínuo acima do ombro curvo do R).
+	const NUM_QUADS_TOPO = 9;
+	const posTopoArr = new Float32Array(NUM_QUADS_TOPO * 6 * 3);
+	const normTopoArr = new Float32Array(NUM_QUADS_TOPO * 6 * 3);
+	for (let i = 0; i < NUM_QUADS_TOPO * 6; i++) {
+		normTopoArr[i * 3] = 0;
+		normTopoArr[i * 3 + 1] = 1;
+		normTopoArr[i * 3 + 2] = 0;
+	}
+	const geomTopoUnico = new THREE.BufferGeometry();
+	const posTopoAttr = new THREE.BufferAttribute(posTopoArr, 3);
+	geomTopoUnico.setAttribute('position', posTopoAttr);
+	geomTopoUnico.setAttribute('normal', new THREE.BufferAttribute(normTopoArr, 3));
+	descartaveisGeom.push(geomTopoUnico);
+
+	const preencherTopoUnico = (expansao: number): void => {
+		const sWR = 1 + expansao;
+		const xMin = -0.5 - expansao;
+		const xInMin = -BORDA_INTERNA - expansao;
+		const xInMax = BORDA_INTERNA;
+		const xMax = 0.5;
+		const zMin = -0.5 - expansao;
+		const zInMin = -BORDA_INTERNA - expansao;
+		const zInMax = BORDA_INTERNA;
+		const zMax = 0.5;
+		// Hastes superiores do W (w.svg: 0..222,5 e 781,5..1000) escaladas ao redor de x = +0,5
+		const xWEsq = 0.5 - 0.7775 * sWR;
+		const xWDir = 0.5 - 0.2185 * sWR;
+		const y = 0.5;
+
+		let ptr = 0;
+		const quad = (x0: number, x1: number, z0: number, z1: number): void => {
+			// Triângulo 1: (x0,y,z1) -> (x1,y,z1) -> (x1,y,z0) (normal +Y)
+			posTopoArr[ptr++] = x0; posTopoArr[ptr++] = y; posTopoArr[ptr++] = z1;
+			posTopoArr[ptr++] = x1; posTopoArr[ptr++] = y; posTopoArr[ptr++] = z1;
+			posTopoArr[ptr++] = x1; posTopoArr[ptr++] = y; posTopoArr[ptr++] = z0;
+			// Triângulo 2: (x0,y,z1) -> (x1,y,z0) -> (x0,y,z0) (normal +Y)
+			posTopoArr[ptr++] = x0; posTopoArr[ptr++] = y; posTopoArr[ptr++] = z1;
+			posTopoArr[ptr++] = x1; posTopoArr[ptr++] = y; posTopoArr[ptr++] = z0;
+			posTopoArr[ptr++] = x0; posTopoArr[ptr++] = y; posTopoArr[ptr++] = z0;
+		};
+
+		quad(xMin, xInMin, zInMax, zMax); // canto W-FE
+		quad(xInMin, xWEsq, zInMax, zMax); // aba interna haste esquerda W
+		quad(xMin, xInMin, zInMin, zInMax); // parede FE
+		quad(xMin, xInMin, zMin, zInMin); // canto FE-FD
+		quad(xInMin, xInMax, zMin, zInMin); // parede FD
+		quad(xInMax, xMax, zMin, zInMin); // canto FD-R
+		quad(xInMax, xMax, zInMin, zInMax); // parede R + aro contínuo sobre o ombro
+		quad(xInMax, xMax, zInMax, zMax); // canto R-W
+		quad(xWDir, xInMax, zInMax, zMax); // aba interna haste direita W
+
+		posTopoAttr.needsUpdate = true;
+		geomTopoUnico.computeBoundingBox();
+		geomTopoUnico.computeBoundingSphere();
 	};
-	const ySeloTopo = 0.5;
-	const seloTopoWFE = criarSeloTopo('selo-topo-w-fe', ESPESSURA_PAREDE - 0.008, 0.016);
-	const seloTopoFEFD = criarSeloTopo('selo-topo-fe-fd', 0.016, ESPESSURA_PAREDE - 0.008);
-	const seloTopoFDR = criarSeloTopo('selo-topo-fd-r', ESPESSURA_PAREDE - 0.008, 0.016);
-	const seloTopoR1 = criarSeloTopo('selo-topo-r-ombro', ESPESSURA_PAREDE - 0.008, 0.016);
-	const seloTopoRW = criarSeloTopo('selo-topo-r-w', ESPESSURA_PAREDE - 0.008, 0.016);
-	grupoSelosTopo.visible = false;
-	scene.add(grupoSelosTopo);
+	preencherTopoUnico(0);
+
+	const meshTopoUnico = new THREE.Mesh(geomTopoUnico, matTopoUnico);
+	meshTopoUnico.name = 'quarto-topo-unico';
+	meshTopoUnico.castShadow = false;
+	meshTopoUnico.receiveShadow = false;
+	meshTopoUnico.visible = true;
+	scene.add(meshTopoUnico);
 
 	// 3. Piso interno dinâmico em y = -0,5
 	const geomPiso = new THREE.PlaneGeometry(1, 1);
@@ -223,9 +267,11 @@ export function criarControladorGeometriaQuarto(opts: {
 		posFDAttr.needsUpdate = true;
 		meshFD.geometry.computeBoundingBox();
 		meshFD.geometry.computeBoundingSphere();
+
+		preencherTopoUnico(expansao);
 	};
 
-	const atualizar: ControladorGeometriaQuarto['atualizar'] = ({ t, expansao, opacidadePiso }) => {
+	const atualizar: ControladorGeometriaQuarto['atualizar'] = ({ expansao, opacidadePiso }) => {
 		atualizarParedesFundo(expansao);
 
 		const sWR = 1 + expansao;
@@ -242,20 +288,8 @@ export function criarControladorGeometriaQuarto(opts: {
 			POSICOES_FINAIS.r.z - 0.5 * expansao,
 		);
 
-		const selosAtivos = t > 0.018;
 		meshSeloR.visible = true;
-		grupoSelosTopo.visible = selosAtivos;
-		if (selosAtivos) {
-			const xEsqCentro = -BORDA_INTERNA - expansao - ESPESSURA_PAREDE * 0.5;
-			const zFundoCentro = -BORDA_INTERNA - expansao - ESPESSURA_PAREDE * 0.5;
-			const xDirCentro = BORDA_INTERNA + ESPESSURA_PAREDE * 0.5;
-			seloTopoWFE.position.set(xEsqCentro, ySeloTopo, BORDA_INTERNA);
-			seloTopoFEFD.position.set(-BORDA_INTERNA - expansao, ySeloTopo, zFundoCentro);
-			seloTopoFDR.position.set(xDirCentro, ySeloTopo, -BORDA_INTERNA - expansao);
-			const zOmbro = 0.5 - 0.34 * sWR;
-			seloTopoR1.position.set(xDirCentro, ySeloTopo, zOmbro);
-			seloTopoRW.position.set(xDirCentro, ySeloTopo, BORDA_INTERNA);
-		}
+		meshTopoUnico.visible = true;
 
 		// Piso dinâmico (estende 0,012 sob as paredes e 0,07 na soleira da porta)
 		const xPisoMin = -BORDA_INTERNA - expansao - 0.07;
@@ -281,6 +315,7 @@ export function criarControladorGeometriaQuarto(opts: {
 		pecas.w.position.copy(POSICOES_FINAIS.w);
 		pecas.r.position.copy(POSICOES_FINAIS.r);
 		pecas.quarto.position.copy(POSICOES_FINAIS.quarto);
+		if (meshRTopoContinuo) meshRTopoContinuo.visible = true;
 		meshSeloR.visible = false;
 		meshSeloR.removeFromParent();
 	};
@@ -296,6 +331,7 @@ export function criarControladorGeometriaQuarto(opts: {
 		pecas.r.scale.set(1, 1, 1);
 		pecas.quarto.scale.set(1, 1, 1);
 		if (meshRSolido) meshRSolido.visible = false;
+		if (meshRTopoContinuo) meshRTopoContinuo.visible = false;
 		meshRCorpo.visible = true;
 		meshRLamina.visible = true;
 		meshW.castShadow = true;
@@ -308,7 +344,7 @@ export function criarControladorGeometriaQuarto(opts: {
 
 	const destruir = (): void => {
 		conteudoR.remove(meshSeloR);
-		scene.remove(grupoSelosTopo);
+		scene.remove(meshTopoUnico);
 		scene.remove(meshPiso);
 		for (const g of descartaveisGeom) g.dispose();
 		for (const m of descartaveisMat) m.dispose();

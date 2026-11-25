@@ -179,13 +179,15 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		mascaraDireitaR: true,
 		estadoLuz: luz.estado,
 	});
-	const matTopoSelo = criarMaterialParedeQuarto({
+	const matTopoUnico = criarMaterialParedeQuarto({
 		estadoLuz: luz.estado,
 	});
-	matTopoSelo.polygonOffsetFactor = -1.5;
-	matTopoSelo.polygonOffsetUnits = -1.5;
+	// Offset positivo menor que o das paredes (+1,5): fica à frente das tampas das paredes
+	// sem jamais passar na frente do contorno LineSegments2 (offset 0).
+	matTopoUnico.polygonOffsetFactor = 0.75;
+	matTopoUnico.polygonOffsetUnits = 0.75;
 
-	const materiaisParede = [matW, matR, matFE, matFD, matTopoSelo];
+	const materiaisParede = [matW, matR, matFE, matFD, matTopoUnico];
 	const uniformesParedes = materiaisParede.map(
 		(m) => m.userData.uniformesQuarto as UniformesMaterialParedeQuarto,
 	);
@@ -223,7 +225,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	const geomQuarto: ControladorGeometriaQuarto = criarControladorGeometriaQuarto({
 		scene,
 		pecas,
-		matTopoSelo,
+		matTopoUnico,
 		matPiso,
 	});
 
