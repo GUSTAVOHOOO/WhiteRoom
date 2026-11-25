@@ -28,12 +28,13 @@ Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id ru
 |---|---|
 | A1, A2, **Q1** | Mergeadas (Q1 em `546cce6`) |
 | P1, P2, A3 | Aprovadas, não mergear. A3 rodada 3b em `972fc67`, revisada por mim; o dono aprovou a composição antes dela |
-| **Q3, Vitrines no Quarto** | Rodada 2 (`551cbad`) **revisada pelo quinto orquestrador**; o dono escolheu **A, sobem** e apontou erros na passagem da splash para a sala. Analista Hydrogen rodando (`ctx_71505110f4d5`, só laudo, em `docs/gauntlet/q3/analise-quadros/`); o servidor 4414 é meu e fica no ar |
-| **Q2, a chegada** | Pronta (`c6857de`, 11/11) e revisada: na troca e na descida não há mais quadro acima de 25 ms; a parada ficou toda antes da montagem. O dono ainda vai ver em `127.0.0.1:4413` (meu). Questão dele: header com faixa branca ou transparente |
+| **Q3, Vitrines no Quarto** | Rodada 2 (`551cbad`) **revisada pelo quinto orquestrador**; o dono escolheu **A, sobem** e apontou erros na passagem da splash para a sala. Laudo do analista pronto (`28f3dcb`, 17 defeitos, `docs/gauntlet/q3/analise-quadros/`) |
+| **Q24, conserto da passagem** | Rodando em `galeria-q24-passagem` (`ctx_9121a36731b5`, 4421, `docs/gauntlet/q24/briefing.md`), nascida da `49927cd`. Depois: integrar com a ponta da `galeria-q23-home` (header transparente) e mostrar ao dono |
+| **Q2, a chegada** | Pronta (`c6857de`, 11/11) e revisada: na troca e na descida não há mais quadro acima de 25 ms; a parada ficou toda antes da montagem. O dono ainda vai ver em `127.0.0.1:4413` (meu). Dono escolheu header transparente (enviado à integração) |
 | **Q2+Q3, a home com Vitrines** | Integração em `galeria-q23-home` (`ctx_5f1a946d26dd`, 4419, `docs/gauntlet/q23/briefing.md`): só a entrada A, contato, passaporte calmo, pré-aquecimento. A rodada seguinte recebe o laudo do analista |
 | **A4 pedra**, rodada 3 | Rodada 2 (`6c2a78b`) revisada: boa em três quartos, ruim de perfil e nas pequenas, gate afrouxado. Rodada 3 com construtor novo (`ctx_d62a634a57b5`, 4416, `briefing-r3.md`) |
-| **A4 ipê**, rodada 3 | Rodada 2 (`8e7157f`) revisada: copas ótimas na vista do estudo (32°), mas a Vitrine vê a 12° e lá elas se separam; tronco fraco, barriga quase preta, sombra do passaporte na crista. Rodada 3 com construtor novo (`ctx_bafd28a7c46b`, 4411, `briefing-r3.md`) |
-| **A4 passaporte** | Rodada 2 pronta e aceita pelo quinto orquestrador (1d59e09): assinatura e selo fiéis à capa. Dono escolheu **canto reto**: rodada 3 (`briefing-r3.md`, 4418) |
+| **A4 ipê** | **Pronto e aceito**: rodada 3 (2b9c294), virado para o visitante, tronco em V; IoU 0,92 no estudo, 0,88 na aproximação e 0,85 no perto. Resíduo aceito: colar das raízes um pouco solto |
+| **A4 passaporte** | **Pronto e aceito**: rodada 3 (95f80fd), canto reto, folha amarela visível |
 | A4 Casa do Mel / colmeia | Prontas e revisadas (`1b989cf` / `7538ae6`) |
 | P3, rotas / P4, carga | Prontas (`0c333b0` / `0fc0efd`), esperando o teste nos celulares. Da P4 rodada 2 eu vi só o resultado, não o diff |
 
@@ -59,10 +60,10 @@ As cinco peças nasceram da branch da A3 mais a `main`, cada uma só no seu arqu
 **Na revisão das cinco juntas ("parecem da mesma mão?"):** parede da Casa de volta ao branco `casaCaiada`; alvado da colmeia com metade da altura e menos preto; colmeias em `InstancedMesh` (poupa 4 chamadas); passaporte simplificado no Quarto; `a3-rodada.mjs` precisa de nova referência de cor, porque as peças mudam de propósito. Aprovadas, vem a A5 (guia v1), com os números que cada `estado.md` propõe.
 
 ### Celulares: pronto, esperando "manda o link"
-O dono ainda não respondeu. São três coisas em cada aparelho (iPhone 13 dele, Redmi Note 9S do Caio), uns 8 minutos:
+**Túnel aberto às 23:57 de 2026-11-24** com a ordem dele ("manda o link"): site na porta 4420 (main + Q2 + P3 + P4), início em `/celular/`; desligar túnel e servidor quando ele terminar. São três coisas em cada aparelho (iPhone 13 dele, Redmi Note 9S do Caio), uns 8 minutos:
 1. `/prototipo-p3/teste/`: roteiro guiado e depois o automático;
 2. `/prototipo-p4/teste/`: "Começar" e não mexer por 2 a 3 minutos;
-3. `/?quarto=entrada`: só olhar (travou? ficou branco? sombra estranha?).
+3. `/?medir` e `/?medir&sombra=leve` (a chegada da Q2).
 
 O roteiro da P3 **não percebe canvas em branco**: pergunte. O site único (main + P3 + P4) está buildado em `C:/Users/Windows 11/AppData/Local/Temp/claude/09dfb9aff0020d85/50428f64-1f39-4f74-9dcd-edb072338050/scratchpad/celular` (temporário, não servi nem abri no navegador). Se sumir: `git merge-tree --write-tree main <branch P3>`, `git commit-tree`, o mesmo com a P4, `git archive`, `npm ci`, `npm run build`. Para servir: `npx astro preview --port <porta> --host 127.0.0.1 --allowed-hosts .trycloudflare.com` e `cloudflared tunnel --url http://127.0.0.1:<porta> --no-autoupdate`. Se a Q2 já estiver pronta, ela traz o `/?medir`, que substitui o item 3.
 
