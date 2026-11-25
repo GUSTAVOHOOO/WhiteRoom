@@ -43,7 +43,9 @@ const META_DIFF_Q1_PCT = 0.1;
 const META_TROCA_PX_FISICO = 0.5;
 const META_LUMINANCIA_DEGRAU_SRGB = 6.0;
 const META_PIOR_QUADRO_4X_MS = 50.0;
-const META_CONTRASTE_HEADER_MIN = 4.5;
+const META_CONTRASTE_HEADER_MIN = 7.0;
+const LIMIAR_TINTA_MASCARA_SRGB = 16;
+const TIMEOUT_SCRIPT_MS = 5 * 60 * 1000;
 const META_ARTEFATOS_MAX_BYTES = 8 * 1024 * 1024;
 const HEADER_ALTURA_CSS_PX = 64;
 
@@ -258,42 +260,138 @@ function razaoContrasteWcag(rgbA, rgbB) {
 	return (maior + 0.05) / (menor + 0.05);
 }
 
-function medirPiorContrasteCaixa(rawSala, dpr, rect, rgbFrente = [23, 23, 23]) {
-	const w = rawSala.info.width;
-	const h = rawSala.info.height;
-	const x0 = Math.max(0, Math.floor(rect.x * dpr));
-	const y0 = Math.max(0, Math.floor(rect.y * dpr));
-	const x1 = Math.min(w - 1, Math.ceil((rect.x + rect.width) * dpr) - 1);
-	const y1 = Math.min(h - 1, Math.ceil((rect.y + rect.height) * dpr) - 1);
+async function medirContrastePixelsReais(page, rawSem, dpr, tipo, rgbFrente = [23, 23, 23]) {
+	const info = await page.evaluate((t) => {
+		const header = document.querySelector('header');
+		const link = document.querySelector('header a');
+		const alvo = document.querySelector('[data-splash-alvo]');
+		const faces = alvo?.querySelector('[data-logo-camada="faces"]');
+		const contorno = alvo?.querySelector('[data-logo-camada="contorno"]');
+		const nome = link?.querySelector('span:last-child');
+		const elAlvo = t === 'contorno' ? alvo : nome;
+		const r = elAlvo.getBoundingClientRect();
+		const csHeader = getComputedStyle(header);
+		const csContorno = contorno ? getComputedStyle(contorno) : null;
+		const headerVisivel = Number(csHeader.opacity) > 0.01 && csHeader.visibility !== 'hidden';
+		const visivel =
+			t === 'contorno'
+				? headerVisivel &&
+					Boolean(contorno && Number(csContorno.opacity) > 0.01 && csContorno.visibility !== 'hidden')
+				: headerVisivel && Boolean(nome);
+
+		const prev = {
+			headerOp: header.style.opacity,
+			headerVis: header.style.visibility,
+			alvoVis: alvo.style.visibility,
+			facesVis: faces?.style.visibility ?? '',
+			nomeVis: nome.style.visibility,
+		};
+
+		const fundo = document.createElement('div');
+		fundo.id = '__wr_mask_bg';
+		fundo.style.cssText = 'position:fixed;inset:0;z-index:9;background:#ffffff;pointer-events:none;';
+		document.body.appendChild(fundo);
+
+		header.style.visibility = 'visible';
+		header.style.opacity = '1';
+		if (t === 'contorno') {
+			alvo.style.visibility = 'visible';
+			if (faces) faces.style.visibility = 'hidden';
+			nome.style.visibility = 'hidden';
+		} else {
+			alvo.style.visibility = 'hidden';
+			nome.style.visibility = 'visible';
+		}
+
+		return {
+			rect: { x: r.x, y: r.y, width: r.width, height: r.height },
+			visivel,
+			prev,
+		};
+	}, tipo);
+
+	await aguardar2Raf(page);
+	const clip = {
+		x: Math.max(0, Math.floor(info.rect.x) - 2),
+		y: Math.max(0, Math.floor(info.rect.y) - 2),
+		width: Math.ceil(info.rect.width) + 4,
+		height: Math.ceil(info.rect.height) + 4,
+	};
+	const bufMask = await page.screenshot({ clip });
+
+	await page.evaluate((prev) => {
+		document.getElementById('__wr_mask_bg')?.remove();
+		const header = document.querySelector('header');
+		const link = document.querySelector('header a');
+		const alvo = document.querySelector('[data-splash-alvo]');
+		const faces = alvo?.querySelector('[data-logo-camada="faces"]');
+		const nome = link?.querySelector('span:last-child');
+		const restaurar = (el, prop, val) => {
+			if (!el) return;
+			if (val) el.style[prop] = val;
+			else el.style.removeProperty(prop);
+		};
+		restaurar(header, 'opacity', prev.headerOp);
+		restaurar(header, 'visibility', prev.headerVis);
+		restaurar(alvo, 'visibility', prev.alvoVis);
+		restaurar(faces, 'visibility', prev.facesVis);
+		restaurar(nome, 'visibility', prev.nomeVis);
+	}, info.prev);
+
+	if (!info.visivel) {
+		return {
+			visivel: false,
+			pixelsMascara: 0,
+			piorContraste: null,
+			piorRgb: null,
+			piorCoord: null,
+		};
+	}
+
+	const rawMask = await decodificarRawRgba(bufMask);
+	const mw = rawMask.info.width;
+	const mh = rawMask.info.height;
+	const sw = rawSem.info.width;
+	const sh = rawSem.info.height;
+	const offX = Math.round(clip.x * dpr);
+	const offY = Math.round(clip.y * dpr);
+
+	let pixelsMascara = 0;
 	let pior = Infinity;
 	let piorRgb = [0, 0, 0];
 	let piorCoord = [0, 0];
-	let maisClaroLum = -1;
-	let maisClaroRgb = [0, 0, 0];
-	for (let y = y0; y <= y1; y++) {
-		for (let x = x0; x <= x1; x++) {
-			const off = (y * w + x) * 4;
-			const r = rawSala.data[off];
-			const g = rawSala.data[off + 1];
-			const b = rawSala.data[off + 2];
-			const c = razaoContrasteWcag(rgbFrente, [r, g, b]);
+
+	for (let y = 0; y < mh; y++) {
+		const sy = offY + y;
+		if (sy < 0 || sy >= sh) continue;
+		for (let x = 0; x < mw; x++) {
+			const sx = offX + x;
+			if (sx < 0 || sx >= sw) continue;
+			const moff = (y * mw + x) * 4;
+			const mr = rawMask.data[moff];
+			const mg = rawMask.data[moff + 1];
+			const mb = rawMask.data[moff + 2];
+			if (255 - Math.min(mr, mg, mb) < LIMIAR_TINTA_MASCARA_SRGB) continue;
+			pixelsMascara++;
+			const soff = (sy * sw + sx) * 4;
+			const sr = rawSem.data[soff];
+			const sg = rawSem.data[soff + 1];
+			const sb = rawSem.data[soff + 2];
+			const c = razaoContrasteWcag(rgbFrente, [sr, sg, sb]);
 			if (c < pior) {
 				pior = c;
-				piorRgb = [r, g, b];
-				piorCoord = [x, y];
-			}
-			const l = lumSrgb(r, g, b);
-			if (l > maisClaroLum) {
-				maisClaroLum = l;
-				maisClaroRgb = [r, g, b];
+				piorRgb = [sr, sg, sb];
+				piorCoord = [sx, sy];
 			}
 		}
 	}
+
 	return {
-		piorContraste: Number((Number.isFinite(pior) ? pior : 0).toFixed(2)),
+		visivel: true,
+		pixelsMascara,
+		piorContraste: pixelsMascara > 0 && Number.isFinite(pior) ? Number(pior.toFixed(2)) : 0,
 		piorRgb,
 		piorCoord,
-		maisClaroRgb,
 	};
 }
 
@@ -608,8 +706,13 @@ if (!checkRes.ok || !buildRes.ok) {
 const consoleMensagens = { erros: [], avisosWebgl: [], pageErrors: [] };
 let procAtivo = null;
 let portaAtiva = 0;
+let browserAtivo = null;
 
 const limparTudo = () => {
+	if (browserAtivo) {
+		browserAtivo.close().catch(() => {});
+		browserAtivo = null;
+	}
 	if (procAtivo) {
 		encerrarServidorPorPorta(procAtivo, portaAtiva);
 		procAtivo = null;
@@ -626,6 +729,12 @@ const limparTudo = () => {
 		// ignora erro de limpeza temporária
 	}
 };
+const timerLimiteScript = setTimeout(() => {
+	console.error(`[Q2] Limite de ${TIMEOUT_SCRIPT_MS / 1000}s atingido — encerrando Chrome e servidor.`);
+	limparTudo();
+	process.exit(124);
+}, TIMEOUT_SCRIPT_MS);
+timerLimiteScript.unref?.();
 process.on('SIGINT', () => {
 	limparTudo();
 	process.exit(130);
@@ -772,6 +881,7 @@ try {
 	console.log(`  gerar-logo-svg --check: ${logosOk ? 'OK (9/9)' : 'FALHOU'}`);
 
 	const browser = await abrirNavegador();
+	browserAtivo = browser;
 	try {
 		// === Critério 2: Até 2,60 s — 0,0000% contra T6/T6b (desktop e celulares) ===
 		console.log(`[Q2 rodada ${rodada}] 4/11 Conferindo 0,0000% até 2,60 s contra referências da T6/T6b...`);
@@ -1130,14 +1240,17 @@ try {
 					if (h) h.style.removeProperty('opacity');
 				});
 
+				const rawCom = await decodificarRawRgba(bufComHeader);
+				const rawSem = await decodificarRawRgba(bufSemHeader);
+				await aguardar2Raf(page);
+				const contrasteLogo = await medirContrastePixelsReais(page, rawSem, vp.dpr, 'contorno');
+				const contrasteNome = await medirContrastePixelsReais(page, rawSem, vp.dpr, 'nome');
 				const cls = await page.evaluate(() => ({
 					total: Number((window.__wrClsTotal || 0).toFixed(6)),
 					entradas: window.__wrClsEntradas?.length ?? 0,
 				}));
 				await ctx.close();
 
-				const rawCom = await decodificarRawRgba(bufComHeader);
-				const rawSem = await decodificarRawRgba(bufSemHeader);
 				const transparencia = medirTransparenciaFaixaHeader(
 					rawCom,
 					rawSem,
@@ -1147,8 +1260,6 @@ try {
 				);
 				const posCmp = compararRectsHeader(geoQuarto.rects, refHeaderMain[vp.id].rects);
 				const svgIdentico = geoQuarto.svgHtml === refHeaderMain[vp.id].svgHtml;
-				const contrasteLogo = medirPiorContrasteCaixa(rawSem, vp.dpr, geoQuarto.rects.alvo);
-				const contrasteNome = medirPiorContrasteCaixa(rawSem, vp.dpr, geoQuarto.rects.nome);
 				const piorContraste = Math.min(contrasteLogo.piorContraste, contrasteNome.piorContraste);
 
 				const cssTransparenteOk =
@@ -1979,12 +2090,14 @@ try {
 			);
 		}
 	} finally {
+		browserAtivo = null;
 		await browser.close();
 	}
 } catch (err) {
 	erroGate = err instanceof Error ? err.message : String(err);
 	console.error(`ERRO no gate Q2: ${erroGate}`);
 } finally {
+	clearTimeout(timerLimiteScript);
 	limparTudo();
 }
 
