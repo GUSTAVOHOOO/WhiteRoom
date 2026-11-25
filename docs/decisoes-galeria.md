@@ -129,5 +129,6 @@ O dono viu a rodada 2 e aprovou ("de resto tá perfeito, perfeito mesmo, eu apro
 
 ## Estudos estilizados da TraceFarm (2026-11-24)
 - Ipê: aprovado o **estudo B** (copa em cortes de papel dobrado, tronco torcido, raízes). Vale como referência de estilo das cinco peças. Ajustes na construção: galhos entram na copa (sem forquilha cortada) e o `#FFE100` continua só como acento.
+- Demais peças, escolha do dono ("a casa é a única que é A, o resto é B, as duas pedras ficaram boas"): **Casa do Mel A**; **colmeia B**, **Passaporte B** e **pedra B**. O estudo A da pedra também vale, como segunda variação da mesma família. O Passaporte B tem o canto de cima cortado, que a capa real não tem: entra porque o dono escolheu; logo, título e selo seguem a capa real.
 - Processo: um agente por peça, em paralelo. Workers Neon passam de `xhigh` para **`gemini-4-neon-high`** por ordem do dono.
 - Os estudos ficam em `ideias/estudos/tracefarm/`, fora do git, e nunca vão para o site.
