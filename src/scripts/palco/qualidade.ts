@@ -25,8 +25,6 @@ export interface EstadoQualidade {
 	readonly sombraLeve: boolean;
 	readonly trocasDegrau: number;
 	readonly trocasDpr: number;
-	readonly medianaMs: number;
-	readonly ultimoQuadroMs: number;
 }
 
 export type ResultadoAmostraQualidade = readonly [
@@ -38,7 +36,7 @@ export type ResultadoAmostraQualidade = readonly [
 export type ControladorQualidade = readonly [
 	estaAtiva: (largura: number, altura: number) => boolean,
 	obterDprAlvo: (largura: number, altura: number, dprDispositivo: number) => number,
-	definirMovimento: (ativo: boolean, travar?: boolean, manterSessao?: boolean) => void,
+	definirMovimento: (ativo: boolean, travar?: boolean) => void,
 	reiniciarJanela: () => void,
 	registrarQuadro: (
 		tempoMs: number,
@@ -60,12 +58,14 @@ export function ehDispositivoCelular(largura: number, altura: number): boolean {
 	return typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (hover: none)').matches;
 }
 
-const normDpr = (d: number): number => Math.max(1, d || 1);
+const cap = (d: number, max: number): number => Math.min(Math.max(1, d || 1), max);
+const cmp = (x: number, y: number): number => x - y;
+const NADA: ResultadoAmostraQualidade = [false, false, 0];
 
-function calcularMediana(a: readonly number[]): number {
+function mediana(a: readonly number[]): number {
 	const n = a.length;
 	if (!n) return 0;
-	const s = a.slice().sort((x, y) => x - y);
+	const s = a.slice().sort(cmp);
 	const m = n >> 1;
 	return n & 1 ? s[m] : (s[m - 1] + s[m]) * 0.5;
 }
@@ -76,48 +76,28 @@ export function criarControladorQualidade(): ControladorQualidade {
 	let nivel: NivelQualidadeMovimento = 0;
 	let trocasDegrau = 0;
 	let trocasDpr = 0;
-	let recuperacoes = 0;
+	let subiu = false;
+	let movsBons = 0;
+	let movSoma = 0;
 
 	let ultMs = 0;
-	let ultQ = 0;
 	let ultTroca = -Infinity;
 	let iniLento = -1;
-	let iniEstavel = -1;
 	let segLentos = 0;
 	const jan: number[] = [];
+	const movDts: number[] = [];
 
-	const limpar = (): void => {
-		jan.length = ultMs = segLentos = 0;
-		iniLento = iniEstavel = -1;
+	const limpar = (t = 0): void => {
+		jan.length = segLentos = 0;
+		ultMs = t;
+		iniLento = -1;
 	};
-
-	const dprMov = (d: number): number =>
-		Math.min(normDpr(d), nivel === 0 ? DPR_MOVIMENTO_INICIAL : 1.5);
 
 	const obterDprAlvo = (largura: number, altura: number, dprDispositivo: number): number => {
-		const cheio = Math.min(normDpr(dprDispositivo), 3);
 		if (!ehDispositivoCelular(largura, altura) || !emMovimento) {
-			return cheio;
+			return cap(dprDispositivo, 3);
 		}
-		return dprMov(dprDispositivo);
-	};
-
-	const trocar = (
-		novo: NivelQualidadeMovimento,
-		t: number,
-		d: number,
-		sombra: boolean,
-		rec = false,
-	): ResultadoAmostraQualidade => {
-		const antes = dprMov(d);
-		nivel = novo;
-		if (rec) recuperacoes++;
-		trocasDegrau++;
-		ultTroca = t;
-		limpar();
-		ultMs = t;
-		const depois = dprMov(d);
-		return [Math.abs(depois - antes) > 1e-4, sombra, depois];
+		return cap(dprDispositivo, nivel ? 1.5 : DPR_MOVIMENTO_INICIAL);
 	};
 
 	const registrarQuadro = (
@@ -126,82 +106,92 @@ export function criarControladorQualidade(): ControladorQualidade {
 		h: number,
 		d: number,
 	): ResultadoAmostraQualidade => {
-		if (!ehDispositivoCelular(w, h) || !emMovimento || travarDegrau) {
-			return [false, false, obterDprAlvo(w, h, d)];
-		}
-		const dm = dprMov(d);
-		if (ultMs <= 0) {
-			ultMs = t;
-			return [false, false, dm];
-		}
-		const dt = t - ultMs;
-		ultMs = t;
+		if (!ehDispositivoCelular(w, h) || !emMovimento || travarDegrau) return NADA;
+		const dt = ultMs > 0 ? t - ultMs : 0;
 		if (dt <= 0 || dt > 500) {
-			limpar();
-			ultMs = t;
-			return [false, false, dm];
+			limpar(t);
+			return NADA;
 		}
-
-		ultQ = dt;
+		ultMs = t;
 		if (jan.push(dt) > 5) jan.shift();
-
-		const med = calcularMediana(jan);
-		const pode = t - ultTroca >= 500;
-		const cheia = jan.length >= 5;
+		if (nivel && !subiu) {
+			movDts.push(dt);
+			movSoma += dt;
+		}
 
 		if (nivel < 2) {
-			const lim = nivel === 0 ? 20 : 28;
-			const dur = nivel === 0 ? DURACAO_LENTO_DPR_MS : 500;
+			const lim = nivel ? 28 : 20;
+			const dur = nivel ? 500 : DURACAO_LENTO_DPR_MS;
+			const medLenta = jan.length >= 5 && mediana(jan) > lim;
 			segLentos = dt > lim ? segLentos + 1 : 0;
-			if (dt > lim || (cheia && med > lim)) {
+			if (dt > lim || medLenta) {
 				if (iniLento < 0) iniLento = t;
-				if (pode && (segLentos >= QUADROS_SEGUIDOS_QUEDA || (cheia && med > lim)) && t - iniLento >= dur) {
-					return trocar((nivel + 1) as NivelQualidadeMovimento, t, d, nivel === 1);
+				if (t - ultTroca >= 500 && (segLentos >= QUADROS_SEGUIDOS_QUEDA || medLenta) && t - iniLento >= dur) {
+					const antes = cap(d, nivel ? 1.5 : DPR_MOVIMENTO_INICIAL);
+					const sombra = nivel === 1;
+					nivel = (nivel + 1) as NivelQualidadeMovimento;
+					movDts.push(999);
+					movsBons = 0;
+					trocasDegrau++;
+					ultTroca = t;
+					limpar(t);
+					const d2 = cap(d, 1.5);
+					return [Math.abs(d2 - antes) > 1e-4, sombra, d2];
 				}
 			} else iniLento = -1;
 		}
 
-		if (nivel > 0 && !recuperacoes && med <= 18) {
-			if (iniEstavel < 0) iniEstavel = t;
-			if (pode && cheia && dt <= 18 && t - iniEstavel >= 2000) {
-				return trocar((nivel - 1) as NivelQualidadeMovimento, t, d, nivel === 2, true);
-			}
-		} else iniEstavel = -1;
-
-		return [false, false, dm];
+		return NADA;
 	};
 
 	const obterEstado = (w: number, h: number, d: number): EstadoQualidade => {
 		const ativo = ehDispositivoCelular(w, h);
-		const dprCheio = Math.min(normDpr(d), 3);
-		const dprMovimento = ativo ? dprMov(d) : dprCheio;
+		const cheio = cap(d, 3);
+		const mov = ativo ? cap(d, nivel ? 1.5 : DPR_MOVIMENTO_INICIAL) : cheio;
+		const em = ativo && emMovimento;
 		return {
 			ativo,
 			emMovimento,
 			travarDegrau,
-			degrau: !ativo || !emMovimento ? 'cheio' : (['movimento-2', 'movimento-1.5', 'sombra-leve'] as const)[nivel],
+			degrau: em ? (['movimento-2', 'movimento-1.5', 'sombra-leve'] as const)[nivel] : 'cheio',
 			nivelMovimento: ativo ? nivel : 0,
-			dprAlvo: ativo && emMovimento ? dprMovimento : dprCheio,
-			dprMovimento,
-			dprCheio,
-			sombraLeve: ativo && emMovimento && nivel >= 2,
+			dprAlvo: em ? mov : cheio,
+			dprMovimento: mov,
+			dprCheio: cheio,
+			sombraLeve: em && nivel > 1,
 			trocasDegrau: ativo ? trocasDegrau : 0,
 			trocasDpr: ativo ? trocasDpr : 0,
-			medianaMs: +calcularMediana(jan).toFixed(2),
-			ultimoQuadroMs: +ultQ.toFixed(2),
 		};
 	};
 
 	return [
 		ehDispositivoCelular,
 		obterDprAlvo,
-		(ativo, travar = false, manterSessao = false) => {
-			if (ativo && !emMovimento && !manterSessao) recuperacoes = 0;
+		(ativo, travar = false) => {
+			if (ativo !== emMovimento) {
+				if (ativo && nivel && !subiu && movsBons >= 3 && !travar) {
+					nivel = (nivel - 1) as NivelQualidadeMovimento;
+					subiu = true;
+					movsBons = 0;
+					trocasDegrau++;
+				} else if (!ativo && nivel && !subiu && movDts.length) {
+					const n = movDts.sort(cmp).length;
+					movsBons =
+						movDts[n - 1] > 34
+							? 0
+							: n < 5
+								? movsBons
+								: movSoma / n <= 17.2 && movDts[Math.ceil(n * 0.95) - 1] <= 20
+									? movsBons + 1
+									: 0;
+				}
+				movDts.length = movSoma = 0;
+			}
 			emMovimento = ativo;
 			travarDegrau = ativo && travar;
 			limpar();
 		},
-		limpar,
+		() => limpar(),
 		registrarQuadro,
 		() => {
 			trocasDpr++;

@@ -58,14 +58,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		throw new ErroSemWebGL();
 	}
 
-	const renderer = new THREE.WebGLRenderer({
-		canvas,
-		context: gl,
-		antialias: true,
-		alpha: true,
-		stencil: true,
-		powerPreference: 'high-performance',
-	});
+	const renderer = new THREE.WebGLRenderer({ ...attrs, canvas, context: gl });
 	configurarRendererPadrao(renderer);
 
 	let cenaAtiva: CenaPalco | null = null;
@@ -83,14 +76,19 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	] = criarControladorQualidade();
 
 	const intPos = (n: number): number => Math.max(1, Math.round(n));
+	const dprDisp = (): number => devicePixelRatio || 1;
 	const lerCss = (): readonly [number, number] => [
 		intPos(canvas.clientWidth || innerWidth || 1),
 		intPos(canvas.clientHeight || innerHeight || 1),
 	];
 	const dprDiferente = (a: number, b: number): boolean => Math.abs(a - b) > 1e-4;
+	const stopRaf = (id: number): 0 => {
+		if (id) cancelAnimationFrame(id);
+		return 0;
+	};
 
 	let [larguraAtual, alturaAtual] = lerCss();
-	let dprAtual = politicaDpr(larguraAtual, alturaAtual, devicePixelRatio || 1);
+	let dprAtual = politicaDpr(larguraAtual, alturaAtual, dprDisp());
 
 	let rafQuadro = 0;
 	let rafResize = 0;
@@ -111,7 +109,8 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	let perdasContexto = 0;
 	let restauracoesContexto = 0;
 
-	const podeDesenhar = (): boolean => !pausado && !contextoPerdido && !emPagehide && !document.hidden;
+	const pronto = (): boolean => !pausado && !contextoPerdido && !emPagehide;
+	const podeDesenhar = (): boolean => pronto() && !document.hidden;
 
 	const descarregarCallbacksParado = (): void => {
 		while (callbacksParado.length) {
@@ -132,18 +131,8 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		if (notificar) descarregarCallbacksParado();
 	};
 
-	const cancelarRafQuadro = (): void => {
-		if (rafQuadro) {
-			cancelAnimationFrame(rafQuadro);
-			rafQuadro = 0;
-		}
-	};
-
 	const cancelarPulso = (): void => {
-		if (rafPulso) {
-			cancelAnimationFrame(rafPulso);
-			rafPulso = 0;
-		}
+		rafPulso = stopRaf(rafPulso);
 		desenhouDesdePulso = false;
 	};
 
@@ -151,7 +140,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		cancelarAssentarParado(true);
 		cancelarPulso();
 		qualReiniciar();
-		cancelarRafQuadro();
+		rafQuadro = stopRaf(rafQuadro);
 	};
 
 	const onPulso = (): void => {
@@ -168,20 +157,16 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		}
 		const w = intPos(largura ?? larguraAtual);
 		const h = intPos(altura ?? alturaAtual);
-		const dprDisp = devicePixelRatio || 1;
-		if (qualidadeAdaptativaAtiva && !dimensoesFixas && qualAtiva(w, h)) {
-			return qualDprAlvo(w, h, dprDisp);
-		}
-		return politicaDpr(w, h, dprDisp);
+		const d = dprDisp();
+		return qualidadeAdaptativaAtiva && !dimensoesFixas && qualAtiva(w, h)
+			? qualDprAlvo(w, h, d)
+			: politicaDpr(w, h, d);
 	};
 
-	const obterQualidade = (): EstadoQualidade =>
-		qualEstado(larguraAtual, alturaAtual, devicePixelRatio || 1);
+	const obterQualidade = (): EstadoQualidade => qualEstado(larguraAtual, alturaAtual, dprDisp());
 
 	const notificarQualidade = (): void => {
-		if (qualidadeAdaptativaAtiva && !dimensoesFixas) {
-			cenaAtiva?.aoMudarQualidade?.(obterQualidade());
-		}
+		if (qualidadeAdaptativaAtiva && !dimensoesFixas) cenaAtiva?.aoMudarQualidade?.(obterQualidade());
 	};
 
 	const aplicarTamanhoRenderer = (w: number, h: number, dpr: number, forcar = false): void => {
@@ -225,7 +210,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	};
 
 	const desenharAgora = (tempoMs?: number): void => {
-		if (!cenaAtiva || pausado || contextoPerdido || emPagehide) return;
+		if (!cenaAtiva || !pronto()) return;
 		quadroPendente = false;
 		const injetado = tempoMs !== undefined;
 		executarQuadro(injetado ? tempoMs : performance.now(), false, injetado);
@@ -238,7 +223,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 
 	const pararContinuo = (): void => {
 		modoContinuo = false;
-		if (!quadroPendente) cancelarRafQuadro();
+		if (!quadroPendente) rafQuadro = stopRaf(rafQuadro);
 	};
 
 	const contexto: ContextoPalco = {
@@ -270,7 +255,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		ignorarAmostraQualidade = false,
 		tempoInjetado = false,
 	): void => {
-		if (!cenaAtiva || pausado || contextoPerdido || emPagehide) return;
+		if (!cenaAtiva || !pronto()) return;
 		if (qualidadeAdaptativaAtiva && !dimensoesFixas && !ignorarAmostraQualidade) {
 			if (!tempoInjetado && emMovimentoPalco && qualAtiva(larguraAtual, alturaAtual)) {
 				desenhouDesdePulso = true;
@@ -280,7 +265,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 				tempoMs,
 				larguraAtual,
 				alturaAtual,
-				devicePixelRatio || 1,
+				dprDisp(),
 			);
 			if (mudouDpr) trocarDprCena(dprAlvo);
 			if (mudouSombra) notificarQualidade();
@@ -332,14 +317,13 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		}
 
 		if (ativo) {
-			const retomouJitter = timerAssentarParado !== null || quadroParadoPendente;
 			cancelarAssentarParado(true);
 			cancelarPulso();
-			qualDefinirMov(true, Boolean(opcoes?.travarDegrau), retomouJitter);
+			qualDefinirMov(true, Boolean(opcoes?.travarDegrau));
 			if (cenaAtiva && !pausado && !contextoPerdido) {
 				const mudouDpr = trocarDprCena(resolverDpr());
 				const qual = obterQualidade();
-				if (qual.sombraLeve) cenaAtiva.aoMudarQualidade?.(qual);
+				cenaAtiva.aoMudarQualidade?.(qual);
 				if ((mudouDpr || qual.sombraLeve) && !opcoes?.semDesenhoInicial) {
 					executarQuadro(performance.now(), true);
 				}
@@ -351,13 +335,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		const estavaSombraLeve = obterQualidade().sombraLeve;
 		qualDefinirMov(false);
 		if (opcoes?.aoAssentarParado) callbacksParado.push(opcoes.aoAssentarParado);
-		if (
-			(!dprDiferente(resolverDpr(), dprAtual) && !estavaSombraLeve) ||
-			!cenaAtiva ||
-			pausado ||
-			contextoPerdido ||
-			emPagehide
-		) {
+		if ((!dprDiferente(resolverDpr(), dprAtual) && !estavaSombraLeve) || !cenaAtiva || !pronto()) {
 			cancelarAssentarParado(true);
 			return;
 		}
@@ -411,7 +389,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 
 	const agendarResize = (): void => {
 		if (dimensoesFixas || !cenaAtiva || pausado) return;
-		if (rafResize) cancelAnimationFrame(rafResize);
+		stopRaf(rafResize);
 		rafResize = requestAnimationFrame(() => {
 			rafResize = 0;
 			if (dimensoesFixas || !cenaAtiva || pausado) return;
@@ -422,12 +400,8 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 
 	const restaurarCena = (): void => {
 		configurarRendererPadrao(renderer);
-		if (!dimensoesFixas) {
-			const [cw, ch] = lerCss();
-			aplicarTamanhoRenderer(cw, ch, resolverDpr(cw, ch), true);
-		} else {
-			aplicarTamanhoRenderer(dimensoesFixas.largura, dimensoesFixas.altura, dimensoesFixas.dpr, true);
-		}
+		const [cw, ch] = dimensoesFixas ? [dimensoesFixas.largura, dimensoesFixas.altura] : lerCss();
+		aplicarTamanhoRenderer(cw, ch, dimensoesFixas ? dimensoesFixas.dpr : resolverDpr(cw, ch), true);
 		if (cenaAtiva) {
 			cenaAtiva.aoRestaurarContexto?.();
 			notificarQualidade();
@@ -442,17 +416,14 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		emMovimentoPalco = false;
 		suspenderCiclo();
 		qualDefinirMov(false);
-		if (rafResize) {
-			cancelAnimationFrame(rafResize);
-			rafResize = 0;
-		}
+		rafResize = stopRaf(rafResize);
 	};
 
 	const retomar = (): void => {
 		if (!pausado) return;
 		pausado = false;
 		qualReiniciar();
-		if (!cenaAtiva || contextoPerdido || emPagehide) return;
+		if (!cenaAtiva || !pronto()) return;
 		if (restauracaoPendente) {
 			restauracaoPendente = false;
 			restaurarCena();
