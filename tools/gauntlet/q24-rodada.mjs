@@ -1038,7 +1038,7 @@ function contarTransicoesSombraFD(raw, cam) {
 			if (px < 1 || px >= info.width - 1 || py < 1 || py >= info.height - 1) continue;
 			const i = (py * info.width + px) * 4;
 			const l = lumSrgb(data[i], data[i + 1], data[i + 2]);
-			const ehOcreR = data[i] - data[i + 2] > 35;
+			const ehOcreR = data[i] > 165 && data[i + 2] < 75 && data[i] - data[i + 2] > 100;
 			if (!saiuDaQuina) {
 				if (l >= 80 && !ehOcreR) {
 					saiuDaQuina = true;
