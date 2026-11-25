@@ -1,10 +1,10 @@
 import {
+	assinaturaModoEspecial,
 	ehCaminhoForaDoRoteador,
 	ehEstadoInternoQuarto,
 	ehRotaQuarto,
 	extrairSlugObra,
 	mesmaOrigem,
-	mudaModoEspecialQuery,
 	normalizarCaminho,
 	prefereMovimentoReduzido,
 	urlParaObra,
@@ -151,6 +151,8 @@ export function criarRoteador(): Roteador {
 
 	// Estado próprio da página atual (evita o erro da P3 em que origem === destino na volta)
 	let caminhoAtual = normalizarCaminho(window.location.pathname);
+	let searchAtual = window.location.search;
+	const modoEspecialInicial = ehRotaQuarto(caminhoAtual) ? assinaturaModoEspecial(searchAtual) : '';
 	let obraAtual = extrairSlugObra(caminhoAtual);
 	let ultimaObraVisitada = obraAtual;
 
@@ -241,7 +243,7 @@ export function criarRoteador(): Roteador {
 
 	const buscarDocumento = async (destino: URL, signal: AbortSignal): Promise<PaginaExtraida> => {
 		const chave = normalizarCaminho(destino.pathname);
-		const pre = !destino.search ? cachePrebusca.get(chave) : undefined;
+		const pre = cachePrebusca.get(chave);
 		if (pre) {
 			const pagCache = await pre;
 			if (signal.aborted) throw new DOMException('Abort', 'AbortError');
@@ -250,7 +252,7 @@ export function criarRoteador(): Roteador {
 		const res = await fetch(destino.href, { signal, headers: { 'X-WR-Rota': '1' } });
 		const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
 		const extraida = extrairPaginaDeDoc(doc, res.status);
-		if (res.status === 200 && !destino.search && extraida.main) {
+		if (res.status === 200 && extraida.main) {
 			if (cachePrebusca.size >= 8) {
 				const primeira = cachePrebusca.keys().next().value;
 				if (primeira) cachePrebusca.delete(primeira);
@@ -301,7 +303,7 @@ export function criarRoteador(): Roteador {
 		}
 
 		// Voltar no meio da Passagem retorna à mesma página já montada no DOM
-		if (destinoCaminho === caminhoAtual && destino.search === window.location.search) {
+		if (destinoCaminho === caminhoAtual && destino.search === searchAtual) {
 			navegacaoSeq += 1;
 			navegacaoEmCurso = false;
 			abortAtual = null;
@@ -470,6 +472,7 @@ export function criarRoteador(): Roteador {
 
 		// 4. Monta a nova página e libera a fase 2; foca no próximo quadro para evitar reflow síncrono na troca
 		caminhoAtual = destinoCaminho;
+		searchAtual = destino.search;
 		obraAtual = extrairSlugObra(destinoCaminho);
 		cicloPagina.montarPaginaAtual(clonado, destino.pathname);
 
@@ -537,7 +540,7 @@ export function criarRoteador(): Roteador {
 	document.documentElement.dataset.wrModoRota = modoAtivo;
 	const mainInicial = obterMainDom();
 	if (mainInicial) {
-		if (!window.location.search && mainInicial.dataset.wrPagina !== '404') {
+		if (mainInicial.dataset.wrPagina !== '404') {
 			cachePrebusca.set(caminhoAtual, Promise.resolve(extrairPaginaDeDoc(document, 200)));
 		}
 		cicloPagina.montarPaginaAtual(mainInicial, window.location.pathname);
@@ -568,12 +571,27 @@ export function criarRoteador(): Roteador {
 			}
 
 			const destino = new URL(evento.destination.url);
-			if (!mesmaOrigem(destino) || ehCaminhoForaDoRoteador(destino.pathname) || mudaModoEspecialQuery(destino)) {
+			if (!mesmaOrigem(destino) || ehCaminhoForaDoRoteador(destino.pathname)) {
+				return;
+			}
+
+			const modoDestino = assinaturaModoEspecial(destino.search);
+			if (modoDestino !== '' && modoDestino !== modoEspecialInicial) {
+				if (evento.navigationType === 'traverse') {
+					evento.intercept({
+						focusReset: 'manual',
+						scroll: 'manual',
+						handler: async () => {
+							ignorarProximaInterceptacao = true;
+							window.location.reload();
+						},
+					});
+				}
 				return;
 			}
 
 			const caminhoDestino = normalizarCaminho(destino.pathname);
-			if (!navegacaoEmCurso && caminhoDestino === caminhoAtual && destino.search === window.location.search) {
+			if (!navegacaoEmCurso && caminhoDestino === caminhoAtual && destino.search === searchAtual) {
 				if (ehEstadoInternoQuarto(evento.destination.getState?.()) || ehEstadoInternoQuarto(window.history.state)) {
 					return;
 				}

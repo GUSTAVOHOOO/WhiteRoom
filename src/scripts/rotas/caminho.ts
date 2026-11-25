@@ -51,12 +51,16 @@ export function ehCaminhoForaDoRoteador(pathname: string): boolean {
 	return REGEX_EXTENSAO_NAO_HTML.test(semBarraFinal);
 }
 
-export function mudaModoEspecialQuery(destino: URL): boolean {
-	if (destino.search === window.location.search) return false;
+export function assinaturaModoEspecial(search: string): string {
+	if (!search) return '';
+	const params = new URLSearchParams(search);
+	const partes: string[] = [];
 	for (const chave of PARAMS_MODO_ESPECIAL) {
-		if (destino.searchParams.has(chave)) return true;
+		if (params.has(chave)) {
+			partes.push(`${chave}=${params.get(chave) ?? ''}`);
+		}
 	}
-	return false;
+	return partes.join('&');
 }
 
 export function prefereMovimentoReduzido(): boolean {
