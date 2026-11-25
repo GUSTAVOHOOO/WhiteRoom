@@ -1,0 +1,1649 @@
+{
+  "rodada": 4,
+  "timestamp": "2026-11-25T07:22:45.942Z",
+  "tudoOk": true,
+  "erroWeb": null,
+  "tabela": [
+    {
+      "criterio": "astro check (0 erros)",
+      "ok": true,
+      "medido": "exit 0"
+    },
+    {
+      "criterio": "astro build (0 erros)",
+      "ok": true,
+      "medido": "exit 0"
+    },
+    {
+      "criterio": "Console limpo (0 erros, 0 avisos)",
+      "ok": true,
+      "medido": "0 erros, 0 avisos"
+    },
+    {
+      "criterio": "Fonte .ts (Regra 1 e Regra 15)",
+      "ok": true,
+      "medido": "Regra1=PASS, Regra15=PASS"
+    },
+    {
+      "criterio": "Gate low-poly (EXCETO calibração proposta A5 de mediana)",
+      "ok": true,
+      "medido": "13 PASS, 0 FAIL (nenhum; 3-12°=5.0%)"
+    },
+    {
+      "criterio": "Altura e caixa declaradas (<= 0,5%, L <= 14% H)",
+      "ok": true,
+      "medido": "X=13.94%H, Y=8.00%H, Z=12.85%H"
+    },
+    {
+      "criterio": "IoU da silhueta 3/4 vs Estudo B (>= 0,90)",
+      "ok": true,
+      "medido": "IoU=0.9016 (W/H=1.44 vs 1.54)"
+    },
+    {
+      "criterio": "Facetas visíveis 3/4 (Estudo B=11, faixa 9–13)",
+      "ok": true,
+      "medido": "10 visíveis (23 totais)"
+    },
+    {
+      "criterio": "Orçamento peça R3 (24–34t grande, 8–20t pequena, 1 draw call)",
+      "ok": true,
+      "medido": "grande=34t, pequena=20t, 1 draw call"
+    },
+    {
+      "criterio": "Medida 1a/1b: Base >= 75% do topo e avanço <= 12% da largura",
+      "ok": true,
+      "medido": "G: base=78.1%, avanço=10.3% | P: base=79.5%, avanço=10.1%"
+    },
+    {
+      "criterio": "Medida 1c: 12 azimutes (20° el): G >= 1,2 e P >= 1,3",
+      "ok": true,
+      "medido": "G min=1.204@300° | P min=1.5@300°"
+    },
+    {
+      "criterio": "Medida 1d: 5 pedras nas 2 câmeras da Vitrine (máscara >= 1,2)",
+      "ok": true,
+      "medido": "min=1.212 (10/10 OK)"
+    },
+    {
+      "criterio": "Medida R4-1: Corte 3/4 mais claro, razão 1,6–3,0×, diagonal sobe e faixa do alto 18–28%",
+      "ok": true,
+      "medido": "razão=2.31x, maisClaro=true (Δ=33.3), diagSobe=true (19.1px), faixa=20.7%"
+    },
+    {
+      "criterio": "Medida R4-3: 3 pequenas na Vitrine com 85–110% da largura em px da A3",
+      "ok": true,
+      "medido": "90.7%–103% (6/6 OK)"
+    },
+    {
+      "criterio": "Medida R4-4: Zero pontinhos (> 4 níveis) nas 5 sementes × 4 azimutes + vistas 1536",
+      "ok": true,
+      "medido": "0 px >4 (max=2.9 níveis)"
+    },
+    {
+      "criterio": "Medida R4-5: Nenhuma faceta visível < 2 px de largura a 768 px em 3/4 (5 sementes)",
+      "ok": true,
+      "medido": "min=2.34px (5/5 OK)"
+    },
+    {
+      "criterio": "12 sementes válidas (R1: corte >=13% & >=1,25x, 3–12° <=5%; R3: base/avanço/12az)",
+      "ok": true,
+      "medido": "12/12 OK"
+    },
+    {
+      "criterio": "Assentamento na Vitrine (base entra 0,1–0,4% H, 0 fresta)",
+      "ok": true,
+      "medido": "pedra-grande-1:-0.3%H, pedra-grande-2:-0.3%H, pedra-apoio-1:-0.192%H, pedra-apoio-2:-0.198%H, pedra-apoio-3:-0.165%H"
+    },
+    {
+      "criterio": "Zero interpenetração nova das pedras na Vitrine",
+      "ok": true,
+      "medido": "0 violações"
+    },
+    {
+      "criterio": "Regressão de cor na Vitrine fora da máscara pedra+sombra",
+      "ok": true,
+      "medido": "aproximacao-cor: μ=0.00034, p99=0.00879 | perto-cor: μ=0.0007, p99=0.01265"
+    },
+    {
+      "criterio": "Determinismo (Node hash + 2 carregamentos web)",
+      "ok": true,
+      "medido": "hash=90008590, diff=0px"
+    },
+    {
+      "criterio": "Sabotagem R3 (5351062): reprova nas medidas novas 1, 3, 4 e 5",
+      "ok": true,
+      "medido": "M1_FAIL=true (6.34x, faixa=7.8%, sobe=-16.9px), M3_FAIL=true (63%–73.3%), M4_FAIL=true (96px), M5_FAIL=true (min=1.31px)"
+    },
+    {
+      "criterio": "Sabotagem R2 (6c2a78b): reprova nas medidas novas 1, 2 e 4",
+      "ok": true,
+      "medido": "M1_FAIL=true (base=39.8%, ov=27.4%, 12azG=0.8, vit=0.737), M2_FAIL=true, M4_FAIL=true (64182px)"
+    },
+    {
+      "criterio": "Sabotagem R1 (f8854d3): reprova em IoU e facetas visíveis",
+      "ok": true,
+      "medido": "IoU=0.774 (FAIL), vis3/4=8 (FAIL)"
+    },
+    {
+      "criterio": "Sabotagem sem corte (deve dar FAIL)",
+      "ok": true,
+      "medido": "FAIL comprovado (corte=8.33%, razão=1.83x)"
+    },
+    {
+      "criterio": "Sabotagem erguida 1% H do chão (deve dar FAIL)",
+      "ok": true,
+      "medido": "FAIL comprovado (delta=0.7%H)"
+    },
+    {
+      "criterio": "Tamanho da pasta rodada <= 3 MB",
+      "ok": true,
+      "medido": "0.82 MB"
+    }
+  ],
+  "caixa": {
+    "dimX": 0.14637000113725662,
+    "dimY": 0.08399999770335853,
+    "dimZ": 0.1349250003695488,
+    "espX": 0.14637,
+    "espY": 0.084,
+    "espZ": 0.13492500000000002,
+    "errX": 7.769738486082338e-7,
+    "errY": 0.000002734096993118831,
+    "errZ": 2.73891999603912e-7
+  },
+  "silhuetaVsEstudoB": {
+    "ok": true,
+    "iou": 0.9016,
+    "whEstudoB": 1.54,
+    "whCandidata": 1.44
+  },
+  "facetasVisPrincipal": {
+    "totalFacetas": 23,
+    "visiveis34": 10
+  },
+  "medida1BaseAvanco": {
+    "grande": {
+      "baseOk": true,
+      "avancoOk": true,
+      "ok": true,
+      "baseAreaPct": 78.1,
+      "avancoPctLargura": 10.3,
+      "avancoPctMenorEixo": 11.1
+    },
+    "pequena": {
+      "baseOk": true,
+      "avancoOk": true,
+      "ok": true,
+      "baseAreaPct": 79.5,
+      "avancoPctLargura": 10.1,
+      "avancoPctMenorEixo": 11
+    }
+  },
+  "medida1Azimutes12": {
+    "grande": {
+      "ok": true,
+      "minWH": 1.204,
+      "piorAz": 300,
+      "meta": 1.2,
+      "porAzimute": [
+        {
+          "az": 0,
+          "wh": 1.315
+        },
+        {
+          "az": 30,
+          "wh": 1.42
+        },
+        {
+          "az": 60,
+          "wh": 1.231
+        },
+        {
+          "az": 90,
+          "wh": 1.25
+        },
+        {
+          "az": 120,
+          "wh": 1.28
+        },
+        {
+          "az": 150,
+          "wh": 1.689
+        },
+        {
+          "az": 180,
+          "wh": 1.659
+        },
+        {
+          "az": 210,
+          "wh": 1.5
+        },
+        {
+          "az": 240,
+          "wh": 1.288
+        },
+        {
+          "az": 270,
+          "wh": 1.269
+        },
+        {
+          "az": 300,
+          "wh": 1.204
+        },
+        {
+          "az": 330,
+          "wh": 1.321
+        }
+      ]
+    },
+    "pequena": {
+      "ok": true,
+      "minWH": 1.5,
+      "piorAz": 300,
+      "meta": 1.3,
+      "porAzimute": [
+        {
+          "az": 0,
+          "wh": 1.864
+        },
+        {
+          "az": 30,
+          "wh": 2.474
+        },
+        {
+          "az": 60,
+          "wh": 2.1
+        },
+        {
+          "az": 90,
+          "wh": 1.727
+        },
+        {
+          "az": 120,
+          "wh": 1.682
+        },
+        {
+          "az": 150,
+          "wh": 2
+        },
+        {
+          "az": 180,
+          "wh": 2.278
+        },
+        {
+          "az": 210,
+          "wh": 2.611
+        },
+        {
+          "az": 240,
+          "wh": 2.1
+        },
+        {
+          "az": 270,
+          "wh": 1.81
+        },
+        {
+          "az": 300,
+          "wh": 1.5
+        },
+        {
+          "az": 330,
+          "wh": 1.625
+        }
+      ]
+    }
+  },
+  "medida1Vitrine5Pedras": {
+    "ok": true,
+    "minWH": 1.212,
+    "itens": [
+      {
+        "camera": "aproximacao",
+        "pedra": "pedra-grande-1",
+        "larguraPx": 60,
+        "alturaPx": 48,
+        "wh": 1.25,
+        "ok": true
+      },
+      {
+        "camera": "aproximacao",
+        "pedra": "pedra-grande-2",
+        "larguraPx": 60,
+        "alturaPx": 45,
+        "wh": 1.333,
+        "ok": true
+      },
+      {
+        "camera": "aproximacao",
+        "pedra": "pedra-apoio-1",
+        "larguraPx": 30,
+        "alturaPx": 21,
+        "wh": 1.429,
+        "ok": true
+      },
+      {
+        "camera": "aproximacao",
+        "pedra": "pedra-apoio-2",
+        "larguraPx": 34,
+        "alturaPx": 25,
+        "wh": 1.36,
+        "ok": true
+      },
+      {
+        "camera": "aproximacao",
+        "pedra": "pedra-apoio-3",
+        "larguraPx": 25,
+        "alturaPx": 16,
+        "wh": 1.563,
+        "ok": true
+      },
+      {
+        "camera": "perto",
+        "pedra": "pedra-grande-1",
+        "larguraPx": 97,
+        "alturaPx": 80,
+        "wh": 1.212,
+        "ok": true
+      },
+      {
+        "camera": "perto",
+        "pedra": "pedra-grande-2",
+        "larguraPx": 97,
+        "alturaPx": 71,
+        "wh": 1.366,
+        "ok": true
+      },
+      {
+        "camera": "perto",
+        "pedra": "pedra-apoio-1",
+        "larguraPx": 48,
+        "alturaPx": 35,
+        "wh": 1.371,
+        "ok": true
+      },
+      {
+        "camera": "perto",
+        "pedra": "pedra-apoio-2",
+        "larguraPx": 58,
+        "alturaPx": 46,
+        "wh": 1.261,
+        "ok": true
+      },
+      {
+        "camera": "perto",
+        "pedra": "pedra-apoio-3",
+        "larguraPx": 39,
+        "alturaPx": 25,
+        "wh": 1.56,
+        "ok": true
+      }
+    ]
+  },
+  "medidaR4_1Corte34": {
+    "ok": true,
+    "okR3": true,
+    "corteEhMaior": true,
+    "corteEhMaisClaro": true,
+    "razaoArea34": 2.31,
+    "razaoR4Ok": true,
+    "faixaAltoPct": 20.7,
+    "faixaAltoOk": true,
+    "sobePx": 19.1,
+    "diagonalSobe": true,
+    "lumCorte": 230.3,
+    "lumMaisClara": 230.3,
+    "lumSegundaClara": 197,
+    "deltaBrilhoCorte": 33.3,
+    "topFacetas34": [
+      {
+        "fid": 1,
+        "areaPx": 144531,
+        "areaPct": 47.8,
+        "lumMed": 230.3,
+        "tris": 3,
+        "normal": [
+          0.11,
+          0.81,
+          0.58
+        ]
+      },
+      {
+        "fid": 2,
+        "areaPx": 62561,
+        "areaPct": 20.7,
+        "lumMed": 197,
+        "tris": 2,
+        "normal": [
+          0.33,
+          0.72,
+          0.61
+        ]
+      },
+      {
+        "fid": 8,
+        "areaPx": 29409,
+        "areaPct": 9.7,
+        "lumMed": 156.9,
+        "tris": 1,
+        "normal": [
+          0.31,
+          -0.25,
+          0.92
+        ]
+      },
+      {
+        "fid": 10,
+        "areaPx": 25673,
+        "areaPct": 8.5,
+        "lumMed": 164,
+        "tris": 1,
+        "normal": [
+          0.67,
+          -0.18,
+          0.72
+        ]
+      },
+      {
+        "fid": 3,
+        "areaPx": 13029,
+        "areaPct": 4.3,
+        "lumMed": 193.3,
+        "tris": 2,
+        "normal": [
+          0.04,
+          0.91,
+          0.41
+        ]
+      },
+      {
+        "fid": 7,
+        "areaPx": 10518,
+        "areaPct": 3.5,
+        "lumMed": 84.1,
+        "tris": 1,
+        "normal": [
+          0.38,
+          -0.7,
+          0.6
+        ]
+      }
+    ]
+  },
+  "medidaR4_3LargurasPequenasA3": {
+    "ok": true,
+    "minPct": 90.7,
+    "maxPct": 103,
+    "itens": [
+      {
+        "camera": "aproximacao",
+        "pedra": "pedra-apoio-1",
+        "larguraA3Px": 30,
+        "larguraAtualPx": 30,
+        "pctA3": 100,
+        "ok": true
+      },
+      {
+        "camera": "aproximacao",
+        "pedra": "pedra-apoio-2",
+        "larguraA3Px": 33,
+        "larguraAtualPx": 34,
+        "pctA3": 103,
+        "ok": true
+      },
+      {
+        "camera": "aproximacao",
+        "pedra": "pedra-apoio-3",
+        "larguraA3Px": 27,
+        "larguraAtualPx": 25,
+        "pctA3": 92.6,
+        "ok": true
+      },
+      {
+        "camera": "perto",
+        "pedra": "pedra-apoio-1",
+        "larguraA3Px": 49,
+        "larguraAtualPx": 48,
+        "pctA3": 98,
+        "ok": true
+      },
+      {
+        "camera": "perto",
+        "pedra": "pedra-apoio-2",
+        "larguraA3Px": 57,
+        "larguraAtualPx": 58,
+        "pctA3": 101.8,
+        "ok": true
+      },
+      {
+        "camera": "perto",
+        "pedra": "pedra-apoio-3",
+        "larguraA3Px": 43,
+        "larguraAtualPx": 39,
+        "pctA3": 90.7,
+        "ok": true
+      }
+    ]
+  },
+  "medidaR4_4Pontinhos": {
+    "ok": true,
+    "totalPxAcima4": 0,
+    "maxDiffNiveis": 2.9,
+    "principais1536": {
+      "ok": true,
+      "totalPxAcima4": 0,
+      "maxDiffNiveis": 0.9,
+      "porVista": [
+        {
+          "vista": "tres-quartos-1536",
+          "pxInterior": 260288,
+          "pxAcima4": 0,
+          "maxDiff": 0.3,
+          "ok": true
+        },
+        {
+          "vista": "frente-1536",
+          "pxInterior": 448311,
+          "pxAcima4": 0,
+          "maxDiff": 0.3,
+          "ok": true
+        },
+        {
+          "vista": "perfil-1536",
+          "pxInterior": 372614,
+          "pxAcima4": 0,
+          "maxDiff": 0.9,
+          "ok": true
+        }
+      ]
+    },
+    "cincoSementes4Az": [
+      {
+        "id": "pedra-grande-1",
+        "ok": true,
+        "totalPxAcima4": 0,
+        "maxDiffNiveis": 1,
+        "porVista": [
+          {
+            "vista": "pedra-grande-1@32°",
+            "pxInterior": 75139,
+            "pxAcima4": 0,
+            "maxDiff": 0.3,
+            "ok": true
+          },
+          {
+            "vista": "pedra-grande-1@122°",
+            "pxInterior": 51599,
+            "pxAcima4": 0,
+            "maxDiff": 0.4,
+            "ok": true
+          },
+          {
+            "vista": "pedra-grande-1@212°",
+            "pxInterior": 68052,
+            "pxAcima4": 0,
+            "maxDiff": 0.6,
+            "ok": true
+          },
+          {
+            "vista": "pedra-grande-1@302°",
+            "pxInterior": 73454,
+            "pxAcima4": 0,
+            "maxDiff": 1,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "id": "pedra-grande-2",
+        "ok": true,
+        "totalPxAcima4": 0,
+        "maxDiffNiveis": 2.9,
+        "porVista": [
+          {
+            "vista": "pedra-grande-2@32°",
+            "pxInterior": 76848,
+            "pxAcima4": 0,
+            "maxDiff": 2.9,
+            "ok": true
+          },
+          {
+            "vista": "pedra-grande-2@122°",
+            "pxInterior": 68493,
+            "pxAcima4": 0,
+            "maxDiff": 0.6,
+            "ok": true
+          },
+          {
+            "vista": "pedra-grande-2@212°",
+            "pxInterior": 73094,
+            "pxAcima4": 0,
+            "maxDiff": 0.6,
+            "ok": true
+          },
+          {
+            "vista": "pedra-grande-2@302°",
+            "pxInterior": 61016,
+            "pxAcima4": 0,
+            "maxDiff": 2.3,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "id": "pedra-apoio-1",
+        "ok": true,
+        "totalPxAcima4": 0,
+        "maxDiffNiveis": 0.6,
+        "porVista": [
+          {
+            "vista": "pedra-apoio-1@32°",
+            "pxInterior": 59866,
+            "pxAcima4": 0,
+            "maxDiff": 0.6,
+            "ok": true
+          },
+          {
+            "vista": "pedra-apoio-1@122°",
+            "pxInterior": 46548,
+            "pxAcima4": 0,
+            "maxDiff": 0.6,
+            "ok": true
+          },
+          {
+            "vista": "pedra-apoio-1@212°",
+            "pxInterior": 49080,
+            "pxAcima4": 0,
+            "maxDiff": 0.3,
+            "ok": true
+          },
+          {
+            "vista": "pedra-apoio-1@302°",
+            "pxInterior": 49440,
+            "pxAcima4": 0,
+            "maxDiff": 0,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "id": "pedra-apoio-2",
+        "ok": true,
+        "totalPxAcima4": 0,
+        "maxDiffNiveis": 0.6,
+        "porVista": [
+          {
+            "vista": "pedra-apoio-2@32°",
+            "pxInterior": 50921,
+            "pxAcima4": 0,
+            "maxDiff": 0.3,
+            "ok": true
+          },
+          {
+            "vista": "pedra-apoio-2@122°",
+            "pxInterior": 45750,
+            "pxAcima4": 0,
+            "maxDiff": 0.6,
+            "ok": true
+          },
+          {
+            "vista": "pedra-apoio-2@212°",
+            "pxInterior": 38984,
+            "pxAcima4": 0,
+            "maxDiff": 0.6,
+            "ok": true
+          },
+          {
+            "vista": "pedra-apoio-2@302°",
+            "pxInterior": 53074,
+            "pxAcima4": 0,
+            "maxDiff": 0.6,
+            "ok": true
+          }
+        ]
+      },
+      {
+        "id": "pedra-apoio-3",
+        "ok": true,
+        "totalPxAcima4": 0,
+        "maxDiffNiveis": 0.9,
+        "porVista": [
+          {
+            "vista": "pedra-apoio-3@32°",
+            "pxInterior": 58141,
+            "pxAcima4": 0,
+            "maxDiff": 0.6,
+            "ok": true
+          },
+          {
+            "vista": "pedra-apoio-3@122°",
+            "pxInterior": 47708,
+            "pxAcima4": 0,
+            "maxDiff": 0.6,
+            "ok": true
+          },
+          {
+            "vista": "pedra-apoio-3@212°",
+            "pxInterior": 48499,
+            "pxAcima4": 0,
+            "maxDiff": 0.6,
+            "ok": true
+          },
+          {
+            "vista": "pedra-apoio-3@302°",
+            "pxInterior": 45585,
+            "pxAcima4": 0,
+            "maxDiff": 0.9,
+            "ok": true
+          }
+        ]
+      }
+    ]
+  },
+  "medidaR4_5Lascas": {
+    "ok": true,
+    "minLarguraPx": 2.34,
+    "porSemente": [
+      {
+        "id": "pedra-grande-1",
+        "ok": true,
+        "minLarguraPx": 3.74,
+        "lascas": []
+      },
+      {
+        "id": "pedra-grande-2",
+        "ok": true,
+        "minLarguraPx": 2.34,
+        "lascas": []
+      },
+      {
+        "id": "pedra-apoio-1",
+        "ok": true,
+        "minLarguraPx": 14.25,
+        "lascas": []
+      },
+      {
+        "id": "pedra-apoio-2",
+        "ok": true,
+        "minLarguraPx": 8.81,
+        "lascas": []
+      },
+      {
+        "id": "pedra-apoio-3",
+        "ok": true,
+        "minLarguraPx": 13.71,
+        "lascas": []
+      }
+    ]
+  },
+  "relLowPolyResumo": {
+    "PASS": 13,
+    "FAIL": 0,
+    "AVISO": 1,
+    "HUMANO": 1
+  },
+  "relSementes": [
+    {
+      "id": "pedra-grande-1",
+      "semente": "tracefarm/pedra-grande-1",
+      "escala": 1,
+      "grande": true,
+      "vitrine": true,
+      "ok": true,
+      "triangulos": 34,
+      "facetas": 23,
+      "chamadasDesenho": 1,
+      "degenerados": 0,
+      "bordas": 0,
+      "invertidas": 0,
+      "ang3a12Pct": 5,
+      "angProibOk": true,
+      "medianaGraus": 40.6,
+      "razaoWH": 1.74,
+      "razaoDH": 1.61,
+      "minYPctH": -0.3,
+      "perfilA": 0,
+      "corte": {
+        "ok": true,
+        "fracAreaTotalPct": 14.47,
+        "razaoSobreSegunda": 2.42,
+        "trisNaFacetaCorte": 3,
+        "normalCorte": [
+          0.109,
+          0.805,
+          0.582
+        ],
+        "totalFacetas": 23,
+        "indiceFacetaCorte": 1
+      },
+      "baseAv": {
+        "baseOk": true,
+        "avancoOk": true,
+        "ok": true,
+        "baseAreaPct": 78.1,
+        "avancoPctLargura": 10.3,
+        "avancoPctMenorEixo": 11.1
+      },
+      "az12": {
+        "ok": true,
+        "minWH": 1.204,
+        "piorAz": 300,
+        "meta": 1.2
+      }
+    },
+    {
+      "id": "pedra-grande-2",
+      "semente": "tracefarm/pedra-grande-2",
+      "escala": 1,
+      "grande": true,
+      "vitrine": true,
+      "ok": true,
+      "triangulos": 34,
+      "facetas": 23,
+      "chamadasDesenho": 1,
+      "degenerados": 0,
+      "bordas": 0,
+      "invertidas": 0,
+      "ang3a12Pct": 5,
+      "angProibOk": true,
+      "medianaGraus": 40.4,
+      "razaoWH": 1.76,
+      "razaoDH": 1.62,
+      "minYPctH": -0.3,
+      "perfilA": 0.72,
+      "corte": {
+        "ok": true,
+        "fracAreaTotalPct": 14.45,
+        "razaoSobreSegunda": 2.42,
+        "trisNaFacetaCorte": 3,
+        "normalCorte": [
+          0.551,
+          0.812,
+          0.193
+        ],
+        "totalFacetas": 23,
+        "indiceFacetaCorte": 1
+      },
+      "baseAv": {
+        "baseOk": true,
+        "avancoOk": true,
+        "ok": true,
+        "baseAreaPct": 78.1,
+        "avancoPctLargura": 11.3,
+        "avancoPctMenorEixo": 11.3
+      },
+      "az12": {
+        "ok": true,
+        "minWH": 1.2,
+        "piorAz": 0,
+        "meta": 1.2
+      }
+    },
+    {
+      "id": "pedra-apoio-1",
+      "semente": "tracefarm/pedra-apoio-1",
+      "escala": 0.64,
+      "grande": false,
+      "vitrine": true,
+      "ok": true,
+      "triangulos": 20,
+      "facetas": 16,
+      "chamadasDesenho": 1,
+      "degenerados": 0,
+      "bordas": 0,
+      "invertidas": 0,
+      "ang3a12Pct": 0,
+      "angProibOk": true,
+      "medianaGraus": 51.7,
+      "razaoWH": 3.07,
+      "razaoDH": 2.81,
+      "minYPctH": -0.192,
+      "perfilA": 0.72,
+      "corte": {
+        "ok": true,
+        "fracAreaTotalPct": 15.42,
+        "razaoSobreSegunda": 3.01,
+        "trisNaFacetaCorte": 2,
+        "normalCorte": [
+          0.322,
+          0.853,
+          0.41
+        ],
+        "totalFacetas": 16,
+        "indiceFacetaCorte": 1
+      },
+      "baseAv": {
+        "baseOk": true,
+        "avancoOk": true,
+        "ok": true,
+        "baseAreaPct": 79.5,
+        "avancoPctLargura": 10.1,
+        "avancoPctMenorEixo": 11
+      },
+      "az12": {
+        "ok": true,
+        "minWH": 1.5,
+        "piorAz": 300,
+        "meta": 1.3
+      }
+    },
+    {
+      "id": "pedra-apoio-2",
+      "semente": "tracefarm/pedra-apoio-2",
+      "escala": 0.66,
+      "grande": false,
+      "vitrine": true,
+      "ok": true,
+      "triangulos": 20,
+      "facetas": 16,
+      "chamadasDesenho": 1,
+      "degenerados": 0,
+      "bordas": 0,
+      "invertidas": 0,
+      "ang3a12Pct": 0,
+      "angProibOk": true,
+      "medianaGraus": 51.9,
+      "razaoWH": 3.18,
+      "razaoDH": 2.88,
+      "minYPctH": -0.198,
+      "perfilA": 0.349,
+      "corte": {
+        "ok": true,
+        "fracAreaTotalPct": 15.55,
+        "razaoSobreSegunda": 3.07,
+        "trisNaFacetaCorte": 2,
+        "normalCorte": [
+          -0.309,
+          0.858,
+          0.412
+        ],
+        "totalFacetas": 16,
+        "indiceFacetaCorte": 1
+      },
+      "baseAv": {
+        "baseOk": true,
+        "avancoOk": true,
+        "ok": true,
+        "baseAreaPct": 79.7,
+        "avancoPctLargura": 9.9,
+        "avancoPctMenorEixo": 10.9
+      },
+      "az12": {
+        "ok": true,
+        "minWH": 1.583,
+        "piorAz": 60,
+        "meta": 1.3
+      }
+    },
+    {
+      "id": "pedra-apoio-3",
+      "semente": "tracefarm/pedra-apoio-3",
+      "escala": 0.55,
+      "grande": false,
+      "vitrine": true,
+      "ok": true,
+      "triangulos": 20,
+      "facetas": 16,
+      "chamadasDesenho": 1,
+      "degenerados": 0,
+      "bordas": 0,
+      "invertidas": 0,
+      "ang3a12Pct": 0,
+      "angProibOk": true,
+      "medianaGraus": 51.8,
+      "razaoWH": 3.1,
+      "razaoDH": 2.94,
+      "minYPctH": -0.165,
+      "perfilA": 0.319,
+      "corte": {
+        "ok": true,
+        "fracAreaTotalPct": 15.56,
+        "razaoSobreSegunda": 3.07,
+        "trisNaFacetaCorte": 2,
+        "normalCorte": [
+          0.367,
+          0.857,
+          0.362
+        ],
+        "totalFacetas": 16,
+        "indiceFacetaCorte": 1
+      },
+      "baseAv": {
+        "baseOk": true,
+        "avancoOk": true,
+        "ok": true,
+        "baseAreaPct": 79.7,
+        "avancoPctLargura": 10.1,
+        "avancoPctMenorEixo": 10.7
+      },
+      "az12": {
+        "ok": true,
+        "minWH": 1.55,
+        "piorAz": 300,
+        "meta": 1.3
+      }
+    },
+    {
+      "id": "teste-06-g",
+      "semente": "tracefarm/pedra-teste-06",
+      "escala": 1,
+      "grande": true,
+      "vitrine": false,
+      "ok": true,
+      "triangulos": 34,
+      "facetas": 23,
+      "chamadasDesenho": 1,
+      "degenerados": 0,
+      "bordas": 0,
+      "invertidas": 0,
+      "ang3a12Pct": 5,
+      "angProibOk": true,
+      "medianaGraus": 39.8,
+      "razaoWH": 1.92,
+      "razaoDH": 1.75,
+      "minYPctH": -0.3,
+      "perfilA": 0.423,
+      "corte": {
+        "ok": true,
+        "fracAreaTotalPct": 14.62,
+        "razaoSobreSegunda": 2.44,
+        "trisNaFacetaCorte": 3,
+        "normalCorte": [
+          -0.153,
+          0.824,
+          0.545
+        ],
+        "totalFacetas": 23,
+        "indiceFacetaCorte": 1
+      },
+      "baseAv": {
+        "baseOk": true,
+        "avancoOk": true,
+        "ok": true,
+        "baseAreaPct": 78.1,
+        "avancoPctLargura": 10,
+        "avancoPctMenorEixo": 10.9
+      },
+      "az12": {
+        "ok": true,
+        "minWH": 1.2,
+        "piorAz": 60,
+        "meta": 1.2
+      }
+    },
+    {
+      "id": "teste-07-g",
+      "semente": "tracefarm/pedra-teste-07",
+      "escala": 1,
+      "grande": true,
+      "vitrine": false,
+      "ok": true,
+      "triangulos": 34,
+      "facetas": 23,
+      "chamadasDesenho": 1,
+      "degenerados": 0,
+      "bordas": 0,
+      "invertidas": 0,
+      "ang3a12Pct": 5,
+      "angProibOk": true,
+      "medianaGraus": 39.8,
+      "razaoWH": 1.83,
+      "razaoDH": 1.7,
+      "minYPctH": -0.3,
+      "perfilA": 0.731,
+      "corte": {
+        "ok": true,
+        "fracAreaTotalPct": 14.6,
+        "razaoSobreSegunda": 2.44,
+        "trisNaFacetaCorte": 3,
+        "normalCorte": [
+          0.068,
+          0.826,
+          0.56
+        ],
+        "totalFacetas": 23,
+        "indiceFacetaCorte": 1
+      },
+      "baseAv": {
+        "baseOk": true,
+        "avancoOk": true,
+        "ok": true,
+        "baseAreaPct": 78.1,
+        "avancoPctLargura": 10.5,
+        "avancoPctMenorEixo": 11.3
+      },
+      "az12": {
+        "ok": true,
+        "minWH": 1.286,
+        "piorAz": 300,
+        "meta": 1.2
+      }
+    },
+    {
+      "id": "teste-08-g",
+      "semente": "tracefarm/pedra-teste-08",
+      "escala": 1,
+      "grande": true,
+      "vitrine": false,
+      "ok": true,
+      "triangulos": 34,
+      "facetas": 23,
+      "chamadasDesenho": 1,
+      "degenerados": 0,
+      "bordas": 0,
+      "invertidas": 0,
+      "ang3a12Pct": 5,
+      "angProibOk": true,
+      "medianaGraus": 39.9,
+      "razaoWH": 1.8,
+      "razaoDH": 1.63,
+      "minYPctH": -0.3,
+      "perfilA": 0.27,
+      "corte": {
+        "ok": true,
+        "fracAreaTotalPct": 14.6,
+        "razaoSobreSegunda": 2.44,
+        "trisNaFacetaCorte": 3,
+        "normalCorte": [
+          -0.027,
+          0.821,
+          0.57
+        ],
+        "totalFacetas": 23,
+        "indiceFacetaCorte": 1
+      },
+      "baseAv": {
+        "baseOk": true,
+        "avancoOk": true,
+        "ok": true,
+        "baseAreaPct": 78.1,
+        "avancoPctLargura": 10.5,
+        "avancoPctMenorEixo": 11.6
+      },
+      "az12": {
+        "ok": true,
+        "minWH": 1.226,
+        "piorAz": 270,
+        "meta": 1.2
+      }
+    },
+    {
+      "id": "teste-09-g",
+      "semente": "tracefarm/pedra-teste-09",
+      "escala": 1,
+      "grande": true,
+      "vitrine": false,
+      "ok": true,
+      "triangulos": 34,
+      "facetas": 23,
+      "chamadasDesenho": 1,
+      "degenerados": 0,
+      "bordas": 0,
+      "invertidas": 0,
+      "ang3a12Pct": 5,
+      "angProibOk": true,
+      "medianaGraus": 39.9,
+      "razaoWH": 1.82,
+      "razaoDH": 1.69,
+      "minYPctH": -0.3,
+      "perfilA": 0.345,
+      "corte": {
+        "ok": true,
+        "fracAreaTotalPct": 14.59,
+        "razaoSobreSegunda": 2.44,
+        "trisNaFacetaCorte": 3,
+        "normalCorte": [
+          0.092,
+          0.821,
+          0.564
+        ],
+        "totalFacetas": 23,
+        "indiceFacetaCorte": 1
+      },
+      "baseAv": {
+        "baseOk": true,
+        "avancoOk": true,
+        "ok": true,
+        "baseAreaPct": 78.1,
+        "avancoPctLargura": 10.4,
+        "avancoPctMenorEixo": 11.2
+      },
+      "az12": {
+        "ok": true,
+        "minWH": 1.264,
+        "piorAz": 90,
+        "meta": 1.2
+      }
+    },
+    {
+      "id": "teste-10-p",
+      "semente": "tracefarm/pedra-teste-10",
+      "escala": 0.6,
+      "grande": false,
+      "vitrine": false,
+      "ok": true,
+      "triangulos": 20,
+      "facetas": 16,
+      "chamadasDesenho": 1,
+      "degenerados": 0,
+      "bordas": 0,
+      "invertidas": 0,
+      "ang3a12Pct": 3.85,
+      "angProibOk": true,
+      "medianaGraus": 51.9,
+      "razaoWH": 3.3,
+      "razaoDH": 2.88,
+      "minYPctH": -0.18,
+      "perfilA": 0.079,
+      "corte": {
+        "ok": true,
+        "fracAreaTotalPct": 15.64,
+        "razaoSobreSegunda": 3.1,
+        "trisNaFacetaCorte": 2,
+        "normalCorte": [
+          0.283,
+          0.859,
+          0.427
+        ],
+        "totalFacetas": 16,
+        "indiceFacetaCorte": 1
+      },
+      "baseAv": {
+        "baseOk": true,
+        "avancoOk": true,
+        "ok": true,
+        "baseAreaPct": 79.9,
+        "avancoPctLargura": 9.6,
+        "avancoPctMenorEixo": 11
+      },
+      "az12": {
+        "ok": true,
+        "minWH": 1.591,
+        "piorAz": 300,
+        "meta": 1.3
+      }
+    },
+    {
+      "id": "teste-11-p",
+      "semente": "tracefarm/pedra-teste-11",
+      "escala": 0.7,
+      "grande": false,
+      "vitrine": false,
+      "ok": true,
+      "triangulos": 20,
+      "facetas": 16,
+      "chamadasDesenho": 1,
+      "degenerados": 0,
+      "bordas": 0,
+      "invertidas": 0,
+      "ang3a12Pct": 0,
+      "angProibOk": true,
+      "medianaGraus": 51.9,
+      "razaoWH": 3.06,
+      "razaoDH": 2.85,
+      "minYPctH": -0.21,
+      "perfilA": 0.711,
+      "corte": {
+        "ok": true,
+        "fracAreaTotalPct": 15.43,
+        "razaoSobreSegunda": 3.03,
+        "trisNaFacetaCorte": 2,
+        "normalCorte": [
+          0.344,
+          0.856,
+          0.387
+        ],
+        "totalFacetas": 16,
+        "indiceFacetaCorte": 1
+      },
+      "baseAv": {
+        "baseOk": true,
+        "avancoOk": true,
+        "ok": true,
+        "baseAreaPct": 79.5,
+        "avancoPctLargura": 10.2,
+        "avancoPctMenorEixo": 10.9
+      },
+      "az12": {
+        "ok": true,
+        "minWH": 1.56,
+        "piorAz": 300,
+        "meta": 1.3
+      }
+    },
+    {
+      "id": "teste-12-g",
+      "semente": "tracefarm/pedra-teste-12",
+      "escala": 1,
+      "grande": true,
+      "vitrine": false,
+      "ok": true,
+      "triangulos": 34,
+      "facetas": 23,
+      "chamadasDesenho": 1,
+      "degenerados": 0,
+      "bordas": 0,
+      "invertidas": 0,
+      "ang3a12Pct": 5,
+      "angProibOk": true,
+      "medianaGraus": 39.9,
+      "razaoWH": 1.79,
+      "razaoDH": 1.66,
+      "minYPctH": -0.3,
+      "perfilA": 0.181,
+      "corte": {
+        "ok": true,
+        "fracAreaTotalPct": 14.62,
+        "razaoSobreSegunda": 2.44,
+        "trisNaFacetaCorte": 3,
+        "normalCorte": [
+          -0.053,
+          0.822,
+          0.567
+        ],
+        "totalFacetas": 23,
+        "indiceFacetaCorte": 1
+      },
+      "baseAv": {
+        "baseOk": true,
+        "avancoOk": true,
+        "ok": true,
+        "baseAreaPct": 78.1,
+        "avancoPctLargura": 10.6,
+        "avancoPctMenorEixo": 11.4
+      },
+      "az12": {
+        "ok": true,
+        "minWH": 1.264,
+        "piorAz": 270,
+        "meta": 1.2
+      }
+    }
+  ],
+  "assentamentoVitrine": {
+    "ok": true,
+    "itens": [
+      {
+        "nome": "pedra-grande-1",
+        "deltaPctH": -0.3,
+        "fresta": false,
+        "ok": true
+      },
+      {
+        "nome": "pedra-grande-2",
+        "deltaPctH": -0.3,
+        "fresta": false,
+        "ok": true
+      },
+      {
+        "nome": "pedra-apoio-1",
+        "deltaPctH": -0.192,
+        "fresta": false,
+        "ok": true
+      },
+      {
+        "nome": "pedra-apoio-2",
+        "deltaPctH": -0.198,
+        "fresta": false,
+        "ok": true
+      },
+      {
+        "nome": "pedra-apoio-3",
+        "deltaPctH": -0.165,
+        "fresta": false,
+        "ok": true
+      }
+    ]
+  },
+  "interpenetracaoPedras": {
+    "ok": true,
+    "violacoes": []
+  },
+  "regressaoVitrine": {
+    "ok": true,
+    "vistas": [
+      {
+        "id": "aproximacao-cor",
+        "ok": true,
+        "mediaFora": 0.00034,
+        "p99Fora": 0.00879,
+        "maxFora": 0.0732,
+        "pctMascara": 2.07
+      },
+      {
+        "id": "perto-cor",
+        "ok": true,
+        "mediaFora": 0.0007,
+        "p99Fora": 0.01265,
+        "maxFora": 0.08639,
+        "pctMascara": 4.8
+      }
+    ]
+  },
+  "carregamentosIdenticos": {
+    "ok": true,
+    "pixelsDiferentes": 0
+  },
+  "sabotagens": {
+    "rodada3": {
+      "detectouFail1345": true,
+      "medida1Reprovou": true,
+      "medida3Reprovou": true,
+      "medida4Reprovou": true,
+      "medida5Reprovou": true,
+      "medida1": {
+        "razaoArea34": 6.34,
+        "faixaAltoPct": 7.8,
+        "sobePx": -16.9,
+        "diagonalSobe": false
+      },
+      "medida3": {
+        "minPct": 63,
+        "maxPct": 73.3,
+        "itens": [
+          {
+            "camera": "aproximacao",
+            "pedra": "pedra-apoio-1",
+            "larguraA3Px": 30,
+            "larguraAtualPx": 22,
+            "pctA3": 73.3,
+            "ok": false
+          },
+          {
+            "camera": "aproximacao",
+            "pedra": "pedra-apoio-2",
+            "larguraA3Px": 33,
+            "larguraAtualPx": 24,
+            "pctA3": 72.7,
+            "ok": false
+          },
+          {
+            "camera": "aproximacao",
+            "pedra": "pedra-apoio-3",
+            "larguraA3Px": 27,
+            "larguraAtualPx": 17,
+            "pctA3": 63,
+            "ok": false
+          },
+          {
+            "camera": "perto",
+            "pedra": "pedra-apoio-1",
+            "larguraA3Px": 49,
+            "larguraAtualPx": 35,
+            "pctA3": 71.4,
+            "ok": false
+          },
+          {
+            "camera": "perto",
+            "pedra": "pedra-apoio-2",
+            "larguraA3Px": 57,
+            "larguraAtualPx": 41,
+            "pctA3": 71.9,
+            "ok": false
+          },
+          {
+            "camera": "perto",
+            "pedra": "pedra-apoio-3",
+            "larguraA3Px": 43,
+            "larguraAtualPx": 28,
+            "pctA3": 65.1,
+            "ok": false
+          }
+        ]
+      },
+      "medida4": {
+        "totalPxAcima4": 96,
+        "maxDiffNiveis": 70.3,
+        "sementesComFalha": [
+          {
+            "id": "pedra-apoio-1",
+            "px": 51,
+            "max": 67.4
+          },
+          {
+            "id": "pedra-apoio-2",
+            "px": 2,
+            "max": 17.1
+          },
+          {
+            "id": "pedra-apoio-3",
+            "px": 43,
+            "max": 70.3
+          }
+        ]
+      },
+      "medida5": {
+        "minLarguraPx": 1.31,
+        "sementesComFalha": [
+          {
+            "id": "pedra-apoio-1",
+            "minLarguraPx": 1.34,
+            "lascas": [
+              {
+                "fid": 8,
+                "area": 11,
+                "compPx": 8.2,
+                "largMediaPx": 1.34
+              }
+            ]
+          },
+          {
+            "id": "pedra-apoio-3",
+            "minLarguraPx": 1.31,
+            "lascas": [
+              {
+                "fid": 8,
+                "area": 6,
+                "compPx": 4.6,
+                "largMediaPx": 1.31
+              },
+              {
+                "fid": 8,
+                "area": 8,
+                "compPx": 6,
+                "largMediaPx": 1.34
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "rodada2": {
+      "detectouFail124": true,
+      "medida1Reprovou": true,
+      "medida2Reprovou": true,
+      "medida4Reprovou": true,
+      "medida1": {
+        "baseAreaPctG": 39.8,
+        "avancoPctLarguraG": 27.4,
+        "minWH12G": 0.8,
+        "minWH12P": 0.87,
+        "minWHVitrine5": 0.737
+      },
+      "medida2": {
+        "ok": false,
+        "corteEhMaisClaro": false,
+        "razaoArea34": 1.61,
+        "deltaBrilhoCorte": -6.4
+      },
+      "medida4": {
+        "ok": false,
+        "totalPxAcima4": 64182,
+        "maxDiffNiveis": 37.6
+      },
+      "corteR1Restaurado": {
+        "ok": false,
+        "fracAreaTotalPct": 9.08,
+        "razaoSobreSegunda": 1.34,
+        "trisNaFacetaCorte": 2,
+        "normalCorte": [
+          0.607,
+          0.374,
+          0.701
+        ],
+        "totalFacetas": 23,
+        "indiceFacetaCorte": 1
+      }
+    },
+    "rodada1": {
+      "detectouFailNasDuas": true,
+      "iouR1": 0.774,
+      "iouReprovou": true,
+      "visiveis34R1": 8,
+      "facetasReprovou": true
+    },
+    "semCorte": {
+      "ok": false,
+      "fracAreaTotalPct": 8.33,
+      "razaoSobreSegunda": 1.83,
+      "trisNaFacetaCorte": 1,
+      "normalCorte": [
+        -0.165,
+        0.745,
+        0.647
+      ],
+      "totalFacetas": 25,
+      "indiceFacetaCorte": 1
+    },
+    "erguida": {
+      "ok": false,
+      "itens": [
+        {
+          "nome": "pedra-grande-1",
+          "deltaPctH": 0.7,
+          "fresta": true,
+          "ok": false
+        },
+        {
+          "nome": "pedra-grande-2",
+          "deltaPctH": -0.3,
+          "fresta": false,
+          "ok": true
+        },
+        {
+          "nome": "pedra-apoio-1",
+          "deltaPctH": -0.192,
+          "fresta": false,
+          "ok": true
+        },
+        {
+          "nome": "pedra-apoio-2",
+          "deltaPctH": -0.198,
+          "fresta": false,
+          "ok": true
+        },
+        {
+          "nome": "pedra-apoio-3",
+          "deltaPctH": -0.165,
+          "fresta": false,
+          "ok": true
+        }
+      ]
+    }
+  },
+  "console": {
+    "erros": [],
+    "avisos": [],
+    "pageErrors": []
+  },
+  "tamanhoTotalMB": 0.82
+}

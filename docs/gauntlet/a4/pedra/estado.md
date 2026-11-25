@@ -1,42 +1,38 @@
-# Estado — A4 Pedra (TraceFarm · Rodada 3)
+# Estado — A4 Pedra (TraceFarm · Rodada 4)
 
-Peça refeita à mão em `src/scripts/prototipo-a3/pecas/pedra.ts` (`criarPedra`, `criarPeca`, `ficha`, `paleta`, `semente`), sem alterar nenhum arquivo compartilhado. Gate da peça (`tools/gauntlet/a4-pedra-rodada.mjs 3`): **24/24 PASS** (`0,81 MB` em `rodada-3/`). Vitrine inteira (`a3-rodada.mjs` em rodada temporária descartada): **24/24 PASS** (`9.652` tris, `24` draw calls, `0` colisões de colmeias, `0` interpenetrações em `26` sólidos, `0` z-fighting).
+Peça refinada à mão em `src/scripts/prototipo-a3/pecas/pedra.ts` (`criarPedra`, `criarPeca`, `ficha`, `paleta`, `semente`), sem alterar nenhum arquivo compartilhado. Gate da peça (`tools/gauntlet/a4-pedra-rodada.mjs 4`): **27/27 PASS** (`0,82 MB` em `rodada-4/`). Gate low-poly (`tools/low-poly/gate.mjs`): **13/13 PASS, 0 FAIL, 1 AVISO** (inclusive Regra 4 `angulos` PASS: `5,0%` em `3°–12°`, mediana `40,6°`). Vitrine inteira (`a3-rodada.mjs` em rodada temporária descartada): **24/24 PASS** (`9.652` tris, `24` draw calls, `0` colisões de colmeias, `0` interpenetrações em `26` sólidos, `0` z-fighting, `4/4` regressão de cor PASS).
 
-## Decisão manual e forma (Rodada 3)
-- **Frase mínima:** `pedra = bloco baixo assentado no chão + 1 corte plano inclinado que limpa a face`.
-- **Volume cheio nos 4 lados:** 19 vértices (`34` tris) na grande e 12 vértices (`20` tris) na pequena. Base hexagonal larga (`77,2%` da projeção de cima na grande; `83,6%` na pequena) com avanço máximo de `10,7%` (G) e `11,4%` (P) — fim do "chapéu flutuante" de R2 (`39,8%` base / `27,4%` avanço). Espelho e giro por semente aplicados como isometrias 3D puras após a normalização, garantindo `12/12` sementes válidas.
-- **Corte pentagonal coplanar + faixa escura + cunha direita:** corte principal de 5 lados (`3` tris a `0,000°`, `15,29%` da área total e `1,81×` a 2ª faceta superior) é a faceta mais clara e `6,34×` maior que a 2ª faceta visível em 3/4. Faixa escura contínua da cintura (`~12%` da altura no meio) e cunha direita convexa (`[1,2,9]`) usam o degrau escuro aprovado de `pedra-abrigo` (`#939386`) + inclinação real, sem vinco nem auto-sombra serrilhada (`0` pontinhos `> 4` níveis em `1,11M` px interiores).
-- **Cor (Regra 9 PASS):** 7 ilhas conexas usando os 3 degraus de `pedra-abrigo` (`#d8d0c1` só no corte + 1 face traseira; `#b5b1a3` na faixa superior, ombros e pés; `#939386` no flanco esquerdo, cintura, cunha direita e costas) — `ΔL ≤ 0,024`, `ΔH ≤ 4,5°`, `14,3%` unitárias (`≤ 35%`), `0` facetas divididas.
+## Decisão manual e retoques da Rodada 4
+- **Corte longo em diagonal + faixa do alto (M1):** corte principal coplanar (`3` tris a `0,000°`, `14,5%` da área total e `2,42×` a 2ª faceta superior) reduzido de `6,34×` para **`2,31×`** a 2ª faceta visível em 3/4 (meta `1,6–3,0×`), continua a faceta mais clara (`Δ+33,3` níveis), com a aresta inferior **subindo** da esquerda para a direita (`+19,1 px` vs `-16,9 px` em `5351062`), dividindo o topo com a **faixa do alto** (`20,7%` da área visível, meta `18–28%`, quebra à esquerda em `47%` da altura).
+- **Cunha escura alta na direita (M2):** diagonal direita retopologizada para `[B1, W3, W2]` + pé direito `[B1, B2, W3]` dentro dos mesmos `34` tris; nasce no ombro direito (`W3` a `59%` da altura) e desce em diagonal até o pé `B1` com inclinação negativa real e degrau `#939386`, mantendo **`base = 78,1%` PASS** (`≥ 75%`, sem precisar abrir mão do limite!) e `avanço = 10,3%`.
+- **Pequenas restauradas na Vitrine (M3):** forma normalizada das pequenas (`20` tris, `100%` estritamente convexa, `0` arestas côncavas) ajustada sem tocar em quem chama; larguras em pixels na Vitrine voltaram de `63,0–73,3%` (R3) para **`90,7–103,0%` da A3** (`6/6 OK` em aproximação e perto), com `0` colisões e `0` interpenetrações.
+- **Zero pontinhos nas 5 sementes × 4 azimutes (M4) e zero lascas `< 2 px` (M5):** topo da grande 100% convexo (`T1/T2` atrás de `C0`, `ny ≥ 0,86`) e pequenas 100% convexas (`0` arestas côncavas + diagonal direita `[1,2,7]/[2,8,7]` sem auto-interseção e `[0,1,7]` recuado): **`0 px > 4` níveis** (`max 2,9`) nas 3 vistas `1536 px` + 5 sementes × 4 azimutes (`23` vistas no total), e largura mínima de faceta visível a `768 px` em 3/4 = **`2,34 px`** (`G1 3,74`, `G2 2,34`, `P1 14,25`, `P2 8,81`, `P3 13,71 px`).
 
-## Medidas e Antes/Depois (R2 `6c2a78b` → R3)
-| Critério | Meta | Antes (R2 `6c2a78b`) | Agora (R3) | Status |
+## Medidas e Antes/Depois (R3 `5351062` → R4)
+| Critério | Meta | Antes (R3 `5351062`) | Agora (R4) | Status |
 |---|---|---|---|---|
-| Silhueta 3/4 vs Estudo B | `IoU ≥ 0,90` | `0,9274` | **`0,9093`** (`W/H 1,483` vs `1,54`) | PASS |
-| Base no chão / Avanço (M1a/b) | `≥ 75%` / `≤ 12%` | `39,8%` / `27,4%` (FAIL) | **G `77,2%`/`10,7%` · P `83,6%`/`11,4%`** | PASS |
-| 12 azimutes 20° el (M1c) | G `≥ 1,2` · P `≥ 1,3` | G `0,80` · P `0,87` (FAIL) | **G `1,204@300°` · P `1,421@300°`** | PASS |
-| 5 pedras × 2 câms Vitrine (M1d) | `W/H ≥ 1,20` (10/10) | min `0,737` (FAIL) | **min `1,200`** (`10/10 OK`) | PASS |
-| Corte 3/4 claro e dominante (M2) | mais claro & `≥ 1,4×` | `claro=false`, `1,61×` (FAIL) | **`claro=true` (`Δ+34,3`), `6,34×`** | PASS |
-| Pontinhos dentro de faceta (M4) | `0 px > 4` níveis | `64.182 px` (`max 37,6`, FAIL) | **`0 px > 4` (`max 2,6` níveis)** | PASS |
-| Limites R1 restaurados (12 sem.) | corte `≥ 13%`/`≥ 1,25×`, `3–12° ≤ 5%` | R2 `9,08%` (FAIL) | **`12/12 OK`** (G `15,29%`/`1,81×`, `0%` em `3–12°`) | PASS |
-| Orçamento / Gate low-poly | G `≤ 34t`, P `≤ 20t` · R9 PASS | G `28t`, P `18t` | **G `34t`, P `20t`, `1` call · `12` PASS (R9 PASS)** | PASS |
-| Vitrine (assent., colisão, ΔE) | `-0,1` a `-0,4% H`, `0` col. | `0` col. | **`0` col./interp. · `a3-rodada 24/24 PASS`** | PASS |
-| Sabotagens (R2, R1, corte, erg.) | todas FAIL | — | **R2 FAIL em M1/M2/M4; R1, sem corte, erguida FAIL** | PASS |
+| Corte 3/4, diagonal e faixa do alto (R4-1) | `1,6–3,0×`, sobe, `18–28%` | `6,34×`, desce `-16,9 px`, `7,8%` (FAIL) | **`2,31×`, mais claro (`Δ+33,3`), sobe `+19,1 px`, faixa `20,7%`** | PASS |
+| Base no chão / Avanço (M1a/b) | `≥ 75%` / `≤ 12%` | G `77,2%`/`10,7%` | **G `78,1%`/`10,3%` · P `79,5%`/`10,1%`** | PASS |
+| 12 azimutes 20° el (M1c) | G `≥ 1,2` · P `≥ 1,3` | G `1,204` · P `1,421` | **G `1,204@300°` · P `1,500@300°`** | PASS |
+| 5 pedras × 2 câms Vitrine (M1d) | `W/H ≥ 1,20` (10/10) | min `1,200` | **min `1,212`** (`10/10 OK`) | PASS |
+| Largura px 3 pequenas vs A3 (R4-3) | `85–110%` (6/6) | `63,0–73,3%` (FAIL) | **`90,7–103,0%`** (`6/6 OK`: aprox `30/34/25 px`, perto `48/58/39 px`) | PASS |
+| Pontinhos 5 sem. × 4 az + 1536 (R4-4) | `0 px > 4` níveis | `96 px > 4` (`max 70,3`, `apoio-2`, FAIL) | **`0 px > 4` (`max 2,9` níveis em 23 vistas)** | PASS |
+| Lascas `< 2 px` a 768 px 3/4 (R4-5) | `≥ 2,0 px` (5/5) | `1,31 px` (`apoio-1/3`, FAIL) | **min `2,34 px`** (`5/5 OK`, zero fresta clara) | PASS |
+| Silhueta 3/4 vs Estudo B | `IoU ≥ 0,90` | `0,9093` | **`0,9016`** (`W/H 1,440` vs `1,54`) | PASS |
+| Gate low-poly / 12 sem. / Orçamento | R9 PASS · `12/12` · `≤34t/≤20t` | `12` PASS `1` FAIL | **`13/13 PASS (0 FAIL)` · `12/12 OK` · `34t/20t`, `1` call** | PASS |
+| Sabotagens (R3, R2, R1, corte, erg.) | todas FAIL | — | **R3 (`5351062`) FAIL em M1/M3/M4/M5; R2/R1/corte/erg. FAIL** | PASS |
+
+## Larguras em pixels das 3 pequenas na Vitrine (A3 → R3 → R4)
+- **Aproximação (1440×900):** `pedra-apoio-1`: A3 `30 px` → R3 `22 px` (`73,3%`) → **R4 `30 px` (`100,0%`)**; `pedra-apoio-2`: A3 `33 px` → R3 `24 px` (`72,7%`) → **R4 `34 px` (`103,0%`)**; `pedra-apoio-3`: A3 `27 px` → R3 `17 px` (`63,0%`) → **R4 `25 px` (`92,6%`)**.
+- **Perto (1440×900):** `pedra-apoio-1`: A3 `49 px` → R3 `35 px` (`71,4%`) → **R4 `48 px` (`98,0%`)**; `pedra-apoio-2`: A3 `57 px` → R3 `41 px` (`71,9%`) → **R4 `58 px` (`101,8%`)**; `pedra-apoio-3`: A3 `43 px` → R3 `28 px` (`65,1%`) → **R4 `39 px` (`90,7%`)**.
 
 ## As 2 diferenças residuais para o estudo B
-1. **Corte frontal ligeiramente mais alto e cunha direita um pouco mais baixa na base:** para fechar o volume em 360° (`base ≥ 75%`, `avanço ≤ 12%`, `W/H ≥ 1,2` nos 12 azimutes) e evitar auto-sombra serrilhada sob a cintura, o corte pentagonal ocupa área proporcional maior (`6,34×` a 2ª faceta) e a cunha diagonal direita escura (`[1,2,9]`) fica mais rente à base, com a aresta direita descendo até `B2` em vez de cortar mais alto no meio do flanco direito.
-2. **Contorno inferior-esquerdo e canto superior-direito mais compactos em 3/4:** sem a sombra azulada chapada do estudo ilustrado e com a caixa contida em `13,94 × 8,00 × 12,56% H` para caber entre `agua`, `colmeia-2` e os tufos da Vitrine, `W/H` em 3/4 fecha em `1,483` (vs `1,54` no estudo B, `IoU = 0,9093`).
-
-## Calibração proposta para a A5
-- **Regra 4 — `angulos.medianaNaturezaMaxGraus` (`tools/low-poly/limites.mjs`):** `gate.mjs` deu **12 PASS · 1 FAIL (`angulos`) · 1 AVISO (`Regra 10`)**, com **`0,0%` em `3°–12°`** e `mediana = 58,0°` (malha fechada e cheia de `22` facetas nos 4 lados naturalmente concentra diedros entre `45°` e `90°`). Proposta A5: calibrar o teto de mediana para `~60°` em `pedra-g` e `~75°` em `pedra-p`, mantendo `≤ 5%` em `3°–12°` rígido.
-- **Colisão AABB das colmeias (`tools/gauntlet/a3-rodada.mjs`):** `validarColisoesColmeias` usa `Box3.setFromObject` sobre a AABB local rotacionada, inflando em `~27 mm` as bordas de `pedra-grande-1` e `pedra-grande-2` (embora os vértices reais tenham `> 17 mm` de folga). Na R3, um micro-ajuste de pivô local dentro da pegada da base (`-0,95% H X, +0,38% H Z` em G1; `-0,57% H Z` em G2) zerou todas as colisões; na A5, vale medir o `Box3` por vértice no mundo ou deslocar `PEDRAS_POS_FRAC` em `1% H`.
-
-## Fraquezas conhecidas
-- **Margem justa em `az12` na grande (`1,204@300°`) e `W/H` na Vitrine em `pedra-apoio-2` (`1,200` em aproximação):** ambas acima de `1,20`, mas com folga apertada pela caixa máxima que cabe sem tocar `colmeia-2`/`agua`.
-- **Orçamento no teto da R3 (`34t` grande, `20t` pequena):** sem sobra de triângulos para detalhes adicionais sem simplificar as costas.
+1. **Cintura escura à esquerda mais estreita:** para a aresta inferior do corte subir claramente da esquerda para a direita (`+19,1 px`) mantendo `base ≥ 78%` e `avanço ≤ 10,3%`, o canto `W1` desceu mais à esquerda e o bloco escuro da cintura ocupa uma faixa um pouco mais fina do que no estudo B.
+2. **Canto superior direito (`T3`) e ombro direito (`W3`) ligeiramente mais chanfrados:** para fechar a silhueta dentro da caixa `13,94 × 8,00 × 12,85% H` sem tocar `colmeia-2`/`tufo-15` e manter `W/H ≥ 1,20` em `300°`, o canto direito do topo cai um pouco antes que o perfil mais quadrado do estudo B (`IoU = 0,9016`), e a cunha escura direita desce um pouco mais estreita.
 
 ## Como rodar
 ```sh
-node tools/gauntlet/a4-pedra-rodada.mjs 3
+node tools/gauntlet/a4-pedra-rodada.mjs 4
 npx rolldown src/scripts/prototipo-a3/pecas/pedra.ts --format esm --external three --file node_modules/.cache/a4-pedra-gate/pedra.mjs
 node tools/low-poly/gate.mjs node_modules/.cache/a4-pedra-gate/pedra.mjs
 ```
