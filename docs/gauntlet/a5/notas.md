@@ -1,14 +1,15 @@
-# A5 — Guia Low-Poly v1 (Proposta Calibrada, Provas e Auditoria da Vizinhança)
+# A5 — Guia Low-Poly v1 (Proposta Calibrada, Rodada 2 e Auditoria da Vizinhança)
 
 - **Branch:** `GUSTAVOHOOO/galeria-a5-guia` (a partir de `GUSTAVOHOOO/galeria-a4-juntas` @ `188bea5`)
-- **Crítica final R3 copiada em:** [`docs/gauntlet/a4/juntas/rodada-3/critica.md`](../a4/juntas/rodada-3/critica.md) (`0b56815`)
+- **Crítica final A4 R3 copiada em:** [`docs/gauntlet/a4/juntas/rodada-3/critica.md`](../a4/juntas/rodada-3/critica.md) (`0b56815`)
+- **Crítica A5 rodada 1 copiada em:** [`docs/gauntlet/a5/critica.md`](./critica.md) (nota `7,6/10` sobre `e5dfc08` — 3 brechas no validador fechadas na rodada 2)
 - **Proposta do guia v1:** [`docs/guia-low-poly.md`](../../guia-low-poly.md) · **Limites:** [`tools/low-poly/limites.mjs`](../../../tools/low-poly/limites.mjs)
-- **Resumo para o dono (≤ 30 linhas):** [`docs/gauntlet/a5/resumo-dono.md`](./resumo-dono.md)
-- **Status:** proposta pronta para aprovação do dono (só passa a valer após o "sim").
+- **Resumo para o dono (8 linhas):** [`docs/gauntlet/a5/resumo-dono.md`](./resumo-dono.md)
+- **Status:** proposta endurecida (rodada 2), pronta para aprovação do dono (só passa a valer após o "sim").
 
 ---
 
-## 1. Três miudezas da crítica R3 (1 commit cada, sem mexer no desenho aprovado)
+## 1. Três miudezas da crítica A4 R3 (sem mexer no desenho aprovado)
 
 | # | Commit | Arquivo(s) | Mudança | Medido antes (`188bea5`) → depois |
 |---:|---|---|---|---|
@@ -19,91 +20,108 @@
 
 ---
 
-## 2. Calibração v0 → v1: decisão regra a regra
+## 2. Rodada 2 (fechamento das 3 brechas da crítica `7,6/10`)
 
-Nenhuma regra geral foi afrouxada. Cada alteração é uma **exceção estreita, nomeada e com limite próprio** onde o v0 reprovava uma das 5 peças aprovadas pelo crítico (8,8) e pelo dono por limitação ou bug do guia:
+As 5 peças e suas capturas não foram alteradas. Em `passaporte.ts`, entraram apenas metadados de contrato (`ficha.malhaTipografica: 'passaporte-capa-frontal'`, export `criarPecaSimplificada()` e remoção de `matCorpo.userData.excecaoRegra1`). Prova de geometria e cor idênticas (SHA-256 dos atributos `position`, `normal`, `color` e `index`):
+- Passaporte completo: `006e1962860b461f281cef0988982ad65ecae25186a75110791e4eeddf748fa9` (idêntico antes e depois).
+- Passaporte simplificado: `0054a5c293346e8f2fcd8654b36853356ee660aed25d060bddc729b5fde2f205` (idêntico antes e depois).
+- Determinismo na Vitrine (`a4-juntas-rodada.mjs`): `hash=21acfc1aea32ac1a`, `diff=0px`, regressão A3 `pior μ=0.00048, p99=0.01`.
 
-| # | Regra | Decisão | v0 (antes) | v1 (depois) | Prova nas 5 peças aprovadas | Risco e mitigação |
-|---|---|---|---|---|---|---|
-| 1 | Sem contorno/textura/gradiente | **Manter** | `0 Line*`, `0 .map`, `0` gradiente | Igual | 5/5 com `0` violações (sem `onBeforeCompile`) | Quebrar estética low-poly; mantido |
-| 2 | Silhueta legível em preto | **Manter** | 4/5 pessoas (12 PNGs) | Igual | 5/5 legíveis (`IoU` Ipê `0,920`, Pedra `0,935`) | Forma genérica; mantido `HUMANO` |
-| 3 | Natureza facetada; fabricado liso + 1 chanfro | **Fechar conflito (apertar)** | Chanfro `0,3–0,8% H` (conflito com R6) | Chanfro **`0,50–0,80% H`** | Casa `0,52–0,58%`, Colmeia `0,50–0,58%`, Passaporte `0,50–0,55%`; Marcos A3 (`0,16–0,30%`) destoaram | `< 0,5% H` vira ruído sub-pixel; fechado |
-| 4 | Ângulos e orientação (`3–12°`, mediana `20–45°`) | **Mudar (2 exceções estreitas)** | `≤ 5%` em `3–12°` para tudo; med `20–45°` nat. | Geral **`≤ 5%`** mantido.<br>• `organico-esculpido` (só `natureza` em `arvore`/`tronco`/`copa-*`): **`≤ 20%`** em `3–12°` + med **`25–45°`**.<br>• `objeto-simbolo` + `texto-vetorial`: **`≤ 8%`** em `3–12°` | Pedra `4,88%` / `42,6°` (geral); Colmeia `0%`; Casa `0%`; **Ipê `17,69%` / `37,34°`**; **Passaporte `5,01%`** (anel 48 segs) | Esfera lisa escapar → geral segue `≤ 5%`, `esfera-subdividida` (`>90%`) e pedra `5351062` (`58°`) seguem FAIL |
-| 5 | Três tamanhos de faceta (60/30/10 + razão `≥ 2,5×`) | **Manter** | 60/30/10 AVISO; razão `< 2,5×` FAIL em nat. `≥ 24` fac. | Igual | Ipê `59,9/29,1/11,0%` (`149×`), Pedra `56,6/35,8/7,6%` (`106×`), Colmeia `62,9/13,6/23,6%`, Casa `75,8/11,5/12,7%`, Passaporte `97,8/0,6/1,6%` (AVISO) | `densidade-uniforme` segue FAIL |
-| 6 | Tamanho mínimo de detalhe | **Mudar (1 exceção estreita)** | Piso `0,50% H` em sub-malha e faceta | Geral **`≥ 0,50% H`** mantido.<br>• `objeto-simbolo` + `texto-vetorial`: sub-malha **`≥ 0,50% H`**, faceta tipográfica **`≥ 0,08% H`** | Ipê `1,06%`, Pedra `1,51%`, Casa `0,605%`, Colmeia `0,504%` (alvado `0,54%` sem exceção `fresta`); **Passaporte `sub=21,94%`, `fac=0,103% H`** | Micro-detalhes em peças comuns → só `objeto-simbolo + texto-vetorial`; R1 (`0,03%`) e R2 (`0,07%`) seguem FAIL |
-| 7 | Paleta única | **Manter** | `5–7` fam. × `3` + acento + luz (`≤ 24`) | Igual | TraceFarm `20` cores (`6×3+2`), 5/5 PASS | Paleta inchada; mantido |
-| 8 | Degraus OKLCH (`ΔL`, `Δmatiz`) | **Manter** | `ΔL 0,06–0,12`; `ΔH 6–20°` (`C < 0,01` AVISO) | Igual | 5/5 PASS (12/12 pares TraceFarm) | Rampas sem matiz; mantido |
-| 9 | Variação por face (grupos `2–4`, unit. `≤ 35%`) | **Mudar (bug + 2 exceções estreitas)** | `paleta.luz` excluída (`coresBaseSemLuz`); sem `parede-caiada` nem `fenda-escura` | Geral mantido (`ΔL±0,035`, `ΔH±8°`, `ΔC±0,012`, unit `≤ 35%`).<br>• Bug `paleta.luz`: aceita hex exato (`ΔE ≤ 0,004`) com `nucleo-luz` e área **`≤ 10%`**.<br>• `parede-caiada`: hex exato válido na R11.<br>• `fenda-escura` (`excecoesCor`): família da paleta, `L ≥ 0,28`, `ΔL ≤ 0,20`, `ΔH ≤ 12°`, `ΔC ≤ +0,01`, área **`≤ 5%`** | Pedra `ΔL=0,036, ΔH=7,8°, unit=12,5%`; **Casa** `#FFF4D2` (`2,50%`) + `#F2EEE4` (`19,1%`); **Passaporte** `#FFF4D2` (`0,23%`); **Colmeia** `#4a2c1d` (`0,38%`, `terra-corte`, `L=0,327, ΔL=0,172, ΔH=1,8°`) | Cores fora da paleta disfarçadas → exigem hex exato + família + teto de área; `ruido-por-triangulo` segue FAIL |
-| 10 | Contraste entre faces vizinhas | **Manter** | `ΔE ≥ 0,02/0,015` (Anexo A = AVISO) | Igual | 5/5 AVISO no Anexo A; 5/5 separam na Vitrine (`ΔE chão ≥ 0,121`) | Facetas coladas na sombra; confirmar na cena |
-| 11 | Luminosidade OKLCH | **Mudar (1 exceção estreita)** | `0,28 ≤ L ≤ 0,94` (`fresta`, `tela`, `nucleo-luz`) | Geral **`0,28–0,94`** mantido (`nucleo-luz ≤ 10%` área).<br>• Exceção **`parede-caiada`**: só `fabricado` / `construcao-pequena`, **`L ≤ 0,955`** e **`0,005 ≤ C ≤ 0,025`** | Ipê/Colmeia/Pedra `0,320–0,907`; **Casa `#F2EEE4` (`L = 0,9495, C = 0,0126`)** | Branco puro `#FFFFFF` (`L=1,0`) estourar → bloqueado por `L ≤ 0,955` e `C ≥ 0,005`; `preto-puro` segue FAIL |
-| 12–20 | Acento, Luz, Pós, Determinismo, Movimento, Cinza, Ficha, Objeto-símbolo, Originalidade | **Manter** | Limites v0 | Iguais | 5/5 e Vitrine conformes (`acento 1,19%`, `diff 0 px`, `0` pós, `6,4 s`, argila cinza validada) | Sem afrouxamento |
-| Orç. | Seção 3 — Triângulos e chamadas | **Mudar (3 calibrações estreitas)** | Sem `arvore`; `colmeia 60–140`; `objeto-simbolo 150–1.200` | • **`arvore`: `180–420`** tris.<br>• **`colmeia`: `60–280`** tris.<br>• **`objeto-simbolo + texto-vetorial`: `150–6.000`** (completa), **`≤ 1.200`** (LOD Quarto), **`≤ 3` chamadas** (sem texto segue `1.200`).<br>• Mini-mundo mantido: **`≤ 20k` tris, `≤ 25` calls** | Ipê `340/1`; Colmeia `256/1` (×5 inst.); Pedra `34/1`; Casa `392/2`; Passaporte `5.260/3` (`1.192` simp.); Vitrine **`11.040` tris / `21` calls** | Inflação de geometria no celular → tetos apertados por classe e teto global `20k/25` intacto |
+### 2.1 Commits da rodada 2 (teste primeiro, 1 commit por item)
+1. **`df519ee`** — `objeto-simbolo + texto-vetorial`: `gate.mjs` cobra `criarPecaSimplificada()` (`≤ 1.200` tris, `≤ 3` calls, `0` degenerados); `3°–12°` cai de `8%` para **`6%`**; R6 geral aplica **3 condições juntas por faceta** (`max(w,h)` 2D frontal `≥ 0,50% H`, `sqrt(area3D) ≥ 0,28% H`, `larguraMin3D ≥ 0,10% H`); folga tipográfica (`sqrt(area3D) ≥ 0,08% H`, `larguraMin3D ≥ 0,036% H`) vale **só** nas cascas separadas dentro de `ficha.malhaTipografica` que projetam inteiras na envoltória convexa da placa-base com relevo `≤ 0,50% H` e soma de área `≤ 15%` da malha e `≤ 5%` da peça.
+2. **`3930cb8`** — R9 e R11: motivo `'tela'` travado em `fabricado` (`maquina`/`objeto-simbolo`), `0,08 ≤ L ≤ 0,96` e área `≤ 20%`; motivo `'fresta'` travado em `fabricado` (`construcao-pequena`/`maquina`/`colmeia`/`objeto-simbolo`), só escuro `L < 0,28` e área `≤ 3%`; `paleta.luz` / `nucleo-luz` acumulada por área em **qualquer `L`** (inclusive `L ≤ 0,94`), teto reduzido para **`5%`** (cobrado em R9 e R11); `fenda-escura` reduzida para **`≤ 2%`** de área e **`≤ 6°`** de matiz, exigindo família presente em **`≥ 5%`** da própria peça **e** **`≥ 50%`** dos vértices únicos do contorno da fenda encostados nessa família por aresta soldada ou proximidade 3D **`≤ 0,20% H`**.
+3. **`82e0866`** — `organico-esculpido` e chanfro fabricado: `organico-esculpido` (`≤ 20%` em `3°–12°`, mediana `25–45°`) avaliado no total, em cada `THREE.Mesh` e em cada casca conexa **`≥ 24` facetas**, com soma das cascas `< 24` facetas travada em **`≤ 10%`** da área orgânica; `chanfro-fabricado` (Regra 3) checado automaticamente em todo fabricado fechado (`≥ 4` faixas chanfradas em **`0,50–0,80% H`** ligando faces a `70–115°` sob `30–60°`).
+4. **Commit de documentação (este):** cópia da crítica R1 (`critica.md`), atualização de `docs/guia-low-poly.md`, `docs/gauntlet/a5/notas.md` e `docs/gauntlet/a5/resumo-dono.md` (8 linhas em português simples).
 
----
+### 2.2 Calibração dos novos limites nas 5 peças reais e folga de cada uma
 
-## 3. Prova do gate v1 (`tools/low-poly/`) e do gate unificado
+Todos os números novos foram calibrados diretamente sobre as 5 peças aprovadas (sem alterar nenhuma peça):
 
-### 3.1 Suite unitária (`node --test tools/low-poly/test/*.test.mjs`) — **49/49 PASS**
-- **2/2 fixtures boas v0:** `pedra-boa.mjs`, `caixa-fabricada-boa.mjs` → **PASS**.
-- **11/11 sabotagens v0:** `esfera-subdividida`, `ruido-por-triangulo`, `preto-puro`, `sem-semente`, `fenda-nao-indexada`, `triangulos-demais`, `material-com-map`, `face-invertida`, `casca-invertida`, `natureza-lisa`, `densidade-uniforme` → todas **FAIL exclusivamente na mesma regra do v0**.
-- **Sabotagens próprias das 7 exceções novas (`tools/low-poly/test/excecoes-v1.test.mjs`) — todas FAIL logo depois do limite:**
-  1. `arvore` com `456` tris (`> 420`) → FAIL exclusivo `triangulos-e-desenho`.
-  2. `nucleo-luz` (`paleta.luz`) ocupando `~18%` da área (`> 10%`) ou usado sem declarar `nucleo-luz` → FAIL `luminosidade` / `variacao-cor-face`.
-  3. `parede-caiada` com `L = 0,962` (`> 0,955`), com `C = 0,001` (`< 0,005`), ou declarada em `colmeia` → FAIL `luminosidade`.
-  4. `fenda-escura` com `ΔH = 18°` (`> 12°`), `ΔL = 0,225` (`> 0,20`) ou cobrindo `~12%` da área (`> 5%`) → FAIL `variacao-cor-face`.
-  5. `colmeia` com `288` tris (`> 280`, enquanto `264` passa) → FAIL exclusivo `triangulos-e-desenho`.
-  6. `objeto-simbolo + texto-vetorial`: `6.024` tris (`> 6.000`), `4` calls (`> 3`), `~33%` em `3–12°` (`> 8%`), faceta `0,05% H` (`< 0,08% H`), e `objeto-simbolo` sem `texto-vetorial` com `1.248` tris (`> 1.200`) → todas **FAIL**.
-  7. `organico-esculpido`: `> 20%` em `3–12°`, mediana `< 25°` (`~21°`) e declaração indevida em `pedra-g` → todas **FAIL** em `angulos`.
-
-### 3.2 As cinco peças aprovadas no gate v1 — **5/5 PASS (0 FAIL)**
-| Peça | Veredito v1 | PASS / FAIL / AVISO / HUMANO | Avisos (informativos) |
-|---|---|---|---|
-| `arvore.ts` (Ipê-amarelo) | **PASS** | `12 / 0 / 2 / 1` | `variacao-cor-face` (cor chapada de paleta); `contraste-faces-vizinhas` (Anexo A) |
-| `colmeia.ts` (Colmeia) | **PASS** | `13 / 0 / 1 / 1` | `contraste-faces-vizinhas` (Anexo A) |
-| `pedra.ts` (Pedra R5) | **PASS** | `13 / 0 / 1 / 1` | `contraste-faces-vizinhas` (Anexo A) |
-| `abrigo.ts` (Casa do Mel) | **PASS** | `13 / 0 / 1 / 1` | `contraste-faces-vizinhas` (Anexo A) |
-| `passaporte.ts` (Passaporte) | **PASS** | `12 / 0 / 2 / 1` | `tamanhos-facetas` (tipografia); `contraste-faces-vizinhas` (Anexo A) |
-
-### 3.3 Versões reprovadas pelo crítico continuam reprovando no v1 e no gate unificado
-| Versão reprovada | Peça | Veredito no `gate.mjs` v1 | O que reprova (gate v1 + gate unificado/crítico) |
-|---|---|---|---|
-| **`5351062`** (Pedra R3) | `pedra.ts` | **FAIL** | `angulos`: mediana **`58,0° > 45°`** (e no gate individual: corte `6,34×`, desce `-16,9 px`, pequenas `63–73%`, `96 px > 4`, lasca `1,31 px`) |
-| **`f5d1e51`** (Juntas R1) | `colmeia.ts` | **FAIL** | `silhueta-e-detalhe`: alvado **`0,32% H < 0,50% H`**; `variacao-cor-face` (`fenda-escura` ausente); unificado: contraste chão `0,1158 < 0,12` |
-| **`f5d1e51`** (Juntas R1) | `passaporte.ts` | **FAIL** | `triangulos-e-desenho`: **`6.780 > 6.000`** tris; `silhueta-e-detalhe`: faceta **`0,03% H < 0,08% H`**; unificado: `onBeforeCompile` + LOD estalo `1,008%` |
-| **`f5d1e51`** (Juntas R1) | `abrigo.ts` | **FAIL** | `luminosidade` + `variacao-cor-face` (`parede-caiada` não declarada); unificado: vazamento de fundo a 90°/270° |
-| **`d2accf6`** (Juntas R2) | `passaporte.ts` | **FAIL** | `silhueta-e-detalhe`: faceta **`0,07% H < 0,08% H`** (relevo `0,0010 H` fino); unificado R3-4: título `L = 0,8586 < 0,92` |
-| **`d2accf6`** (Juntas R2) | `abrigo.ts` | **FAIL** | `luminosidade` + `variacao-cor-face`; unificado R3-3: área acesa `90° = 6,16%`, `180° = 5,55%` (`> 0,10%`) |
-| **`d2accf6`** (Juntas R2) | `colmeia.ts` | **FAIL** | `variacao-cor-face` (`fenda-escura` ausente); gate individual: dobra `0,0390 < 0,04` |
-| **`d2accf6`** (Juntas R2) | `pedra.ts` | PASS isolado (como no v0) | **FAIL** no gate unificado R3-1 (`corteL = 0,9265 > 0,87`, `costasP95 = 0,628 < 0,70`) e R3-2 (`ΔL = 0,154 / 0,151 > 0,11`) |
-
-### 3.4 Gate unificado das cinco juntas (`a4-juntas-rodada.mjs`, porta `4422`) — **32/32 PASS**
-- `astro check`: **PASS** (`0` erros, `0` avisos) · `astro build`: **PASS** (`exit 0`).
-- Orçamento nas 4 vistas: `Q66/Q37 = 6.972 tris / 21 calls` · `Aprox/Perto = 11.040 tris / 21 calls` (`≤ 20.000` / `≤ 25`).
-- Alturas oficiais: `13/13 ok` (pior erro **`0,65%`**; `pedra-grande = 0,000%`).
-- `R3-1` Pedra (`corteL = 0,8672`, `costasP95 ≥ 0,731`), `R3-2` Pedra (`ΔL = 0,090/0,096`), `R3-3` Casa (`90° = 0,075% / 22 px`, `180° = 0%`, `vazando = 0`), `R3-4` Passaporte (`L = 0,9534` nos 2 LODs, `semShader = true`): **4/4 PASS**.
-- `gateLowPoly5` (v1): **5/5 PASS**.
-- Regressão A3 (`pior μ = 0,00048, p99 = 0,01`), determinismo (`diff = 0 px`), console (`0/0`), mobile `390×844` e `3/3` sabotagens: **todos PASS**.
+| Trava nova (rodada 2) | Limite final | Ipê (`arvore`) | Colmeia (`colmeia`) | Pedra (`pedra`) | Casa (`abrigo`) | Passaporte (`passaporte`) | Observação de folga |
+|---|---|---|---|---|---|---|---|
+| R6 geral `max(w,h)` 2D frontal | `≥ 0,50% H` | `1,063% H` (`+0,563`) | `0,504% H` (`+0,004`) | `1,514% H` (`+1,014`) | `0,605% H` (`+0,105`) | corpo `0,856% H` (`+0,356`) | Colmeia justa (`+0,004% H`) |
+| R6 geral `sqrt(area3D)` | `≥ 0,28% H` | `0,936% H` (`+0,656`) | `0,301% H` (`+0,021`) | `0,961% H` (`+0,681`) | `0,570% H` (`+0,290`) | corpo `0,438% H` (`+0,158`) | Colmeia define o piso (`+0,021% H`) |
+| R6 geral `larguraMin3D` no plano | `≥ 0,10% H` | `0,470% H` (`+0,370`) | `0,221% H` (`+0,121`) | `0,534% H` (`+0,434`) | `0,160% H` (`+0,060`) | corpo `0,160% H` (`+0,060`) | Abrigo (filete) e corpo do Passaporte com `+0,060% H` |
+| R6 tipográfico (`sqrt(area3D)` / `larguraMin3D`) | `≥ 0,08%` / `≥ 0,036% H` | n/a | n/a | n/a | n/a | `0,100%` (`+0,020`) / `0,0452% H` (`+0,0092`) | Piso `0,036% H` = exatos `80%` de `0,0452% H` |
+| R6 grupo tipográfico (relevo / área malha / peça) | `≤ 0,50% H` / `≤ 15%` / `≤ 5%` | n/a | n/a | n/a | n/a | `0,275% H` / `10,50%` / `2,16%` (`87` cascas) | Folga limpa nos 3 eixos |
+| R4 `objeto-simbolo + texto-vetorial` (`3°–12°`) | `≤ 6%` | n/a | n/a | n/a | n/a | `5,01%` (`-0,99 pp`) | Caiu de `8%` para `6%` |
+| LOD simplificado (`criarPecaSimplificada`) | `≤ 1.200` tris | n/a | n/a | n/a | n/a | `1.192` tris (`-8` tris), `3` calls | Cobrado direto no `gate.mjs` |
+| R9/R11 `paleta.luz` / `nucleo-luz` (qualquer `L`) | `≤ 5%` área | `0%` | `0%` | `0%` | `2,50%` (`-2,50 pp`) | `0,23%` (`-4,77 pp`) | Caiu de `10%` para `5%` |
+| R9 `fenda-escura` (área / `ΔH` / família / vértices `≤ 0,2% H`) | `≤ 2%` / `≤ 6°` / `≥ 5%` / `≥ 50%` | n/a | `0,38%` / `1,8°` / `34,81%` / **`4/8 = 50,0%`** a `0,030% H` | n/a | n/a | n/a | **Sem folga nos vértices** (`4/8 = 50,0%` exatos; trava mantida em `50%`) |
+| R4 `organico-esculpido` por casca `≥ 24` + soma `< 24` | `≤ 20%`, `25–45°`, `< 24 ≤ 10%` | cascas `≥ 24`: `15,0–16,5%`, `32,9–39,4°`; `< 24`: **`8,65%`** (`galhoMeio 1,55%` + `copaC 7,10%`) | n/a | n/a | n/a | n/a | Folga de `1,35 pp` na soma `< 24` |
+| R3 `chanfro-fabricado` (`0,50–0,80% H`) | `≥ 4` faixas | n/a | `16` faixas (`med 0,53% H`) | n/a | `16` faixas (`med 0,54% H`) | `30` faixas (`med 0,49%`, `14` em `0,55–0,71% H`) | Todos bem acima de `4` faixas |
 
 ---
 
-## 4. Auditoria da vizinhança da Vitrine no guia v1 (Fase 4 — não mexida)
+## 3. Prova das 14 peças falsas da crítica (antes vs depois) e novos controles
+
+Reproduzidas permanentemente em [`tools/low-poly/test/auditoria-a5-r2.test.mjs`](../../../tools/low-poly/test/auditoria-a5-r2.test.mjs):
+
+| # | Peça falsa (da `critica.md`) | Regra atacada | Antes (`e5dfc08`) | Depois (rodada 2) | O que reprova agora |
+|---:|---|---|---|---|---|
+| 1 | `fake-1a-arvore-mole-cilindro28-limpa` | R4 (`organico-esculpido`) | PASS *(furou)* | **FAIL** | `angulos`: sub-malha/casca do tronco com mediana `12,86° < 25°` (separada e mesclada) |
+| 2 | `fake-1b-arvore-mole-32lados-14pct-limpa` | R4 (`organico-esculpido`) | PASS *(furou)* | **FAIL** | `angulos`: tronco `> 20%` em `3–12°` e mediana `11,25° < 25°` (separada e mesclada) |
+| 3 | `fake-1c-arvore-mole-copa-esfera-uv` | R4 (`organico-esculpido`) | FAIL | **FAIL** | `angulos`: mediana `< 25°` |
+| 4 | `fake-2f-merged-frontal-004` | R6 (`texto-vetorial`) | FAIL | **FAIL** | `silhueta-e-detalhe`: `sqrt(area3D) = 0,04% < 0,08% H` |
+| 5 | `fake-2c-merged-lasca-003x20` | R6 (`silhueta.mjs`) | PASS *(furou)* | **FAIL** | `silhueta-e-detalhe`: `larguraMin3D = 0,03% < 0,10% H` e `sqrt(area3D) < 0,28% H` |
+| 6 | `fake-2e-merged-009-sem-texto` | R6 (`texto-vetorial`) | PASS *(furou)* | **FAIL** | `silhueta-e-detalhe`: sem `malhaTipografica` / cascas de relevo e faceta `< 0,50/0,28/0,10% H` |
+| 7 | `fake-3a-parede-caiada-em-colmeia` | R11 (`parede-caiada`) | FAIL | **FAIL** | `luminosidade` + `variacao-cor-face` (`colmeia ≠ construcao-pequena`) |
+| 8 | `fake-3b-parede-branca-com-motivo-tela-em-colmeia` | R11 / R9 (`tela`) | PASS *(furou)* | **FAIL** | `luminosidade`: `'tela'` bloqueada em `colmeia` e `L = 1,000 > 0,96` |
+| 9 | `fake-3c-100pct-paleta-luz-L090` | R11 / R9 (`nucleo-luz`) | PASS *(furou)* | **FAIL** | `luminosidade` + `variacao-cor-face`: `100% > 5%` mesmo com `L = 0,90 ≤ 0,94` |
+| 10 | `fake-4a-fenda-outra-familia-errada` | R9 (`fenda-escura`) | FAIL | **FAIL** | `variacao-cor-face`: `ΔH = 158° > 6°` |
+| 11 | `fake-4b-fenda-outra-familia-declarada-agua` | R9 (`fenda-escura`) | PASS *(furou)* | **FAIL** | `variacao-cor-face`: família `'agua'` presente em `0% < 5%` da peça |
+| 12 | `fake-5a-colmeia-inchada-300` | Orçamento (`colmeia`) | FAIL | **FAIL** | `triangulos-e-desenho`: `308 > 280` tris |
+| 13 | `fake-5b-colmeia-264-instanced-5x` | Orçamento (`InstancedMesh`) | PASS *(controle bom)* | **PASS** | `220` tris (`5 × 44`), `1` chamada, chanfro `0,60% H` |
+| 14 | `fake-6-fabricado-sem-chanfro` | R3 (`chanfro-fabricado`) | PASS *(furou)* | **FAIL** | `chanfro-fabricado`: `0 < 4` faixas em `0,50–0,80% H` |
+
+**Controles extras adicionados e todos provados em `auditoria-a5-r2.test.mjs`:**
+- Sem `criarPecaSimplificada` ou com LOD `> 1.200` tris (`1.344` tris) → **FAIL** (`triangulos-e-desenho`).
+- Agulhas gerais `0,03×2`, `0,05×3`, `0,08×6% H` (tri e quad) → todas **FAIL** (`silhueta-e-detalhe`).
+- Agulha `0,03×2% H` colada na capa (`0,030% < 0,036% H`), casca miúda com relevo `1% H > 0,5% H`, casca fora do contorno da placa, cascas tipográficas somando `> 15%` da malha, `malhaTipografica` apontando para o corpo, chanfro fino (`0,08% H`) no corpo e faceta miúda na placa-base → todos **FAIL** (`silhueta-e-detalhe`).
+- `objeto-simbolo + texto-vetorial` com `~6,5%` em `3°–12°` (`> 6%`) → **FAIL** (`angulos`).
+- `tela` com `#FFFFFF` ou `> 20%` em `maquina`; `fresta` com `#FFFFFF`, `> 3%` ou em `natureza`; `paleta.luz` `L = 0,90` em `7%` (`> 5%`) → todos **FAIL**.
+- `fenda-escura` com `ΔH = 7,5°` (`> 6°`), área `3%` (`> 2%`) ou encostando por apenas `1` vértice (`1/8 = 12,5% < 50%`) → todos **FAIL**.
+- `fake-1a` repartida em `3` cascas cilíndricas de `20` facetas (`< 24` facetas, somando `> 10%` da área) → **FAIL** (`angulos`).
+- Fabricado com chanfro fino (`0,20% H`) ou grosso (`1,50% H`) → ambos **FAIL** (`chanfro-fabricado`).
+
+---
+
+## 4. Verificação completa (rodada 2)
+
+- **Suite unitária (`node --test tools/low-poly/test/*.test.mjs`):** **63/63 PASS** (2/2 fixtures boas v0, 11/11 sabotagens v0 exclusivas, 7 blocos `excecoes-v1`, 14 blocos `auditoria-a5-r2`, 5/5 peças reais e versões reprovadas `5351062`, `f5d1e51`, `d2accf6`).
+- **5 peças reais no `gate.mjs` v1 (rodada 2) — 5/5 PASS (0 FAIL):**
+  - `arvore.ts`: `13 PASS · 0 FAIL · 2 AVISO · 1 HUMANO`
+  - `colmeia.ts`: `14 PASS · 0 FAIL · 1 AVISO · 1 HUMANO`
+  - `pedra.ts`: `14 PASS · 0 FAIL · 1 AVISO · 1 HUMANO`
+  - `abrigo.ts`: `14 PASS · 0 FAIL · 1 AVISO · 1 HUMANO`
+  - `passaporte.ts`: `13 PASS · 0 FAIL · 2 AVISO · 1 HUMANO` (`5.260` tris completa; LOD `1.192` tris; `3` calls; `87` cascas tipográficas).
+- **Versões reprovadas pelo crítico continuam FAIL no `gate.mjs`:**
+  - `5351062` (`pedra.ts`): **FAIL** (`angulos`: mediana `58,0° > 45°`).
+  - `f5d1e51` (`colmeia`, `passaporte`, `abrigo`): **FAIL** (`silhueta-e-detalhe`, `variacao-cor-face`, `triangulos-e-desenho`, `luminosidade`).
+  - `d2accf6` (`colmeia`, `passaporte`, `abrigo`): **FAIL** (`variacao-cor-face`, `triangulos-e-desenho`, `silhueta-e-detalhe`, `luminosidade`; `pedra` segue PASS isolada e FAIL no gate unificado R3-1/R3-2).
+- **Gate unificado das juntas (`a4-juntas-rodada.mjs`, porta `4422`):** **32/32 PASS** (`4,23 MB`, `Q66/Q37 = 6.972 / 21`, `Aprox/Perto = 11.040 / 21`, `13/13` alturas, `4/4` R3, `5/5` gate v1, `diff = 0 px`, `0` erros/avisos console, `3/3` sabotagens).
+- **`astro check`:** **PASS** (`0` erros, `0` avisos) · **`npm run build` (`astro build`):** **PASS** (`exit 0`).
+
+---
+
+## 5. Auditoria da vizinhança da Vitrine no guia v1 (Fase 4 — não mexida)
 
 As peças de apoio herdadas do protótipo A3 **não foram alteradas** na A5. Medindo cada uma diretamente com os analisadores do v1 (`H = 1,05 m`), eis exatamente o que elas reprovam e deve entrar na Fase 4:
 
 | Elemento da vizinhança | Arquivo | Medido no v1 | Regras v1 reprovadas / pendências para a Fase 4 |
 |---|---|---|---|
-| **Arbustos e mata (`vegetacao-apoio`)** | `pecas/vegetacao.ts` | `1.044` tris, `860` facetas, **`5,79%` em `3°–12°`**, domos de antiprisma | • **Regra 4 (`angulos`):** `5,79% > 5%` sem exceção `organico-esculpido` (domos arredondados destoam do papel dobrado do Ipê).<br>• **Regra 18 (`ficha`):** sem contrato `ficha`/`paleta`/`criarPeca`.<br>• **Interpenetração conhecida:** raiz do Ipê cruza `vegetacao-apoio` em **`24` pares de triângulos (`0,0196 H`)** — única violação residual da Vitrine. |
-| **Marcos de lote (`marcos-lote`)** | `pecas/trilha.ts` | `396` tris, `234` facetas, chanfros **`0,16–0,30% H`**, **`56` micro-facetas (`0,162% H` = `1,22 px`)** | • **Regra 3 (chanfro v1 `0,50–0,80% H`):** sapata (`0,18%`), placa (`0,30%`) e faixa (`0,16%`) ficam todos abaixo de `0,50% H`.<br>• **Regra 6 (`silhueta-e-detalhe`):** **FAIL** com `56` micro-facetas `< 0,50% H` (menor `0,162% H`).<br>• **Regra 18:** sem contrato `ficha`. |
-| **Muros de arrimo (`terreno-muros`)** | `pecas/terreno.ts` | `112` tris, `40` facetas, `0` chanfro (quinas secas `90°`), **`2` facetas coplanares com cor dividida**, **`36,4%` ilhas unitárias**, **`ΔL = 0,0416`** | • **Regra 3:** placas lisas de `90°` sem chanfro de `0,50–0,80% H` (e renderizadas com `criarMaterialNatureza` / `flatShading: true` em vez de fabricado).<br>• **Regra 9 (`variacao-cor-face`):** **FAIL** (`2` facetas coplanares divididas, `36,4% > 35%` unitárias, `ΔL = 0,0416 > 0,035`). |
-| **Escadas e degraus (`escada-1`, `escada-2`)** | `pecas/trilha.ts` | `72` e `100` tris, quinas secas `90°` sem chanfro | • **Regra 3 (fabricado):** bloco monolítico sem chanfro de `0,50–0,80% H` nem recorte entre espelho e piso; usa `criarMaterialNatureza`.<br>• **Regra 18:** sem contrato `ficha`. |
-| **Trilha e guias (`trilha-fita`, `trilha-guias`)** | `pecas/trilha.ts` | `460` tris (`29,45%` em `3°–12°`, **`31` micro-facetas `0,335% H`**) e `1.160` tris (`31,0%` em `3°–12°`, **`2` micro-facetas `0,335% H`**) | • **Regra 4 (`angulos`):** **FAIL** (`29,45%` e `31,0% > 5%` em `3°–12°` pelos arcos muito segmentados).<br>• **Regra 6 (`silhueta-e-detalhe`):** **FAIL** (`31` e `2` micro-facetas `< 0,50% H`). |
-| **Terreno-solo (`terreno-solo`)** | `pecas/terreno.ts` | `248` tris, **`8,28%` em `3°–12°`**, **`mediana 90°`**, **`28` facetas coplanares divididas**, **`42,9%` unitárias**, `ΔL=0,049, ΔH=19,4°` | • **Regra 4 (`angulos`):** **FAIL** (`8,28% > 5%`, mediana `90° > 45°` em natureza).<br>• **Regra 9 (`variacao-cor-face`):** **FAIL** (`28` facetas coplanares divididas entre camadas de terra/grama, `42,9%` unitárias).<br>• **Orçamento:** `248` tris (abaixo de `terreno 800–2.000`). |
-| **Água (`agua`)** | `pecas/agua.ts` | `48` tris, `mediana 90°`, **`6` facetas coplanares divididas**, **`60,0%` unitárias**, `ΔL = 0,0454` | • **Regra 4 (`angulos`):** **FAIL** (mediana `90° > 45°`).<br>• **Regra 9 (`variacao-cor-face`):** **FAIL** (`6` facetas coplanares divididas, `60%` unitárias).<br>• **Orçamento:** `48` tris (abaixo de `agua 150–500`). |
+| **Arbustos e mata (`vegetacao-apoio`)** | `pecas/vegetacao.ts` | `1.044` tris, `860` facetas, **`5,79%` em `3°–12°`**, domos de antiprisma | • **Regra 4 (`angulos`):** `5,79% > 5%` sem exceção `organico-esculpido`.<br>• **Regra 18 (`ficha`):** sem contrato `ficha`/`paleta`/`criarPeca`.<br>• **Interpenetração conhecida:** raiz do Ipê cruza `vegetacao-apoio` em **`24` pares de triângulos (`0,0196 H`)**. |
+| **Marcos de lote (`marcos-lote`)** | `pecas/trilha.ts` | `396` tris, `234` facetas, chanfros **`0,16–0,30% H`**, **`56` micro-facetas (`0,162% H`)** | • **Regra 3 (`chanfro-fabricado`):** chanfros `< 0,50% H`.<br>• **Regra 6 (`silhueta-e-detalhe`):** **FAIL** com `56` micro-facetas `< 0,50% H`.<br>• **Regra 18:** sem contrato `ficha`. |
+| **Muros de arrimo (`terreno-muros`)** | `pecas/terreno.ts` | `112` tris, `40` facetas, `0` chanfro, **`2` facetas coplanares divididas**, **`36,4%` unitárias**, **`ΔL = 0,0416`** | • **Regra 3 (`chanfro-fabricado`):** placas sem chanfro `0,50–0,80% H` e com material natureza.<br>• **Regra 9 (`variacao-cor-face`):** **FAIL** (`2` coplanares divididas, `36,4% > 35%`, `ΔL = 0,0416`). |
+| **Escadas e degraus (`escada-1`, `escada-2`)** | `pecas/trilha.ts` | `72` e `100` tris, quinas secas `90°` sem chanfro | • **Regra 3 (`chanfro-fabricado`):** sem chanfro `0,50–0,80% H`.<br>• **Regra 18:** sem contrato `ficha`. |
+| **Trilha e guias (`trilha-fita`, `trilha-guias`)** | `pecas/trilha.ts` | `460` tris (`29,45%` em `3°–12°`, `31` micro-facetas `0,335% H`) e `1.160` tris (`31,0%` em `3°–12°`, `2` micro-facetas `0,335% H`) | • **Regra 4 (`angulos`):** **FAIL** (`29,45%` e `31,0% > 5%`).<br>• **Regra 6 (`silhueta-e-detalhe`):** **FAIL** (`< 0,50% H`). |
+| **Terreno-solo (`terreno-solo`)** | `pecas/terreno.ts` | `248` tris, **`8,28%` em `3°–12°`**, **`mediana 90°`**, **`28` coplanares divididas**, **`42,9%` unitárias** | • **Regra 4 (`angulos`):** **FAIL** (`8,28% > 5%`, mediana `90° > 45°`).<br>• **Regra 9 (`variacao-cor-face`):** **FAIL** (`28` coplanares divididas, `42,9%`).<br>• **Orçamento:** `248` tris (abaixo de `terreno 800–2.000`). |
+| **Água (`agua`)** | `pecas/agua.ts` | `48` tris, `mediana 90°`, **`6` coplanares divididas**, **`60,0%` unitárias** | • **Regra 4 (`angulos`):** **FAIL** (mediana `90° > 45°`).<br>• **Regra 9 (`variacao-cor-face`):** **FAIL** (`6` coplanares divididas, `60%`).<br>• **Orçamento:** `48` tris (abaixo de `agua 150–500`). |
 
 ---
 
-## 5. Três maiores riscos do guia v1
+## 6. Riscos residuais do guia v1
 
-1. **Abuso de `texto-vetorial` em futuras Obras (PDE, SETAC², Clipes):** a classe `objeto-simbolo + texto-vetorial` eleva o teto de `1.200` para `6.000` tris e `3` chamadas. Embora restrita a `ficha.tipo === 'objeto-simbolo'` (máximo 1 por Mini-mundo) e sujeita ao teto global (`20k` tris / `25` calls), o gate automático da peça isolada ainda não força a existência da malha LOD `simplificada ≤ 1.200` tris no próprio `gate.mjs` (hoje validada no gate da Vitrine).
-2. **`organico-esculpido` (`≤ 20%` em `3°–12°`) usado para mascarar malha mole em árvores futuras:** exigir mediana `25–45°` e razão `≥ 2,5×` bloqueia esferas suaves e cilindros de muitos lados, mas ainda permite uma árvore com até `20%` de transições rasas — na revisão visual (Regra 17 cinza antes de cor) continua essencial conferir se o tronco/copa lê como papel dobrado e não como malha subdividida.
-3. **Salto visual e de orçamento ao corrigir a vizinhança na Fase 4:** os 4 elementos da vizinhança (arbustos, marcos, muros, escadas/trilha) reprovam em chanfro, ângulos e micro-facetas. Ao refazê-los no padrão v1 (especialmente adicionando chanfros `0,50–0,80% H` em muros, escadas e marcos e esculpindo os arbustos em papel dobrado), será preciso vigiar a margem restante da Vitrine (`11.040 / 20.000` tris e `21 / 25` chamadas) para não estourar as `4` chamadas de folga nem o desempenho em Android real (P4).
+1. **Margem justa em duas medições calibradas sobre a Colmeia:** `max(w,h) = 0,504% H` (piso `0,50% H`) e proximidade de vértices da `fenda-escura` em `4/8 = 50,0%` exatos (piso `50%`). Futuras peças com fenda escura ou chanfros secundários devem projetar folga acima desses pisos, sem afrouxar o validador.
+2. **Revisão visual continua obrigatória em `organico-esculpido`:** a checagem por sub-malha, casca `≥ 24` facetas e teto de `10%` para cascas pequenas bloqueia cilindros lisos e gomos fatiados, mas a estética de papel dobrado (Regra 17 cinza antes de cor) continua exigindo inspeção humana.
+3. **Salto de orçamento na Fase 4:** ao refazer os elementos da vizinhança com chanfros `0,50–0,80% H` e arbustos em papel dobrado, vigiar a margem restante da Vitrine (`11.040 / 20.000` tris e `21 / 25` chamadas) e desempenho real em celular (P4).
