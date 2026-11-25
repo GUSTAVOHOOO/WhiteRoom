@@ -55,7 +55,7 @@ const DPR_MOVIMENTO_REDUZIDO = 1.5;
 
 const LIMIAR_QUEDA_DPR_MS = 20;
 const LIMIAR_QUEDA_SOMBRA_MS = 28;
-const LIMIAR_RECUPERACAO_MS = 16.5;
+const LIMIAR_RECUPERACAO_MS = 18;
 const JANELA_CURTA = 5;
 const QUADROS_SEGUIDOS_QUEDA = 3;
 const HISTERESE_TROCA_MS = 500;
@@ -177,9 +177,9 @@ export function criarControladorQualidade(): ControladorQualidade {
 			}
 		}
 
-		if (nivel > 0 && !recuperacoes && dt <= LIMIAR_RECUPERACAO_MS && med <= LIMIAR_RECUPERACAO_MS) {
+		if (nivel > 0 && !recuperacoes && med <= LIMIAR_RECUPERACAO_MS) {
 			if (iniEstavel < 0) iniEstavel = t;
-			if (pode && cheia && t - iniEstavel >= DURACAO_ESTAVEL_RECUPERACAO_MS) {
+			if (pode && cheia && dt <= LIMIAR_RECUPERACAO_MS && t - iniEstavel >= DURACAO_ESTAVEL_RECUPERACAO_MS) {
 				return trocar((nivel - 1) as NivelQualidadeMovimento, t, d, nivel === 2, true);
 			}
 		} else {

@@ -2410,7 +2410,8 @@ async function testarR3Item2Recuperacao60HzEPulsoEVis(browser, urlBase, consoleM
 
 			// 3. Nova sessão: 11,1 ms (90 Hz) recupera 1 -> 0 (dpr 2, width 780)
 			q.sinalizarMovimento(false);
-			await new Promise((r) => setTimeout(r, 150));
+			await new Promise((r) => setTimeout(r, 180));
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 			q.sinalizarMovimento(true);
 			t += 1000;
 			q.desenharComTempo(t);
@@ -2420,7 +2421,8 @@ async function testarR3Item2Recuperacao60HzEPulsoEVis(browser, urlBase, consoleM
 			// 4. Re-degrada até sombra-leve, nova sessão, e testa 8,33 ms (120 Hz) -> recupera 2 -> 1
 			degradarAteSombra();
 			q.sinalizarMovimento(false);
-			await new Promise((r) => setTimeout(r, 150));
+			await new Promise((r) => setTimeout(r, 180));
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 			q.sinalizarMovimento(true);
 			t += 1000;
 			q.desenharComTempo(t);

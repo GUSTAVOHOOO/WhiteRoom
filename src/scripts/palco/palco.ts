@@ -95,9 +95,6 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	let rafQuadro = 0;
 	let rafResize = 0;
 	let rafPulso = 0;
-	let ultimoPulsoMs = 0;
-	let ultimoDtPulsoMs = 0;
-	let ultimoDesenhoRealMs = 0;
 	let desenhouDesdePulso = false;
 	let emMovimentoPalco = false;
 	let timerAssentarParado: number | null = null;
@@ -147,7 +144,6 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			cancelAnimationFrame(rafPulso);
 			rafPulso = 0;
 		}
-		ultimoPulsoMs = ultimoDtPulsoMs = ultimoDesenhoRealMs = 0;
 		desenhouDesdePulso = false;
 	};
 
@@ -158,16 +154,10 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		cancelarRafQuadro();
 	};
 
-	const onPulso = (agora: number): void => {
+	const onPulso = (): void => {
 		rafPulso = 0;
 		if (!emMovimentoPalco || !podeDesenhar()) return cancelarPulso();
-		if (ultimoPulsoMs > 0) ultimoDtPulsoMs = agora - ultimoPulsoMs;
-		ultimoPulsoMs = agora;
-		if (!desenhouDesdePulso) {
-			qualReiniciar();
-			ultimoDtPulsoMs = ultimoDesenhoRealMs = 0;
-			return;
-		}
+		if (!desenhouDesdePulso) return qualReiniciar();
 		desenhouDesdePulso = false;
 		rafPulso = requestAnimationFrame(onPulso);
 	};
@@ -282,30 +272,18 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	): void => {
 		if (!cenaAtiva || pausado || contextoPerdido || emPagehide) return;
 		if (qualidadeAdaptativaAtiva && !dimensoesFixas && !ignorarAmostraQualidade) {
-			let descartarPorLacuna = false;
 			if (!tempoInjetado && emMovimentoPalco && qualAtiva(larguraAtual, alturaAtual)) {
 				desenhouDesdePulso = true;
-				if (!rafPulso && podeDesenhar()) {
-					ultimoPulsoMs = tempoMs;
-					rafPulso = requestAnimationFrame(onPulso);
-				}
-				const dtReal = ultimoDesenhoRealMs > 0 ? tempoMs - ultimoDesenhoRealMs : 0;
-				ultimoDesenhoRealMs = tempoMs;
-				if (ultimoDtPulsoMs > 0 && ultimoDtPulsoMs <= 19.5 && dtReal > ultimoDtPulsoMs + 2) {
-					qualReiniciar();
-					descartarPorLacuna = true;
-				}
+				if (!rafPulso && podeDesenhar()) rafPulso = requestAnimationFrame(onPulso);
 			}
-			if (!descartarPorLacuna) {
-				const [mudouDpr, mudouSombra, dprAlvo] = qualRegistrarQuadro(
-					tempoMs,
-					larguraAtual,
-					alturaAtual,
-					devicePixelRatio || 1,
-				);
-				if (mudouDpr) trocarDprCena(dprAlvo);
-				if (mudouSombra) notificarQualidade();
-			}
+			const [mudouDpr, mudouSombra, dprAlvo] = qualRegistrarQuadro(
+				tempoMs,
+				larguraAtual,
+				alturaAtual,
+				devicePixelRatio || 1,
+			);
+			if (mudouDpr) trocarDprCena(dprAlvo);
+			if (mudouSombra) notificarQualidade();
 		}
 		quadrosDesenhados += 1;
 		cenaAtiva.quadro(tempoMs, contexto);
@@ -542,8 +520,9 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			return;
 		}
 		if (cenaAtiva) {
-			if (!dimensoesFixas && qualidadeAdaptativaAtiva && dprDiferente(resolverDpr(), dprAtual)) {
-				redimensionarAgora();
+			if (!dimensoesFixas && qualidadeAdaptativaAtiva) {
+				if (dprDiferente(resolverDpr(), dprAtual)) redimensionarAgora();
+				else notificarQualidade();
 			}
 			if (modoContinuo || quadroPendente) agendarRaf();
 			else if (!contextoPerdido && !emPagehide) pedirQuadro();
