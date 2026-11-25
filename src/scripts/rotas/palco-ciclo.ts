@@ -113,6 +113,8 @@ export function pausarQuarto(): void {
 		if (canvas) canvas.style.opacity = '0';
 	}
 
+	const w = window as Window & { __wrEncerrarEntradaQuarto?: () => void };
+	w.__wrEncerrarEntradaQuarto?.();
 	encerrarSplashAtivaSeHouver();
 	document.documentElement.classList.remove('quarto-ativo');
 }
@@ -216,7 +218,10 @@ export function restaurarVisualQuartoAposCancelamento(noQuarto: boolean): void {
 			if (palco.estaPausado()) palco.retomar();
 			else palco.desenharAgora();
 		}
-	} else if (palco && !palco.estaPausado()) {
+	} else if (
+		(palco && !palco.estaPausado()) ||
+		document.documentElement.classList.contains('quarto-ativo')
+	) {
 		pausarQuarto();
 	}
 }

@@ -206,8 +206,17 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 
 	const logoHeader = criarControladorLogoHeader();
 	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';
+	let encerrarEntradaLocal: (() => void) | null = null;
+	const desregistrarPausa = (): void => {
+		const w = window as Window & { __wrEncerrarEntradaQuarto?: () => void };
+		if (encerrarEntradaLocal && w.__wrEncerrarEntradaQuarto === encerrarEntradaLocal) {
+			delete w.__wrEncerrarEntradaQuarto;
+		}
+		encerrarEntradaLocal = null;
+	};
 	let conclusaoNotificada = false;
 	const notificarConclusao = (): void => {
+		desregistrarPausa();
 		if (conclusaoNotificada || !opcoes.aoConcluir || !quartoAtual) return;
 		conclusaoNotificada = true;
 		const infoSombra = quartoAtual.luz.obterInfoSombra();
@@ -364,6 +373,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		logoHeader.concluirImediatamente();
 		concluida = true;
 		removerListenersEntrada();
+		desregistrarPausa();
 	};
 
 	const removerListenersEntrada = (): void => {
@@ -382,6 +392,21 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	};
 
 	const duracaoCenaQuartoS = quartoAtual.duracaoEntradaS;
+
+	if (!concluida && tempoUrl === null && opcoes.modo !== 'parado') {
+		const w = window as Window & { __wrEncerrarEntradaQuarto?: () => void };
+		encerrarEntradaLocal = () => {
+			if (concluida) return;
+			cancelarAnimacao();
+			quartoAtual?.aplicarPoseFinal(true);
+			cameraPousou = true;
+			logoHeader.concluirImediatamente();
+			concluida = true;
+			removerListenersEntrada();
+			notificarConclusao();
+		};
+		w.__wrEncerrarEntradaQuarto = encerrarEntradaLocal;
+	}
 
 	if (tempoUrl !== null) {
 		limparOverlaySplash();
