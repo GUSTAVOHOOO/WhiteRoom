@@ -59,10 +59,10 @@ As cinco peças nasceram da branch da A3 mais a `main`, cada uma só no seu arqu
 **Na revisão das cinco juntas ("parecem da mesma mão?"):** parede da Casa de volta ao branco `casaCaiada`; alvado da colmeia com metade da altura e menos preto; colmeias em `InstancedMesh` (poupa 4 chamadas); passaporte simplificado no Quarto; `a3-rodada.mjs` precisa de nova referência de cor, porque as peças mudam de propósito. Aprovadas, vem a A5 (guia v1), com os números que cada `estado.md` propõe.
 
 ### Celulares: pronto, esperando "manda o link"
-O dono ainda não respondeu. São três coisas em cada aparelho (iPhone 13 dele, Redmi Note 9S do Caio), uns 8 minutos:
+**Túnel aberto às 23:57 de 2026-11-24** com a ordem dele ("manda o link"): site na porta 4420 (main + Q2 + P3 + P4), início em `/celular/`; desligar túnel e servidor quando ele terminar. São três coisas em cada aparelho (iPhone 13 dele, Redmi Note 9S do Caio), uns 8 minutos:
 1. `/prototipo-p3/teste/`: roteiro guiado e depois o automático;
 2. `/prototipo-p4/teste/`: "Começar" e não mexer por 2 a 3 minutos;
-3. `/?quarto=entrada`: só olhar (travou? ficou branco? sombra estranha?).
+3. `/?medir` e `/?medir&sombra=leve` (a chegada da Q2).
 
 O roteiro da P3 **não percebe canvas em branco**: pergunte. O site único (main + P3 + P4) está buildado em `C:/Users/Windows 11/AppData/Local/Temp/claude/09dfb9aff0020d85/50428f64-1f39-4f74-9dcd-edb072338050/scratchpad/celular` (temporário, não servi nem abri no navegador). Se sumir: `git merge-tree --write-tree main <branch P3>`, `git commit-tree`, o mesmo com a P4, `git archive`, `npm ci`, `npm run build`. Para servir: `npx astro preview --port <porta> --host 127.0.0.1 --allowed-hosts .trycloudflare.com` e `cloudflared tunnel --url http://127.0.0.1:<porta> --no-autoupdate`. Se a Q2 já estiver pronta, ela traz o `/?medir`, que substitui o item 3.
 
