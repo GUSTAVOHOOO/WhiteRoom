@@ -202,12 +202,11 @@ function criarGeometriaRedomaVidro5Faces(
 	d: number,
 	yBase: number,
 ): THREE.BufferGeometry {
-	// Encaixa os planos de vidro exatamente no eixo central das barras (sem fresta nem duplo halo nas quinas)
-	const folga = MEDIDAS_FAMILIA_VITRINE.espessuraBarraVidroM;
+	const folga = 0.004;
 	const hw = (w - folga) * 0.5;
 	const hd = (d - folga) * 0.5;
-	const y0 = yBase + folga * 0.5;
-	const y1 = yBase + h - folga * 0.5;
+	const y0 = yBase + 0.002;
+	const y1 = yBase + h - 0.002;
 
 	const positions: number[] = [];
 	const normals: number[] = [];
@@ -281,8 +280,7 @@ export function criarMaterialVidroCompartilhado(opts: {
 			varying vec3 vWorldNormal;
 			varying float vLado;
 			void main() {
-				float emerg = smoothstep( uYPisoMundo + 0.0006, uYPisoMundo + 0.0085, vWorldPos.y );
-				if ( emerg < 0.005 ) discard;
+				if ( vWorldPos.y < uYPisoMundo - 0.0004 ) discard;
 				vec3 N = normalize( vWorldNormal );
 				vec3 V = normalize( cameraPosition - vWorldPos );
 				float ndotv = abs( dot( N, V ) );
@@ -301,7 +299,7 @@ export function criarMaterialVidroCompartilhado(opts: {
 				vec3 cor = mix( corVidro, corBrilho, clamp( spec + fresnel * 0.4 + brilhoTopo * 2.4 + ehTopo * 0.16, 0.0, 1.0 ) );
 
 				float alphaBase = 0.032 + 0.165 * fresnel + 0.22 * spec + brilhoTopo + 0.032 * ehTopo;
-				float alpha = clamp( alphaBase * vLado, 0.0, 0.40 ) * emerg;
+				float alpha = clamp( alphaBase * vLado, 0.0, 0.40 );
 				gl_FragColor = vec4( cor, alpha );
 			}
 		`,
@@ -567,7 +565,6 @@ export function criarVitrine(opts: {
 	matBarrasInst.uniforms.uDirLuz = compartilhados.barras.uniforms.uDirLuz;
 	matBarrasInst.uniforms.uCorSol = compartilhados.barras.uniforms.uCorSol;
 	matBarrasInst.uniforms.uCorCeu = compartilhados.barras.uniforms.uCorCeu;
-	matBarrasInst.uniforms.uInflacaoM = compartilhados.barras.uniforms.uInflacaoM;
 	matBarrasInst.uniforms.uYPisoMundo = { value: Y_PISO_MUNDO };
 	descartaveisMat.push(matBarrasInst);
 

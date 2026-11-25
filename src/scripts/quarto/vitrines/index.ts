@@ -269,10 +269,6 @@ export function criarConjuntoVitrinesQuarto(
 		const mapaPos = new Map(posicoes.map((p) => [p.obraId, p]));
 
 		compartilhados.barras.uniforms.uDirLuz.value.copy(opts.direcaoSol);
-		// Em dpr 1 (e 1,25), engrossa levemente as barras de 7 mm para evitar quebras subpixel
-		const dprSeguro = Math.max(1, opts.dpr);
-		const fatorBaixoDpr = Math.max(0, Math.min(1, (1.5 - dprSeguro) / 0.5));
-		compartilhados.barras.uniforms.uInflacaoM.value = 0.0024 * fatorBaixoDpr;
 		compartilhados.vidro.uniforms.uDirLuz.value.copy(opts.direcaoSol);
 
 		const assinaturaPartes: string[] = [
