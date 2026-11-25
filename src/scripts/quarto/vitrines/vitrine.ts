@@ -714,6 +714,7 @@ export function criarVitrine(opts: {
 			const vidroAcimaDoTopo =
 				topoVisivel &&
 				baseAcimaPiso &&
+				spec.alturaVidroM + elevacaoTopoM > 0.004 &&
 				elevacaoBaseM + alturaCorpoSemPassaporteM + elevacaoTopoM > 0.004;
 			topoVisivelAtual = vidroAcimaDoTopo;
 			grupoTopoVitrine.position.set(0, elevacaoTopoM, 0);
@@ -723,13 +724,17 @@ export function criarVitrine(opts: {
 			sincronizarSombraMiniMundo();
 
 			if (grupoPassaporteExterno) {
+				const visPass = passaporteVisivel && vidroAcimaDoTopo;
 				const escalaClamped = Math.max(0.0001, Math.min(1, escalaPassaporte));
 				deslocYPassaporteAtualM = deslocYPassaporteM;
-				escalaPassaporteAtual = passaporteVisivel ? escalaClamped : 0;
-				passaporteProjSombraPermitida = passaporteVisivel && passaporteProjSombra;
-				grupoPassaporteExterno.visible = passaporteVisivel;
+				escalaPassaporteAtual = visPass ? escalaClamped : 0;
+				passaporteProjSombraPermitida = visPass && passaporteProjSombra;
+				grupoPassaporteExterno.visible = visPass;
 				const yOffPass =
-					elevacaoBaseM > 0 ? elevacaoBaseM + deslocYPassaporteM : deslocYPassaporteM;
+					elevacaoBaseM +
+					elevacaoTopoM +
+					deslocYPassaporteM +
+					(1 - escalaClamped) * yMinLocalPassaporteM;
 				grupoPassaporteExterno.position.y = yPassaporteRepousoM + yOffPass;
 				grupoPassaporteExterno.scale.setScalar(escalaClamped);
 				sincronizarSombraPassaporte();
@@ -807,20 +812,25 @@ export function criarVitrine(opts: {
 			};
 		},
 		obterCantosVidroMundo() {
+			const hVidroVisivel = topoVisivelAtual ? Math.max(0, spec.alturaVidroM + elevacaoTopoAtualM) : 0;
 			return projetarCaixaMundo(
 				instancia.obbMundo,
 				spec.larguraVidroM,
 				elevacaoAtualM + alturaBaseTotalM,
-				elevacaoAtualM + alturaBaseTotalM + spec.alturaVidroM,
+				elevacaoAtualM + alturaBaseTotalM + hVidroVisivel,
 				spec.profundidadeVidroM,
 			);
 		},
 		obterCantosTotalMundo() {
+			const hVidroVisivel = topoVisivelAtual ? Math.max(0, spec.alturaVidroM + elevacaoTopoAtualM) : 0;
+			const hPassVisivel =
+				grupoPassaporteExterno && grupoPassaporteExterno.visible ? alturaPassaporteAcimaVidroM : 0;
+			const hTotalAtual = alturaBaseTotalM + hVidroVisivel + hPassVisivel;
 			return projetarCaixaMundo(
 				instancia.obbMundo,
 				wBase,
 				elevacaoAtualM,
-				elevacaoAtualM + alturaTotalM,
+				elevacaoAtualM + hTotalAtual,
 				dBase,
 			);
 		},

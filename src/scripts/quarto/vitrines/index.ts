@@ -78,8 +78,9 @@ const JANELAS_SOBEM: Record<IdObra, readonly [number, number]> = {
 // 0,34 m (≤ 0,45 m) em 0,38 s (≥ 0,34 s) com curva C² (smootherstep), última coisa a parar em 1,62 s.
 const PASSAPORTE_POUSO_INICIO_S = 1.24;
 const PASSAPORTE_POUSO_FIM_S = 1.62;
+const PASSAPORTE_ESCALA_INICIO_S = 1.33;
+const PASSAPORTE_ESCALA_DURACAO_S = 0.14;
 const PASSAPORTE_ALTURA_DESCIDA_M = 0.34;
-const PASSAPORTE_ESCALA_FRACAO = 0.42;
 const PASSAPORTE_SOMBRA_FRACAO = 0.55;
 
 export const DURACAO_ENTRADA_VITRINES_S = PASSAPORTE_POUSO_FIM_S;
@@ -325,8 +326,8 @@ export function criarConjuntoVitrinesQuarto(
 			const topoVisivel =
 				visivelNaEntrada && pTopo > 0.002 && elevacaoBaseM + inst.alturaBaseTotalM > 0.05;
 
-			// Passaporte pousa por último: cresce sólido acima do vidro (0→1 em 0,16 s) enquanto desce
-			// suavemente 0,34 m em 0,38 s (C² contínuo), parando em 1,62 s sem sombra solta no ar.
+			// Passaporte acompanha a Vitrine dele e só nasce depois que a base está no lugar e a redoma
+			// já subiu, preservando o gesto e o término do pouso aprovados (1,62 s) sem sombra solta no ar.
 			let passaporteVisivel = false;
 			let passaporteProjSombra = false;
 			let deslocYPassaporteM = 0;
@@ -341,9 +342,13 @@ export function criarConjuntoVitrinesQuarto(
 					),
 				);
 				const pDescida = smootherstep(uPass);
-				escalaPassaporte = smootherstep(uPass / PASSAPORTE_ESCALA_FRACAO);
-				passaporteVisivel = escalaPassaporte > 0.002;
-				passaporteProjSombra = pDescida >= PASSAPORTE_SOMBRA_FRACAO;
+				const baseNoLugar = pBase >= 0.999 && topoVisivel;
+				escalaPassaporte = baseNoLugar
+					? smootherstep((opts.t - PASSAPORTE_ESCALA_INICIO_S) / PASSAPORTE_ESCALA_DURACAO_S)
+					: 0;
+				passaporteVisivel = baseNoLugar && escalaPassaporte > 0.002;
+				passaporteProjSombra =
+					passaporteVisivel && pTopo >= 0.999 && pDescida >= PASSAPORTE_SOMBRA_FRACAO;
 				deslocYPassaporteM = (1 - pDescida) * PASSAPORTE_ALTURA_DESCIDA_M;
 			}
 
