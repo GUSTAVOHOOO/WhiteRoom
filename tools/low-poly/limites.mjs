@@ -112,19 +112,30 @@ export const LIMITES = {
     luminosidadeMin: 0.28,
     luminosidadeMax: 0.94,
     excecoesLuminosidadePermitidas: ['fresta', 'tela', 'nucleo-luz', 'parede-caiada'],
-    // Limite próprio para nucleo-luz (PALETA_V0.luz na Regra 9/11: Casa 2,50%, Passaporte 0,23%)
-    nucleoLuzMaxFracaoArea: 0.10,
+    // Limite próprio para nucleo-luz (paleta.luz na Regra 9/11, contado em qualquer L: Casa 2,50%, Passaporte 0,23%)
+    nucleoLuzMaxFracaoArea: 0.05,
+    // Travas para motivo 'tela' (somente fabricado em maquina/objeto-simbolo, sem branco/preto puros, área <= 20%)
+    telaTiposPermitidos: ['maquina', 'objeto-simbolo'],
+    telaLMin: 0.08,
+    telaLMax: 0.96,
+    telaMaxFracaoArea: 0.20,
+    // Travas para motivo 'fresta' (somente fabricado estrutural, só escuro L < 0,28, área <= 3%)
+    frestaTiposPermitidos: ['construcao-pequena', 'maquina', 'colmeia', 'objeto-simbolo'],
+    frestaMaxFracaoArea: 0.03,
     // Exceção estreita parede-caiada (Casa do Mel #F2EEE4: L=0,9495, C=0,0126)
     paredeCaiadaTiposPermitidos: ['construcao-pequena'],
     paredeCaiadaLMax: 0.955,
     paredeCaiadaCMin: 0.005,
     paredeCaiadaCMax: 0.025,
-    // Exceção estreita fenda-escura em ficha.excecoesCor (Colmeia #4a2c1d: terra-corte, L=0,3267, ΔL=0,1722, ΔH=1,8°, área=0,38%)
+    // Exceção estreita fenda-escura em ficha.excecoesCor (Colmeia #4a2c1d: terra-corte 34,8%, L=0,3267, ΔL=0,1722, ΔH=1,8°, área=0,38%, 4/8=50% vértices a 0,03% H)
     excecoesCorPermitidas: ['fenda-escura'],
     fendaEscuraMaxDeltaL: 0.20,
-    fendaEscuraMaxDeltaHGraus: 12,
+    fendaEscuraMaxDeltaHGraus: 6,
     fendaEscuraMaxDeltaC: 0.01,
-    fendaEscuraMaxFracaoArea: 0.05,
+    fendaEscuraMaxFracaoArea: 0.02,
+    fendaEscuraMinFracaoAreaFamiliaPeca: 0.05,
+    fendaEscuraProximidade3DMaxFracaoH: 0.002,
+    fendaEscuraMinFracaoVerticesVizinhos: 0.50,
     toleranciaCorIgualDeltaE: 0.004,
     variacaoFaceDeltaLMin: 0.02,
     variacaoFaceDeltaLMax: 0.035,

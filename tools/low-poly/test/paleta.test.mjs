@@ -62,21 +62,38 @@ test('preto puro (#0f1012) sem exceção declarada reprova em luminosidade', () 
   assert.ok(r.luminosidade.violacoes.length > 0);
 });
 
-test('preto puro com exceção declarada (fresta) passa em luminosidade', () => {
+test('preto puro com exceção declarada (fresta <= 3% em fabricado) passa em luminosidade, mas 100% reprova', () => {
   const paleta = criarPaletaValida();
-  const geo = new THREE.BoxGeometry(0.4, 0.3, 0.2).toNonIndexed();
-  const mat = new THREE.MeshStandardMaterial({
-    color: '#0f1012',
-    flatShading: true,
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  const geomInfo = analisarGeometria(mesh, { alturaH: 1.0 });
-  const r = analisarPaletaECores(paleta, geomInfo, {
+  const grupo = new THREE.Group();
+  const corpo = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.3, 0.2).toNonIndexed(),
+    new THREE.MeshStandardMaterial({ color: paleta.familias[1].degraus[1], flatShading: true }),
+  );
+  const fresta = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.02, 0.01).toNonIndexed(),
+    new THREE.MeshStandardMaterial({ color: '#0f1012', flatShading: true }),
+  );
+  fresta.position.set(0, 0, 0.11);
+  grupo.add(corpo, fresta);
+
+  const rOk = analisarPaletaECores(paleta, analisarGeometria(grupo, { alturaH: 1.0 }), {
+    tipo: 'construcao-pequena',
     categoria: 'fabricado',
     excecoesLuminosidade: [{ hex: '#0f1012', motivo: 'fresta' }],
   });
+  assert.equal(rOk.luminosidade.status, 'PASS');
 
-  assert.equal(r.luminosidade.status, 'PASS');
+  // 100% em fresta excede o teto de 3% de área -> FAIL
+  const meshCheio = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.3, 0.2).toNonIndexed(),
+    new THREE.MeshStandardMaterial({ color: '#0f1012', flatShading: true }),
+  );
+  const rCheio = analisarPaletaECores(paleta, analisarGeometria(meshCheio, { alturaH: 1.0 }), {
+    tipo: 'construcao-pequena',
+    categoria: 'fabricado',
+    excecoesLuminosidade: [{ hex: '#0f1012', motivo: 'fresta' }],
+  });
+  assert.equal(rCheio.luminosidade.status, 'FAIL');
 });
 
 test('ruído de cor por triângulo isolado reprova na regra 9; grupos de 2–4 faces passam', () => {

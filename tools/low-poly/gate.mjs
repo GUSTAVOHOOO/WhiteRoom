@@ -82,6 +82,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
   const geom = analisarGeometria(objeto3d, { alturaH, limites });
   const pal = analisarPaletaECores(modulo.paleta, geom, {
     limites,
+    alturaH,
     tipo: ficha.tipo,
     categoria: ficha.categoria,
     excecoesLuminosidade: ficha.excecoesLuminosidade ?? [],
@@ -360,7 +361,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     regra: 'Luminosidade OKLCH dos materiais (Regra 11)',
     status: pal.luminosidade.status,
     medido: `L em [${formatarNum(pal.luminosidade.minL, 3)}, ${formatarNum(pal.luminosidade.maxL, 3)}] (${pal.luminosidade.violacoes.length} violação/ões)`,
-    limite: `${limites.paleta.luminosidadeMin} ≤ L ≤ ${limites.paleta.luminosidadeMax} (salvo exceção declarada: fresta, tela, nucleo-luz ≤ 10% área, parede-caiada ≤ 0,955)`,
+    limite: `${limites.paleta.luminosidadeMin} ≤ L ≤ ${limites.paleta.luminosidadeMax} (salvo exceção declarada: fresta ≤ 3% escuro, tela ≤ 20% maquina/simbolo, nucleo-luz ≤ 5% área, parede-caiada ≤ 0,955)`,
     detalhes: pal.luminosidade,
   });
 

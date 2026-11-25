@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { LIMITES } from './limites.mjs';
 import {
   hexParaLinearSrgb,
@@ -93,6 +94,50 @@ function validarExcecaoParedeCaiada(exc, lch, opcoes, lim) {
   return { ok: true };
 }
 
+function validarExcecaoTela(exc, lch, opcoes, lim) {
+  if (!exc || exc.motivo !== 'tela') return { ok: true };
+  if (opcoes.categoria !== 'fabricado') {
+    return { ok: false, motivo: 'exceção "tela" só é permitida em peças fabricadas' };
+  }
+  const tipos = lim.telaTiposPermitidos ?? ['maquina', 'objeto-simbolo'];
+  if (!opcoes.tipo || !tipos.includes(opcoes.tipo)) {
+    return {
+      ok: false,
+      motivo: `exceção "tela" não permitida para tipo "${opcoes.tipo ?? 'indefinido'}" (permitidos: ${tipos.join(', ')})`,
+    };
+  }
+  const lMin = lim.telaLMin ?? 0.08;
+  const lMax = lim.telaLMax ?? 0.96;
+  if (lch.L < lMin - 1e-4 || lch.L > lMax + 1e-4) {
+    return {
+      ok: false,
+      motivo: `"tela" com L=${lch.L.toFixed(4)} fora da faixa permitida ${lMin}–${lMax}`,
+    };
+  }
+  return { ok: true };
+}
+
+function validarExcecaoFresta(exc, lch, opcoes, lim) {
+  if (!exc || exc.motivo !== 'fresta') return { ok: true };
+  if (opcoes.categoria !== 'fabricado') {
+    return { ok: false, motivo: 'exceção "fresta" só é permitida em peças fabricadas' };
+  }
+  const tipos = lim.frestaTiposPermitidos ?? ['construcao-pequena', 'maquina', 'colmeia', 'objeto-simbolo'];
+  if (!opcoes.tipo || !tipos.includes(opcoes.tipo)) {
+    return {
+      ok: false,
+      motivo: `exceção "fresta" não permitida para tipo "${opcoes.tipo ?? 'indefinido'}" (permitidos: ${tipos.join(', ')})`,
+    };
+  }
+  if (lch.L >= lim.luminosidadeMin + 1e-4) {
+    return {
+      ok: false,
+      motivo: `"fresta" com L=${lch.L.toFixed(4)} não pode liberar cor clara (só escuro L < ${lim.luminosidadeMin})`,
+    };
+  }
+  return { ok: true };
+}
+
 function correspondeExcecaoLuminosidade(lab, lch, excecoes, motivosPermitidos, opcoes, lim) {
   if (!Array.isArray(excecoes) || excecoes.length === 0) return { exc: null, erro: null };
   for (const exc of excecoes) {
@@ -101,6 +146,12 @@ function correspondeExcecaoLuminosidade(lab, lch, excecoes, motivosPermitidos, o
     if (deltaEOklab(lab, excLab) <= 0.015) {
       if (exc.motivo === 'parede-caiada') {
         const val = validarExcecaoParedeCaiada(exc, lch, opcoes, lim);
+        if (!val.ok) return { exc: null, erro: val.motivo };
+      } else if (exc.motivo === 'tela') {
+        const val = validarExcecaoTela(exc, lch, opcoes, lim);
+        if (!val.ok) return { exc: null, erro: val.motivo };
+      } else if (exc.motivo === 'fresta') {
+        const val = validarExcecaoFresta(exc, lch, opcoes, lim);
         if (!val.ok) return { exc: null, erro: val.motivo };
       }
       return { exc, erro: null };
@@ -296,12 +347,32 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
   });
 
   const areaTotalFacetas = coresFacetas.reduce((acc, cf) => acc + cf.area, 0);
+  const corLuzPaletaRef = coresBase.find((c) => c.ehLuz) ?? null;
   let areaNucleoLuz = 0;
+  let areaTela = 0;
+  let areaFresta = 0;
 
   const violacoesGeometriaVistas = new Set();
   for (const cf of coresFacetas) {
     minL = Math.min(minL, cf.lch.L);
     maxL = Math.max(maxL, cf.lch.L);
+
+    // Acumula área de nucleo-luz / paleta.luz, tela e fresta INDEPENDENTE de L > 0,94 ou L < 0,28
+    const matchNucleoExc = correspondeExcecaoLuminosidade(cf.lab, cf.lch, excecoesL, ['nucleo-luz'], opcoes, lim).exc;
+    const ehCorLuzPaleta =
+      Boolean(corLuzPaletaRef) && deltaEOklab(cf.lab, corLuzPaletaRef.lab) <= lim.toleranciaCorIgualDeltaE;
+    if (matchNucleoExc || ehCorLuzPaleta) {
+      areaNucleoLuz += cf.area;
+    }
+    const matchTelaExc = correspondeExcecaoLuminosidade(cf.lab, cf.lch, excecoesL, ['tela'], opcoes, lim).exc;
+    if (matchTelaExc) {
+      areaTela += cf.area;
+    }
+    const matchFrestaExc = correspondeExcecaoLuminosidade(cf.lab, cf.lch, excecoesL, ['fresta'], opcoes, lim).exc;
+    if (matchFrestaExc) {
+      areaFresta += cf.area;
+    }
+
     if (cf.lch.L < lim.luminosidadeMin - 1e-4 || cf.lch.L > lim.luminosidadeMax + 1e-4) {
       const { exc, erro } = correspondeExcecaoLuminosidade(
         cf.lab,
@@ -313,7 +384,6 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
       );
       if (exc) {
         excecoesUsadas.push({ origem: `faceta:${cf.indice}`, hex: cf.hex, L: Number(cf.lch.L.toFixed(4)), motivo: exc.motivo });
-        if (exc.motivo === 'nucleo-luz') areaNucleoLuz += cf.area;
       } else if (!violacoesGeometriaVistas.has(cf.hex)) {
         violacoesGeometriaVistas.add(cf.hex);
         violacoesL.push({
@@ -327,13 +397,36 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
   }
 
   const fracaoAreaNucleoLuz = areaTotalFacetas > 0 ? areaNucleoLuz / areaTotalFacetas : 0;
-  const maxFracNucleoLuz = lim.nucleoLuzMaxFracaoArea ?? 0.10;
-  if (areaNucleoLuz > 0 && fracaoAreaNucleoLuz > maxFracNucleoLuz + 1e-6) {
+  const maxFracNucleoLuz = lim.nucleoLuzMaxFracaoArea ?? 0.05;
+  const nucleoLuzExcedeu = areaNucleoLuz > 0 && fracaoAreaNucleoLuz > maxFracNucleoLuz + 1e-6;
+  if (nucleoLuzExcedeu) {
     violacoesL.push({
       origem: 'geometria:nucleo-luz-area',
       hex: paleta?.luz ?? '#fff4d2',
       L: Number(maxL.toFixed(4)),
-      erro: `área de "nucleo-luz" (${(fracaoAreaNucleoLuz * 100).toFixed(1)}%) excede limite ≤ ${(maxFracNucleoLuz * 100).toFixed(0)}%`,
+      erro: `área de "nucleo-luz" / paleta.luz (${(fracaoAreaNucleoLuz * 100).toFixed(1)}%) excede limite ≤ ${(maxFracNucleoLuz * 100).toFixed(0)}%`,
+    });
+  }
+
+  const fracaoAreaTela = areaTotalFacetas > 0 ? areaTela / areaTotalFacetas : 0;
+  const maxFracTela = lim.telaMaxFracaoArea ?? 0.20;
+  if (areaTela > 0 && fracaoAreaTela > maxFracTela + 1e-6) {
+    violacoesL.push({
+      origem: 'geometria:tela-area',
+      hex: excecoesL.find((e) => e?.motivo === 'tela')?.hex ?? '#0f1218',
+      L: Number(minL.toFixed(4)),
+      erro: `área de "tela" (${(fracaoAreaTela * 100).toFixed(1)}%) excede limite ≤ ${(maxFracTela * 100).toFixed(0)}%`,
+    });
+  }
+
+  const fracaoAreaFresta = areaTotalFacetas > 0 ? areaFresta / areaTotalFacetas : 0;
+  const maxFracFresta = lim.frestaMaxFracaoArea ?? 0.03;
+  if (areaFresta > 0 && fracaoAreaFresta > maxFracFresta + 1e-6) {
+    violacoesL.push({
+      origem: 'geometria:fresta-area',
+      hex: excecoesL.find((e) => e?.motivo === 'fresta')?.hex ?? '#0f1012',
+      L: Number(minL.toFixed(4)),
+      erro: `área de "fresta" (${(fracaoAreaFresta * 100).toFixed(1)}%) excede limite ≤ ${(maxFracFresta * 100).toFixed(0)}%`,
     });
   }
 
@@ -342,13 +435,15 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     minL: Number.isFinite(minL) ? Number(minL.toFixed(4)) : 0,
     maxL: Number.isFinite(maxL) ? Number(maxL.toFixed(4)) : 0,
     fracaoAreaNucleoLuz: Number(fracaoAreaNucleoLuz.toFixed(4)),
+    fracaoAreaTela: Number(fracaoAreaTela.toFixed(4)),
+    fracaoAreaFresta: Number(fracaoAreaFresta.toFixed(4)),
     violacoes: violacoesL,
     excecoesUsadas,
   };
 
   // 4. Regra 9: Variação por face dentro da faixa e por grupos de 2–4 faces (reprova ruído por triângulo)
   const coresBaseSemLuz = coresBase.filter((c) => !c.ehLuz);
-  const corLuzPaleta = coresBase.find((c) => c.ehLuz) ?? null;
+  const corLuzPaleta = corLuzPaletaRef;
   const { validas: excecoesCorValidas, problemas: problemasExcecoesCor } = validarExcecoesCor(excecoesCor, familias, lim);
 
   let maxDeltaL = 0;
@@ -357,6 +452,9 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
   let maxDeltaEBase = 0;
   let facetasVariadas = 0;
   let areaFendaEscura = 0;
+  const familiaPorFaceta = new Array(coresFacetas.length).fill(null);
+  const areaPorFamilia = new Map();
+  const fendaFacetasPorExc = new Map();
 
   for (const cf of coresFacetas) {
     if (coresBaseSemLuz.length === 0) break;
@@ -382,6 +480,12 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     );
     if (matchFenda) {
       areaFendaEscura += cf.area;
+      let lista = fendaFacetasPorExc.get(matchFenda);
+      if (!lista) {
+        lista = [];
+        fendaFacetasPorExc.set(matchFenda, lista);
+      }
+      lista.push(cf.indice);
       continue;
     }
 
@@ -395,14 +499,24 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
       }
     }
     maxDeltaEBase = Math.max(maxDeltaEBase, menorDE);
+    const dL = Math.abs(cf.lch.L - melhor.lch.L);
+    const dC = Math.abs(cf.lch.C - melhor.lch.C);
+    const dH =
+      Math.min(cf.lch.C, melhor.lch.C) >= lim.cromaMinimoParaMatiz
+        ? diferencaMatizGraus(cf.lch.h, melhor.lch.h)
+        : 0;
+    const dentroVariacaoFam =
+      menorDE <= lim.toleranciaCorIgualDeltaE ||
+      (dL <= lim.variacaoFaceDeltaLMax + 0.002 &&
+        dH <= lim.variacaoFaceDeltaHMaxGraus + 0.5 &&
+        dC <= lim.variacaoFaceDeltaCMax + 0.002);
+    if (dentroVariacaoFam && melhor.familia && melhor.familia !== 'acento') {
+      familiaPorFaceta[cf.indice] = melhor.familia;
+      areaPorFamilia.set(melhor.familia, (areaPorFamilia.get(melhor.familia) ?? 0) + cf.area);
+    }
+
     if (menorDE > lim.toleranciaCorIgualDeltaE) {
       facetasVariadas++;
-      const dL = Math.abs(cf.lch.L - melhor.lch.L);
-      const dC = Math.abs(cf.lch.C - melhor.lch.C);
-      const dH =
-        Math.min(cf.lch.C, melhor.lch.C) >= lim.cromaMinimoParaMatiz
-          ? diferencaMatizGraus(cf.lch.h, melhor.lch.h)
-          : 0;
       maxDeltaL = Math.max(maxDeltaL, dL);
       maxDeltaC = Math.max(maxDeltaC, dC);
       maxDeltaH = Math.max(maxDeltaH, dH);
@@ -440,12 +554,107 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
   const problemasVariacao = [...problemasExcecoesCor];
   const avisosVariacao = [];
 
+  if (nucleoLuzExcedeu) {
+    problemasVariacao.push(
+      `Área de "nucleo-luz" / paleta.luz (${(fracaoAreaNucleoLuz * 100).toFixed(1)}%) excede limite ≤ ${(maxFracNucleoLuz * 100).toFixed(0)}% da peça`,
+    );
+  }
+
   const fracaoAreaFendaEscura = areaTotalFacetas > 0 ? areaFendaEscura / areaTotalFacetas : 0;
-  const maxFracFenda = lim.fendaEscuraMaxFracaoArea ?? 0.05;
+  const maxFracFenda = lim.fendaEscuraMaxFracaoArea ?? 0.02;
   if (areaFendaEscura > 0 && fracaoAreaFendaEscura > maxFracFenda + 1e-6) {
     problemasVariacao.push(
       `Área de "fenda-escura" (${(fracaoAreaFendaEscura * 100).toFixed(1)}%) excede limite ≤ ${(maxFracFenda * 100).toFixed(0)}% da peça`,
     );
+  }
+
+  // Trava de presença e vizinhança da família de cada fenda-escura usada na peça:
+  // família declarada deve ocupar >= 5% da área da própria peça E >= 50% dos vértices únicos da fenda
+  // devem tocar faceta daquela família por aresta soldada OU proximidade 3D <= 0,2% H.
+  const alturaH = opcoes.alturaH ?? (opcoes.limites ?? LIMITES).unidade.alturaHPadrao;
+  const minFracFamPeca = lim.fendaEscuraMinFracaoAreaFamiliaPeca ?? 0.05;
+  const maxDist3D = (lim.fendaEscuraProximidade3DMaxFracaoH ?? 0.002) * alturaH;
+  const minFracVertsViz = lim.fendaEscuraMinFracaoVerticesVizinhos ?? 0.50;
+  const triTmp = new THREE.Triangle();
+  const closestTmp = new THREE.Vector3();
+  const pATmp = new THREE.Vector3();
+  const pBTmp = new THREE.Vector3();
+  const pCTmp = new THREE.Vector3();
+  const chaveVert = (p) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)},${Math.round(p[2] * 1e4)}`;
+
+  for (const [exc, fendaIndices] of fendaFacetasPorExc.entries()) {
+    const areaFam = areaPorFamilia.get(exc.familia) ?? 0;
+    const fracFam = areaTotalFacetas > 0 ? areaFam / areaTotalFacetas : 0;
+    if (fracFam < minFracFamPeca - 1e-6) {
+      problemasVariacao.push(
+        `"fenda-escura" (${exc.hex}) declara família "${exc.familia}" presente em apenas ${(fracFam * 100).toFixed(1)}% da peça (mínimo ≥ ${(minFracFamPeca * 100).toFixed(0)}%)`,
+      );
+      continue;
+    }
+
+    // Coleta vértices compartilhados por aresta soldada com facetas da família + triângulos 3D da família
+    const vertsTopoFam = new Set();
+    const trisFam = [];
+    for (let fi = 0; fi < geomInfo.facetas.length; fi++) {
+      if (familiaPorFaceta[fi] !== exc.familia) continue;
+      const fac = geomInfo.facetas[fi];
+      for (const ti of fac.triangulos) {
+        trisFam.push(geomInfo.triangulosMundo[ti].pontos);
+      }
+    }
+    for (const fi of fendaIndices) {
+      const fac = geomInfo.facetas[fi];
+      const temVizFam = fac.vizinhos.some((vi) => familiaPorFaceta[vi] === exc.familia);
+      if (temVizFam) {
+        const vertsVizFam = new Set();
+        for (const vi of fac.vizinhos) {
+          if (familiaPorFaceta[vi] === exc.familia) {
+            for (const vp of geomInfo.facetas[vi].vertices) vertsVizFam.add(chaveVert(vp));
+          }
+        }
+        for (const vp of fac.vertices) {
+          const ch = chaveVert(vp);
+          if (vertsVizFam.has(ch)) vertsTopoFam.add(ch);
+        }
+      }
+    }
+
+    const vertsFendaMap = new Map();
+    for (const fi of fendaIndices) {
+      for (const vp of geomInfo.facetas[fi].vertices) {
+        const ch = chaveVert(vp);
+        if (!vertsFendaMap.has(ch)) vertsFendaMap.set(ch, new THREE.Vector3(vp[0], vp[1], vp[2]));
+      }
+    }
+
+    let vertsAdjacentes = 0;
+    for (const [ch, pt] of vertsFendaMap.entries()) {
+      if (vertsTopoFam.has(ch)) {
+        vertsAdjacentes++;
+        continue;
+      }
+      let perto = false;
+      for (let t = 0; t < trisFam.length; t++) {
+        const [a, b, c] = trisFam[t];
+        pATmp.set(a[0], a[1], a[2]);
+        pBTmp.set(b[0], b[1], b[2]);
+        pCTmp.set(c[0], c[1], c[2]);
+        triTmp.set(pATmp, pBTmp, pCTmp);
+        triTmp.closestPointToPoint(pt, closestTmp);
+        if (pt.distanceTo(closestTmp) <= maxDist3D + 1e-7) {
+          perto = true;
+          break;
+        }
+      }
+      if (perto) vertsAdjacentes++;
+    }
+
+    const fracVerts = vertsFendaMap.size > 0 ? vertsAdjacentes / vertsFendaMap.size : 0;
+    if (fracVerts < minFracVertsViz - 1e-9) {
+      problemasVariacao.push(
+        `"fenda-escura" (${exc.hex}, família "${exc.familia}") tem apenas ${vertsAdjacentes}/${vertsFendaMap.size} (${(fracVerts * 100).toFixed(1)}%) vértices encostados na família (mínimo ≥ ${(minFracVertsViz * 100).toFixed(0)}% por aresta soldada ou ≤ ${(lim.fendaEscuraProximidade3DMaxFracaoH * 100).toFixed(2)}% H)`,
+      );
+    }
   }
 
   if (geomInfo.facetasComCorDividida > 0) {

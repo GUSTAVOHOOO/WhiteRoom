@@ -214,11 +214,11 @@ test('v1 exceção 3 (parede-caiada): passa #F2EEE4 em construcao-pequena; repro
   assert.equal(sabTipo.luminosidade.status, 'FAIL');
 });
 
-// 4. Exceção 4: fenda-escura (#4a2c1d: familia da paleta, L>=0,28, ΔL<=0,20, ΔH<=12°, área<=5%)
-test('v1 exceção 4 (fenda-escura): passa escurecimento da família ≤ 5% área; reprova ΔH=16°, ΔL=0,23 ou área 8%', () => {
+// 4. Exceção 4: fenda-escura (#4a2c1d: familia da paleta presente na malha vizinha, L>=0,28, ΔL<=0,20, ΔH<=6°, área<=2%)
+test('v1 exceção 4 (fenda-escura): passa escurecimento da família ≤ 2% área; reprova ΔH=16°, ΔL=0,23 ou área 8%', () => {
   const escuroTerra = PALETA_TESTE.familias[2].degraus[2]; // terra escuro: L=0,39, C=0,068, h=68°
-  const fendaOkHex = oklchParaHex(0.295, 0.055, 66); // ΔL=0,095 <= 0,20, ΔH=2° <= 12°, L=0,295 >= 0,28
-  const fendaMatizRuim = oklchParaHex(0.295, 0.055, 86); // ΔH=18° > 12°
+  const fendaOkHex = oklchParaHex(0.295, 0.055, 66); // ΔL=0,095 <= 0,20, ΔH=2° <= 6°, L=0,295 >= 0,28
+  const fendaMatizRuim = oklchParaHex(0.295, 0.055, 86); // ΔH=18° > 6°
   const fendaFundaDemais = oklchParaHex(0.285, 0.050, 66); // se usada contra família mais clara (L_escuro=0,51 -> ΔL=0,225 > 0,20)
 
   const makeComFenda = (hexFenda, tamFenda) => {
@@ -231,16 +231,18 @@ test('v1 exceção 4 (fenda-escura): passa escurecimento da família ≤ 5% áre
       new THREE.BoxGeometry(tamFenda, tamFenda * 0.35, 0.01).toNonIndexed(),
       new THREE.MeshStandardMaterial({ color: hexFenda, flatShading: true }),
     );
-    fenda.position.set(0, 0, 0.14);
+    // Encosta a 0,05% H da face frontal z=0,12 (4/8 = 50% vértices a <= 0,2% H)
+    fenda.position.set(0, 0, 0.12 + 0.0005 + 0.005);
     g.add(corpo, fenda);
     return g;
   };
 
-  // Válido (~1,2% área) -> PASS
-  const gOk = analisarGeometria(makeComFenda(fendaOkHex, 0.09), { alturaH: 1.0 });
+  // Válido (~1,2% área <= 2%) -> PASS
+  const gOk = analisarGeometria(makeComFenda(fendaOkHex, 0.08), { alturaH: 1.0 });
   const rOk = analisarPaletaECores(PALETA_TESTE, gOk, {
     tipo: 'colmeia',
     categoria: 'fabricado',
+    alturaH: 1.0,
     excecoesCor: [{ hex: fendaOkHex, familia: 'terra', motivo: 'fenda-escura' }],
   });
   assert.equal(rOk.variacaoPorFace.status, 'PASS');
