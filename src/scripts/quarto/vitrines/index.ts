@@ -55,6 +55,7 @@ export interface ConjuntoVitrinesQuarto {
 		camera: THREE.Camera,
 		aposCompilar?: () => void,
 	) => void;
+	obterTexturasPlaquetas: () => THREE.Texture[];
 	atualizarEntrada: (opts: {
 		t: number;
 		expansaoQuarto: number;
@@ -236,6 +237,15 @@ export function criarConjuntoVitrinesQuarto(
 			ultimaAssinaturaHtml = assinatura;
 			sincronizarListaHtmlObras(elementoHtmlObras, ativas);
 		}
+	};
+
+	const obterTexturasPlaquetas = (): THREE.Texture[] => {
+		const out: THREE.Texture[] = [];
+		for (const p of COMPOSICAO_C) {
+			const inst = instancias[p.obraId];
+			if (inst) out.push(inst.texturaPlaqueta);
+		}
+		return out;
 	};
 
 	const aquecerShaders: ConjuntoVitrinesQuarto['aquecerShaders'] = (
@@ -502,6 +512,7 @@ export function criarConjuntoVitrinesQuarto(
 		definirLuzVitrines,
 		obterLuzVitrines: () => clonarEstadoLuzVitrines(estadoLuzVitrines),
 		aquecerShaders,
+		obterTexturasPlaquetas,
 		atualizarEntrada,
 		destruir,
 	};

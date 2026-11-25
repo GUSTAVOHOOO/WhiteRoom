@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { EstadoLuz } from '../luz';
 import {
 	criarUniformesLuzBase,
-	GLSL_LUZ_E_PCSS_QUARTO,
+	GLSL_LUZ_BASE_QUARTO,
 	GLSL_UNIFORMES_LUZ,
 	type UniformesLuzQuarto,
 } from '../materiais';
@@ -209,7 +209,7 @@ export function criarMaterialSuperficieVitrine(
 			.replace(
 				'#include <shadowmap_pars_fragment>',
 				/* glsl */ `#include <shadowmap_pars_fragment>
-${GLSL_LUZ_E_PCSS_QUARTO}
+${GLSL_LUZ_BASE_QUARTO}
 // Amostragem 4-MSM + PCF 2×2 direta para Vitrines (usa o mesmo mapa 4-MSM e shadow map 4096
 // do Quarto sem o laço de 12 buscas de bloqueador em objetos compactos, mantendo < +30% ms).
 float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {

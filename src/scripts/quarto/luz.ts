@@ -47,6 +47,8 @@ export interface ControladorLuzQuarto {
 		direcaoSol?: THREE.Vector3;
 	}) => ParametrosSombraQuarto;
 	precisaAtualizarMomentos: () => boolean;
+	compilarMomentosAsync: (renderer: THREE.WebGLRenderer) => Promise<void>;
+	garantirAlvoMomentos: (renderer: THREE.WebGLRenderer) => void;
 	atualizarPiramideMomentos: (
 		renderer: THREE.WebGLRenderer,
 		scene: THREE.Scene,
@@ -102,6 +104,7 @@ void main() {
 interface MapaMomentosSombra {
 	readonly suportado: boolean;
 	readonly textura: THREE.Texture | null;
+	compilarAsync: (renderer: THREE.WebGLRenderer) => Promise<void>;
 	garantirAlvo: (renderer: THREE.WebGLRenderer) => THREE.WebGLRenderTarget | null;
 	atualizarDeMapa: (renderer: THREE.WebGLRenderer, depthTex: THREE.Texture) => void;
 	reiniciarAposPerdaContexto: () => void;
@@ -198,6 +201,19 @@ function criarMapaMomentosSombra(tamanhoMapaSombra = 4096): MapaMomentosSombra {
 		suportado = false;
 	};
 
+	const compilarAsync = async (renderer: THREE.WebGLRenderer): Promise<void> => {
+		const alvo = garantirAlvo(renderer);
+		if (!alvo) return;
+		const alvoAnt = renderer.getRenderTarget();
+		const shadowAnt = renderer.shadowMap.enabled;
+		renderer.shadowMap.enabled = false;
+		renderer.setRenderTarget(alvo);
+		const p = renderer.compileAsync(cenaQuad, camQuad);
+		renderer.setRenderTarget(alvoAnt);
+		renderer.shadowMap.enabled = shadowAnt;
+		await p;
+	};
+
 	return {
 		get suportado() {
 			return suportado;
@@ -205,6 +221,7 @@ function criarMapaMomentosSombra(tamanhoMapaSombra = 4096): MapaMomentosSombra {
 		get textura() {
 			return rtMomentos?.texture ?? null;
 		},
+		compilarAsync,
 		garantirAlvo,
 		atualizarDeMapa,
 		reiniciarAposPerdaContexto,
@@ -422,6 +439,10 @@ export function criarControladorLuzQuarto(
 		aplicarEstadoLuz,
 		atualizar,
 		precisaAtualizarMomentos: () => momentosPendentes,
+		compilarMomentosAsync: (renderer) => mapaMomentos?.compilarAsync(renderer) ?? Promise.resolve(),
+		garantirAlvoMomentos: (renderer) => {
+			mapaMomentos?.garantirAlvo(renderer);
+		},
 		atualizarPiramideMomentos,
 		marcarSombraSuja,
 		aoRestaurarContexto,

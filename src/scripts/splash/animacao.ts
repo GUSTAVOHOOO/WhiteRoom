@@ -74,6 +74,7 @@ export interface TelemetriaQuadroSplash {
 
 export interface OpcoesAnimacaoControlavel extends OpcoesAnimacaoSplash {
 	loop?: boolean;
+	aquecerSincrono?: boolean;
 	onQuadro?: (info: TelemetriaQuadroSplash) => void;
 	onPassagemCompleta?: () => void;
 }
@@ -90,6 +91,7 @@ export interface AnimacaoSplashControlavel extends AnimacaoSplash {
 	obterUltimoTrabalhoMs(): number;
 	obterDimensoes(): { largura: number; altura: number };
 	obterPosePecas(): TelemetriaPosePecas;
+	prepararShadersAsync?: () => Promise<void>;
 }
 
 function estaTravadoPorTeste(): boolean {
@@ -604,10 +606,9 @@ export function criarAnimacaoControlavel(
 	};
 	document.addEventListener('visibilitychange', onVisibilityChange);
 
-	// Aquece o pipeline WebGL (compila shaders de todas as peças + shadow map em uma única
-	// passagem) enquanto o canvas ainda está oculto (`opacity: 0`), evitando travadas no 1º impacto.
-	const aquecerShaders = (): void => {
-		if (palco.estaContextoPerdido()) return;
+	// Aquece o pipeline WebGL (compila shader único das peças + shadow map) enquanto o canvas
+	// ainda está oculto (`opacity: 0`), evitando travadas no 1º impacto.
+	const prepararCenaAquecimento = (): void => {
 		pecas.w.visible = true;
 		pecas.r.visible = true;
 		pecas.quarto.visible = true;
@@ -619,13 +620,30 @@ export function criarAnimacaoControlavel(
 		raizCubo.updateMatrixWorld(true);
 		atualizarSombra(0, 0);
 		renderer.shadowMap.autoUpdate = true;
+	};
+
+	const aquecerShaders = (): void => {
+		if (palco.estaContextoPerdido()) return;
+		prepararCenaAquecimento();
 		renderer.render(scene, camera);
+	};
+
+	const prepararShadersAsync = async (): Promise<void> => {
+		if (destruida || palco.estaContextoPerdido()) return;
+		prepararCenaAquecimento();
+		await renderer.compileAsync(scene, camera);
+		if (destruida || palco.estaContextoPerdido()) return;
+		renderer.render(scene, camera);
+		renderizarQuadro(false);
+		await new Promise<void>((r) => window.requestAnimationFrame(() => r()));
 	};
 
 	timeline.pause(0);
 	recalcularLayout(false);
-	aquecerShaders();
-	renderizarQuadro(false);
+	if (opcoes?.aquecerSincrono !== false) {
+		aquecerShaders();
+		renderizarQuadro(false);
+	}
 
 	const seek = (tempoSeg: number): void => {
 		if (destruida) return;
@@ -833,6 +851,8 @@ export function criarAnimacaoControlavel(
 			cena.destruir();
 			concluir();
 		},
+
+		prepararShadersAsync,
 	};
 
 	return animacao;
@@ -842,5 +862,7 @@ export const criarAnimacao: CriarAnimacao = async (
 	canvas: HTMLCanvasElement,
 	opcoes?: OpcoesAnimacaoSplash,
 ): Promise<AnimacaoSplash> => {
-	return criarAnimacaoControlavel(canvas, opcoes);
+	const anim = criarAnimacaoControlavel(canvas, { ...opcoes, aquecerSincrono: false });
+	await anim.prepararShadersAsync?.();
+	return anim;
 };

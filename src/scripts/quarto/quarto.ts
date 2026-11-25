@@ -284,7 +284,27 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	let tempoAtual = opcoes?.iniciarNaPoseFinal === false ? 0 : duracaoEntradaS;
 	let luzExternaSobrescrita = false;
 	let destruida = false;
+	let rafPreaquecimento = 0;
+	let texturasAquecidas = false;
 	let ultimoEstado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
+
+	const cancelarPreaquecimentoPendente = (): void => {
+		if (rafPreaquecimento !== 0) {
+			window.cancelAnimationFrame(rafPreaquecimento);
+			rafPreaquecimento = 0;
+		}
+	};
+
+	const garantirRecursosGpuAtivos = (): void => {
+		if (destruida || palco.estaContextoPerdido()) return;
+		if (!texturasAquecidas && vitrines) {
+			for (const tex of vitrines.obterTexturasPlaquetas()) {
+				renderer.initTexture(tex);
+			}
+			texturasAquecidas = true;
+		}
+		luz.garantirAlvoMomentos(renderer);
+	};
 
 	const sincronizarCena = (
 		estado: EstadoCameraQuarto,
@@ -506,6 +526,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	): void => {
 		if (destruida || ativada) return;
 		ativada = true;
+		cancelarPreaquecimentoPendente();
+		garantirRecursosGpuAtivos();
 		geometriasPecas = pecasTransferidas.geometrias;
 		materiaisSplashDescartar = pecasTransferidas.materiaisSplash;
 
@@ -598,6 +620,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	const destruir = (): void => {
 		if (destruida) return;
 		destruida = true;
+		cancelarPreaquecimentoPendente();
 
 		if (palco.obterCenaAtiva() === cenaPalco) {
 			palco.definirCena(null, { destruirAnterior: false });
@@ -626,23 +649,74 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	};
 
 	if (modoPreaquecer) {
-		// Pré-aquece shaders (Quarto, Vitrines, matPiso transparente), texturas das plaquetas,
-		// shadow map 4096 e pirâmide de momentos durante o carregamento (canvas oculto)
+		// Pré-aquecimento não-bloqueante: dispara compilação paralela (`KHR_parallel_shader_compile`
+		// via `compileAsync`) sem renderizar nem travar a primeira tela, devolve imediatamente as
+		// peças à splash e distribui uploads de texturas/FBO em 1 passo leve por quadro ocioso.
 		if (!palco.estaContextoPerdido()) {
 			const autoUpdAntes = renderer.shadowMap.autoUpdate;
+			const stAquec = avaliar(0, larguraAtual, alturaAtual, dprAtual);
+			sincronizarCena(stAquec, 0, 0);
+			const gl = renderer.getContext();
+			const temParalela = Boolean(gl.getExtension('KHR_parallel_shader_compile'));
+
+			const etapasOciosas: Array<() => void> = [];
 			if (vitrines) {
-				const stFim = avaliar(duracaoEntradaS, larguraAtual, alturaAtual, dprAtual);
-				sincronizarCena(stFim, duracaoEntradaS, 0);
-				vitrines.aquecerShaders(renderer, scene, camera, () => {
-					luz.marcarSombraSuja();
-					desenharCenaAtual();
+				const texturas = vitrines.obterTexturasPlaquetas();
+				for (let i = 0; i < texturas.length; i += 2) {
+					const lote = texturas.slice(i, i + 2);
+					etapasOciosas.push(() => {
+						for (const tex of lote) renderer.initTexture(tex);
+					});
+				}
+			}
+			etapasOciosas.push(() => {
+				texturasAquecidas = true;
+				luz.garantirAlvoMomentos(renderer);
+			});
+
+			const iniciarEtapasOciosas = (): void => {
+				let idx = 0;
+				const passo = (): void => {
+					rafPreaquecimento = 0;
+					if (destruida || ativada || palco.estaContextoPerdido()) return;
+					if (idx < etapasOciosas.length) {
+						etapasOciosas[idx++]();
+						if (idx < etapasOciosas.length) {
+							rafPreaquecimento = window.requestAnimationFrame(passo);
+						}
+					}
+				};
+				rafPreaquecimento = window.requestAnimationFrame(passo);
+			};
+
+			if (temParalela) {
+				// `compileAsync` enfileira os shaders em threads paralelas do ANGLE sem travar o frame
+				// e resolve quando `COMPLETION_STATUS_KHR` terminar; depois sobe texturas em lotes leves.
+				void Promise.all([
+					renderer.compileAsync(scene, camera),
+					luz.compilarMomentosAsync(renderer),
+				]).then(() => {
+					if (!destruida && !ativada) iniciarEtapasOciosas();
 				});
+			} else {
+				// Fallback sem compilação paralela: 1 grupo/programa por quadro ocioso durante a splash
+				// reutilizando a geometria do piso para aquecer o shader de parede sem tocar em `pecas`.
+				const meshMiniParede = new THREE.Mesh(geomQuarto.meshPiso.geometry, matW);
+				const cenaMini = new THREE.Scene();
+				cenaMini.add(meshMiniParede);
+				const alvos: THREE.Object3D[] = [cenaMini, geomQuarto.meshPiso, linhas3d.grupo];
+				if (vitrines) alvos.push(vitrines.grupo);
+				etapasOciosas.unshift(
+					...alvos.map((alvo) => () => {
+						renderer.compile(alvo, camera, scene);
+					}),
+					() => {
+						void luz.compilarMomentosAsync(renderer);
+					},
+				);
+				iniciarEtapasOciosas();
 			}
-			for (const tAquec of [0.25, 0]) {
-				const st = avaliar(tAquec, larguraAtual, alturaAtual, dprAtual);
-				sincronizarCena(st, tAquec, 0);
-				desenharCenaAtual();
-			}
+
 			renderer.shadowMap.autoUpdate = autoUpdAntes;
 		}
 		for (const [mesh, matOrig] of origMateriais.entries()) {

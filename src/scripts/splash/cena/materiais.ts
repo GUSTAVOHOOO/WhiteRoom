@@ -116,8 +116,9 @@ export function criarMaterialChapado(opcoes: OpcoesMaterialChapado): THREE.MeshL
 		color: 0xffffff,
 	});
 
-	const chaveCache = `wr-chapado-${opcoes.corExterna ?? 'quarto'}-${opcoes.ignoraSombraInternaX ? 1 : 0}-${opcoes.mascaraDireitaR ? 1 : 0}-${opcoes.mascaraOmbroR ? 1 : 0}`;
-	material.customProgramCacheKey = () => chaveCache;
+	// Todos os parâmetros variáveis (cor externa, máscaras, normal) já são uniforms:
+	// um único programa WebGL atende W, R, FE e FD (4→1 compilações a frio).
+	material.customProgramCacheKey = () => 'wr-chapado-v1';
 
 	material.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, uniformes);
