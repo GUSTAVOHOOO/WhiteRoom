@@ -464,6 +464,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	};
 
 	const pularAnimacao = (): Promise<number> => {
+		if (!pausado) carregarNav();
 		if (concluida) return Promise.resolve(0);
 		if (pulando) {
 			return new Promise<number>((resolve) => {
