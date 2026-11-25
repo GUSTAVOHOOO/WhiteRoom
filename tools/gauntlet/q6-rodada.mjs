@@ -1883,8 +1883,8 @@ try {
 			await ctx.close();
 		}
 
-		// Sabotagem 5 (FORTE): muta o bundle REAL da cena/hitbox da porta para fazê-la invadir a janela ->
-		// o próprio fluxo de hover na janela dispara cursor 'pointer' + alteração de pixels da porta!
+		// Sabotagem 5 (FORTE): muta o raycast real unificado em navegacao.*.js para que a porta
+		// responda em qualquer ponto vazio (incluindo a janela) -> exige cursor 'pointer' E pixels alterados!
 		let sab5Ok = false;
 		{
 			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -1893,21 +1893,10 @@ try {
 			await p.route('**/_astro/*.js', async (route) => {
 				const res = await route.fetch();
 				let body = await res.text();
-				if (body.includes('quarto-hitbox-porta')) {
-					// Alarga a hitbox real da porta para alcançar a parede da janela
-					const replaced = body.replace(
-						/(\.name\s*=\s*["']quarto-hitbox-porta["'])/,
-						'$1,arguments;if(typeof Object==="function"){}',
-					);
-					const reScale = /([A-Za-z_$][\w$]*)\.name\s*=\s*["']quarto-hitbox-porta["']/;
-					const m = body.match(reScale);
-					if (m) {
-						mutou = true;
-						const v = m[1];
-						body = body.replace(reScale, `${v}.name="quarto-hitbox-porta",${v}.scale.set(45,4,45)`);
-					} else if (replaced !== body) {
-						mutou = true;
-					}
+				const reHit = /\.intersectObject\(([A-Za-z_$][\w$]*)\.hitbox,!1\)/;
+				if (reHit.test(body)) {
+					mutou = true;
+					body = body.replace(reHit, '.intersectObject($1.hitbox,!1).concat([{distance:0.5}])');
 				}
 				await route.fulfill({ response: res, body });
 			});
@@ -1926,7 +1915,7 @@ try {
 			);
 			const rawDepois = await decodificarRawRgba(await p.screenshot());
 			const diffPx = pixelmatch(rawAntes.data, rawDepois.data, null, rawAntes.info.width, rawAntes.info.height, { threshold: 0.02 });
-			sab5Ok = mutou && (curJanela === 'pointer' || diffPx > 0);
+			sab5Ok = mutou && curJanela === 'pointer' && diffPx > 0;
 			await ctx.close();
 		}
 
