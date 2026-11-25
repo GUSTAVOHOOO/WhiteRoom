@@ -1,0 +1,1940 @@
+{
+  "rodada": 4,
+  "porta": 4425,
+  "timestamp": "2026-11-25T19:07:30.294Z",
+  "commitHead": "9a04439",
+  "commitBase": "462981d",
+  "gates": {
+    "checkBuildConsole": {
+      "ok": true,
+      "checkOk": true,
+      "buildOk": true,
+      "errosJs": 0,
+      "errosConsole": 0,
+      "avisosWebglNovos": 0,
+      "avisosX4000PreExistentes": 6
+    },
+    "desktopIntacto": {
+      "ok": true,
+      "viewports": {
+        "1440x900": {
+          "dpr": 1,
+          "canvasWidth": 1440,
+          "canvasHeight": 900,
+          "qual": {
+            "ativo": false,
+            "emMovimento": false,
+            "travarDegrau": false,
+            "degrau": "cheio",
+            "nivelMovimento": 0,
+            "dprAlvo": 1,
+            "dprMovimento": 1,
+            "dprCheio": 1,
+            "sombraLeve": false,
+            "trocasDegrau": 0,
+            "trocasDpr": 0
+          },
+          "sombra": {
+            "tamanhoMapa": 4096,
+            "momentosAtivos": true
+          },
+          "widthEsperada": 1440,
+          "ok": true
+        },
+        "1920x1080-dpr125": {
+          "dpr": 1.25,
+          "canvasWidth": 2400,
+          "canvasHeight": 1350,
+          "qual": {
+            "ativo": false,
+            "emMovimento": false,
+            "travarDegrau": false,
+            "degrau": "cheio",
+            "nivelMovimento": 0,
+            "dprAlvo": 1.25,
+            "dprMovimento": 1.25,
+            "dprCheio": 1.25,
+            "sombraLeve": false,
+            "trocasDegrau": 0,
+            "trocasDpr": 0
+          },
+          "sombra": {
+            "tamanhoMapa": 4096,
+            "momentosAtivos": true
+          },
+          "widthEsperada": 2400,
+          "ok": true
+        },
+        "400x700-mouse": {
+          "dpr": 2,
+          "canvasWidth": 800,
+          "canvasHeight": 1400,
+          "qual": {
+            "ativo": false,
+            "emMovimento": false,
+            "travarDegrau": false,
+            "degrau": "cheio",
+            "nivelMovimento": 0,
+            "dprAlvo": 2,
+            "dprMovimento": 2,
+            "dprCheio": 2,
+            "sombraLeve": false,
+            "trocasDegrau": 0,
+            "trocasDpr": 0
+          },
+          "sombra": {
+            "tamanhoMapa": 4096,
+            "momentosAtivos": true
+          },
+          "widthEsperada": 800,
+          "ok": true
+        },
+        "ok": true
+      },
+      "diffVsBasePct": {
+        "1440x900": 0,
+        "1920x1080-dpr125": 0,
+        "ok": true
+      }
+    },
+    "celularEntradaEParado": {
+      "widthsSplash": [
+        780
+      ],
+      "widthsNaDescida": [
+        780,
+        1170
+      ],
+      "amostrasDescidaCount": 207,
+      "amostras780Count": 196,
+      "semVoltaPos1170": true,
+      "quadrosEm1170NaDescida": 1,
+      "widthNoFimEntrada": 1170,
+      "widthAposCheio": 1170,
+      "msAteCheio": 0,
+      "quadrosNoFimEntrada": 514,
+      "quadrosAposCheio": 514,
+      "quadrosExtrasAteCheio": 1,
+      "quadrosParado1500ms": 0,
+      "glNaDescidaCount": 0,
+      "exposicao": {
+        "pausado": true,
+        "desenhosNaExposicao": 0,
+        "widthNaVolta": 1170,
+        "splashExecucoes": 1,
+        "desenhosParadoNaVolta": 0
+      },
+      "descidaDpr2Unico": true,
+      "splashDpr2": true,
+      "cheioAte250ms": true,
+      "umQuadroCheio": true,
+      "paradoZero": true,
+      "exposicaoZero": true,
+      "ok": true
+    },
+    "celularMovimentoEDegraus": {
+      "estadoAntes": {
+        "width": 1170,
+        "dpr": 3,
+        "sombra": {
+          "tamanhoMapa": 4096,
+          "momentosAtivos": true
+        }
+      },
+      "aposEntrarMov2": {
+        "width": 780,
+        "dpr": 2,
+        "degrau": "movimento-2"
+      },
+      "aposPicosIsolados": {
+        "width": 780,
+        "dpr": 2,
+        "trocasDegrau": 0
+      },
+      "aposQueda15": {
+        "width": 585,
+        "dpr": 1.5,
+        "degrau": "movimento-1.5",
+        "trocasDegrau": 1
+      },
+      "duranteHisterese": {
+        "decorridoMs": 350,
+        "sombra": {
+          "tamanhoMapa": 4096,
+          "momentosAtivos": true
+        },
+        "trocasDegrau": 1
+      },
+      "aposSombra2048": {
+        "width": 585,
+        "dpr": 1.5,
+        "degrau": "sombra-leve",
+        "sombra": {
+          "tamanhoMapa": 2048,
+          "momentosAtivos": false
+        },
+        "trocasDegrau": 2
+      },
+      "aposRapidosSemZigZag": {
+        "width": 585,
+        "dpr": 1.5,
+        "trocasDegrau": 2,
+        "sombra": {
+          "tamanhoMapa": 2048,
+          "momentosAtivos": false
+        }
+      },
+      "ok": true
+    },
+    "celularParadoPosMovimento": {
+      "jitterSemTroca": true,
+      "msAteCheio": 73.9,
+      "widthCheio": 1170,
+      "quadrosParaCheio": 1,
+      "quadrosParado1500ms": 0,
+      "widthProximoMov": 585,
+      "cameraDepois": {
+        "posicao": [
+          0.2599999999999999,
+          -0.21999999999999997,
+          0.2599999999999999
+        ],
+        "quaternion": [
+          -0.05640149616596037,
+          0.38196965062311705,
+          0.02336226465007491,
+          0.9221563109492419
+        ],
+        "fov": 78,
+        "aspect": 0.46208530805687204,
+        "near": 0.015,
+        "far": 3.3247167285340113,
+        "matrixWorld": [
+          0.7071067811865475,
+          6.938893903907228e-18,
+          -0.7071067811865476,
+          0,
+          -0.08617463914053183,
+          0.992546151641322,
+          -0.08617463914053183,
+          0,
+          0.7018361144661901,
+          0.12186934340514749,
+          0.7018361144661901,
+          0,
+          0.2599999999999999,
+          -0.21999999999999997,
+          0.2599999999999999,
+          1
+        ],
+        "projectionMatrix": [
+          2.6724441028604704,
+          0,
+          0,
+          0,
+          0,
+          1.2348971565350515,
+          0,
+          0,
+          0,
+          0,
+          -1.0090642198292565,
+          -1,
+          0,
+          0,
+          -0.030135963297438846,
+          0
+        ]
+      },
+      "compilacoesShader": 0,
+      "glErro": 0,
+      "ok": true
+    },
+    "comparacaoFullSize390": {
+      "resolucaoCapturas": "1170x2532",
+      "deltaCam2": 0,
+      "deltaCam15": 0,
+      "deltaCamDepois": 0,
+      "luminancias": {
+        "antes3": 216.18,
+        "mov2": 216.12,
+        "mov15": 216.15,
+        "sombra2048": 216.13,
+        "depois3": 216.18
+      },
+      "deltaLum2": 0.06,
+      "deltaLum15": 0.03,
+      "deltaLum2048": 0.05,
+      "razaoLinhas2": 0.906,
+      "razaoLinhas15": 0.792,
+      "diffAntesVsDepoisPosSombra2048Pct": 0,
+      "ok": true
+    },
+    "estabilidade20xEInvariantes": {
+      "roundtripPuroPct": 0,
+      "estabilidade20x": {
+        "wMov": 780,
+        "wVolta": 1170,
+        "memAntes": {
+          "geometries": 42,
+          "textures": 7,
+          "programs": 17
+        },
+        "memDepois": {
+          "geometries": 42,
+          "textures": 7,
+          "programs": 17
+        },
+        "amostrasCiclos": [
+          {
+            "ciclo": 1,
+            "width": 1170,
+            "geometries": 42,
+            "textures": 7,
+            "programs": 17
+          },
+          {
+            "ciclo": 10,
+            "width": 1170,
+            "geometries": 42,
+            "textures": 7,
+            "programs": 17
+          },
+          {
+            "ciclo": 20,
+            "width": 1170,
+            "geometries": 42,
+            "textures": 7,
+            "programs": 17
+          }
+        ],
+        "perdas": 0,
+        "compilacoes": 0,
+        "fixarDimensoesOk": true,
+        "memoriaEstavel": true
+      },
+      "medirPadrao": {
+        "dados": {
+          "modoSombra": "padrao",
+          "montagem": {
+            "fpsMedio": 103.6,
+            "piorQuadroMs": 365.9,
+            "quadros": 269
+          },
+          "descida": {
+            "fpsMedio": 120.1,
+            "piorQuadroMs": 9.5,
+            "quadros": 210
+          },
+          "dprDispositivo": 3,
+          "dprWebgl": 3,
+          "dprMovimento": 2,
+          "degrauQualidade": "cheio",
+          "canvasCss": {
+            "largura": 390,
+            "altura": 844
+          },
+          "canvasFisico": {
+            "largura": 1170,
+            "altura": 2532
+          },
+          "gpuInformada": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "tamanhoMapaSombra": 4096,
+          "momentosAtivos": true,
+          "perdasContexto": 0,
+          "errosShader": 0,
+          "detalhesErrosShader": [],
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+        },
+        "textoDegrau": "cheio",
+        "textoDpr": "tela 3 · WebGL 3 (mov. 2)"
+      },
+      "medirSombraLeve": {
+        "dados": {
+          "modoSombra": "leve",
+          "montagem": {
+            "fpsMedio": 99.9,
+            "piorQuadroMs": 449.3,
+            "quadros": 260
+          },
+          "descida": {
+            "fpsMedio": 119,
+            "piorQuadroMs": 24.9,
+            "quadros": 208
+          },
+          "dprDispositivo": 3,
+          "dprWebgl": 3,
+          "dprMovimento": 2,
+          "degrauQualidade": "cheio",
+          "canvasCss": {
+            "largura": 390,
+            "altura": 844
+          },
+          "canvasFisico": {
+            "largura": 1170,
+            "altura": 2532
+          },
+          "gpuInformada": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "tamanhoMapaSombra": 2048,
+          "momentosAtivos": false,
+          "perdasContexto": 0,
+          "errosShader": 0,
+          "detalhesErrosShader": [],
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+        },
+        "textoDegrau": "cheio",
+        "textoDpr": "tela 3 · WebGL 3 (mov. 2)"
+      },
+      "diffT0Pct": 0,
+      "ok": true
+    },
+    "dprFracionarioERoundtrip": {
+      "perfis": {
+        "redmi-412x915-dpr2625": {
+          "antes": {
+            "w": 1081,
+            "h": 2401,
+            "dpr": 2.625,
+            "vp": [
+              0,
+              0,
+              1081,
+              2401
+            ],
+            "sc": [
+              0,
+              0,
+              1081,
+              2401
+            ],
+            "vpMatch": true
+          },
+          "emMov2": {
+            "w": 824,
+            "h": 1830,
+            "vp": [
+              0,
+              0,
+              824,
+              1830
+            ],
+            "vpMatch": true
+          },
+          "emDpr15": {
+            "w": 618,
+            "h": 1372,
+            "vp": [
+              0,
+              0,
+              618,
+              1372
+            ],
+            "vpMatch": true
+          },
+          "depois": {
+            "w": 1081,
+            "h": 2401,
+            "vp": [
+              0,
+              0,
+              1081,
+              2401
+            ],
+            "vpMatch": true
+          },
+          "diffPct": 0,
+          "diffPixels": 0,
+          "vpTodosOk": true,
+          "ok": true
+        },
+        "redmi9s-393x873-dpr275": {
+          "antes": {
+            "w": 1080,
+            "h": 2400,
+            "dpr": 2.75,
+            "vp": [
+              0,
+              0,
+              1080,
+              2400
+            ],
+            "sc": [
+              0,
+              0,
+              1080,
+              2400
+            ],
+            "vpMatch": true
+          },
+          "emMov2": {
+            "w": 786,
+            "h": 1746,
+            "vp": [
+              0,
+              0,
+              786,
+              1746
+            ],
+            "vpMatch": true
+          },
+          "emDpr15": {
+            "w": 589,
+            "h": 1309,
+            "vp": [
+              0,
+              0,
+              589,
+              1309
+            ],
+            "vpMatch": true
+          },
+          "depois": {
+            "w": 1080,
+            "h": 2400,
+            "vp": [
+              0,
+              0,
+              1080,
+              2400
+            ],
+            "vpMatch": true
+          },
+          "diffPct": 0,
+          "diffPixels": 0,
+          "vpTodosOk": true,
+          "ok": true
+        },
+        "iphone-390x844-dpr3": {
+          "antes": {
+            "w": 1170,
+            "h": 2532,
+            "dpr": 3,
+            "vp": [
+              0,
+              0,
+              1170,
+              2532
+            ],
+            "sc": [
+              0,
+              0,
+              1170,
+              2532
+            ],
+            "vpMatch": true
+          },
+          "emMov2": {
+            "w": 780,
+            "h": 1688,
+            "vp": [
+              0,
+              0,
+              780,
+              1688
+            ],
+            "vpMatch": true
+          },
+          "emDpr15": {
+            "w": 585,
+            "h": 1266,
+            "vp": [
+              0,
+              0,
+              585,
+              1266
+            ],
+            "vpMatch": true
+          },
+          "depois": {
+            "w": 1170,
+            "h": 2532,
+            "vp": [
+              0,
+              0,
+              1170,
+              2532
+            ],
+            "vpMatch": true
+          },
+          "diffPct": 0,
+          "diffPixels": 0,
+          "vpTodosOk": true,
+          "ok": true
+        },
+        "alto-412x915-dpr35": {
+          "antes": {
+            "w": 1236,
+            "h": 2745,
+            "dpr": 3,
+            "vp": [
+              0,
+              0,
+              1236,
+              2745
+            ],
+            "sc": [
+              0,
+              0,
+              1236,
+              2745
+            ],
+            "vpMatch": true
+          },
+          "emMov2": {
+            "w": 824,
+            "h": 1830,
+            "vp": [
+              0,
+              0,
+              824,
+              1830
+            ],
+            "vpMatch": true
+          },
+          "emDpr15": {
+            "w": 618,
+            "h": 1372,
+            "vp": [
+              0,
+              0,
+              618,
+              1372
+            ],
+            "vpMatch": true
+          },
+          "emDprNativo": {
+            "w": 1442,
+            "h": 3202,
+            "vp": [
+              0,
+              0,
+              1442,
+              3202
+            ],
+            "vpMatch": true
+          },
+          "depois": {
+            "w": 1236,
+            "h": 2745,
+            "vp": [
+              0,
+              0,
+              1236,
+              2745
+            ],
+            "vpMatch": true
+          },
+          "diffPct": 0,
+          "diffPixels": 0,
+          "vpTodosOk": true,
+          "ok": true
+        }
+      },
+      "ok": true
+    },
+    "recuperacaoESombraParado": {
+      "aposEngasgoCurto": {
+        "width": 780,
+        "dpr": 2,
+        "degrau": "movimento-2",
+        "trocasDegrau": 0
+      },
+      "aposQuedaSustentada15": {
+        "width": 585,
+        "dpr": 1.5,
+        "degrau": "movimento-1.5",
+        "trocasDegrau": 1
+      },
+      "aposSombraLeve": {
+        "width": 585,
+        "dpr": 1.5,
+        "degrau": "sombra-leve",
+        "sombra": {
+          "tamanhoMapa": 2048,
+          "momentosAtivos": false
+        }
+      },
+      "paradoAposSombraLeve": {
+        "width": 1170,
+        "dpr": 3,
+        "degrau": "cheio",
+        "sombraLeveFlag": false,
+        "sombra": {
+          "tamanhoMapa": 4096,
+          "momentosAtivos": true
+        },
+        "quadrosParaCheio": 1
+      },
+      "ultimoT": 2633,
+      "diffParadoSombraCheiaPct": 0,
+      "recuperacao": {
+        "inicioSessao1": {
+          "width": 585,
+          "degrau": "sombra-leve",
+          "sombra": {
+            "tamanhoMapa": 2048,
+            "momentosAtivos": false
+          }
+        },
+        "fimMov1SemSubir": {
+          "width": 585,
+          "dpr": 1.5,
+          "degrau": "sombra-leve",
+          "sombra": {
+            "tamanhoMapa": 2048,
+            "momentosAtivos": false
+          }
+        },
+        "inicioMov2": {
+          "width": 585,
+          "degrau": "sombra-leve",
+          "sombra": {
+            "tamanhoMapa": 2048,
+            "momentosAtivos": false
+          }
+        },
+        "inicioMov3": {
+          "width": 585,
+          "degrau": "sombra-leve",
+          "sombra": {
+            "tamanhoMapa": 2048,
+            "momentosAtivos": false
+          }
+        },
+        "aposRecMov4": {
+          "width": 585,
+          "degrau": "movimento-1.5",
+          "sombra": {
+            "tamanhoMapa": 4096,
+            "momentosAtivos": true
+          }
+        },
+        "fimMov4": {
+          "width": 585,
+          "dpr": 1.5,
+          "degrau": "movimento-1.5",
+          "sombra": {
+            "tamanhoMapa": 4096,
+            "momentosAtivos": true
+          }
+        },
+        "limiteUmaPorVisitaMov8": {
+          "width": 585,
+          "degrau": "movimento-1.5",
+          "sombra": {
+            "tamanhoMapa": 4096,
+            "momentosAtivos": true
+          }
+        },
+        "compilacoesShader": 0,
+        "glErro": 0
+      },
+      "engasgoIgnoradoOk": true,
+      "quedasOk": true,
+      "paradoSombraCheiaOk": true,
+      "recuperacaoOk": true,
+      "ok": true
+    },
+    "corridasELacunas": {
+      "lacunasRes": {
+        "wInicial": 780,
+        "wDepois": 780,
+        "degrauDepois": "movimento-2",
+        "trocasDegrau": 0,
+        "sombraDepois": {
+          "tamanhoMapa": 4096,
+          "momentosAtivos": true
+        },
+        "ok": true
+      },
+      "ctxRestoredRes": {
+        "wEmMov15": 585,
+        "restaurou": true,
+        "wDepois": 1170,
+        "dprDepois": 3,
+        "degrau": "cheio",
+        "sombra": {
+          "tamanhoMapa": 4096,
+          "momentosAtivos": true
+        },
+        "ok": true
+      },
+      "pausarRes": {
+        "wEmMov": 585,
+        "emMovPausado": false,
+        "emMovRetomado": false,
+        "wRetomado": 1170,
+        "dprRetomado": 3,
+        "sombraRetomado": {
+          "tamanhoMapa": 4096,
+          "momentosAtivos": true
+        },
+        "ok": true
+      },
+      "rotacaoRes": {
+        "wAntesRot": 585,
+        "aposRotEmMov": {
+          "w": 1266,
+          "h": 585,
+          "vp": [
+            0,
+            0,
+            1266,
+            585
+          ],
+          "vpMatch": true,
+          "qual": {
+            "ativo": true,
+            "emMovimento": true,
+            "travarDegrau": false,
+            "degrau": "sombra-leve",
+            "nivelMovimento": 2,
+            "dprAlvo": 1.5,
+            "dprMovimento": 1.5,
+            "dprCheio": 3,
+            "sombraLeve": true,
+            "trocasDegrau": 2,
+            "trocasDpr": 6
+          }
+        },
+        "aposRotParado": {
+          "w": 2532,
+          "h": 1170,
+          "vp": [
+            0,
+            0,
+            2532,
+            1170
+          ],
+          "vpMatch": true,
+          "qual": {
+            "ativo": true,
+            "emMovimento": false,
+            "travarDegrau": false,
+            "degrau": "cheio",
+            "nivelMovimento": 2,
+            "dprAlvo": 3,
+            "dprMovimento": 1.5,
+            "dprCheio": 3,
+            "sombraLeve": false,
+            "trocasDegrau": 2,
+            "trocasDpr": 7
+          },
+          "sombra": {
+            "tamanhoMapa": 4096,
+            "momentosAtivos": true
+          }
+        },
+        "ok": true
+      },
+      "notebookTouchRes": {
+        "maxTouchPoints": 10,
+        "pointerCoarse": false,
+        "hoverNone": false,
+        "ativo": false,
+        "trocasDegrau": 0,
+        "trocasDpr": 0,
+        "wMov": 800,
+        "dprMov": 2,
+        "ok": true
+      },
+      "celularDeitadoRes": {
+        "pointerCoarse": true,
+        "hoverNone": true,
+        "ativo": true,
+        "wCheio": 2532,
+        "wMov2": 1688,
+        "wMov15": 1266,
+        "wVolta": 2532,
+        "ok": true
+      },
+      "ok": true
+    },
+    "recorte4xPlaqueta": {
+      "rect": {
+        "left": 690,
+        "top": 1645,
+        "width": 220,
+        "height": 90
+      },
+      "capturas": {
+        "dpr2": {
+          "w": 780,
+          "h": 1688,
+          "compiles": 0
+        },
+        "dpr25": {
+          "w": 975,
+          "h": 2110,
+          "compiles": 0
+        },
+        "dpr3": {
+          "w": 1170,
+          "h": 2532,
+          "compiles": 0
+        }
+      },
+      "saltoDireto_2_para_3": {
+        "diffPixels": 982,
+        "diffPct": 4.9596,
+        "maxLumDiff": 93.79,
+        "maeLum": 2.571,
+        "pxLumGt25": 456
+      },
+      "passo1_2_para_25": {
+        "diffPixels": 519,
+        "diffPct": 2.6212,
+        "maxLumDiff": 48.93,
+        "maeLum": 1.475,
+        "pxLumGt25": 103
+      },
+      "passo2_25_para_3": {
+        "diffPixels": 709,
+        "diffPct": 3.5808,
+        "maxLumDiff": 75.21,
+        "maeLum": 1.934,
+        "pxLumGt25": 320
+      },
+      "decisao": "manter-1-quadro-direto",
+      "ok": true
+    },
+    "r3CameraNavegacao": {
+      "perfis": {
+        "390x844-dpr3": {
+          "obras": {
+            "tracefarm": {
+              "maxDeltaCam": 0,
+              "diffPct": 0,
+              "diffPixels": 0,
+              "maxIncPorDraw": 1,
+              "incInicioMov": 1,
+              "quadrosNoParar": 1,
+              "sombraEmLeve": {
+                "tamanhoMapa": 2048,
+                "momentosAtivos": false
+              },
+              "sombraDepois": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              },
+              "widthDepois": 1170,
+              "ok": true
+            },
+            "clipes": {
+              "maxDeltaCam": 0,
+              "diffPct": 0,
+              "diffPixels": 0,
+              "maxIncPorDraw": 1,
+              "incInicioMov": 1,
+              "quadrosNoParar": 1,
+              "sombraEmLeve": {
+                "tamanhoMapa": 2048,
+                "momentosAtivos": false
+              },
+              "sombraDepois": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              },
+              "widthDepois": 1170,
+              "ok": true
+            },
+            "pde": {
+              "maxDeltaCam": 0,
+              "diffPct": 0,
+              "diffPixels": 0,
+              "maxIncPorDraw": 1,
+              "incInicioMov": 1,
+              "quadrosNoParar": 1,
+              "sombraEmLeve": {
+                "tamanhoMapa": 2048,
+                "momentosAtivos": false
+              },
+              "sombraDepois": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              },
+              "widthDepois": 1170,
+              "ok": true
+            },
+            "setac2": {
+              "maxDeltaCam": 0,
+              "diffPct": 0,
+              "diffPixels": 0,
+              "maxIncPorDraw": 1,
+              "incInicioMov": 1,
+              "quadrosNoParar": 1,
+              "sombraEmLeve": {
+                "tamanhoMapa": 2048,
+                "momentosAtivos": false
+              },
+              "sombraDepois": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              },
+              "widthDepois": 1170,
+              "ok": true
+            }
+          },
+          "meioVoo": {
+            "deltaCamVoo": 0,
+            "maxIncPorDraw": 1,
+            "obraFim": "pde",
+            "ok": true
+          },
+          "arrasto": {
+            "yawAntes": 15.849,
+            "deltaCamArr": 0,
+            "maxInc": 1,
+            "diffPct": 0,
+            "ok": true
+          },
+          "cicloObra": {
+            "pausa": {
+              "deltaCam": 0,
+              "diffPct": 0,
+              "w": 1170,
+              "sombra": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              }
+            },
+            "ctx": {
+              "restaurou": true,
+              "deltaCam": 0,
+              "diffPct": 0,
+              "w": 1170,
+              "vpMatch": true,
+              "sombra": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              }
+            },
+            "rot": {
+              "rotMeio": {
+                "nivel": "obra",
+                "obra": "tracefarm"
+              },
+              "deltaCam": 0,
+              "diffPct": 0,
+              "w": 1170,
+              "sombra": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              }
+            },
+            "ok": true
+          },
+          "ok": true
+        },
+        "412x915-dpr2625": {
+          "obras": {
+            "tracefarm": {
+              "maxDeltaCam": 0,
+              "diffPct": 0,
+              "diffPixels": 0,
+              "maxIncPorDraw": 1,
+              "incInicioMov": 1,
+              "quadrosNoParar": 1,
+              "sombraEmLeve": {
+                "tamanhoMapa": 2048,
+                "momentosAtivos": false
+              },
+              "sombraDepois": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              },
+              "widthDepois": 1081,
+              "ok": true
+            },
+            "clipes": {
+              "maxDeltaCam": 0,
+              "diffPct": 0,
+              "diffPixels": 0,
+              "maxIncPorDraw": 1,
+              "incInicioMov": 1,
+              "quadrosNoParar": 1,
+              "sombraEmLeve": {
+                "tamanhoMapa": 2048,
+                "momentosAtivos": false
+              },
+              "sombraDepois": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              },
+              "widthDepois": 1081,
+              "ok": true
+            },
+            "pde": {
+              "maxDeltaCam": 0,
+              "diffPct": 0,
+              "diffPixels": 0,
+              "maxIncPorDraw": 1,
+              "incInicioMov": 1,
+              "quadrosNoParar": 1,
+              "sombraEmLeve": {
+                "tamanhoMapa": 2048,
+                "momentosAtivos": false
+              },
+              "sombraDepois": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              },
+              "widthDepois": 1081,
+              "ok": true
+            },
+            "setac2": {
+              "maxDeltaCam": 0,
+              "diffPct": 0,
+              "diffPixels": 0,
+              "maxIncPorDraw": 1,
+              "incInicioMov": 1,
+              "quadrosNoParar": 1,
+              "sombraEmLeve": {
+                "tamanhoMapa": 2048,
+                "momentosAtivos": false
+              },
+              "sombraDepois": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              },
+              "widthDepois": 1081,
+              "ok": true
+            }
+          },
+          "meioVoo": {
+            "deltaCamVoo": 0,
+            "maxIncPorDraw": 1,
+            "obraFim": "pde",
+            "ok": true
+          },
+          "arrasto": {
+            "yawAntes": 16.332,
+            "deltaCamArr": 0,
+            "maxInc": 1,
+            "diffPct": 0,
+            "ok": true
+          },
+          "cicloObra": {
+            "pausa": {
+              "deltaCam": 0,
+              "diffPct": 0,
+              "w": 1081,
+              "sombra": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              }
+            },
+            "ctx": {
+              "restaurou": true,
+              "deltaCam": 0,
+              "diffPct": 0,
+              "w": 1081,
+              "vpMatch": true,
+              "sombra": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              }
+            },
+            "rot": {
+              "rotMeio": {
+                "nivel": "obra",
+                "obra": "tracefarm"
+              },
+              "deltaCam": 0,
+              "diffPct": 0,
+              "w": 1081,
+              "sombra": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              }
+            },
+            "ok": true
+          },
+          "ok": true
+        },
+        "844x390-dpr3": {
+          "obras": {
+            "tracefarm": {
+              "maxDeltaCam": 0,
+              "diffPct": 0,
+              "diffPixels": 0,
+              "maxIncPorDraw": 1,
+              "incInicioMov": 1,
+              "quadrosNoParar": 1,
+              "sombraEmLeve": {
+                "tamanhoMapa": 2048,
+                "momentosAtivos": false
+              },
+              "sombraDepois": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              },
+              "widthDepois": 2532,
+              "ok": true
+            },
+            "clipes": {
+              "maxDeltaCam": 0,
+              "diffPct": 0,
+              "diffPixels": 0,
+              "maxIncPorDraw": 1,
+              "incInicioMov": 1,
+              "quadrosNoParar": 1,
+              "sombraEmLeve": {
+                "tamanhoMapa": 2048,
+                "momentosAtivos": false
+              },
+              "sombraDepois": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              },
+              "widthDepois": 2532,
+              "ok": true
+            },
+            "pde": {
+              "maxDeltaCam": 0,
+              "diffPct": 0,
+              "diffPixels": 0,
+              "maxIncPorDraw": 1,
+              "incInicioMov": 1,
+              "quadrosNoParar": 1,
+              "sombraEmLeve": {
+                "tamanhoMapa": 2048,
+                "momentosAtivos": false
+              },
+              "sombraDepois": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              },
+              "widthDepois": 2532,
+              "ok": true
+            },
+            "setac2": {
+              "maxDeltaCam": 0,
+              "diffPct": 0,
+              "diffPixels": 0,
+              "maxIncPorDraw": 1,
+              "incInicioMov": 1,
+              "quadrosNoParar": 1,
+              "sombraEmLeve": {
+                "tamanhoMapa": 2048,
+                "momentosAtivos": false
+              },
+              "sombraDepois": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              },
+              "widthDepois": 2532,
+              "ok": true
+            }
+          },
+          "meioVoo": {
+            "deltaCamVoo": 0,
+            "maxIncPorDraw": 1,
+            "obraFim": "pde",
+            "ok": true
+          },
+          "arrasto": {
+            "yawAntes": 15.378,
+            "deltaCamArr": 0,
+            "maxInc": 1,
+            "diffPct": 0,
+            "ok": true
+          },
+          "cicloObra": {
+            "pausa": {
+              "deltaCam": 0,
+              "diffPct": 0,
+              "w": 2532,
+              "sombra": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              }
+            },
+            "ctx": {
+              "restaurou": true,
+              "deltaCam": 0,
+              "diffPct": 0,
+              "w": 2532,
+              "vpMatch": true,
+              "sombra": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              }
+            },
+            "rot": {
+              "rotMeio": {
+                "nivel": "obra",
+                "obra": "tracefarm"
+              },
+              "deltaCam": 0,
+              "diffPct": 0,
+              "w": 2532,
+              "sombra": {
+                "tamanhoMapa": 4096,
+                "momentosAtivos": true
+              }
+            },
+            "ok": true
+          },
+          "ok": true
+        }
+      },
+      "ok": true
+    },
+    "r3Recuperacao60HzPulsoVis": {
+      "rec60Hz": {
+        "nivelInicial": 2,
+        "apos22ms": {
+          "degrau": "sombra-leve",
+          "width": 585,
+          "sombra": {
+            "tamanhoMapa": 2048,
+            "momentosAtivos": false
+          }
+        },
+        "fimMov1SemSubir": {
+          "degrau": "sombra-leve",
+          "width": 585,
+          "sombra": {
+            "tamanhoMapa": 2048,
+            "momentosAtivos": false
+          }
+        },
+        "inicioMov2": {
+          "degrau": "sombra-leve",
+          "width": 585,
+          "sombra": {
+            "tamanhoMapa": 2048,
+            "momentosAtivos": false
+          }
+        },
+        "inicioMov3": {
+          "degrau": "sombra-leve",
+          "width": 585,
+          "sombra": {
+            "tamanhoMapa": 2048,
+            "momentosAtivos": false
+          }
+        },
+        "apos60HzMov4": {
+          "degrau": "movimento-1.5",
+          "width": 585,
+          "sombra": {
+            "tamanhoMapa": 4096,
+            "momentosAtivos": true
+          }
+        },
+        "limiteVisitaMov8": {
+          "degrau": "movimento-1.5",
+          "width": 585,
+          "sombra": {
+            "tamanhoMapa": 4096,
+            "momentosAtivos": true
+          }
+        },
+        "ok": true
+      },
+      "pulsoInvertido": {
+        "wInicial": 780,
+        "wDepois": 585,
+        "degrauDepois": "movimento-1.5",
+        "ok": true
+      },
+      "visDpr15": {
+        "dprCheio": 1.5,
+        "dprMov": 1.5,
+        "sombraEmLeve": {
+          "tamanhoMapa": 2048,
+          "momentosAtivos": false
+        },
+        "sombraDepois": {
+          "tamanhoMapa": 4096,
+          "momentosAtivos": true
+        },
+        "ok": true
+      },
+      "ok": true
+    },
+    "r3LigacaoNavegacao": {
+      "temHist": true,
+      "voltas20": {
+        "total": 80,
+        "abertos": 40,
+        "fechados": 40,
+        "alternadoOk": true,
+        "ultimo": false,
+        "viuMovimentoNoVoo": true,
+        "viuWidth780NoVoo": true,
+        "emMovimentoFim": false,
+        "widthFim": 1170
+      },
+      "cancelamento": {
+        "total": 4,
+        "abertos": 2,
+        "fechados": 2,
+        "alternadoOk": true,
+        "ultimo": false,
+        "emMovMeioRedir": true,
+        "emMovMeioImed": true,
+        "emMovimentoFim": false,
+        "widthFim": 1170
+      },
+      "trocaLateral": {
+        "total": 2,
+        "abertos": 1,
+        "fechados": 1,
+        "alternadoOk": true,
+        "ultimo": false,
+        "emMovTroca": true,
+        "emMovimentoFim": false
+      },
+      "arrastoPinca": {
+        "total": 2,
+        "abertos": 1,
+        "fechados": 1,
+        "alternadoOk": true,
+        "ultimo": false,
+        "emMovArrasto": true,
+        "emMovimentoFim": false
+      },
+      "pausaEDest": {
+        "total": 4,
+        "abertos": 2,
+        "fechados": 2,
+        "alternadoOk": true,
+        "ultimo": false,
+        "emMovAntesPausa": true,
+        "emMovAposPausa": false,
+        "emMovAntesDest": true,
+        "emMovAposDest": false
+      },
+      "passagem": {
+        "naExp": {
+          "emMovimento": false,
+          "pausado": true
+        },
+        "naVolta": {
+          "emMovimento": false,
+          "width": 1170
+        },
+        "ok": true
+      },
+      "voltasOk": true,
+      "cancelOk": true,
+      "trocaOk": true,
+      "arrastoOk": true,
+      "pausaDestOk": true,
+      "ok": true
+    },
+    "r3PousoDprCheioE400ms": {
+      "pouso1x": {
+        "amostrasPosSplash": 256,
+        "idxUltimoDraw780": 196,
+        "idxPrimeiro1170": 197,
+        "quadrosAposPouso": 1,
+        "msAposPouso": 8.3,
+        "desenhosAposPouso": 1,
+        "piorDtTransicaoMs": 8.3,
+        "quadrosParado1500ms": 0,
+        "widthFinal": 1170
+      },
+      "pouso4x": {
+        "amostrasPosSplash": 170,
+        "idxUltimoDraw780": 116,
+        "idxPrimeiro1170": 117,
+        "quadrosAposPouso": 1,
+        "msAposPouso": 16.6,
+        "desenhosAposPouso": 1,
+        "piorDtTransicaoMs": 16.6,
+        "quadrosParado1500ms": 0,
+        "widthFinal": 1170
+      },
+      "janela50ms": {
+        "quadros50msEmDpr2": 8,
+        "caiuNoQuadro": 9,
+        "msAtePrimeiraQueda": 450,
+        "degrauFinal": "cheio",
+        "widthFinal": 585
+      },
+      "pouso1xOk": true,
+      "pouso4xOk": true,
+      "janela50msOk": true,
+      "ok": true
+    },
+    "r4RecuperacaoEntreMovimentos": {
+      "caso60HzEVisita": {
+        "niveisInicio": [
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "subiuDentroMov": false,
+        "subidasVisita": 1,
+        "widthParado": 1170,
+        "sombraParado": {
+          "tamanhoMapa": 4096,
+          "momentosAtivos": true
+        },
+        "ok": true
+      },
+      "caso50e42fps": {
+        "r50": {
+          "subiu": false,
+          "niveis": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ]
+        },
+        "r42": {
+          "subiu": false,
+          "niveis": [
+            2,
+            2,
+            2,
+            2,
+            2
+          ]
+        },
+        "ok": true
+      },
+      "caso90e120Hz": {
+        "niveis": [
+          1,
+          1,
+          1,
+          0,
+          0
+        ],
+        "subiuDentro": false,
+        "ok": true
+      },
+      "caso120Hz": {
+        "niveis": [
+          2,
+          2,
+          2,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "subiuDentro": false,
+        "ok": true
+      },
+      "casoEngasgoPausaERequeda": {
+        "nivelPosQueda": 1,
+        "engasgoQuebrouSequencia": true,
+        "pausaNoMeioOk": true,
+        "tentativaSubiu1x": true,
+        "bloqueadoAposRequeda": true,
+        "semSubidaInterna": true,
+        "widthParado": 1170,
+        "ok": true
+      },
+      "ok": true
+    },
+    "r4CaudaBorrada": {
+      "perfis": {
+        "390x844-dpr3": {
+          "enquadrarMovel": {
+            "viuMovDpr": true,
+            "idxUltMov": 54,
+            "idxCheio": 54,
+            "msAteCheio": 0,
+            "engasgosPosCheio": 0,
+            "widthFinal": 1170,
+            "emMovFim": false,
+            "ok": true
+          },
+          "swipe": {
+            "viuMovDpr": true,
+            "idxUltMov": 65,
+            "idxCheio": 65,
+            "msAteCheio": 0,
+            "engasgosPosCheio": 0,
+            "widthFinal": 1170,
+            "emMovFim": false,
+            "ok": true
+          },
+          "arrastoSolto": {
+            "viuMovDpr": true,
+            "idxUltMov": 24,
+            "idxCheio": 25,
+            "msAteCheio": 8.4,
+            "engasgosPosCheio": 0,
+            "widthFinal": 1170,
+            "emMovFim": false,
+            "ok": true
+          },
+          "voo": {
+            "viuMovDpr": true,
+            "idxUltMov": 111,
+            "idxCheio": 113,
+            "msAteCheio": 16.6,
+            "engasgosPosCheio": 0,
+            "widthFinal": 1170,
+            "emMovFim": false,
+            "ok": true
+          },
+          "trocaLateral": {
+            "viuMovDpr": true,
+            "idxUltMov": 123,
+            "idxCheio": 127,
+            "msAteCheio": 33.2,
+            "engasgosPosCheio": 0,
+            "widthFinal": 1170,
+            "emMovFim": false,
+            "ok": true
+          },
+          "ok": true
+        },
+        "412x915-dpr2625": {
+          "enquadrarMovel": {
+            "viuMovDpr": true,
+            "idxUltMov": 54,
+            "idxCheio": 54,
+            "msAteCheio": 0,
+            "engasgosPosCheio": 0,
+            "widthFinal": 1081,
+            "emMovFim": false,
+            "ok": true
+          },
+          "swipe": {
+            "viuMovDpr": true,
+            "idxUltMov": 59,
+            "idxCheio": 61,
+            "msAteCheio": 16.6,
+            "engasgosPosCheio": 0,
+            "widthFinal": 1081,
+            "emMovFim": false,
+            "ok": true
+          },
+          "arrastoSolto": {
+            "viuMovDpr": true,
+            "idxUltMov": 24,
+            "idxCheio": 25,
+            "msAteCheio": 8.2,
+            "engasgosPosCheio": 0,
+            "widthFinal": 1081,
+            "emMovFim": false,
+            "ok": true
+          },
+          "voo": {
+            "viuMovDpr": true,
+            "idxUltMov": 110,
+            "idxCheio": 113,
+            "msAteCheio": 25,
+            "engasgosPosCheio": 0,
+            "widthFinal": 1081,
+            "emMovFim": false,
+            "ok": true
+          },
+          "trocaLateral": {
+            "viuMovDpr": true,
+            "idxUltMov": 127,
+            "idxCheio": 130,
+            "msAteCheio": 24.9,
+            "engasgosPosCheio": 0,
+            "widthFinal": 1081,
+            "emMovFim": false,
+            "ok": true
+          },
+          "ok": true
+        },
+        "844x390-dpr3": {
+          "enquadrarMovel": {
+            "viuMovDpr": true,
+            "idxUltMov": 47,
+            "idxCheio": 47,
+            "msAteCheio": 0,
+            "engasgosPosCheio": 0,
+            "widthFinal": 2532,
+            "emMovFim": false,
+            "ok": true
+          },
+          "swipe": {
+            "viuMovDpr": true,
+            "idxUltMov": 58,
+            "idxCheio": 58,
+            "msAteCheio": 0,
+            "engasgosPosCheio": 0,
+            "widthFinal": 2532,
+            "emMovFim": false,
+            "ok": true
+          },
+          "arrastoSolto": {
+            "viuMovDpr": true,
+            "idxUltMov": 21,
+            "idxCheio": 21,
+            "msAteCheio": 0,
+            "engasgosPosCheio": 0,
+            "widthFinal": 2532,
+            "emMovFim": false,
+            "ok": true
+          },
+          "voo": {
+            "viuMovDpr": true,
+            "idxUltMov": 109,
+            "idxCheio": 112,
+            "msAteCheio": 25,
+            "engasgosPosCheio": 0,
+            "widthFinal": 2532,
+            "emMovFim": false,
+            "ok": true
+          },
+          "trocaLateral": {
+            "viuMovDpr": true,
+            "idxUltMov": 127,
+            "idxCheio": 132,
+            "msAteCheio": 41.7,
+            "engasgosPosCheio": 0,
+            "widthFinal": 2532,
+            "emMovFim": false,
+            "ok": true
+          },
+          "ok": true
+        }
+      },
+      "ok": true
+    },
+    "r4ExcecaoNoVoo": {
+      "tag": "head",
+      "voo": {
+        "emMovimento": false,
+        "emViagem": false,
+        "width": 1170,
+        "sombra": {
+          "tamanhoMapa": 4096,
+          "momentosAtivos": true
+        },
+        "erroNoConsole": true,
+        "ok": true
+      },
+      "arrasto": {
+        "emMovimento": false,
+        "width": 1170,
+        "sombra": {
+          "tamanhoMapa": 4096,
+          "momentosAtivos": true
+        },
+        "erroNoConsole": true,
+        "ok": true
+      },
+      "passagem": {
+        "naExp": {
+          "emMovimento": false,
+          "pausado": true
+        },
+        "naVolta": {
+          "emMovimento": false,
+          "emViagem": false,
+          "width": 1170,
+          "sombra": {
+            "tamanhoMapa": 4096,
+            "momentosAtivos": true
+          }
+        },
+        "erroNoConsole": true,
+        "ok": true
+      },
+      "ok": true
+    },
+    "bytesHome": {
+      "ok": true,
+      "baseHomeGz": 271217,
+      "headHomeGz": 273179,
+      "deltaHomeGz": 1962,
+      "deltaHomeRaw": 1949,
+      "limiteDeltaGz": 2048,
+      "home3dTotalBaseGz": 281437,
+      "home3dTotalHeadGz": 283397,
+      "modoQuartoBaseGz": 48120,
+      "modoQuartoHeadGz": 48321
+    },
+    "controleBaseReprova": {
+      "commitBase": "462981d",
+      "widthsNaDescidaBase": [
+        1170
+      ],
+      "widthMovimentoBase": 1170,
+      "celularEntradaOkNaBase": false,
+      "celularMovimentoOkNaBase": false,
+      "reprovouComoEsperado": true,
+      "ok": true
+    },
+    "controleR1Reprova": {
+      "commitR1": "ab459e9",
+      "item1OkNaR1": false,
+      "item1RedmiDiffPct": 2.0897,
+      "item2OkNaR1": false,
+      "item2EngasgoOkNaR1": false,
+      "item2ParadoSombraCheiaOkNaR1": false,
+      "item2RecuperacaoOkNaR1": false,
+      "item3OkNaR1": false,
+      "item3LacunasOkNaR1": false,
+      "item3CtxRestoredOkNaR1": false,
+      "item3PausarOkNaR1": false,
+      "item3NotebookTouchOkNaR1": false,
+      "reprovouTodosCasosNovos": true,
+      "ok": true
+    },
+    "controleR2Reprova": {
+      "commitR2": "754fee1",
+      "r3Item1OkNaR2": false,
+      "r3Item2OkNaR2": false,
+      "r3Item3OkNaR2": false,
+      "r3Item4OkNaR2": false,
+      "r3Item1Resumo": {
+        "tracefarm390DeltaCam": 0.156889,
+        "tracefarm390DiffPct": 58.9003
+      },
+      "r3Item2Resumo": {
+        "rec60HzOk": false,
+        "pulsoInvertidoOk": false,
+        "visDpr15Ok": false
+      },
+      "r3Item3Resumo": {
+        "voltasOk": false,
+        "pares20Voltas": 0
+      },
+      "r3Item4Resumo": {
+        "pouso1xQuadros": 23,
+        "pouso1xMs": 191.3,
+        "janela50msQuadros": 8
+      },
+      "reprovouTodosCasosNovos": true,
+      "ok": true
+    },
+    "controleR3Reprova": {
+      "commitR3": "301997d",
+      "r4Item1OkNaR3": false,
+      "r4Item2OkNaR3": false,
+      "r4Item3OkNaR3": false,
+      "r4Item1Resumo": {
+        "subiuDentro60Hz": true,
+        "subidasVisita60Hz": 1,
+        "subiu50fps": true,
+        "subiu42fps": true
+      },
+      "r4Item2Resumo": {
+        "enquadrar390Ms": 765.3,
+        "arrasto390Ms": 723.8,
+        "voo390Ms": 75
+      },
+      "r4Item3Resumo": {
+        "vooEmMovFim": true,
+        "arrastoEmMovFim": true,
+        "passagemOk": false
+      },
+      "reprovouTodosCasosNovos": true,
+      "ok": true
+    },
+    "sabotagensReais": {
+      "ok": true,
+      "total": 4,
+      "reprovadas": 4,
+      "casos": [
+        {
+          "id": "sem-teto-dpr2",
+          "descricao": "Remove teto dpr 2 em movimento (DPR_MOVIMENTO_INICIAL = 3)",
+          "falhouComoEsperado": true,
+          "ok": true,
+          "resumo": {
+            "desktopOk": null,
+            "entradaOk": false,
+            "movimentoOk": false,
+            "paradoOk": true
+          }
+        },
+        {
+          "id": "vaza-para-desktop",
+          "descricao": "Ativa qualidade adaptativa em desktop (ehDispositivoCelular sempre true)",
+          "falhouComoEsperado": true,
+          "ok": true,
+          "resumo": {
+            "desktopOk": false,
+            "entradaOk": true,
+            "movimentoOk": true,
+            "paradoOk": true
+          }
+        },
+        {
+          "id": "queda-por-pico-isolado",
+          "descricao": "Derruba degrau com 1 único quadro lento (QUADROS_SEGUIDOS_QUEDA = 1, DURACAO_LENTO_DPR_MS = 0)",
+          "falhouComoEsperado": true,
+          "ok": true,
+          "resumo": {
+            "desktopOk": null,
+            "entradaOk": true,
+            "movimentoOk": false,
+            "paradoOk": true
+          }
+        },
+        {
+          "id": "sem-quadro-cheio-parado",
+          "descricao": "Mantém dpr reduzido ao parar (nunca sobe para dpr 3)",
+          "falhouComoEsperado": true,
+          "ok": true,
+          "resumo": {
+            "desktopOk": null,
+            "entradaOk": false,
+            "movimentoOk": true,
+            "paradoOk": false
+          }
+        }
+      ]
+    },
+    "artefatosNoLimite": {
+      "ok": true,
+      "bytes": 2147161,
+      "mb": 2.05,
+      "limiteMb": 5
+    }
+  },
+  "console": {
+    "errosJs": [],
+    "errosConsole": [],
+    "avisosWebglNovos": [],
+    "avisosX4000PreExistentes": [
+      {
+        "rotulo": "desktop-1440x900",
+        "mensagem": "THREE.WebGLProgram: Program Info Log: (449,1): warning X4000: use of potentially uninitialized variable (f_wrEstaADireitaDoRNaTela)"
+      },
+      {
+        "rotulo": "desktop-1440x900",
+        "mensagem": "THREE.WebGLProgram: Program Info Log: (449,1): warning X4000: use of potentially uninitialized variable (f_wrEstaADireitaDoRNaTela)"
+      },
+      {
+        "rotulo": "desktop-1440x900",
+        "mensagem": "THREE.WebGLProgram: Program Info Log: (449,1): warning X4000: use of potentially uninitialized variable (f_wrEstaADireitaDoRNaTela)"
+      },
+      {
+        "rotulo": "desktop-1440x900",
+        "mensagem": "THREE.WebGLProgram: Program Info Log: (449,1): warning X4000: use of potentially uninitialized variable (f_wrEstaADireitaDoRNaTela)"
+      },
+      {
+        "rotulo": "desktop-1440x900",
+        "mensagem": "THREE.WebGLProgram: Program Info Log: (449,1): warning X4000: use of potentially uninitialized variable (f_wrEstaADireitaDoRNaTela)"
+      },
+      {
+        "rotulo": "desktop-1440x900",
+        "mensagem": "THREE.WebGLProgram: Program Info Log: (127,1): warning X4000: use of potentially uninitialized variable (f_wrEstaADireitaDoRNaTela)"
+      }
+    ]
+  },
+  "resumoGeral": {
+    "ok": true,
+    "passados": 25,
+    "total": 25,
+    "duracaoTotalS": 660.3
+  }
+}
