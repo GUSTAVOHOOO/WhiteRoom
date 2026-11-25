@@ -282,7 +282,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		);
 		on('keydown', (ev) => {
 			const e = ev as KeyboardEvent;
-			if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('[data-menu-obras][open]')) return;
+			if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('[data-menu-obras][open], [data-wr-nav][data-aberto="1"]')) return;
 			const d = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as const)[e.key] ?? 0;
 			const oid = !d && e.key === 'Enter' ? obraDe(e.target) : null;
 			if (d || oid) {

@@ -30,28 +30,19 @@ export interface ControladorInterfaceQuarto {
 
 export function criarControladorInterface(
 	st: EstadoInternoNav,
-	onVoltar: (porTeclado: boolean) => void,
-	onTrocar: (direcao: 1 | -1) => void,
-	onNome: () => void,
 	onVp: () => void,
 ): ControladorInterfaceQuarto | null {
 	const raiz = document.querySelector<HTMLElement>('[data-quarto-nav]');
 	const q = <T extends HTMLElement = HTMLElement>(s: string) => raiz?.querySelector<T>(s) ?? null;
 	const sup = q('[data-nav-superficie]');
 	if (!raiz || !sup) return null;
-	const btnV = q<HTMLButtonElement>('[data-nav-voltar]');
 	const etqEl = q('[data-nav-etiqueta]');
-	const barra = q('[data-nav-barra-movel]');
-	const btnA = q<HTMLButtonElement>('[data-nav-ant]');
-	const btnP = q<HTMLButtonElement>('[data-nav-prox]');
-	const btnN = q<HTMLButtonElement>('[data-nav-nome-movel]');
 	const live = q('[data-nav-live]');
 
 	let raf = 0;
 	let cancelFn: (() => void) | null = null;
 	let ultMsg = '';
 	let auC: AreaUtilQuarto | null = null;
-	let tecV = false;
 
 	const inv = (): void => {
 		auC = null;
@@ -71,16 +62,6 @@ export function criarControladorInterface(
 		onVp();
 	};
 
-	const setVoltar = (on: boolean): void => {
-		if (!btnV) return;
-		const v = on ? '1' : '0';
-		if (btnV.dataset.visivel !== v) {
-			btnV.dataset.visivel = v;
-			btnV.tabIndex = on ? 0 : -1;
-			btnV.setAttribute('aria-hidden', String(!on));
-		}
-	};
-
 	const ocultarEtq = (): void => {
 		if (etqEl) {
 			etqEl.hidden = true;
@@ -92,11 +73,12 @@ export function criarControladorInterface(
 		if (auC && auC[4] === w && auC[5] === h) return auC;
 		const hr = document.querySelector<HTMLElement>('header')?.getBoundingClientRect();
 		const topo = hr && hr.height > 0 ? Math.max(64, Math.ceil(hr.bottom)) : 64;
-		const res = movel(w, h) && !(h <= 440 && w / Math.max(1, h) >= 1.75);
+		const retrato = h > w && w <= 639;
 		const vv = visualViewport;
 		const nav = vv ? Math.max(0, innerHeight - (vv.height + vv.offsetTop)) : 0;
-		const br = res && barra && !barra.hidden ? barra.getBoundingClientRect() : null;
-		const base = res ? (br && br.height > 0 ? Math.ceil(br.height) + 12 : 72) + nav : nav;
+		const br = retrato ? document.querySelector<HTMLElement>('[data-nav-barra-movel]') : null;
+		const brRect = br && !br.hidden ? br.getBoundingClientRect() : null;
+		const base = retrato ? (brRect && brRect.height > 0 ? Math.ceil(brRect.height) + 16 : 96) + nav : nav;
 		return (auC = calcularAreaUtil(w, h, topo, base));
 	};
 
@@ -115,31 +97,6 @@ export function criarControladorInterface(
 		sup,
 		ligar(s) {
 			ouvir(visualViewport, [['resize', onVv], ['scroll', onVv]], s);
-			ouvir(
-				btnV,
-				[
-					[
-						'keydown',
-						(ev) => {
-							const e = ev as KeyboardEvent;
-							if (e.key === 'Enter' || e.key === ' ' || e.code === 'Space') tecV = true;
-						},
-					],
-					[
-						'click',
-						(ev) => {
-							if (emPassagem()) return;
-							const p = (ev as MouseEvent).detail === 0 || tecV;
-							tecV = false;
-							onVoltar(p);
-						},
-					],
-				],
-				s,
-			);
-			ouvir(btnA, [['click', () => { if (!emPassagem()) onTrocar(-1); }]], s);
-			ouvir(btnP, [['click', () => { if (!emPassagem()) onTrocar(1); }]], s);
-			ouvir(btnN, [['click', () => { if (!emPassagem()) onNome(); }]], s);
 			auC = null;
 			syncVv();
 			raiz.hidden = false;
@@ -152,21 +109,10 @@ export function criarControladorInterface(
 		upd(instDe) {
 			const { n: nv, w, ht: h } = st;
 			const m = movel(w, h);
-			const at = instDe(st.o);
-			const enq = instDe(st.e);
 			const etq = instDe(st.f ?? st.h);
 			const foc = st.f !== null;
 			raiz.dataset.navNivel = nv;
 			raiz.dataset.navModo = m ? 'movel' : 'computador';
-			setVoltar(nv === 'obra');
-			if (barra) {
-				const ob = nv === 'obra' ? at : enq;
-				barra.hidden = !(m && Boolean(at ?? enq));
-				if (btnN && ob) {
-					btnN.textContent = ob.spec.nome;
-					btnN.setAttribute('aria-label', nv === 'obra' ? `${ob.spec.nome} — Obra aproximada` : `Aproximar ${ob.spec.nome}`);
-				}
-			}
 			if (etqEl) {
 				if (nv === 'quarto' && etq && !st.v && (!m || foc)) {
 					const [ax, ay, vis] = projetarAncoraEtiquetaTela(etq, st.c, area(w, h));
@@ -229,7 +175,6 @@ export function criarControladorInterface(
 		},
 		noFade,
 		pausar(total) {
-			tecV = false;
 			if (raf) {
 				cancelAnimationFrame(raf);
 				raf = 0;
@@ -242,9 +187,7 @@ export function criarControladorInterface(
 			}
 			raiz.hidden = true;
 			delete raiz.dataset.navAtiva;
-			setVoltar(false);
 			ocultarEtq();
-			if (barra) barra.hidden = true;
 			if (total) {
 				delete raiz.dataset.navNivel;
 				delete raiz.dataset.navModo;

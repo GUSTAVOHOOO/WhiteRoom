@@ -265,6 +265,43 @@ export function calcularPoseAproximacaoObra(
 }
 
 /**
+ * Calcula pose limpa à frente da porta "Contato" (parede X = bMin, normal +X),
+ * mantendo folga >= 0,32 m de todas as Vitrines (em especial SETAC²).
+ */
+export function calcularPoseAproximacaoPorta(
+	porta: PortaInterativa,
+	au: AreaUtilQuarto,
+	ativas: readonly InstanciaVitrine[],
+): PoseCameraNavegacao {
+	const [, , , , w, h] = au;
+	const fov = h > w ? cfg[6] : cfg[5];
+	const uM = cfg[2];
+	const px = porta.grupo.position.x;
+	const pz = porta.grupo.position.z;
+	const yAlvo = Y_PISO + 0.34;
+	const yCam = Y_PISO + 0.28;
+	const alvo = new V3(px, yAlvo, pz);
+	let melhorD = h > w ? 0.44 : 0.41;
+	let melhorZ = pz;
+	let melhorFolga = -Infinity;
+	for (const d of [0.41, 0.44, 0.38, 0.47, 0.35]) {
+		for (const dz of [0, 0.04, -0.04, 0.08, -0.08]) {
+			_pT.set(px + d, yCam, pz + dz);
+			const folga = calcularFolgaCameraMetros(_pT, ativas)[0];
+			if (folga > melhorFolga) {
+				melhorFolga = folga;
+				melhorD = d;
+				melhorZ = pz + dz;
+			}
+			if (folga >= 0.36 && dz === 0 && d === (h > w ? 0.44 : 0.41)) break;
+		}
+		if (melhorFolga >= 0.36 && melhorZ === pz) break;
+	}
+	const dist = Math.max(0.32, Math.min(cfg[1] - MARGEM_PAREDE * uM - px, melhorD));
+	return { p: new V3(px + dist, yCam, melhorZ), a: alvo, f: fov };
+}
+
+/**
  * Raycast único do Quarto: testa as Vitrines (OBB) e, opcionalmente, a porta "Contato"
  * pelo mesmo raio e mesma ordem de profundidade (Vitrine na frente oclui a porta).
  */

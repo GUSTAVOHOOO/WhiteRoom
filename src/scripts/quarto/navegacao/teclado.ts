@@ -44,7 +44,8 @@ export function criarControladorTeclado(
 			?.focus({ preventScroll: true });
 	};
 
-	const menuAberto = (): boolean => Boolean(document.querySelector('[data-menu-obras][open]'));
+	const menuAberto = (): boolean =>
+		Boolean(document.querySelector('[data-menu-obras][open], [data-wr-nav][data-aberto="1"]'));
 	const onKey = (ev: Event): void => {
 		if (emPassagem() || menuAberto()) return;
 		const e = ev as KeyboardEvent;
@@ -56,7 +57,7 @@ export function criarControladorTeclado(
 				e.preventDefault();
 				const ant = st.o;
 				vol();
-				focar(ant);
+				if (ant) focar(ant);
 			}
 			return;
 		}
@@ -67,6 +68,11 @@ export function criarControladorTeclado(
 			return;
 		}
 		if (e.key === 'Enter' && !(t instanceof HTMLButtonElement || t instanceof HTMLAnchorElement)) {
+			if (st.p && onAtivarPorta) {
+				e.preventDefault();
+				onAtivarPorta();
+				return;
+			}
 			const alvo = st.n === 'obra' ? st.o : (focada ?? st.h ?? st.e);
 			if (alvo) {
 				e.preventDefault();

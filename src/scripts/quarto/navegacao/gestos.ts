@@ -70,7 +70,7 @@ export function criarControladorGestos(
 		cancelar();
 	};
 
-	// Ponto único de raycast do Quarto: inclui a porta "Contato" somente no nível geral ('quarto')
+	// Ponto único de raycast do Quarto: inclui a porta "Contato" no nível geral ou quando aproximada da porta
 	const hitDe = (e: PointerEvent): AlvoQuarto | null =>
 		escolherAlvoQuartoPorRaio(
 			e.clientX,
@@ -78,10 +78,11 @@ export function criarControladorGestos(
 			sup.getBoundingClientRect(),
 			st.c,
 			st.a,
-			st.n === 'quarto' ? porta : null,
+			st.n === 'quarto' || st.p ? porta : null,
 		);
 
-	const bloqueado = (): boolean => emPassagem() || Boolean(document.querySelector('[data-menu-obras][open]'));
+	const bloqueado = (): boolean =>
+		emPassagem() || Boolean(document.querySelector('[data-menu-obras][open], [data-wr-nav][data-aberto="1"]'));
 	const onDown = (ev: Event): void => {
 		if (bloqueado()) return;
 		const e = ev as PointerEvent;
@@ -155,7 +156,7 @@ export function criarControladorGestos(
 		}
 		const alvoOk =
 			e.target === sup ||
-			(eraPre && !(e.target instanceof Element && e.target.closest('header, [data-nav-voltar], [data-nav-barra-movel]')));
+			(eraPre && !(e.target instanceof Element && e.target.closest('header, [data-wr-nav], [data-nav-voltar], [data-nav-barra-movel]')));
 		if (!moveu && alvoOk && Math.hypot(dx, dy) <= (tc ? 14 : 10)) {
 			const h = hitDe(e);
 			if (h) clk(h);
