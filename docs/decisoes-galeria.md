@@ -146,3 +146,6 @@ Ele respondeu "sim, canto reto, pode desligar a 4410" às recomendações do orq
 - "Tem alguns frames antes da logo virar o quarto, tá o R bugando no W": linha preta que nasce no topo, entre o pilar do W e a barra do R, no segundo quadro da entrada, com falhas no contorno.
 - "Dentro do cubo o chão tá com uma cor diferente em lugares que tem luz, como se tivesse chão fora do cubo e um dentro": o piso acaba na base do cubo e o tom ao sol difere do fundo. O chão tem de parecer um só.
 - Os dois entram no laudo e na rodada de conserto, antes de qualquer merge da Q2 ou da Q3.
+
+## Header transparente no Quarto (2026-11-24)
+O dono aprovou ("sim, header transparente"): com o Quarto na tela, só a logo e o nome por cima da sala, sem faixa branca nem linha. A versão simples em HTML e as outras páginas ficam com o header de antes. Substitui, no Quarto, a exigência de header idêntico pixel a pixel da Q2; a posição e o desenho da logo continuam iguais.
