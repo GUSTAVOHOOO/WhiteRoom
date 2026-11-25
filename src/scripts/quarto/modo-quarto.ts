@@ -615,30 +615,14 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		if (!document.hidden) rafEntrada = requestAnimationFrame(tickEntrada);
 	}
 
-	// Q8: movimento reduzido em tempo real e pausa dos Mini-mundos (Regra 16)
-	const envolverMiniMundos = (q: InstanciaQuarto | null): void => {
-		const v = q?.vitrines;
-		if (!v) return;
-		const orig = v.atualizarQuadroMiniMundos;
-		v.atualizarQuadroMiniMundos = (tempoSeg, obraEmFoco) => {
-			if (movimentoReduzido) return;
-			orig(tempoSeg, obraEmFoco);
-		};
-	};
-	envolverMiniMundos(quartoAtual);
+	// Q8: movimento reduzido em tempo real (lido ao vivo em navegacao/index.ts e reconciliado em retomar())
 	root.dataset.wrMovimentoReduzido = movimentoReduzido ? '1' : '0';
 	const sincronizarMovimentoReduzido = (): void => {
 		const novo = Boolean(mqlReduzido?.matches);
 		if (novo === movimentoReduzido) return;
 		movimentoReduzido = novo;
 		root.dataset.wrMovimentoReduzido = novo ? '1' : '0';
-		if (destruido) return;
-		if (novo && !concluida && tempoUrl === null && !iniciarPausado && !pausado) {
-			cancelarAnimacao();
-			quartoAtual?.aplicarPoseFinal(true);
-			cameraPousou = true;
-			finalizarEntrada();
-		}
+		if (!destruido && novo && !pausado) encerrarEntradaLocal?.();
 	};
 	mqlReduzido?.addEventListener('change', sincronizarMovimentoReduzido);
 

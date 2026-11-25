@@ -19,7 +19,7 @@ const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
 const REF_BASE_COMMIT = process.env.WR_Q8_BASE_COMMIT || '4ea7185';
 
-const argRodada = process.argv[2] ?? '1';
+const argRodada = process.argv[2] ?? '2';
 if (!/^\d+$/.test(argRodada)) {
 	console.error('Uso: node tools/gauntlet/q8-rodada.mjs [numero-da-rodada] [--somente-controle]');
 	process.exit(1);
@@ -52,8 +52,9 @@ const OBRAS_ESPERADAS = [
 	{ id: 'setac2', nome: 'SETAC² 2026', url: '/obras/setac2/' },
 ];
 
-const TETO_BYTES_GZ = 5 * 1024;
-const ALVO_BYTES_GZ = 3 * 1024;
+const TETO_BYTES_GZ = 2000;
+const ALVO_BYTES_GZ = 2000;
+const META_CONTRASTE_TEXTO = 4.5;
 const TIMEOUT_GLOBAL_MS = 15 * 60 * 1000;
 const MIN_RAM_LIVRE_BYTES = 1.5 * 1024 * 1024 * 1024;
 const MAX_ESPERA_RAM_MS = 20 * 60 * 1000;
@@ -258,6 +259,96 @@ function areaIntersecao(a, b) {
 	return Number(((x1 - x0) * (y1 - y0)).toFixed(1));
 }
 
+function lumRel(r, g, b) {
+	const f = (v) => {
+		const s = v / 255;
+		return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+	};
+	return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+
+async function medirContrastePixel(page, seletor) {
+	const info = await page.evaluate((sel) => {
+		const el = document.querySelector(sel);
+		if (!el) return null;
+		const rng = document.createRange();
+		rng.selectNodeContents(el);
+		const r = rng.getBoundingClientRect();
+		const cs = getComputedStyle(el);
+		return { x: r.left, y: r.top, w: r.width, h: r.height, texto: el.textContent?.trim() ?? '', color: cs.color };
+	}, seletor);
+	if (!info || info.w < 2 || info.h < 2) return { ok: false, seletor, erro: 'elemento-invisivel' };
+	const buf = await page.screenshot();
+	const { data, info: img } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+	const x0 = Math.max(0, Math.floor(info.x));
+	const y0 = Math.max(0, Math.floor(info.y));
+	const x1 = Math.min(img.width, Math.ceil(info.x + info.w));
+	const y1 = Math.min(img.height, Math.ceil(info.y + info.h));
+	const lums = [];
+	for (let y = y0; y < y1; y++) {
+		for (let x = x0; x < x1; x++) {
+			const idx = (y * img.width + x) * 4;
+			lums.push(lumRel(data[idx], data[idx + 1], data[idx + 2]));
+		}
+	}
+	lums.sort((a, b) => a - b);
+	const bgL = lums[Math.floor(lums.length * 0.95)];
+	const fgL = lums[Math.min(lums.length - 1, Math.max(0, Math.floor(lums.length * 0.01)))];
+	const contraste = Number(((Math.max(bgL, fgL) + 0.05) / (Math.min(bgL, fgL) + 0.05)).toFixed(2));
+	return { ok: contraste >= META_CONTRASTE_TEXTO, seletor, texto: info.texto, color: info.color, contraste };
+}
+
+async function medirImpressao(page) {
+	await page.emulateMedia({ media: 'print' });
+	await raf2(page);
+	const res = await page.evaluate(() => {
+		const main = document.getElementById('wr-conteudo');
+		const csM = main ? getComputedStyle(main) : null;
+		const rM = main?.getBoundingClientRect();
+		const h1 = main?.querySelector('h1');
+		const rH1 = h1?.getBoundingClientRect();
+		const palco = document.querySelector('[data-palco]');
+		const nav = document.querySelector('[data-quarto-nav]');
+		const btnSimp = document.querySelector('[data-btn-modo-simples]');
+		const btn3d = document.querySelector('[data-btn-ver-3d]');
+		const contato = main?.querySelector('a[data-porta-contato-link="1"]');
+		const rCont = contato?.getBoundingClientRect();
+		const obrasVis = Array.from(document.querySelectorAll('[data-quarto-obras="1"] a[data-obra-link]')).filter((a) => {
+			const r = a.getBoundingClientRect();
+			return r.width > 50 && r.height > 20;
+		}).length;
+		return {
+			quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+			mainFluxoNormal: Boolean(csM && csM.position !== 'fixed'),
+			mainClipNone: csM?.clipPath === 'none',
+			mainRect: rM ? { w: Math.round(rM.width), h: Math.round(rM.height) } : null,
+			h1Visivel: Boolean(rH1 && rH1.width > 50 && rH1.height > 20),
+			obrasVis,
+			contatoVisivel: Boolean(rCont && rCont.width > 40 && rCont.height > 20),
+			palcoOculto: !palco || getComputedStyle(palco).display === 'none',
+			navOculto: !nav || getComputedStyle(nav).display === 'none',
+			btnSimplesOculto: !btnSimp || getComputedStyle(btnSimp).display === 'none',
+			btn3dOculto: !btn3d || getComputedStyle(btn3d).display === 'none',
+			overflowOk: getComputedStyle(document.documentElement).overflowY !== 'hidden' && getComputedStyle(document.body).overflowY !== 'hidden',
+		};
+	});
+	res.ok =
+		res.quartoAtivo &&
+		res.mainFluxoNormal &&
+		res.mainClipNone &&
+		(res.mainRect?.w ?? 0) > 200 &&
+		(res.mainRect?.h ?? 0) > 200 &&
+		res.h1Visivel &&
+		res.obrasVis === 4 &&
+		res.contatoVisivel &&
+		res.palcoOculto &&
+		res.navOculto &&
+		res.btnSimplesOculto &&
+		res.btn3dOculto &&
+		res.overflowOk;
+	return res;
+}
+
 async function raf2(page) {
 	await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
@@ -378,7 +469,6 @@ async function rodarBateriaControle(browser, distAlvo, tag) {
 	const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 	const page = await ctx.newPage();
 	try {
-		// 1. No Quarto 3D, existe botão "Versão simples"?
 		await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
 		await aguardarQuartoPronto(page, true);
 		const noQuarto = await page.evaluate(() => ({
@@ -386,7 +476,6 @@ async function rodarBateriaControle(browser, distAlvo, tag) {
 			temBtnVer3d: Boolean(document.querySelector('[data-btn-ver-3d]')),
 		}));
 
-		// 2. Alteração ao vivo de prefers-reduced-motion pausa/atualiza em tempo real?
 		const antesRed = await page.evaluate(() => ({
 			q: window.__wrQuarto?.obterEstado()?.movimentoReduzido ?? null,
 			n: window.__wrNavegacao?.obterEstado()?.movimentoReduzido ?? null,
@@ -401,7 +490,6 @@ async function rodarBateriaControle(browser, distAlvo, tag) {
 		}));
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-		// 3. ?simples=1 entra direto na versão simples (sem quarto-ativo / splash)?
 		await page.goto(`${URL_BASE}/?simples=1`, { waitUntil: 'load' });
 		await dormir(350);
 		const simplesUrl = await page.evaluate(() => ({
@@ -411,7 +499,6 @@ async function rodarBateriaControle(browser, distAlvo, tag) {
 			temBtnVer3d: Boolean(document.querySelector('[data-btn-ver-3d]')),
 		}));
 
-		// 4. ?splash=falha exibe aviso claro sem WebGL e oculta/desabilita Ver em 3D?
 		await page.goto(`${URL_BASE}/?splash=falha`, { waitUntil: 'load' });
 		await dormir(500);
 		const falha = await page.evaluate(() => ({
@@ -450,7 +537,7 @@ function anexarConsole(page, tag, ignorar404 = false) {
 	page.on('console', (msg) => {
 		const txt = msg.text();
 		if (msg.type() === 'error') {
-			if (ignorar404 && txt.includes('status of 404')) return;
+			if (ignorar404 && (txt.includes('status of 404') || txt.includes('ERR_FAILED'))) return;
 			consoleErros.push(`[${tag}] ${txt}`);
 		} else if (msg.type() === 'warning' && /webgl|shader|gl_/i.test(txt)) {
 			consoleAvisosWebgl.push(`[${tag}] ${txt}`);
@@ -490,7 +577,7 @@ timerGlobal.unref?.();
 const resultados = {};
 
 try {
-	console.log(`[Q8 rodada ${rodada}] 1/7 RAM + astro check + astro build + bytes vs ${REF_BASE_COMMIT}...`);
+	console.log(`[Q8 rodada ${rodada}] 1/9 RAM + astro check + astro build + bytes vs ${REF_BASE_COMMIT}...`);
 	await aguardarRamLivre('build');
 	const checkRes = rodarComando('npx', ['astro', 'check']);
 	const buildRes = checkRes.ok ? rodarComando('npx', ['astro', 'build']) : { ok: false, stdout: '', stderr: 'Ignorado' };
@@ -505,7 +592,7 @@ try {
 	const deltaCriticoTransitivoGz = bytesAtual.homeCriticoTransitivoGz - bytesBase.homeCriticoTransitivoGz;
 	const deltaTotal3dGz = bytesAtual.totalHome3dGz - bytesBase.totalHome3dGz;
 	console.log(
-		`  check & build OK · vs ${REF_BASE_COMMIT}: critico=${deltaCriticoGz >= 0 ? '+' : ''}${deltaCriticoGz} B (transitivo ${deltaCriticoTransitivoGz >= 0 ? '+' : ''}${deltaCriticoTransitivoGz} B), total3d=${deltaTotal3dGz >= 0 ? '+' : ''}${deltaTotal3dGz} B (teto ${TETO_BYTES_GZ} B, alvo ${ALVO_BYTES_GZ} B)`,
+		`  check & build OK · vs ${REF_BASE_COMMIT}: critico=${deltaCriticoGz >= 0 ? '+' : ''}${deltaCriticoGz} B (transitivo ${deltaCriticoTransitivoGz >= 0 ? '+' : ''}${deltaCriticoTransitivoGz} B), total3d=${deltaTotal3dGz >= 0 ? '+' : ''}${deltaTotal3dGz} B (teto ${TETO_BYTES_GZ} B)`,
 	);
 
 	await aguardarRamLivre('chrome');
@@ -519,7 +606,7 @@ try {
 	// =========================================================================
 	// 2. CONTROLE NA BASE 4ea7185: DEVE REPROVAR EM CADA CASO NOVO
 	// =========================================================================
-	console.log(`[Q8 rodada ${rodada}] 2/7 Controle na base ${REF_BASE_COMMIT} (deve reprovar)...`);
+	console.log(`[Q8 rodada ${rodada}] 2/9 Controle na base ${REF_BASE_COMMIT} (deve reprovar)...`);
 	srv.definirDist(distBase);
 	const ctrl = await rodarBateriaControle(browser, distBase, REF_BASE_COMMIT);
 	resultados.controleBase = {
@@ -535,7 +622,6 @@ try {
 			path.join(outDocsDir, `controle-${REF_BASE_COMMIT}.json`),
 			JSON.stringify({ data: new Date().toISOString(), base: REF_BASE_COMMIT, controle: ctrl }, null, 2),
 		);
-		console.log(`  [somente-controle] salvo em docs/gauntlet/q8/rodada-${rodada}/controle-${REF_BASE_COMMIT}.json`);
 		process.exit(ctrl.reprovouTodosCasosNovos ? 0 : 1);
 	}
 	srv.definirDist(DIST_DIR);
@@ -543,9 +629,8 @@ try {
 	// =========================================================================
 	// 3. SEM JS E SEM WEBGL (?splash=falha + WebGL bloqueado)
 	// =========================================================================
-	console.log(`[Q8 rodada ${rodada}] 3/7 Sem JS e sem WebGL (bloqueado e ?splash=falha)...`);
+	console.log(`[Q8 rodada ${rodada}] 3/9 Sem JS e sem WebGL (bloqueado e ?splash=falha)...`);
 	{
-		// 3a. Sem JS (1440x900 e 390x844)
 		const semJsDetalhes = {};
 		for (const vp of [VIEWPORTS_6[0], VIEWPORTS_6[2]]) {
 			const ctx = await browser.newContext({
@@ -563,7 +648,6 @@ try {
 				const ordemOk =
 					st.linksObras.length === 4 &&
 					OBRAS_ESPERADAS.every((e, i) => st.linksObras[i].id === e.id && st.linksObras[i].href === e.url);
-				// Navegar para Obra, Contato e 404 sem JS
 				await page.click('[data-quarto-obras="1"] a[data-obra-link="tracefarm"]');
 				const obraPath = new URL(page.url()).pathname;
 				await page.click('main a[data-voltar-quarto="1"]');
@@ -609,7 +693,6 @@ try {
 			}
 		}
 
-		// 3b. WebGL bloqueado
 		let semWebglRes;
 		{
 			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -658,7 +741,6 @@ try {
 			}
 		}
 
-		// 3c. ?splash=falha
 		let splashFalhaRes;
 		{
 			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -674,13 +756,7 @@ try {
 				await dormir(350);
 				const st = await medirEstadoSimples(page);
 				splashFalhaRes = {
-					ok:
-						!st.quartoAtivo &&
-						st.mainVisivel &&
-						st.rolavel &&
-						st.headerSolido &&
-						!st.btnVer3dVisivel &&
-						st.avisoSemWebglVisivel,
+					ok: !st.quartoAtivo && st.mainVisivel && st.rolavel && st.headerSolido && !st.btnVer3dVisivel && st.avisoSemWebglVisivel,
 					st,
 				};
 			} finally {
@@ -700,11 +776,10 @@ try {
 	}
 
 	// =========================================================================
-	// 4. ALTERNÂNCIA, CONTEXTO WEBGL, ROTAS, RECARREGAR, 404, /contato/, TRAVA E ESC
+	// 4. ALTERNÂNCIA (10x), CONTEXTO WEBGL, ROTAS, ?simples SEM FANTASMA, PERDA PERMANENTE E REDE
 	// =========================================================================
-	console.log(`[Q8 rodada ${rodada}] 4/7 Alternância simples ↔ 3D, WebGL (ctxId=1), rotas, reload, 404, /contato/ e Esc...`);
+	console.log(`[Q8 rodada ${rodada}] 4/9 Alternância (10x), WebGL (ctxId=1), perda permanente, ?simples e retentativa de rede...`);
 	{
-		// 4a. Fluxo completo a partir do Quarto 3D
 		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const page = await ctx.newPage();
 		anexarConsole(page, 'alternancia', true);
@@ -719,8 +794,7 @@ try {
 				quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
 			}));
 
-			// Clicar "Versão simples" -> pausa palco (0 desenhos em 1,5 s), revela header sólido e <main>
-			await page.click('[data-btn-modo-simples="canto"]');
+			await page.click('[data-btn-modo-simples]');
 			await raf2(page);
 			const qAntesPausa = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
 			await dormir(1500);
@@ -731,7 +805,6 @@ try {
 			const stSimples = await medirEstadoSimples(page);
 			const desenhosEmPausa = (aposSimples.palco?.quadrosDesenhados ?? -1) - qAntesPausa;
 
-			// Navegar para /obras/tracefarm/ -> voltar (Back) -> mantém versão simples
 			await page.click('[data-quarto-obras="1"] a[data-obra-link="tracefarm"]');
 			await aguardarRotaPronta(page, '/obras/tracefarm/');
 			const naObra = await page.evaluate(() => ({
@@ -743,7 +816,6 @@ try {
 			await aguardarRotaPronta(page, '/');
 			const voltaObra = await medirEstadoSimples(page);
 
-			// Navegar para /contato/ -> Esc volta um nível mantendo versão simples
 			await page.click('main a[data-porta-contato-link="1"]');
 			await aguardarRotaPronta(page, '/contato/');
 			const noContato = await page.evaluate(() => location.pathname === '/contato/' && document.querySelector('main h1')?.textContent?.trim() === 'Contato');
@@ -751,15 +823,13 @@ try {
 			await aguardarRotaPronta(page, '/');
 			const voltaContato = await medirEstadoSimples(page);
 
-			// Navegar para 404 -> Esc volta um nível mantendo versão simples
-			await page.evaluate(() => window.__wrRotas?.navegarPara('/inexistente-q8-r1/'));
-			await aguardarRotaPronta(page, '/inexistente-q8-r1/');
+			await page.evaluate(() => window.__wrRotas?.navegarPara('/inexistente-q8-r2/'));
+			await aguardarRotaPronta(page, '/inexistente-q8-r2/');
 			const na404 = await page.evaluate(() => document.querySelector('main')?.dataset.wrPagina === '404');
 			await page.keyboard.press('Escape');
 			await aguardarRotaPronta(page, '/');
 			const volta404 = await medirEstadoSimples(page);
 
-			// Trava de Passagem + Esc de um nível com menu aberto na versão simples
 			await page.click('[data-menu-obras-gatilho]');
 			await raf2(page);
 			await page.keyboard.press('Escape');
@@ -770,7 +840,7 @@ try {
 					location.pathname === '/' &&
 					!document.documentElement.classList.contains('quarto-ativo'),
 			);
-			// Clique duplo rápido em Obras diferentes na versão simples termina na última sem travar
+
 			await page.evaluate(() => {
 				window.__wrRotas?.navegarPara('/obras/clipes/');
 				setTimeout(() => window.__wrRotas?.navegarPara('/obras/setac2/'), 40);
@@ -780,9 +850,20 @@ try {
 			await page.keyboard.press('Escape');
 			await aguardarRotaPronta(page, '/');
 
-			// Clicar "Ver em 3D" -> retoma MESMO WebGL (contextoId=1, 0 splashes extras, 0 perdas)
-			await page.click('[data-btn-ver-3d]');
-			await aguardarQuartoPronto(page, true);
+			// 10 alternâncias consecutivas 3D <-> simples mantendo 1 contexto WebGL, 0 perdas e 0 splashes extras
+			let dezAlternanciasOk = true;
+			for (let i = 0; i < 10; i++) {
+				await page.click('[data-btn-ver-3d]');
+				await aguardarQuartoPronto(page, true);
+				if (i < 9) {
+					await page.click('[data-btn-modo-simples]');
+					await raf2(page);
+					const paus = await page.evaluate(
+						() => !document.documentElement.classList.contains('quarto-ativo') && window.__wrRotas?.obterEstatisticasPalco()?.pausado === true,
+					);
+					if (!paus) dezAlternanciasOk = false;
+				}
+			}
 			const aposVolta3d = await page.evaluate(() => ({
 				quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
 				sessao: sessionStorage.getItem('wr_modo_simples'),
@@ -791,8 +872,7 @@ try {
 				navAtiva: document.querySelector('[data-quarto-nav]')?.dataset.navAtiva === '1',
 			}));
 
-			// Ativar simples de novo e RECARREGAR -> permanece em versão simples sem splash!
-			await page.click('[data-btn-modo-simples="canto"]');
+			await page.click('[data-btn-modo-simples]');
 			await raf2(page);
 			await page.reload({ waitUntil: 'load' });
 			await dormir(400);
@@ -820,6 +900,7 @@ try {
 					!volta404.quartoAtivo &&
 					escMenuSimplesOk &&
 					duploCliqueOk &&
+					dezAlternanciasOk &&
 					aposVolta3d.quartoAtivo &&
 					aposVolta3d.sessao === null &&
 					aposVolta3d.palco?.contextoId === 1 &&
@@ -833,6 +914,7 @@ try {
 					splashAposReload === 0,
 				inicio,
 				desenhosEmPausa,
+				dezAlternanciasOk,
 				aposSimples,
 				naObra,
 				noContato,
@@ -851,7 +933,7 @@ try {
 			await ctx.close();
 		}
 
-		// 4b. Entrada direta com ?simples=1 -> 0 splashes -> clicar "Ver em 3D" -> monta em pose final sem splash (ctxId=1)
+		// 4b. ?simples=1 -> "Ver em 3D" sem splash, sem troca fantasma de main, preservando #wr-anuncio
 		const ctxDir = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const pDir = await ctxDir.newPage();
 		anexarConsole(pDir, 'simples-url-direta');
@@ -861,19 +943,27 @@ try {
 			await pDir.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
 			await dormir(350);
 			const antes = await medirEstadoSimples(pDir);
-			const palcoAntes = await pDir.evaluate(() => ({
-				palco: window.__wrRotas?.obterEstatisticasPalco(),
-				splashExec: window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? 0,
-			}));
+			const palcoAntes = await pDir.evaluate(() => {
+				window.__wrMainRef = document.getElementById('wr-conteudo');
+				return {
+					palco: window.__wrRotas?.obterEstatisticasPalco(),
+					splashExec: window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? 0,
+					navIni: window.__wrRotas?.obterTelemetria()?.navegacoesIniciadas ?? 0,
+				};
+			});
 			await pDir.click('[data-btn-ver-3d]');
 			await aguardarQuartoPronto(pDir, true);
-			const depois = await pDir.evaluate(() => ({
+			await dormir(200);
+			const depois = await pDir.evaluate((navAnt) => ({
 				quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
 				palco: window.__wrRotas?.obterEstatisticasPalco(),
 				splashExec: window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? 0,
 				navAtiva: document.querySelector('[data-quarto-nav]')?.dataset.navAtiva === '1',
 				search: location.search,
-			}));
+				mesmoMain: document.getElementById('wr-conteudo') === window.__wrMainRef,
+				anuncio: document.getElementById('wr-anuncio')?.textContent?.trim() ?? '',
+				navDelta: (window.__wrRotas?.obterTelemetria()?.navegacoesIniciadas ?? 0) - navAnt,
+			}), palcoAntes.navIni);
 			urlDireta = {
 				ok:
 					!antes.quartoAtivo &&
@@ -885,7 +975,11 @@ try {
 					depois.palco?.contextoId === 1 &&
 					depois.palco?.perdasContexto === 0 &&
 					depois.splashExec === 0 &&
-					depois.navAtiva,
+					depois.navAtiva &&
+					depois.search === '' &&
+					depois.mesmoMain &&
+					depois.anuncio === 'Quarto em 3D ativado.' &&
+					depois.navDelta === 0,
 				antes: { quartoAtivo: antes.quartoAtivo, mainVisivel: antes.mainVisivel, btnVer3dVisivel: antes.btnVer3dVisivel },
 				palcoAntes,
 				depois,
@@ -923,23 +1017,119 @@ try {
 			await ctxCont.close();
 		}
 
+		// 4d. WebGL perdido de vez (isContextLost) + falha de rede ao baixar modo-quarto com retentativa
+		let contextoPerdidoRes;
+		{
+			const ctxLost = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pLost = await ctxLost.newPage();
+			anexarConsole(pLost, 'contexto-perdido');
+			try {
+				await pLost.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(pLost, true);
+				await pLost.click('[data-btn-modo-simples]');
+				await raf2(pLost);
+				await pLost.evaluate(() => {
+					const gl = document.querySelector('[data-palco]')?.getContext('webgl2');
+					gl?.getExtension('WEBGL_lose_context')?.loseContext();
+				});
+				await dormir(200);
+				const est = await pLost.evaluate(() => {
+					const btn = document.querySelector('[data-btn-ver-3d]');
+					const aviso = document.querySelector('[data-aviso-sem-webgl]');
+					const gl = document.querySelector('[data-palco]')?.getContext('webgl2');
+					return {
+						isContextLost: Boolean(gl?.isContextLost()),
+						btnHidden: Boolean(btn?.hasAttribute('hidden')),
+						btnDisabled: Boolean(btn?.hasAttribute('disabled')),
+						avisoVisivel: Boolean(aviso && !aviso.hasAttribute('hidden')),
+						quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+					};
+				});
+				contextoPerdidoRes = {
+					ok: est.isContextLost && est.btnHidden && est.btnDisabled && est.avisoVisivel && !est.quartoAtivo,
+					est,
+				};
+			} finally {
+				await ctxLost.close();
+			}
+		}
+
+		let falhaRedeRetryRes;
+		{
+			const ctxNet = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pNet = await ctxNet.newPage();
+			anexarConsole(pNet, 'falha-rede-modo-quarto', true);
+			try {
+				let tent = 0;
+				await pNet.route('**/_astro/modo-quarto*.js', async (route) => {
+					tent += 1;
+					if (tent === 1) return route.abort('failed');
+					await route.continue();
+				});
+				await pNet.goto(`${URL_BASE}/?simples=1`, { waitUntil: 'load' });
+				await pNet.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
+				await dormir(250);
+				await pNet.click('[data-btn-ver-3d]');
+				await pNet.waitForFunction(() => !document.querySelector('[data-btn-ver-3d]')?.hasAttribute('aria-busy'), undefined, { timeout: 8000 });
+				await dormir(150);
+				const aposFalha = await pNet.evaluate(() => {
+					const btn = document.querySelector('[data-btn-ver-3d]');
+					const aviso = document.querySelector('[data-aviso-sem-webgl]');
+					return {
+						wrSemWebgl: document.documentElement.dataset.wrSemWebgl ?? null,
+						btnHidden: Boolean(btn?.hasAttribute('hidden')),
+						btnDisabled: Boolean(btn?.hasAttribute('disabled')),
+						avisoVisivel: Boolean(aviso && !aviso.hasAttribute('hidden')),
+						avisoTexto: aviso?.textContent?.trim() ?? '',
+					};
+				});
+				await pNet.click('[data-btn-ver-3d]');
+				await aguardarQuartoPronto(pNet, true);
+				const aposRetry = await pNet.evaluate(() => ({
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+					ctxId: window.__wrRotas?.obterEstatisticasPalco()?.contextoId ?? 0,
+				}));
+				const msgPropria =
+					aposFalha.avisoVisivel &&
+					/rede|carregar|tent/i.test(aposFalha.avisoTexto) &&
+					!/indisponível neste navegador/i.test(aposFalha.avisoTexto);
+				falhaRedeRetryRes = {
+					ok:
+						tent >= 2 &&
+						aposFalha.wrSemWebgl !== '1' &&
+						!aposFalha.btnHidden &&
+						!aposFalha.btnDisabled &&
+						msgPropria &&
+						aposRetry.quartoAtivo &&
+						aposRetry.ctxId === 1,
+					tent,
+					aposFalha,
+					msgPropria,
+					aposRetry,
+				};
+			} finally {
+				await ctxNet.close();
+			}
+		}
+
 		resultados.alternanciaEContexto = {
-			ok: fluxoPrincipal.ok && urlDireta.ok && diretoContatoSimples.ok,
+			ok: fluxoPrincipal.ok && urlDireta.ok && diretoContatoSimples.ok && contextoPerdidoRes.ok && falhaRedeRetryRes.ok,
 			fluxoPrincipal,
 			urlDireta,
 			diretoContatoSimples,
+			contextoPerdidoRes,
+			falhaRedeRetryRes,
 		};
 		console.log(
-			`  alternância: ${resultados.alternanciaEContexto.ok ? 'PASS' : 'FAIL'} · pausaDraws=${fluxoPrincipal.desenhosEmPausa} · voltaCtxId=${fluxoPrincipal.aposVolta3d.palco?.contextoId} · perdas=${fluxoPrincipal.aposVolta3d.palco?.perdasContexto} · splashes=${fluxoPrincipal.aposVolta3d.splashExec} · urlDireta=${urlDireta.ok} · contatoDireto=${diretoContatoSimples.ok}`,
+			`  alternância (10x) + perda + rede: ${resultados.alternanciaEContexto.ok ? 'PASS' : 'FAIL'} · pausaDraws=${fluxoPrincipal.desenhosEmPausa} · 10x=${fluxoPrincipal.dezAlternanciasOk} · ctxId=${fluxoPrincipal.aposVolta3d.palco?.contextoId} · replaceLimpo=${urlDireta.ok} · ctxPerdido=${contextoPerdidoRes.ok} · redeRetry=${falhaRedeRetryRes.ok}`,
 		);
 	}
 
 	// =========================================================================
-	// 5. MOVIMENTO REDUZIDO (CHEGADA <=300ms, PASSAGEM <=200ms, 0,00% MINI-MUNDOS EM 2s, LIVE TOGGLE)
+	// 5. MOVIMENTO REDUZIDO (INICIAL + AO VIVO SEM RECRIAR NAV + SIMPLES/EXPOSIÇÃO)
 	// =========================================================================
-	console.log(`[Q8 rodada ${rodada}] 5/7 Movimento reduzido (chegada <=300ms, Passagem <=200ms, 0,00% em 2s e troca ao vivo)...`);
+	console.log(`[Q8 rodada ${rodada}] 5/9 Movimento reduzido (inicial, olhar/arrasto/foco/celular, simples->3D, exposição->3D)...`);
 	{
-		// 5a. Carga inicial com reducedMotion: 'reduce'
 		const ctxRed = await browser.newContext({
 			viewport: { width: 1440, height: 900 },
 			deviceScaleFactor: 1,
@@ -967,7 +1157,6 @@ try {
 		let reduzidoInicial;
 		try {
 			await pRed.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
-			// Mede a duração real do esmaecimento de chegada (do início do fade do overlay até sua remoção)
 			await pRed.waitForFunction(
 				() =>
 					!document.querySelector('[data-splash-overlay]') &&
@@ -979,7 +1168,7 @@ try {
 			await dormir(100);
 			const estadoChegada = await pRed.evaluate(() => {
 				const q = window.__wrQuarto?.obterEstado();
-				const btn = document.querySelector('[data-btn-modo-simples="canto"]');
+				const btn = document.querySelector('[data-btn-modo-simples]');
 				const cs = btn ? getComputedStyle(btn) : null;
 				const r = btn?.getBoundingClientRect();
 				const fd = window.__wrQ8Fade ?? { inicio: null, fim: null };
@@ -998,7 +1187,6 @@ try {
 					? Number((estadoChegada.fadeFimMs - estadoChegada.fadeInicioMs).toFixed(1))
 					: 9999;
 
-			// 2 s de observação dos Mini-mundos: 0,00% de mudança e 0 desenhos
 			const q0 = await pRed.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? 0);
 			const bufA = await pRed.screenshot();
 			await dormir(2000);
@@ -1009,7 +1197,6 @@ try {
 			const diffPx2s = pixelmatch(rawA.data, rawB.data, null, rawA.info.width, rawA.info.height, { threshold: 0.01 });
 			const pctDiff2s = Number(((diffPx2s / (rawA.info.width * rawA.info.height)) * 100).toFixed(4));
 
-			// Passagem ida e volta <= 200 ms (usando obra já pré-buscada para medir a Passagem sem ruído de rede)
 			await pRed.evaluate(() => window.__wrRotas?.prebuscarObra('tracefarm'));
 			await dormir(150);
 			const tIda0 = Date.now();
@@ -1046,100 +1233,202 @@ try {
 			await ctxRed.close();
 		}
 
-		// 5b. Alternância AO VIVO via emulateMedia
-		const ctxLive = await browser.newContext({
-			viewport: { width: 1440, height: 900 },
-			deviceScaleFactor: 1,
-			reducedMotion: 'no-preference',
-		});
-		const pLive = await ctxLive.newPage();
-		anexarConsole(pLive, 'reduzido-live');
+		// 5b. Alternância ao vivo no Quarto ativo (yaw, arrasto em curso, foco teclado), celular, simples->3D e exposição->3D
 		let reduzidoAoVivo;
-		try {
-			await pLive.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
-			await aguardarQuartoPronto(pLive, true);
-			const antes = await pLive.evaluate(() => ({
-				q: window.__wrQuarto?.obterEstado()?.movimentoReduzido ?? null,
-				n: window.__wrNavegacao?.obterEstado()?.movimentoReduzido ?? null,
-				attr: document.documentElement.dataset.wrMovimentoReduzido ?? null,
-			}));
+		{
+			const ctxLive = await browser.newContext({
+				viewport: { width: 1440, height: 900 },
+				deviceScaleFactor: 1,
+				reducedMotion: 'no-preference',
+			});
+			const pLive = await ctxLive.newPage();
+			anexarConsole(pLive, 'reduzido-live');
+			try {
+				await pLive.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(pLive, true);
+				const antes = await pLive.evaluate(() => ({
+					q: window.__wrQuarto?.obterEstado()?.movimentoReduzido ?? null,
+					n: window.__wrNavegacao?.obterEstado()?.movimentoReduzido ?? null,
+					attr: document.documentElement.dataset.wrMovimentoReduzido ?? null,
+				}));
 
-			// Liga movimento reduzido ao vivo -> pausa na hora
-			await pLive.emulateMedia({ reducedMotion: 'reduce' });
-			await dormir(100);
-			const ligado = await pLive.evaluate(() => ({
-				q: window.__wrQuarto?.obterEstado()?.movimentoReduzido ?? null,
-				n: window.__wrNavegacao?.obterEstado()?.movimentoReduzido ?? null,
-				attr: document.documentElement.dataset.wrMovimentoReduzido ?? null,
-			}));
+				// Arrasta para girar o olhar + foca Obra no teclado
+				await pLive.mouse.move(720, 450);
+				await pLive.mouse.down();
+				await pLive.mouse.move(500, 440, { steps: 10 });
+				await pLive.mouse.up();
+				await pLive.waitForFunction(() => !window.__wrNavegacao?.obterEstado()?.emMovimento, undefined, { timeout: 3000 });
+				const yawAntes = await pLive.evaluate(() => window.__wrNavegacao?.obterEstado()?.yawGraus ?? 0);
+				await pLive.evaluate(() => document.querySelector('[data-quarto-obras] a[data-obra-link="tracefarm"]')?.focus());
 
-			// Aproximar obra agora deve usar esmaecimento rápido (<= 450 ms, sem viagem de ~1 s)
-			const tAprox0 = Date.now();
-			await pLive.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', false));
-			await pLive.waitForFunction(
-				() => {
+				await pLive.emulateMedia({ reducedMotion: 'reduce' });
+				await dormir(100);
+				const ligado = await pLive.evaluate(() => ({
+					q: window.__wrQuarto?.obterEstado()?.movimentoReduzido ?? null,
+					n: window.__wrNavegacao?.obterEstado()?.movimentoReduzido ?? null,
+					attr: document.documentElement.dataset.wrMovimentoReduzido ?? null,
+					yaw: window.__wrNavegacao?.obterEstado()?.yawGraus ?? 0,
+					foco: document.activeElement?.getAttribute('data-obra-link') ?? null,
+				}));
+
+				// Arrasto em curso durante troca ao vivo
+				await pLive.emulateMedia({ reducedMotion: 'no-preference' });
+				await dormir(80);
+				await pLive.mouse.move(720, 450);
+				await pLive.mouse.down();
+				await pLive.mouse.move(620, 450, { steps: 6 });
+				await dormir(80);
+				const yawMeio = await pLive.evaluate(() => window.__wrNavegacao?.obterEstado()?.yawGraus ?? 0);
+				await pLive.emulateMedia({ reducedMotion: 'reduce' });
+				await pLive.mouse.move(540, 450, { steps: 6 });
+				await pLive.mouse.up();
+				await pLive.waitForFunction(() => !window.__wrNavegacao?.obterEstado()?.emMovimento, undefined, { timeout: 3000 });
+				const yawPosArrasto = await pLive.evaluate(() => window.__wrNavegacao?.obterEstado()?.yawGraus ?? 0);
+
+				// Aproximar Obra agora usa fade (<= 450 ms)
+				const tAprox0 = Date.now();
+				await pLive.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', false));
+				await pLive.waitForFunction(
+					() => {
+						const st = window.__wrNavegacao?.obterEstado();
+						return st && st.nivel === 'obra' && st.obraAtual === 'tracefarm' && !st.emViagem;
+					},
+					undefined,
+					{ timeout: 3000 },
+				);
+				const durAproxRedMs = Date.now() - tAprox0;
+
+				const b0 = await pLive.screenshot();
+				await dormir(2000);
+				const b1 = await pLive.screenshot();
+				const r0 = await decodificarRawRgba(b0);
+				const r1 = await decodificarRawRgba(b1);
+				const diffLivePx = pixelmatch(r0.data, r1.data, null, r0.info.width, r0.info.height, { threshold: 0.01 });
+
+				// Desliga -> liga na versão simples -> volta ao 3D -> fade <= 450 ms
+				await pLive.emulateMedia({ reducedMotion: 'no-preference' });
+				await dormir(80);
+				const desligado = await pLive.evaluate(() => ({
+					q: window.__wrQuarto?.obterEstado()?.movimentoReduzido ?? null,
+					n: window.__wrNavegacao?.obterEstado()?.movimentoReduzido ?? null,
+					attr: document.documentElement.dataset.wrMovimentoReduzido ?? null,
+				}));
+				await pLive.click('[data-btn-modo-simples]');
+				await raf2(pLive);
+				await pLive.emulateMedia({ reducedMotion: 'reduce' });
+				await dormir(80);
+				await pLive.click('[data-btn-ver-3d]');
+				await aguardarQuartoPronto(pLive, true);
+				const tSimp0 = Date.now();
+				await pLive.evaluate(() => window.__wrNavegacao?.aproximarObra('pde', false));
+				await pLive.waitForFunction(() => {
 					const st = window.__wrNavegacao?.obterEstado();
-					return st && st.nivel === 'obra' && st.obraAtual === 'tracefarm' && !st.emViagem;
-				},
-				undefined,
-				{ timeout: 3000 },
-			);
-			const durAproxRedMs = Date.now() - tAprox0;
+					return st && st.nivel === 'obra' && st.obraAtual === 'pde' && !st.emViagem;
+				}, undefined, { timeout: 3000 });
+				const durSimples3dMs = Date.now() - tSimp0;
+				const navRedSimples = await pLive.evaluate(() => window.__wrNavegacao?.obterEstado()?.movimentoReduzido ?? false);
 
-			// 2 s após ligar reduzido ao vivo: 0,00% diff
-			const b0 = await pLive.screenshot();
-			await dormir(2000);
-			const b1 = await pLive.screenshot();
-			const r0 = await decodificarRawRgba(b0);
-			const r1 = await decodificarRawRgba(b1);
-			const diffLivePx = pixelmatch(r0.data, r1.data, null, r0.info.width, r0.info.height, { threshold: 0.01 });
+				// Desliga -> vai à Exposição -> liga lá -> volta ao 3D -> fade <= 450 ms
+				await pLive.emulateMedia({ reducedMotion: 'no-preference' });
+				await dormir(80);
+				await pLive.evaluate(() => window.__wrRotas?.entrarNaObra('tracefarm'));
+				await aguardarRotaPronta(pLive, '/obras/tracefarm/');
+				await pLive.emulateMedia({ reducedMotion: 'reduce' });
+				await dormir(80);
+				await pLive.goBack();
+				await aguardarRotaPronta(pLive, '/');
+				await aguardarQuartoPronto(pLive, true);
+				const tExp0 = Date.now();
+				await pLive.evaluate(() => window.__wrNavegacao?.aproximarObra('clipes', false));
+				await pLive.waitForFunction(() => {
+					const st = window.__wrNavegacao?.obterEstado();
+					return st && st.nivel === 'obra' && st.obraAtual === 'clipes' && !st.emViagem;
+				}, undefined, { timeout: 3000 });
+				const durExp3dMs = Date.now() - tExp0;
+				const navRedExp = await pLive.evaluate(() => window.__wrNavegacao?.obterEstado()?.movimentoReduzido ?? false);
 
-			// Desliga movimento reduzido ao vivo -> volta para false
-			await pLive.emulateMedia({ reducedMotion: 'no-preference' });
-			await dormir(100);
-			const desligado = await pLive.evaluate(() => ({
-				q: window.__wrQuarto?.obterEstado()?.movimentoReduzido ?? null,
-				n: window.__wrNavegacao?.obterEstado()?.movimentoReduzido ?? null,
-				attr: document.documentElement.dataset.wrMovimentoReduzido ?? null,
-			}));
+				reduzidoAoVivo = {
+					ok:
+						antes.q === false &&
+						antes.n === false &&
+						antes.attr === '0' &&
+						Math.abs(yawAntes) > 5 &&
+						Math.abs(ligado.yaw - yawAntes) < 0.5 &&
+						ligado.foco === 'tracefarm' &&
+						ligado.q === true &&
+						ligado.n === true &&
+						ligado.attr === '1' &&
+						Math.abs(yawPosArrasto) > Math.abs(yawMeio) - 0.5 &&
+						Math.sign(yawPosArrasto) === Math.sign(yawMeio) &&
+						durAproxRedMs <= 450 &&
+						diffLivePx === 0 &&
+						desligado.q === false &&
+						desligado.n === false &&
+						desligado.attr === '0' &&
+						navRedSimples === true &&
+						durSimples3dMs <= 450 &&
+						navRedExp === true &&
+						durExp3dMs <= 450,
+					yawAntes: Number(yawAntes.toFixed(2)),
+					ligado: { ...ligado, yaw: Number(ligado.yaw.toFixed(2)) },
+					yawMeio: Number(yawMeio.toFixed(2)),
+					yawPosArrasto: Number(yawPosArrasto.toFixed(2)),
+					durAproxRedMs,
+					diffLivePx,
+					desligado,
+					navRedSimples,
+					durSimples3dMs,
+					navRedExp,
+					durExp3dMs,
+				};
+			} finally {
+				await ctxLive.close();
+			}
+		}
 
-			reduzidoAoVivo = {
-				ok:
-					antes.q === false &&
-					antes.n === false &&
-					antes.attr === '0' &&
-					ligado.q === true &&
-					ligado.n === true &&
-					ligado.attr === '1' &&
-					durAproxRedMs <= 450 &&
-					diffLivePx === 0 &&
-					desligado.q === false &&
-					desligado.n === false &&
-					desligado.attr === '0',
-				antes,
-				ligado,
-				durAproxRedMs,
-				diffLivePx,
-				desligado,
-			};
-		} finally {
-			await ctxLive.close();
+		// 5c. Celular 390x844: alternar reducedMotion ao vivo preserva obraEnquadrada
+		let reduzidoCelular;
+		{
+			const ctxMob = await browser.newContext({
+				viewport: { width: 390, height: 844 },
+				deviceScaleFactor: 3,
+				isMobile: true,
+				hasTouch: true,
+				reducedMotion: 'no-preference',
+			});
+			const pMob = await ctxMob.newPage();
+			anexarConsole(pMob, 'reduzido-celular');
+			try {
+				await pMob.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(pMob, true);
+				await pMob.click('[data-nav-prox]');
+				await dormir(350);
+				const obraAntes = await pMob.evaluate(() => window.__wrNavegacao?.obterEstado()?.obraEnquadrada ?? null);
+				await pMob.emulateMedia({ reducedMotion: 'reduce' });
+				await dormir(120);
+				const obraDepois = await pMob.evaluate(() => window.__wrNavegacao?.obterEstado()?.obraEnquadrada ?? null);
+				const navRed = await pMob.evaluate(() => window.__wrNavegacao?.obterEstado()?.movimentoReduzido ?? false);
+				reduzidoCelular = { ok: obraAntes === 'clipes' && obraDepois === 'clipes' && navRed === true, obraAntes, obraDepois, navRed };
+			} finally {
+				await ctxMob.close();
+			}
 		}
 
 		resultados.movimentoReduzido = {
-			ok: reduzidoInicial.ok && reduzidoAoVivo.ok,
+			ok: reduzidoInicial.ok && reduzidoAoVivo.ok && reduzidoCelular.ok,
 			reduzidoInicial,
 			reduzidoAoVivo,
+			reduzidoCelular,
 		};
 		console.log(
-			`  movimento reduzido: ${resultados.movimentoReduzido.ok ? 'PASS' : 'FAIL'} · chegadaFade=${reduzidoInicial.durFadeChegadaMs}ms · passagem=${reduzidoInicial.durPassagemIdaMs}/${reduzidoInicial.durPassagemVoltaMs}ms · diff2s=${reduzidoInicial.pctDiff2s}% · live=${reduzidoAoVivo.ok} (aprox=${reduzidoAoVivo.durAproxRedMs}ms)`,
+			`  movimento reduzido: ${resultados.movimentoReduzido.ok ? 'PASS' : 'FAIL'} · chegadaFade=${reduzidoInicial.durFadeChegadaMs}ms · yaw=${reduzidoAoVivo.yawAntes}->${reduzidoAoVivo.ligado.yaw} · simp3d=${reduzidoAoVivo.durSimples3dMs}ms · exp3d=${reduzidoAoVivo.durExp3dMs}ms · mob=${reduzidoCelular.ok}`,
 		);
 	}
 
 	// =========================================================================
-	// 6. SEIS TAMANHOS (2 MODOS × 6 VIEWPORTS) + ACESSIBILIDADE + CAPTURAS
+	// 6. SEIS TAMANHOS (PONTO ÚNICO), TAB/ENTER (focoNoSimples), CONTRASTE PIXEL E IMPRESSÃO
 	// =========================================================================
-	console.log(`[Q8 rodada ${rodada}] 6/7 Seis tamanhos (3D + Versão simples), sobreposição 0%, alvos 44px, Tab/Enter e capturas...`);
+	console.log(`[Q8 rodada ${rodada}] 6/9 Seis tamanhos (ponto único), Tab/Enter, contraste pixel (>=4,5:1), @media print e capturas...`);
 	{
 		const porViewport = {};
 		for (const vp of VIEWPORTS_6) {
@@ -1154,102 +1443,84 @@ try {
 			try {
 				await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
 				await aguardarQuartoPronto(page, true);
-
-				// Captura modo 3D (chegada)
 				await page.screenshot({ path: path.join(outIdeiasDir, `quarto-${vp.id}.png`) });
 
-				const noCanto = vp.width >= 769;
-				const medirChegada3d = await page.evaluate((emCanto) => {
+				const medirChegada3d = await page.evaluate(() => {
 					const pick = (el) => {
 						if (!el) return null;
 						const r = el.getBoundingClientRect();
 						if (r.width === 0 && r.height === 0) return null;
 						return { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height };
 					};
-					const btnCanto = document.querySelector('[data-btn-modo-simples="canto"]');
-					const btnMenu = document.querySelector('[data-btn-modo-simples="menu"]');
-					const frase = document.querySelector('[data-frase-inicial]');
+					const btns = document.querySelectorAll('[data-btn-modo-simples]');
+					const btn = btns[0] ?? null;
+					const cs = btn ? getComputedStyle(btn) : null;
 					const barra = document.querySelector('[data-nav-barra-movel]');
+					const header = document.querySelector('header');
 					const vitrines = window.__wrVitrines?.medirChegada()?.obras ?? [];
 					const plaquetas = vitrines.map((o) => window.__wrPorta?.medirPecaEPlaqueta?.(o.id)?.bboxPlaqueta ?? null);
-					const csCanto = btnCanto ? getComputedStyle(btnCanto) : null;
 					return {
-						btnCantoVisivel: Boolean(btnCanto && csCanto && csCanto.display !== 'none' && pick(btnCanto)),
-						btnCantoRect: btnCanto && csCanto?.display !== 'none' ? pick(btnCanto) : null,
-						btnMenuExiste: Boolean(btnMenu),
-						fraseRect: frase ? pick(frase.querySelector('p') ?? frase) : null,
+						qtdBtns: btns.length,
+						btnVisivel: Boolean(btn && cs && cs.display !== 'none' && pick(btn)),
+						btnRect: btn && cs?.display !== 'none' ? pick(btn) : null,
+						headerRect: pick(header),
 						barraMovelRect: barra && !barra.hidden ? pick(barra) : null,
 						vitrines: vitrines.map((o) => ({ id: o.id, bbox: o.bboxTela })),
 						plaquetas,
 						overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
-						emCanto,
 					};
-				}, noCanto);
+				});
 
-				// Verifica sobreposição com TODAS as 4 Obras aproximadas + Voltar + barra móvel
 				let ov3dTotal = 0;
-				let btnAlvo = null;
-				if (noCanto) {
-					btnAlvo = medirChegada3d.btnCantoRect;
-					for (const v of medirChegada3d.vitrines) ov3dTotal += areaIntersecao(btnAlvo, v.bbox);
-					for (const p of medirChegada3d.plaquetas) ov3dTotal += areaIntersecao(btnAlvo, p);
-					ov3dTotal += areaIntersecao(btnAlvo, medirChegada3d.fraseRect);
-					ov3dTotal += areaIntersecao(btnAlvo, medirChegada3d.barraMovelRect);
-					for (const obraSpec of OBRAS_ESPERADAS) {
-						await page.evaluate((id) => window.__wrNavegacao?.aproximarObra(id, true), obraSpec.id);
-						await dormir(160);
-						await raf2(page);
-						const mAprox = await page.evaluate((id) => {
-							const pick = (el) => {
-								if (!el) return null;
-								const r = el.getBoundingClientRect();
-								if (r.width === 0 && r.height === 0) return null;
-								return { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height };
-							};
-							const btn = document.querySelector('[data-btn-modo-simples="canto"]');
-							const csB = btn ? getComputedStyle(btn) : null;
-							const voltar = document.querySelector('[data-nav-voltar]');
-							const barra = document.querySelector('[data-nav-barra-movel]');
-							const ob = window.__wrVitrines?.medirChegada()?.obras?.find((o) => o.id === id)?.bboxTela ?? null;
-							const pl = window.__wrPorta?.medirPecaEPlaqueta?.(id)?.bboxPlaqueta ?? null;
-							return {
-								btnRect: btn && csB?.display !== 'none' ? pick(btn) : null,
-								voltarRect: pick(voltar),
-								barraRect: barra && !barra.hidden ? pick(barra) : null,
-								obRect: ob,
-								plRect: pl,
-							};
-						}, obraSpec.id);
-						ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.voltarRect);
-						ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.barraRect);
-						ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.obRect);
-						ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.plRect);
-					}
-					await page.click('[data-btn-modo-simples="canto"]');
-				} else {
-					// Compacto / celular retrato / zoom 200% (<= 768px): botão no rodapé do Menu de Obras
-					await page.click('[data-menu-obras-gatilho]');
+				const btnAlvo = medirChegada3d.btnRect;
+				for (const v of medirChegada3d.vitrines) ov3dTotal += areaIntersecao(btnAlvo, v.bbox);
+				for (const p of medirChegada3d.plaquetas) ov3dTotal += areaIntersecao(btnAlvo, p);
+				ov3dTotal += areaIntersecao(btnAlvo, medirChegada3d.headerRect);
+				ov3dTotal += areaIntersecao(btnAlvo, medirChegada3d.barraMovelRect);
+
+				for (const obraSpec of OBRAS_ESPERADAS) {
+					await page.evaluate((id) => window.__wrNavegacao?.aproximarObra(id, true), obraSpec.id);
+					await dormir(160);
 					await raf2(page);
-					btnAlvo = await page.evaluate(() => {
-						const btn = document.querySelector('[data-btn-modo-simples="menu"]');
-						if (!btn) return null;
-						const cs = getComputedStyle(btn);
-						if (cs.display === 'none') return null;
-						const r = btn.getBoundingClientRect();
-						return { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height };
-					});
-					await page.click('[data-btn-modo-simples="menu"]');
+					const mAprox = await page.evaluate((id) => {
+						const pick = (el) => {
+							if (!el) return null;
+							const r = el.getBoundingClientRect();
+							if (r.width === 0 && r.height === 0) return null;
+							return { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height };
+						};
+						const btn = document.querySelector('[data-btn-modo-simples]');
+						const csB = btn ? getComputedStyle(btn) : null;
+						const voltar = document.querySelector('[data-nav-voltar]');
+						const barra = document.querySelector('[data-nav-barra-movel]');
+						const ob = window.__wrVitrines?.medirChegada()?.obras?.find((o) => o.id === id)?.bboxTela ?? null;
+						const pl = window.__wrPorta?.medirPecaEPlaqueta?.(id)?.bboxPlaqueta ?? null;
+						return {
+							btnRect: btn && csB?.display !== 'none' ? pick(btn) : null,
+							voltarRect: pick(voltar),
+							barraRect: barra && !barra.hidden ? pick(barra) : null,
+							obRect: ob,
+							plRect: pl,
+						};
+					}, obraSpec.id);
+					ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.voltarRect);
+					ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.barraRect);
+					ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.obRect);
+					ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.plRect);
 				}
 
+				await page.evaluate(() => window.__wrNavegacao?.voltarAoQuarto(true));
+				await raf2(page);
+				await page.click('[data-btn-modo-simples]');
 				await raf2(page);
 				await dormir(150);
-				// Captura Versão simples
 				await page.screenshot({ path: path.join(outIdeiasDir, `simples-${vp.id}.png`) });
 				const stSimples = await medirEstadoSimples(page);
 
 				const alvo44Ok = Boolean(btnAlvo && btnAlvo.w >= 44 && btnAlvo.h >= 44 && stSimples.btnVer3dVisivel);
 				const okVp =
-					(noCanto ? medirChegada3d.btnCantoVisivel : !medirChegada3d.btnCantoVisivel && medirChegada3d.btnMenuExiste) &&
+					medirChegada3d.qtdBtns === 1 &&
+					medirChegada3d.btnVisivel &&
 					ov3dTotal === 0 &&
 					!medirChegada3d.overflowX &&
 					alvo44Ok &&
@@ -1263,7 +1534,7 @@ try {
 
 				porViewport[vp.id] = {
 					ok: okVp,
-					onde: noCanto ? 'canto-inferior' : 'menu-obras',
+					qtdBtns: medirChegada3d.qtdBtns,
 					ov3dTotal,
 					btnAlvo: btnAlvo ? { w: Math.round(btnAlvo.w), h: Math.round(btnAlvo.h) } : null,
 					btnVer3dRect: stSimples.btnVer3dRect,
@@ -1271,77 +1542,582 @@ try {
 					overflowSimples: stSimples.overflowX,
 				};
 				console.log(
-					`    ${vp.id} (${porViewport[vp.id].onde}): ${okVp ? 'PASS' : 'FAIL'} · ov=${ov3dTotal}px² · btn=${porViewport[vp.id].btnAlvo?.w}x${porViewport[vp.id].btnAlvo?.h} · ver3d=${stSimples.btnVer3dRect?.w}x${stSimples.btnVer3dRect?.h} · ovX=${medirChegada3d.overflowX}/${stSimples.overflowX}`,
+					`    ${vp.id} (ponto único): ${okVp ? 'PASS' : 'FAIL'} · ov=${ov3dTotal}px² · btn=${porViewport[vp.id].btnAlvo?.w}x${porViewport[vp.id].btnAlvo?.h} · ver3d=${stSimples.btnVer3dRect?.w}x${stSimples.btnVer3dRect?.h}`,
 				);
 			} finally {
 				await ctx.close();
 			}
 		}
 
-		// Tab / Enter entre modos no teclado (1440x900)
-		const ctxTab = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-		const pTab = await ctxTab.newPage();
-		anexarConsole(pTab, 'tab-entre-modos');
+		// Tab / Enter entre modos (exigindo focoNoVer3d E focoNoSimples diretamente!)
 		let tabEntreModos;
-		try {
-			await pTab.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
-			await aguardarQuartoPronto(pTab, true);
-			let achouSimples = false;
-			for (let i = 0; i < 8; i++) {
-				await pTab.keyboard.press('Tab');
-				const eh = await pTab.evaluate(() => document.activeElement?.hasAttribute('data-btn-modo-simples') ?? false);
-				if (eh) {
-					achouSimples = true;
-					break;
-				}
-			}
-			await pTab.keyboard.press('Enter');
-			await raf2(pTab);
-			const aposEnterSimples = await pTab.evaluate(() => ({
-				quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
-				focoNoVer3d: document.activeElement?.hasAttribute('data-btn-ver-3d') ?? false,
-			}));
-			if (!aposEnterSimples.focoNoVer3d) {
-				for (let i = 0; i < 10; i++) {
+		{
+			const ctxTab = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pTab = await ctxTab.newPage();
+			anexarConsole(pTab, 'tab-entre-modos');
+			try {
+				await pTab.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(pTab, true);
+				let achouSimples = false;
+				for (let i = 0; i < 8; i++) {
 					await pTab.keyboard.press('Tab');
-					const eh = await pTab.evaluate(() => document.activeElement?.hasAttribute('data-btn-ver-3d') ?? false);
-					if (eh) break;
+					const eh = await pTab.evaluate(() => document.activeElement?.hasAttribute('data-btn-modo-simples') ?? false);
+					if (eh) {
+						achouSimples = true;
+						break;
+					}
 				}
+				await pTab.keyboard.press('Enter');
+				await raf2(pTab);
+				const aposEnterSimples = await pTab.evaluate(() => ({
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+					focoNoVer3d: document.activeElement?.hasAttribute('data-btn-ver-3d') ?? false,
+				}));
+				await pTab.keyboard.press('Enter');
+				await aguardarQuartoPronto(pTab, true);
+				const aposEnter3d = await pTab.evaluate(() => ({
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+					ctxId: window.__wrRotas?.obterEstatisticasPalco()?.contextoId ?? 0,
+					focoNoSimples: document.activeElement?.hasAttribute('data-btn-modo-simples') ?? false,
+				}));
+				tabEntreModos = {
+					ok:
+						achouSimples &&
+						!aposEnterSimples.quartoAtivo &&
+						aposEnterSimples.focoNoVer3d &&
+						aposEnter3d.quartoAtivo &&
+						aposEnter3d.ctxId === 1 &&
+						aposEnter3d.focoNoSimples,
+					achouSimples,
+					aposEnterSimples,
+					aposEnter3d,
+				};
+			} finally {
+				await ctxTab.close();
 			}
-			const focadoVer3d = await pTab.evaluate(() => document.activeElement?.hasAttribute('data-btn-ver-3d') ?? false);
-			await pTab.keyboard.press('Enter');
-			await aguardarQuartoPronto(pTab, true);
-			const aposEnter3d = await pTab.evaluate(() => ({
-				quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
-				ctxId: window.__wrRotas?.obterEstatisticasPalco()?.contextoId ?? 0,
-				focoNoSimples: document.activeElement?.hasAttribute('data-btn-modo-simples') ?? false,
-			}));
-			tabEntreModos = {
-				ok:
-					achouSimples &&
-					!aposEnterSimples.quartoAtivo &&
-					focadoVer3d &&
-					aposEnter3d.quartoAtivo &&
-					aposEnter3d.ctxId === 1,
-				achouSimples,
-				aposEnterSimples,
-				focadoVer3d,
-				aposEnter3d,
-			};
-		} finally {
-			await ctxTab.close();
+		}
+
+		// Contraste medido no pixel (>= 4.5:1) em todos os 4 textos pequenos + @media print com 3D ativo
+		let contrasteEImpressao;
+		{
+			const ctxCp = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pCp = await ctxCp.newPage();
+			anexarConsole(pCp, 'contraste-print', true);
+			try {
+				const contrastes = {};
+				for (const a of [
+					{ id: 'home', url: '/?simples=1', sel: 'main p.uppercase' },
+					{ id: 'exposicao', url: '/obras/tracefarm/', sel: 'main p.uppercase' },
+					{ id: 'contato', url: '/contato/', sel: 'main p.uppercase' },
+					{ id: '404', url: '/nao-existe-q8/', sel: 'main p.uppercase' },
+				]) {
+					await pCp.goto(`${URL_BASE}${a.url}`, { waitUntil: 'load' });
+					await dormir(200);
+					contrastes[a.id] = await medirContrastePixel(pCp, a.sel);
+				}
+				await pCp.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(pCp, true);
+				const impressao = await medirImpressao(pCp);
+				await pCp.screenshot({ path: path.join(outIdeiasDir, 'impressao-1440x900.png') });
+				await pCp.emulateMedia({ media: 'screen' });
+				contrasteEImpressao = {
+					ok: Object.values(contrastes).every((c) => c.ok) && impressao.ok,
+					contrastes,
+					impressao,
+				};
+			} finally {
+				await ctxCp.close();
+			}
 		}
 
 		resultados.layoutEAcessibilidade = {
-			ok: Object.values(porViewport).every((v) => v.ok) && tabEntreModos.ok,
+			ok: Object.values(porViewport).every((v) => v.ok) && tabEntreModos.ok && contrasteEImpressao.ok,
 			porViewport,
 			tabEntreModos,
+			contrasteEImpressao,
 		};
-		console.log(`  layout 6 tamanhos + Tab/Enter: ${resultados.layoutEAcessibilidade.ok ? 'PASS' : 'FAIL'} · tab=${tabEntreModos.ok}`);
+		console.log(
+			`  layout 6 tamanhos + Tab/foco + contraste + print: ${resultados.layoutEAcessibilidade.ok ? 'PASS' : 'FAIL'} · tab=${tabEntreModos.ok} (focoSimples=${tabEntreModos.aposEnter3d.focoNoSimples}) · contraste=${Object.values(contrasteEImpressao.contrastes).map((c) => c.contraste).join('/')} · print=${contrasteEImpressao.impressao.ok}`,
+		);
 	}
 
 	// =========================================================================
-	// 7. CHECK, BUILD, BYTES E CONSOLE
+	// 7. CENÁRIOS DE ESTRESSE: CHEGADA, PASSAGEM, OBRA APROXIMADA, MENU, ABA OCULTA, REDE LENTA + CONTEXTO PERDIDO EM CADA UM
+	// =========================================================================
+	console.log(`[Q8 rodada ${rodada}] 7/9 Cenários de estresse (chegada, Passagem, Obra aproximada, menu, aba oculta, rede lenta + contexto perdido)...`);
+	{
+		const est = {};
+
+		// 7a. Meio da chegada (alternar simples <-> 3D + contexto perdido)
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			anexarConsole(p, 'estresse-chegada');
+			try {
+				await p.goto(`${URL_BASE}/?quarto=entrada&gate=1`, { waitUntil: 'load' });
+				await p.waitForFunction(() => document.documentElement.classList.contains('quarto-ativo'), undefined, { timeout: 10000 });
+				await dormir(250);
+				// Força clique no meio da chegada (mesmo se ainda em entrada)
+				await p.evaluate(() => document.querySelector('[data-btn-modo-simples]')?.click());
+				await raf2(p);
+				const aposSimp = await p.evaluate(() => ({
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+					opCanvas: Number(document.querySelector('[data-palco]')?.style.opacity || '1'),
+					pausado: window.__wrRotas?.obterEstatisticasPalco()?.pausado ?? true,
+				}));
+				await p.click('[data-btn-ver-3d]');
+				await aguardarQuartoPronto(p, true);
+				const apos3d = await p.evaluate(() => ({
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+					ctxId: window.__wrRotas?.obterEstatisticasPalco()?.contextoId ?? 0,
+				}));
+				// Contexto perdido no meio da chegada em nova carga
+				await p.goto(`${URL_BASE}/?quarto=entrada&gate=1`, { waitUntil: 'load' });
+				await p.waitForFunction(() => Boolean(window.__wrRotas?.obterEstatisticasPalco()), undefined, { timeout: 10000 });
+				await dormir(150);
+				await p.evaluate(() => document.querySelector('[data-palco]')?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext());
+				await dormir(200);
+				const aposLost = await medirEstadoSimples(p);
+				est.chegada = {
+					ok: !aposSimp.quartoAtivo && aposSimp.opCanvas === 0 && aposSimp.pausado && apos3d.quartoAtivo && apos3d.ctxId === 1 && !aposLost.quartoAtivo && aposLost.mainVisivel && !aposLost.btnVer3dVisivel && aposLost.avisoSemWebglVisivel,
+					aposSimp,
+					apos3d,
+					aposLost: { quartoAtivo: aposLost.quartoAtivo, mainVisivel: aposLost.mainVisivel, btn3d: aposLost.btnVer3dVisivel, aviso: aposLost.avisoSemWebglVisivel },
+				};
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// 7b. Meio da Passagem (alternar para simples + contexto perdido durante volta ao Quarto)
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			anexarConsole(p, 'estresse-passagem');
+			try {
+				await p.route('**/obras/tracefarm/**', async (route) => {
+					await dormir(350);
+					await route.continue();
+				});
+				await p.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(p, true);
+				await p.evaluate(() => window.__wrRotas?.entrarNaObra('tracefarm'));
+				await dormir(120);
+				await p.evaluate(() => document.querySelector('[data-btn-modo-simples]')?.click());
+				await aguardarRotaPronta(p, '/obras/tracefarm/');
+				await p.goBack();
+				await aguardarRotaPronta(p, '/');
+				const voltaSimp = await medirEstadoSimples(p);
+				await p.click('[data-btn-ver-3d]');
+				await aguardarQuartoPronto(p, true);
+				// Contexto perdido enquanto vai/volta da Exposição
+				await p.evaluate(() => window.__wrRotas?.entrarNaObra('clipes'));
+				await aguardarRotaPronta(p, '/obras/clipes/');
+				await p.evaluate(() => document.querySelector('[data-palco]')?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext());
+				await dormir(150);
+				await p.goBack();
+				await aguardarRotaPronta(p, '/');
+				const voltaLost = await medirEstadoSimples(p);
+				est.passagem = {
+					ok: !voltaSimp.quartoAtivo && voltaSimp.mainVisivel && !voltaLost.quartoAtivo && voltaLost.mainVisivel && !voltaLost.btnVer3dVisivel && voltaLost.avisoSemWebglVisivel,
+					voltaSimp: { quartoAtivo: voltaSimp.quartoAtivo, mainVisivel: voltaSimp.mainVisivel },
+					voltaLost: { quartoAtivo: voltaLost.quartoAtivo, mainVisivel: voltaLost.mainVisivel, btn3d: voltaLost.btnVer3dVisivel, aviso: voltaLost.avisoSemWebglVisivel },
+				};
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// 7c. Com Obra aproximada (alternar + contexto perdido)
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			anexarConsole(p, 'estresse-obra-aproximada');
+			try {
+				await p.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(p, true);
+				await p.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', true));
+				await raf2(p);
+				await p.click('[data-btn-modo-simples]');
+				await raf2(p);
+				const emSimp = await p.evaluate(() => ({
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+					navOculta: Boolean(document.querySelector('[data-quarto-nav]')?.hasAttribute('hidden')),
+				}));
+				await p.click('[data-btn-ver-3d]');
+				await aguardarQuartoPronto(p, true);
+				await p.evaluate(() => window.__wrNavegacao?.aproximarObra('pde', true));
+				await raf2(p);
+				await p.evaluate(() => document.querySelector('[data-palco]')?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext());
+				await dormir(200);
+				const aposLost = await medirEstadoSimples(p);
+				const navOcultaLost = await p.evaluate(() => Boolean(document.querySelector('[data-quarto-nav]')?.hasAttribute('hidden')));
+				est.obraAproximada = {
+					ok: !emSimp.quartoAtivo && emSimp.navOculta && !aposLost.quartoAtivo && aposLost.mainVisivel && !aposLost.btnVer3dVisivel && aposLost.avisoSemWebglVisivel && navOcultaLost,
+					emSimp,
+					navOcultaLost,
+				};
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// 7d. Menu aberto (alternar 3D->simples e simples->3D fecha menu + contexto perdido com menu aberto)
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			anexarConsole(p, 'estresse-menu');
+			try {
+				await p.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(p, true);
+				await p.click('[data-menu-obras-gatilho]');
+				await raf2(p);
+				await p.click('[data-btn-modo-simples]');
+				await raf2(p);
+				const fechouParaSimp = await p.evaluate(() => !document.querySelector('[data-menu-obras]')?.hasAttribute('open') && !document.documentElement.classList.contains('quarto-ativo'));
+				await p.click('[data-menu-obras-gatilho]');
+				await raf2(p);
+				await p.click('[data-btn-ver-3d]');
+				await aguardarQuartoPronto(p, true);
+				const fechouPara3d = await p.evaluate(() => !document.querySelector('[data-menu-obras]')?.hasAttribute('open') && document.documentElement.classList.contains('quarto-ativo'));
+				await p.click('[data-menu-obras-gatilho]');
+				await raf2(p);
+				await p.evaluate(() => document.querySelector('[data-palco]')?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext());
+				await dormir(200);
+				const aposLost = await medirEstadoSimples(p);
+				est.menuAberto = {
+					ok: fechouParaSimp && fechouPara3d && !aposLost.quartoAtivo && aposLost.mainVisivel && !aposLost.btnVer3dVisivel && aposLost.avisoSemWebglVisivel,
+					fechouParaSimp,
+					fechouPara3d,
+				};
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// 7e. Aba oculta (alternar enquanto oculta + contexto perdido enquanto oculta)
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			anexarConsole(p, 'estresse-aba-oculta');
+			try {
+				await p.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(p, true);
+				await p.evaluate(() => {
+					Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+					document.dispatchEvent(new Event('visibilitychange'));
+					document.querySelector('[data-btn-modo-simples]')?.click();
+				});
+				await dormir(200);
+				await p.evaluate(() => {
+					Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+					document.dispatchEvent(new Event('visibilitychange'));
+				});
+				await raf2(p);
+				const visSimp = await medirEstadoSimples(p);
+				await p.click('[data-btn-ver-3d]');
+				await aguardarQuartoPronto(p, true);
+				// Contexto perdido enquanto oculta
+				await p.evaluate(() => {
+					Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+					document.dispatchEvent(new Event('visibilitychange'));
+					document.querySelector('[data-palco]')?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+				});
+				await dormir(150);
+				await p.evaluate(() => {
+					Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+					document.dispatchEvent(new Event('visibilitychange'));
+				});
+				await raf2(p);
+				const visLost = await medirEstadoSimples(p);
+				est.abaOculta = {
+					ok: !visSimp.quartoAtivo && visSimp.mainVisivel && !visLost.quartoAtivo && visLost.mainVisivel && !visLost.btnVer3dVisivel && visLost.avisoSemWebglVisivel,
+					visSimpOk: !visSimp.quartoAtivo && visSimp.mainVisivel,
+					visLostOk: !visLost.quartoAtivo && !visLost.btnVer3dVisivel && visLost.avisoSemWebglVisivel,
+				};
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// 7f. Rede lenta ao carregar 3D a partir de ?simples=1 (duplo clique, navegação aborta, + contexto perdido)
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			anexarConsole(p, 'estresse-rede-lenta');
+			try {
+				await p.route('**/_astro/modo-quarto*.js', async (route) => {
+					await dormir(800);
+					await route.continue();
+				});
+				await p.goto(`${URL_BASE}/?simples=1`, { waitUntil: 'load' });
+				await p.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
+				await dormir(200);
+				// Clique em Ver em 3D e navega para Obra antes de concluir -> não pode ativar 3D na Exposição!
+				await p.click('[data-btn-ver-3d]');
+				await dormir(100);
+				const busyOk = await p.evaluate(() => document.querySelector('[data-btn-ver-3d]')?.getAttribute('aria-busy') === 'true');
+				await p.click('[data-quarto-obras="1"] a[data-obra-link="tracefarm"]');
+				await aguardarRotaPronta(p, '/obras/tracefarm/');
+				await dormir(900);
+				const naoVazouNaObra = await p.evaluate(() => location.pathname === '/obras/tracefarm/' && !document.documentElement.classList.contains('quarto-ativo'));
+				await p.goBack();
+				await aguardarRotaPronta(p, '/');
+				await p.unroute('**/_astro/modo-quarto*.js');
+				// Agora deixa concluir e testa contexto perdido
+				if (!(await p.evaluate(() => document.documentElement.classList.contains('quarto-ativo')))) {
+					await p.click('[data-btn-ver-3d]');
+					await aguardarQuartoPronto(p, true);
+				}
+				const ctxIdLento = await p.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.contextoId ?? 0);
+				await p.evaluate(() => document.querySelector('[data-palco]')?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext());
+				await dormir(200);
+				const lostLento = await medirEstadoSimples(p);
+				est.redeLenta = {
+					ok: busyOk && naoVazouNaObra && ctxIdLento === 1 && !lostLento.quartoAtivo && !lostLento.btnVer3dVisivel && lostLento.avisoSemWebglVisivel,
+					busyOk,
+					naoVazouNaObra,
+					ctxIdLento,
+				};
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		resultados.cenariosEstresse = {
+			ok: Object.values(est).every((v) => v.ok),
+			...est,
+		};
+		console.log(
+			`  estresse (6 cenários + perda): ${resultados.cenariosEstresse.ok ? 'PASS' : 'FAIL'} · chegada=${est.chegada.ok} · passagem=${est.passagem.ok} · obraAprox=${est.obraAproximada.ok} · menu=${est.menuAberto.ok} · oculta=${est.abaOculta.ok} · redeLenta=${est.redeLenta.ok}`,
+		);
+	}
+
+	// =========================================================================
+	// 8. SABOTAGENS DE VERDADE (7 MUTAÇÕES NO CÓDIGO QUE CADA CASO TEM DE PEGAR)
+	// =========================================================================
+	console.log(`[Q8 rodada ${rodada}] 8/9 Sabotagens de verdade (7 mutações no código -> 7/7 devem reprovar)...`);
+	{
+		// Sab 1: temWebgl ignora isContextLost / estaContextoPerdido
+		let sab1Ok = false;
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			let mutou = false;
+			await p.route('**/_astro/navbar*.js', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				const re = /!([A-Za-z_$][\w$]*)\.estaContextoPerdido\(\)&&!\1\.renderer\.getContext\(\)\.isContextLost\(\)/;
+				if (re.test(body)) {
+					mutou = true;
+					body = body.replace(re, '!0');
+				}
+				await route.fulfill({ response: res, body });
+			});
+			try {
+				await p.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(p, true);
+				await p.click('[data-btn-modo-simples]');
+				await raf2(p);
+				await p.evaluate(() => document.querySelector('[data-palco]')?.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext());
+				await dormir(150);
+				const btnAindaVisivel = await p.evaluate(() => !document.querySelector('[data-btn-ver-3d]')?.hasAttribute('hidden'));
+				sab1Ok = mutou && btnAindaVisivel;
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// Sab 2: pausarQuarto deixa de chamar palco.pausar()
+		let sab2Ok = false;
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			let mutou = false;
+			await p.route('**/_astro/rotas*.js', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				const re = /(if\(([A-Za-z_$][\w$]*)\))\2\.pausar\(\),(\2\.canvas\.style\.opacity)/;
+				if (re.test(body)) {
+					mutou = true;
+					body = body.replace(re, '$1$3');
+				}
+				await route.fulfill({ response: res, body });
+			});
+			try {
+				await p.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(p, true);
+				await p.click('[data-btn-modo-simples]');
+				await raf2(p);
+				const naoPausou = await p.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.pausado === false);
+				sab2Ok = mutou && naoPausou;
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// Sab 3: navegacao deixa de ler prefers-reduced-motion ao vivo
+		let sab3Ok = false;
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'no-preference' });
+			const p = await ctx.newPage();
+			let mutou = false;
+			await p.route('**/_astro/navegacao*.js', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				const re = /matchMedia\([`'"]\(prefers-reduced-motion:\s*reduce\)[`'"]\)/;
+				if (re.test(body)) {
+					mutou = true;
+					body = body.replace(re, 'null');
+				}
+				await route.fulfill({ response: res, body });
+			});
+			try {
+				await p.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(p, true);
+				await p.click('[data-btn-modo-simples]');
+				await raf2(p);
+				await p.emulateMedia({ reducedMotion: 'reduce' });
+				await p.click('[data-btn-ver-3d]');
+				await aguardarQuartoPronto(p, true);
+				const ficouFalse = await p.evaluate(() => window.__wrNavegacao?.obterEstado()?.movimentoReduzido === false);
+				sab3Ok = mutou && ficouFalse;
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// Sab 4: cor ocre #cd9016 volta em "SOFTWARE HOUSE" -> medidor pixel reprova (< 4,5:1)
+		let sab4Ok = false;
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			let mutou = false;
+			await p.route('**/_astro/*.css', async (route) => {
+				const res = await route.fetch();
+				mutou = true;
+				await route.fulfill({ response: res, body: `${await res.text()}\nmain p.uppercase{color:#cd9016!important}` });
+			});
+			try {
+				await p.goto(`${URL_BASE}/?simples=1`, { waitUntil: 'load' });
+				await dormir(200);
+				const med = await medirContrastePixel(p, 'main p.uppercase');
+				sab4Ok = mutou && !med.ok && med.contraste < META_CONTRASTE_TEXTO;
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// Sab 5: remove regras @media print e @media screen -> medidor de impressão reprova
+		let sab5Ok = false;
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			let mutou = false;
+			await p.route('**/_astro/*.css', async (route) => {
+				const res = await route.fetch();
+				let css = await res.text();
+				if (css.includes('@media print{') && css.includes('@media screen{')) {
+					mutou = true;
+					css = css.replace('@media print{', '@media speech{').replace('@media screen{', '@media all{');
+				}
+				await route.fulfill({ response: res, body: css });
+			});
+			try {
+				await p.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(p, true);
+				const imp = await medirImpressao(p);
+				sab5Ok = mutou && !imp.ok && !imp.mainFluxoNormal && !imp.palcoOculto;
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// Sab 6: roteador para de ignorar ?simples -> replaceState dispara troca fantasma
+		let sab6Ok = false;
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			let mutou = false;
+			await p.route('**/_astro/rotas*.js', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				const re = /\.delete\([`'"]simples[`'"]\)/;
+				if (re.test(body)) {
+					mutou = true;
+					body = body.replace(re, '.delete("__sab__")');
+				}
+				await route.fulfill({ response: res, body });
+			});
+			try {
+				await p.goto(`${URL_BASE}/?simples=1`, { waitUntil: 'load' });
+				await p.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
+				await dormir(200);
+				await p.evaluate(() => {
+					window.__wrMainRef = document.getElementById('wr-conteudo');
+				});
+				await p.click('[data-btn-ver-3d]');
+				await aguardarQuartoPronto(p, true);
+				await dormir(250);
+				const trocouFantasma = await p.evaluate(
+					() => document.getElementById('wr-conteudo') !== window.__wrMainRef || document.getElementById('wr-anuncio')?.textContent?.trim() !== 'Quarto em 3D ativado.',
+				);
+				sab6Ok = mutou && trocouFantasma;
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// Sab 7: erro de rede deixa de oferecer retentativa e marca wrSemWebgl=1
+		let sab7Ok = false;
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			let mutou = false;
+			await p.route('**/_astro/navbar*.js', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				const re = /(if\(![A-Za-z_$][\w$]*\)return )[A-Za-z_$][\w$]*\(\)\?/;
+				if (re.test(body)) {
+					mutou = true;
+					body = body.replace(re, '$1!1?');
+				}
+				await route.fulfill({ response: res, body });
+			});
+			await p.route('**/_astro/modo-quarto*.js', (route) => route.abort('failed'));
+			try {
+				await p.goto(`${URL_BASE}/?simples=1`, { waitUntil: 'load' });
+				await p.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
+				await dormir(200);
+				await p.click('[data-btn-ver-3d]');
+				await p.waitForFunction(() => !document.querySelector('[data-btn-ver-3d]')?.hasAttribute('aria-busy'), undefined, { timeout: 8000 });
+				await dormir(150);
+				const marcouSemWebgl = await p.evaluate(
+					() => document.documentElement.dataset.wrSemWebgl === '1' && Boolean(document.querySelector('[data-btn-ver-3d]')?.hasAttribute('hidden')),
+				);
+				sab7Ok = mutou && marcouSemWebgl;
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		resultados.sabotagens = {
+			ok: sab1Ok && sab2Ok && sab3Ok && sab4Ok && sab5Ok && sab6Ok && sab7Ok,
+			sabContextoPerdido: sab1Ok,
+			sabPausaPalco: sab2Ok,
+			sabMovimentoReduzido: sab3Ok,
+			sabContrasteOcre: sab4Ok,
+			sabImpressao: sab5Ok,
+			sabReplaceFantasma: sab6Ok,
+			sabErroRede: sab7Ok,
+		};
+		console.log(
+			`  sabotagens 7/7 pegas: ${resultados.sabotagens.ok ? 'PASS' : 'FAIL'} (ctx=${sab1Ok}, pausa=${sab2Ok}, red=${sab3Ok}, contraste=${sab4Ok}, print=${sab5Ok}, replace=${sab6Ok}, rede=${sab7Ok})`,
+		);
+	}
+
+	// =========================================================================
+	// 9. CHECK, BUILD, BYTES (<= 2000 B) E CONSOLE
 	// =========================================================================
 	resultados.checkBuildBytes = {
 		ok:
@@ -1357,7 +2133,6 @@ try {
 		deltaTotal3dGz,
 		tetoBytesGz: TETO_BYTES_GZ,
 		alvoBytesGz: ALVO_BYTES_GZ,
-		dentroDoAlvo3Kb: deltaTotal3dGz <= ALVO_BYTES_GZ,
 	};
 
 	const avisosNaoX4000 = consoleAvisosWebgl.filter((a) => !a.includes('X4000'));
