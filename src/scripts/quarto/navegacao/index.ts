@@ -195,19 +195,30 @@ export function criarNavegacaoQuarto(
 		return inst && inst.visivel ? inst : null;
 	};
 
+	const estadoUiScratch: Parameters<typeof ui.atualizarEstadoUi>[0] = {
+		nivel: nivelAtual,
+		obraAtual: null,
+		obraEnquadrada: null,
+		obraEtiqueta: null,
+		etiquetaPorFoco: false,
+		emViagem: false,
+		camera: quarto.camera,
+		largura: larguraAtual,
+		altura: alturaAtual,
+	};
+
 	const sincronizarUi = (): void => {
 		const obraEtiquetaId = obraFocoTeclado ?? obraHover;
-		ui.atualizarEstadoUi({
-			nivel: nivelAtual,
-			obraAtual: obterInstanciaObra(obraAtual),
-			obraEnquadrada: obterInstanciaObra(obraEnquadrada),
-			obraEtiqueta: obterInstanciaObra(obraEtiquetaId),
-			etiquetaPorFoco: obraFocoTeclado !== null,
-			emViagem: curvaAtiva !== null || emEsmaecimento,
-			camera: quarto.camera,
-			largura: larguraAtual,
-			altura: alturaAtual,
-		});
+		estadoUiScratch.nivel = nivelAtual;
+		estadoUiScratch.obraAtual = obterInstanciaObra(obraAtual);
+		estadoUiScratch.obraEnquadrada = obterInstanciaObra(obraEnquadrada);
+		estadoUiScratch.obraEtiqueta = obterInstanciaObra(obraEtiquetaId);
+		estadoUiScratch.etiquetaPorFoco = obraFocoTeclado !== null;
+		estadoUiScratch.emViagem = curvaAtiva !== null || emEsmaecimento;
+		estadoUiScratch.camera = quarto.camera;
+		estadoUiScratch.largura = larguraAtual;
+		estadoUiScratch.altura = alturaAtual;
+		ui.atualizarEstadoUi(estadoUiScratch);
 	};
 
 	const sincronizarDestaque3d = (): void => {
@@ -322,11 +333,11 @@ export function criarNavegacaoQuarto(
 				desenharUmQuadro();
 
 				const central = calcularObraMaisCentralNoQuadro(quarto.camera, ativasCache);
-				if (central && central !== obraEnquadrada) {
+				const mudouCentral = Boolean(central && central !== obraEnquadrada);
+				if (mudouCentral && central) {
 					obraEnquadrada = central;
-					sincronizarUi();
 				}
-				if (obraFocoTeclado !== null || obraHover !== null) {
+				if (mudouCentral || obraFocoTeclado !== null || obraHover !== null) {
 					sincronizarUi();
 				}
 				rafId = window.requestAnimationFrame(tick);

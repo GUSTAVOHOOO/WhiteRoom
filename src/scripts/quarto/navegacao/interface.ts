@@ -70,11 +70,15 @@ export function criarControladorInterface(
 	let cacheTopoReservadoPx: number | null = null;
 	let cacheBaseReservadaPx: number | null = null;
 	let cacheModoMovelBase: boolean | null = null;
+	let cacheAreaUtil: AreaUtilQuarto | null = null;
+	let cacheAreaLargura = 0;
+	let cacheAreaAltura = 0;
 
 	const invalidarMedidas = (): void => {
 		cacheTopoReservadoPx = null;
 		cacheBaseReservadaPx = null;
 		cacheModoMovelBase = null;
+		cacheAreaUtil = null;
 	};
 
 	const ehPonteiroGrosso = (): boolean =>
@@ -144,9 +148,15 @@ export function criarControladorInterface(
 	};
 
 	const obterAreaUtil = (largura: number, altura: number): AreaUtilQuarto => {
+		if (cacheAreaUtil && cacheAreaLargura === largura && cacheAreaAltura === altura) {
+			return cacheAreaUtil;
+		}
 		const topo = medirTopoReservadoPx();
 		const base = medirBaseReservadaPx(largura, altura);
-		return calcularAreaUtil(largura, altura, topo, base);
+		cacheAreaLargura = largura;
+		cacheAreaAltura = altura;
+		cacheAreaUtil = calcularAreaUtil(largura, altura, topo, base);
+		return cacheAreaUtil;
 	};
 
 	let voltarAtivadoPorTeclado = false;

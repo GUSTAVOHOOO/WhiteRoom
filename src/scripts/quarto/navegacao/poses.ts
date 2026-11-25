@@ -40,6 +40,54 @@ const _camTeste = new THREE.PerspectiveCamera(64, 1, 0.015, 40);
 const _posTeste = new THREE.Vector3();
 const _alvoTeste = new THREE.Vector3();
 
+export interface AncoraEtiquetaTela {
+	x: number;
+	y: number;
+	visivel: boolean;
+}
+
+const _ancoraEtiquetaScratch: AncoraEtiquetaTela = { x: 0, y: 0, visivel: false };
+
+interface CacheCantosVitrine {
+	cx: number;
+	cz: number;
+	cosR: number;
+	sinR: number;
+	alturaTotalM: number;
+	cantos: readonly THREE.Vector3[];
+}
+
+const _cacheCantosTotal = new WeakMap<InstanciaVitrine, CacheCantosVitrine>();
+
+/**
+ * Retorna os 8 cantos em mundo da Vitrine em cache por geometria/pose,
+ * evitando alocar `THREE.Vector3` por quadro durante arrasto com foco ativo.
+ */
+export function obterCantosTotalEmCache(inst: InstanciaVitrine): readonly THREE.Vector3[] {
+	const obb = inst.obbMundo;
+	const existente = _cacheCantosTotal.get(inst);
+	if (
+		existente &&
+		existente.cx === obb.cx &&
+		existente.cz === obb.cz &&
+		existente.cosR === obb.cosR &&
+		existente.sinR === obb.sinR &&
+		existente.alturaTotalM === inst.alturaTotalM
+	) {
+		return existente.cantos;
+	}
+	const cantos = inst.obterCantosTotalMundo();
+	_cacheCantosTotal.set(inst, {
+		cx: obb.cx,
+		cz: obb.cz,
+		cosR: obb.cosR,
+		sinR: obb.sinR,
+		alturaTotalM: inst.alturaTotalM,
+		cantos,
+	});
+	return cantos;
+}
+
 /**
  * Pose exata de chegada do Quarto (t = 1,5 s), preservando posição, alvo e FOV da Q2/Q3.
  */
@@ -207,7 +255,7 @@ export function medirEnquadramentoObra(
 	_camTeste.updateMatrixWorld(true);
 	_camTeste.updateProjectionMatrix();
 
-	const cantos = inst.obterCantosTotalMundo();
+	const cantos = obterCantosTotalEmCache(inst);
 	let minX = Infinity;
 	let maxX = -Infinity;
 	let minY = Infinity;
@@ -272,7 +320,7 @@ export function calcularPoseAproximacaoObra(
 		? PARAMETROS_QUARTO.fovFinalRetratoGraus
 		: PARAMETROS_QUARTO.fovFinalPaisagemGraus;
 
-	const cantos = inst.obterCantosTotalMundo();
+	const cantos = obterCantosTotalEmCache(inst);
 	const cx = inst.obbMundo.cx;
 	const cz = inst.obbMundo.cz;
 	const nx = inst.normalFrente.x;
@@ -553,10 +601,11 @@ export function projetarAncoraEtiquetaTela(
 	inst: InstanciaVitrine,
 	camera: THREE.PerspectiveCamera,
 	areaUtil: AreaUtilQuarto,
-): { x: number; y: number; visivel: boolean } {
+	saida: AncoraEtiquetaTela = _ancoraEtiquetaScratch,
+): AncoraEtiquetaTela {
 	const w = areaUtil.larguraTotalPx;
 	const h = areaUtil.alturaTotalPx;
-	const cantos = inst.obterCantosTotalMundo();
+	const cantos = obterCantosTotalEmCache(inst);
 	let minX = Infinity;
 	let maxX = -Infinity;
 	let minY = Infinity;
@@ -577,16 +626,25 @@ export function projetarAncoraEtiquetaTela(
 	}
 
 	if (!visivel || !Number.isFinite(minX)) {
-		return { x: w * 0.5, y: areaUtil.topoPx + 24, visivel: false };
+		saida.x = w * 0.5;
+		saida.y = areaUtil.topoPx + 24;
+		saida.visivel = false;
+		return saida;
 	}
 
 	const centroX = Math.max(88, Math.min(w - 88, (minX + maxX) * 0.5));
 	// Posiciona 12 px acima do topo mais alto (inclusive acima do Passaporte), nunca dentro do header
 	const yAcima = minY - 12;
 	if (yAcima >= areaUtil.topoPx + 28) {
-		return { x: centroX, y: yAcima, visivel: true };
+		saida.x = centroX;
+		saida.y = yAcima;
+		saida.visivel = true;
+		return saida;
 	}
 	// Se muito perto do header, posiciona abaixo da base
 	const yAbaixo = Math.min(areaUtil.topoPx + areaUtil.alturaPx - 14, maxY + 32);
-	return { x: centroX, y: yAbaixo, visivel: true };
+	saida.x = centroX;
+	saida.y = yAbaixo;
+	saida.visivel = true;
+	return saida;
 }
