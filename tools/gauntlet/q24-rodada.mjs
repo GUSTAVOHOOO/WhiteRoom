@@ -54,7 +54,14 @@ export const LIMIARES_Q24 = {
 	degrauEspessuraMaxPxPorQuadro: 0.3,
 	variacaoEspessuraContornoTrocaPx: 1.0,
 	hlrVsLine2_017_034_px: 0,
+	hlrHomeContornoApos16msPx: 0,
+	hlrConstrucaoAtiva51msMinPx: 1,
+	hlrConstrucaoRestante120msMaxPx: 0,
+	hlrConstrucaoSobreContornoMaxPx: 0,
 	contencao1PxForaMaxPx: 50,
+	maxCompsExcessoMeioPx: 0,
+	maxCompsFaltaMeioPx: 0,
+	maxQuebraCurvaRPx: 0,
 	gapVerticeV390x666MaxPx: 3,
 	maxTransicoesSombraPorOclusor: 1,
 	quedaMaxCunhaPctPorQuadro: 12.0,
@@ -65,6 +72,9 @@ export const LIMIARES_Q24 = {
 	pixelsCaixaEscuraVidroAntesBase: 0,
 	pixelsTampaVidroAntesPeca: 0,
 	pixelsVidroPecasAtravesPiso: 0,
+	pixelsPecaSemApoioSubida: 0,
+	violacoesApoioPassaporte: 0,
+	componentesSoltosSubida: 0,
 	pixelsSombraPassaporteNoPisoVazio: 0,
 	diffPoseFinalVsParadaPct: 0.0,
 	diffPoseFinalVsBaselineForaMascaraPct: 0.0,
@@ -651,6 +661,266 @@ function medirGapVerticeVTopo(raw, cam, dpr = 3) {
 	};
 }
 
+function maxRgbAt(data, i) {
+	return Math.max(data[i], data[i + 1], data[i + 2]);
+}
+
+function amostrarMaxRgbBilinear(raw, fx, fy) {
+	const { data, info } = raw;
+	const W = info.width;
+	const H = info.height;
+	const ix = Math.floor(fx);
+	const iy = Math.floor(fy);
+	if (ix < 0 || ix >= W - 1 || iy < 0 || iy >= H - 1) return 255;
+	const tx = fx - ix;
+	const ty = fy - iy;
+	const g = (x, y) => maxRgbAt(data, (y * W + x) * 4);
+	return (g(ix, iy) * (1 - tx) + g(ix + 1, iy) * tx) * (1 - ty) + (g(ix, iy + 1) * (1 - tx) + g(ix + 1, iy + 1) * tx) * ty;
+}
+
+function minMaxRgbNoDisco(raw, cx, cy, rPhys) {
+	let m = amostrarMaxRgbBilinear(raw, cx, cy);
+	const aneis = rPhys >= 1.5 ? [0.5 * rPhys, rPhys] : [rPhys];
+	for (const r of aneis) {
+		for (let a = 0; a < 8; a++) {
+			const ang = (a * Math.PI) / 4;
+			const v = amostrarMaxRgbBilinear(raw, cx + Math.cos(ang) * r, cy + Math.sin(ang) * r);
+			if (v < m) m = v;
+		}
+	}
+	return m;
+}
+
+function extrairMapaTracoPreto(raw, dpr, roi, limiarMaxRgb = 115) {
+	const { data, info } = raw;
+	const W = info.width;
+	const H = info.height;
+	const x0 = Math.max(0, Math.floor(roi.x));
+	const y0 = Math.max(0, Math.floor(roi.y));
+	const x1 = Math.min(W, Math.ceil(roi.x + roi.w));
+	const y1 = Math.min(H, Math.ceil(roi.y + roi.h));
+	const rw = Math.max(1, x1 - x0);
+	const rh = Math.max(1, y1 - y0);
+	const mapa = new Uint8Array(rw * rh);
+	const r = Math.max(5, Math.round(5.5 * dpr));
+	const dirs = [
+		[r, 0], [-r, 0], [0, r], [0, -r],
+		[r, r], [-r, r], [r, -r], [-r, -r],
+	];
+	for (let y = y0; y < y1; y++) {
+		for (let x = x0; x < x1; x++) {
+			const i = (y * W + x) * 4;
+			if (maxRgbAt(data, i) >= limiarMaxRgb) continue;
+			let temNaoPreto = false;
+			for (const [dx, dy] of dirs) {
+				const nx = x + dx;
+				const ny = y + dy;
+				if (nx < 0 || nx >= W || ny < 0 || ny >= H) {
+					temNaoPreto = true;
+					break;
+				}
+				if (maxRgbAt(data, (ny * W + nx) * 4) > 130) {
+					temNaoPreto = true;
+					break;
+				}
+			}
+			if (temNaoPreto) mapa[(y - y0) * rw + (x - x0)] = 1;
+		}
+	}
+	return { mapa, x0, y0, rw, rh };
+}
+
+function rotularComponentesConexas(mask, rw, rh, x0, y0) {
+	const vis = new Uint8Array(rw * rh);
+	const comps = [];
+	const qx = new Int32Array(rw * rh);
+	const qy = new Int32Array(rw * rh);
+	for (let y = 0; y < rh; y++) {
+		for (let x = 0; x < rw; x++) {
+			const idx = y * rw + x;
+			if (!mask[idx] || vis[idx]) continue;
+			let head = 0;
+			let tail = 0;
+			qx[tail] = x;
+			qy[tail] = y;
+			tail++;
+			vis[idx] = 1;
+			let minX = x;
+			let maxX = x;
+			let minY = y;
+			let maxY = y;
+			while (head < tail) {
+				const cx = qx[head];
+				const cy = qy[head];
+				head++;
+				if (cx < minX) minX = cx;
+				if (cx > maxX) maxX = cx;
+				if (cy < minY) minY = cy;
+				if (cy > maxY) maxY = cy;
+				for (let dy = -1; dy <= 1; dy++) {
+					for (let dx = -1; dx <= 1; dx++) {
+						if (!dx && !dy) continue;
+						const nx = cx + dx;
+						const ny = cy + dy;
+						if (nx < 0 || nx >= rw || ny < 0 || ny >= rh) continue;
+						const ni = ny * rw + nx;
+						if (mask[ni] && !vis[ni]) {
+							vis[ni] = 1;
+							qx[tail] = nx;
+							qy[tail] = ny;
+							tail++;
+						}
+					}
+				}
+			}
+			comps.push({
+				area: tail,
+				x0: x0 + minX,
+				y0: y0 + minY,
+				x1: x0 + maxX,
+				y1: y0 + maxY,
+				cx: Math.round(x0 + (minX + maxX) / 2),
+				cy: Math.round(y0 + (minY + maxY) / 2),
+			});
+		}
+	}
+	comps.sort((a, b) => b.area - a.area);
+	return comps;
+}
+
+/**
+ * Item 7 — Gate de vértices e curva do R com tolerância de 0,5 px CSS por componente conexa:
+ * compara a linha preta da sala (`rawK`) com a da splash (`raw0`) em cada vértice e ao longo
+ * de toda a curva do R, acusando pontinhas, tocos, sobras e rastros cinza/quebras na curva.
+ */
+function medirVerticesECurvaMeioPx(raw0, rawK, cam0, camK, dpr) {
+	const W = raw0.info.width;
+	const H = raw0.info.height;
+	const pA0 = projetarMundo(cam0, [-0.5, 0.5, -0.5]);
+	const pB0 = projetarMundo(cam0, [0.5, -0.5, 0.5]);
+	const pAK = projetarMundo(camK, [-0.5, 0.5, -0.5]);
+	const pBK = projetarMundo(camK, [0.5, -0.5, 0.5]);
+	if (!pA0 || !pB0 || !pAK || !pBK) {
+		return { compsExcesso: 0, compsFalta: 0, quebraCurvaRPx: 0, regioes: {} };
+	}
+	const dist0 = Math.hypot(pB0[0] - pA0[0], pB0[1] - pA0[1]);
+	const distK = Math.hypot(pBK[0] - pAK[0], pBK[1] - pAK[1]);
+	const s = distK / Math.max(1, dist0);
+	const c0x = 0.5 * (pA0[0] + pB0[0]);
+	const c0y = 0.5 * (pA0[1] + pB0[1]);
+	const cKx = 0.5 * (pAK[0] + pBK[0]);
+	const cKy = 0.5 * (pAK[1] + pBK[1]);
+
+	const roi = {
+		x: Math.round(W * 0.12),
+		y: Math.round(H * 0.12),
+		w: Math.round(W * 0.76),
+		h: Math.round(H * 0.76),
+	};
+	const m0 = extrairMapaTracoPreto(raw0, dpr, roi, 95);
+	const mK = extrairMapaTracoPreto(rawK, dpr, roi, 115);
+	const rw = m0.rw;
+	const rh = m0.rh;
+	const rTol = 0.5 * dpr;
+
+	const excesso = new Uint8Array(rw * rh);
+	const falta = new Uint8Array(rw * rh);
+	for (let y = 0; y < rh; y++) {
+		for (let x = 0; x < rw; x++) {
+			const idx = y * rw + x;
+			const gx = m0.x0 + x;
+			const gy = m0.y0 + y;
+			if (mK.mapa[idx]) {
+				const sx = c0x + (gx - cKx) / s;
+				const sy = c0y + (gy - cKy) / s;
+				if (minMaxRgbNoDisco(raw0, sx, sy, rTol) > 138) {
+					excesso[idx] = 1;
+				}
+			}
+			if (m0.mapa[idx]) {
+				const kx = cKx + (gx - c0x) * s;
+				const ky = cKy + (gy - c0y) * s;
+				if (minMaxRgbNoDisco(rawK, kx, ky, rTol) > 130) {
+					falta[idx] = 1;
+				}
+			}
+		}
+	}
+
+	const areaMin = Math.max(2, Math.round(2 * dpr * dpr));
+	const cExc = rotularComponentesConexas(excesso, rw, rh, m0.x0, m0.y0).filter((c) => c.area >= areaMin);
+	const cFal = rotularComponentesConexas(falta, rw, rh, m0.x0, m0.y0).filter((c) => c.area >= areaMin);
+
+	// Quebra ou rastro cinza ao longo da curva externa direita do R:
+	// percorre a silhueta direita do bojo do R em x = 0,5 e detecta qualquer pixel onde a splash
+	// é traço preto sólido (maxRGB < 55) mas a sala mostra cinza/quebra (maxRGB > 95) no mesmo ponto.
+	let quebraCurvaRPx = 0;
+	const pCurvaTop = projetarMundo(cam0, [0.5, 0.5, -0.16]);
+	const pCurvaMid = projetarMundo(cam0, [0.5, 0.164, -0.5]);
+	const pCurvaBot = projetarMundo(cam0, [0.5, -0.135, -0.235]);
+	if (pCurvaTop && pCurvaMid && pCurvaBot) {
+		const cx0 = Math.max(0, Math.floor(Math.min(pCurvaTop[0], pCurvaMid[0], pCurvaBot[0]) - 12 * dpr));
+		const cx1 = Math.min(W - 1, Math.ceil(Math.max(pCurvaTop[0], pCurvaMid[0], pCurvaBot[0]) + 12 * dpr));
+		const cy0 = Math.max(0, Math.floor(Math.min(pCurvaTop[1], pCurvaMid[1], pCurvaBot[1]) - 6 * dpr));
+		const cy1 = Math.min(H - 1, Math.ceil(Math.max(pCurvaTop[1], pCurvaMid[1], pCurvaBot[1]) + 6 * dpr));
+		for (let y = cy0; y <= cy1; y++) {
+			for (let x = cx0; x <= cx1; x++) {
+				const i0 = (y * W + x) * 4;
+				if (maxRgbAt(raw0.data, i0) >= 55) continue;
+				const kx = Math.round(cKx + (x - c0x) * s);
+				const ky = Math.round(cKy + (y - c0y) * s);
+				if (kx < 0 || kx >= W || ky < 0 || ky >= H) continue;
+				const iK = (ky * W + kx) * 4;
+				const vK = maxRgbAt(rawK.data, iK);
+				// Detecta rastro cinza/quebra no interior sólido do traço da curva do R (splash < 55 em x-1, x, x+1)
+				// ou falta no próprio centro do traço (> 95 com disco 0,45 px > 85)
+				const interiorSplash =
+					x > 0 && x < W - 1 &&
+					maxRgbAt(raw0.data, (y * W + (x - 1)) * 4) < 55 &&
+					maxRgbAt(raw0.data, (y * W + (x + 1)) * 4) < 55;
+				if (vK > 95 && (interiorSplash || minMaxRgbNoDisco(rawK, cKx + (x - c0x) * s, cKy + (y - c0y) * s, 0.45 * dpr) > 85)) {
+					quebraCurvaRPx++;
+				}
+			}
+		}
+	}
+
+	// Classifica hits nos 6 pontos da imagem `pontinhas-r2-splash-vs-sala.png`
+	const pontosRef = {
+		pontinhaTopoTras: { pt: [-BORDA_INTERNA, 0.5, -0.5], rCss: 14 },
+		tocoTopoDireita: { pts: [[0.5, 0.5, -0.5], [BORDA_INTERNA, 0.5, -BORDA_INTERNA]], rCss: 16 },
+		sobraPeVerticalCentral: { pt: [BORDA_INTERNA, 0.5, BORDA_INTERNA], rCss: 14 },
+		sobraOlhoR: { pts: [[0.5, 0.25, 0.28], [0.5, 0.08, 0.28], [0.388, 0.16, -0.10], [0.5, 0.18, -0.18]], rCss: 24 },
+		pontaPernaR: { pts: [[0.5, -0.5, -0.5], [0.5, -0.5, -0.27], [0.5, -0.135, -0.235]], rCss: 26 },
+	};
+	const todos = [...cExc.map((c) => ({ ...c, tipo: 'exc' })), ...cFal.map((c) => ({ ...c, tipo: 'fal' }))];
+	const regioes = {};
+	for (const [nome, cfg] of Object.entries(pontosRef)) {
+		const pts3d = cfg.pts ?? [cfg.pt];
+		const proj = pts3d.map((p) => projetarMundo(camK, p)).filter(Boolean);
+		const rPhys = cfg.rCss * dpr;
+		const hits = todos.filter((c) =>
+			proj.some((p) => Math.hypot(c.cx - p[0], c.cy - p[1]) <= rPhys),
+		);
+		regioes[nome] = {
+			comps: hits.length,
+			areaPx: hits.reduce((acc, c) => acc + c.area, 0),
+		};
+	}
+	regioes.quebraCurvaR = { px: quebraCurvaRPx };
+
+	return {
+		compsExcesso: cExc.length,
+		compsFalta: cFal.length,
+		areaExcessoPx: cExc.reduce((acc, c) => acc + c.area, 0),
+		areaFaltaPx: cFal.reduce((acc, c) => acc + c.area, 0),
+		quebraCurvaRPx,
+		topExcesso: cExc.slice(0, 6),
+		topFalta: cFal.slice(0, 6),
+		regioes,
+	};
+}
+
 /**
  * Varre o interior recuado do topo branco único (em todas as 4 faixas + cantos, longe das bordas
  * pretas externas/internas) em busca de qualquer pixel escuro (< 150) ou cinza de selo (190..244).
@@ -1044,14 +1314,18 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 				res.pontosCorte.mascaraR_080_090_pct = Number(((maxExcedenteMascPx / (1440 * 900)) * 100).toFixed(4));
 				res.pontosCorte.mascaraR_080_090_pior = piorSaltoMasc;
 
-				// 2) Sonda do HLR ANTES de hlrFimS (0,017, 0,025, 0,033 s): oculta apenas a camada contorno do HLR
-				//    para detectar fantasma HLR sobre Line2 sem penalizar a saída suave das linhas de construção.
+				// 2) Sonda do HLR em /?quarto&t=0 (0,006..0,016 s, 0,017..0,033 s, + construcao em 0,051 e 0,120 s):
+				//    verifica saída limpa de contorno (<= 0,016 s), presença suave de construcao (+0,051 s, 0 px em 0,120 s)
+				//    e ausência de construcao clareando/cortando o contorno preto do Line2.
 				let maxHlrGhostPx = 0;
 				const hlrDetalhes = {};
-				for (const tHlr of [0.017, 0.025, 0.033]) {
+				const hlrJanela006a016 = {};
+				for (const tHlr of [0.006, 0.009, 0.012, 0.015, 0.016, 0.017, 0.025, 0.033]) {
 					await page.evaluate((t) => {
 						const pCont = document.querySelector('[data-hlr-camada="contorno"]');
 						if (pCont) pCont.style.visibility = '';
+						const pConst = document.querySelector('[data-hlr-camada="construcao"]');
+						if (pConst) pConst.style.visibility = '';
 						const s = document.querySelector('[data-quarto-hlr], [data-splash-linhas]');
 						if (s) s.style.visibility = '';
 						window.__wrQuarto.seek(t);
@@ -1069,33 +1343,86 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 						if (pCont) pCont.style.visibility = '';
 					});
 					const diffPx = pixelmatch(comHlr, semHlr, null, 1440, 900, { threshold: 0.05 });
-					hlrDetalhes[`t${Math.round(tHlr * 1000)}ms`] = diffPx;
-					if (diffPx > maxHlrGhostPx) maxHlrGhostPx = diffPx;
+					const chave = `t${Math.round(tHlr * 1000)}ms`;
+					if (tHlr >= 0.017) {
+						hlrDetalhes[chave] = diffPx;
+						if (diffPx > maxHlrGhostPx) maxHlrGhostPx = diffPx;
+					} else {
+						hlrJanela006a016[chave] = diffPx;
+					}
 				}
+				// Sonda construcao em 0,033 s (não pode cortar linha preta), 0,051 s (presente) e 0,120 s (encerrada)
+				const sondarConstrucao = async (tSeg) => {
+					await page.evaluate((t) => {
+						const pConst = document.querySelector('[data-hlr-camada="construcao"]');
+						if (pConst) pConst.style.visibility = '';
+						window.__wrQuarto.seek(t);
+					}, tSeg);
+					await aguardar2Raf(page);
+					const comC = await decodificarRaw(await page.screenshot());
+					await page.evaluate(() => {
+						const pConst = document.querySelector('[data-hlr-camada="construcao"]');
+						if (pConst) pConst.style.visibility = 'hidden';
+					});
+					await aguardar2Raf(page);
+					const semC = await decodificarRaw(await page.screenshot());
+					await page.evaluate(() => {
+						const pConst = document.querySelector('[data-hlr-camada="construcao"]');
+						if (pConst) pConst.style.visibility = '';
+					});
+					let diffTotal = 0;
+					let sobrePreto = 0;
+					for (let i = 0; i < comC.data.length; i += 4) {
+						const d = Math.max(
+							Math.abs(comC.data[i] - semC.data[i]),
+							Math.abs(comC.data[i + 1] - semC.data[i + 1]),
+							Math.abs(comC.data[i + 2] - semC.data[i + 2]),
+						);
+						if (d > 6) {
+							diffTotal++;
+							if (maxRgbAt(semC.data, i) < 70 && maxRgbAt(comC.data, i) > maxRgbAt(semC.data, i) + 12) {
+								sobrePreto++;
+							}
+						}
+					}
+					return { diffTotal, sobrePreto };
+				};
+				const c033 = await sondarConstrucao(0.033);
+				const c051 = await sondarConstrucao(0.051);
+				const c120 = await sondarConstrucao(0.12);
 				res.pontosCorte.hlrVsLine2_017_034_px = maxHlrGhostPx;
 				res.pontosCorte.hlrVsLine2_detalhes = hlrDetalhes;
+				res.pontosCorte.hlrContorno006a016 = hlrJanela006a016;
+				res.pontosCorte.hlrConstrucao = {
+					t33ms: c033,
+					t51ms: c051,
+					t120ms: c120,
+				};
 
-				// Coleta estado de contato e bboxes das vitrines em TODOS os quadros da subida (k=58..86 -> 0,967..1,433 s)
+				// Coleta estado de contato, passaporte e bboxes das vitrines em TODOS os quadros da subida (k=58..88 -> 0,967..1,467 s)
 				const contatoSubida = {};
-				for (let kv = 58; kv <= 86; kv++) {
+				for (let kv = 58; kv <= 88; kv++) {
 					await page.evaluate((t) => window.__wrQuarto.seek(t), kv / 60);
 					await aguardar2Raf(page);
 					contatoSubida[kv] = await page.evaluate(() => {
 						const c = window.__wrVitrines?.medirContatoAtual?.();
 						const ch = window.__wrVitrines?.medirChegada?.();
+						const pass = window.__wrVitrines?.medirPassaporteAtual?.() ?? null;
 						return {
 							obras: c?.obras ?? [],
 							bboxes: Object.fromEntries((ch?.obras ?? []).map((o) => [o.id, o.bboxTela])),
+							bboxesVidro: Object.fromEntries((ch?.obras ?? []).map((o) => [o.id, o.bboxVidroTela])),
+							passaporte: pass,
 						};
 					});
 				}
 				fs.writeFileSync(path.join(vpDir, 'contato_subida.json'), JSON.stringify(contatoSubida));
 
-				// Captura &vazio em TODOS os quadros da subida das Vitrines (k=58..86) para isolar 100% pixels de Vitrines
+				// Captura &vazio em TODOS os quadros da subida das Vitrines (k=58..88) para isolar 100% pixels de Vitrines
 				const pageVazio = await ctx.newPage();
 				await pageVazio.goto(`${urlBase}/?quarto&vazio&t=0`, { waitUntil: 'load' });
 				await pageVazio.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
-				for (let kv = 58; kv <= 86; kv++) {
+				for (let kv = 58; kv <= 88; kv++) {
 					await pageVazio.evaluate((t) => window.__wrQuarto.seek(t), kv / 60);
 					await aguardar2Raf(pageVazio);
 					await pageVazio.screenshot({ path: path.join(vpDir, `vazio_${String(kv).padStart(2, '0')}.png`) });
@@ -1131,6 +1458,13 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 					await pageTopo.close();
 				}
 			}
+		} else if (vp.id === '1920x1080-dpr1.25' && !modoRapido15) {
+			// Primeiros quadros em 1920×1080 dpr 1,25 para o gate Item 7 (vértices e curva a 0,5 px)
+			for (let k = 1; k <= 5; k++) {
+				await page.evaluate((t) => window.__wrQuarto.seek(t), k / 60);
+				await aguardar2Raf(page);
+				await page.screenshot({ path: path.join(vpDir, `f_${String(k).padStart(2, '0')}.png`) });
+			}
 		} else if (vp.id === '390x844-dpr3' && incluir390Detalhado) {
 			// 26 quadros (k=1..25, t=0..0,417 s) em 390x844 dpr 3 para checagens de arestas, topo, espessura e piso ao sol
 			for (let k = 1; k <= 25; k++) {
@@ -1143,9 +1477,11 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 		await ctx.close();
 	}
 
-	// --- A2. Sonda do vértice interno em V do topo em 390×666 dpr 3 (t = 0,88..0,92 s) ---
+	// --- A2. Sonda do vértice interno em V do topo em 390×666 dpr 3 (t = 0,88..0,92 s) + quadros iniciais Item 7 ---
 	if (!modoRapido15) {
 		const vpV = VIEWPORT_IPHONE13;
+		const dirV = path.join(tagDir, vpV.id);
+		fs.mkdirSync(dirV, { recursive: true });
 		const ctxV = await browser.newContext({
 			viewport: { width: vpV.width, height: vpV.height },
 			deviceScaleFactor: vpV.dpr,
@@ -1155,6 +1491,13 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 		const pageV = await ctxV.newPage();
 		await pageV.goto(`${urlBase}/?quarto&t=0`, { waitUntil: 'load' });
 		await pageV.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
+		await aguardar2Raf(pageV);
+		await pageV.screenshot({ path: path.join(dirV, 'f_00.png') });
+		for (let k = 1; k <= 5; k++) {
+			await pageV.evaluate((t) => window.__wrQuarto.seek(t), k / 60);
+			await aguardar2Raf(pageV);
+			await pageV.screenshot({ path: path.join(dirV, `f_${String(k).padStart(2, '0')}.png`) });
+		}
 		let maxGapVPx = 0;
 		const gapsV = {};
 		for (const tV of [0.885, 0.901, 0.915]) {
@@ -1170,6 +1513,361 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 		res.pontosCorte.gapVerticeV390x666Px = maxGapVPx;
 		res.pontosCorte.gapVerticeV390x666Detalhes = gapsV;
 		await ctxV.close();
+	}
+
+	// --- A3. Item 0: Auditoria de peças sem apoio / Passaporte flutuando nas 4 Vitrines (1440×900, 390×844, 390×666) ---
+	if (!modoRapido15) {
+		const vpsSubida = capturarClock3Vps ? [VIEWPORTS[0], VIEWPORTS[2], VIEWPORT_IPHONE13] : [VIEWPORTS[0]];
+		let maxPecaSemApoioPx = 0;
+		let piorPecaSemApoio = null;
+		let totalViolacoesPassaporte = 0;
+		let piorViolacaoPassaporte = null;
+		let maxCompsSoltos = 0;
+		const subidaPorVp = {};
+
+		for (const vpS of vpsSubida) {
+			const dirS = path.join(tagDir, vpS.id);
+			fs.mkdirSync(dirS, { recursive: true });
+			let contatoS = null;
+			let lerQuadros = null;
+			if (vpS.id === '1440x900-dpr1' && fs.existsSync(path.join(dirS, 'contato_subida.json'))) {
+				contatoS = JSON.parse(fs.readFileSync(path.join(dirS, 'contato_subida.json'), 'utf8'));
+				lerQuadros = async (kv) => ({
+					rc: await decodificarRaw(path.join(dirS, `f_${String(kv).padStart(2, '0')}.png`)),
+					rv: await decodificarRaw(path.join(dirS, `vazio_${String(kv).padStart(2, '0')}.png`)),
+				});
+			} else {
+				const ctxS = await browser.newContext({
+					viewport: { width: vpS.width, height: vpS.height },
+					deviceScaleFactor: vpS.dpr,
+					isMobile: vpS.isMobile,
+					hasTouch: vpS.hasTouch,
+				});
+				const pageC = await ctxS.newPage();
+				const pageV = await ctxS.newPage();
+				await pageC.goto(`${urlBase}/?quarto&t=0`, { waitUntil: 'load' });
+				await pageC.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
+				await pageV.goto(`${urlBase}/?quarto&vazio&t=0`, { waitUntil: 'load' });
+				await pageV.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
+				contatoS = {};
+				const cacheC = {};
+				const cacheV = {};
+				// Amostra todos os quadros da subida das 4 Vitrines (k=58..88)
+				for (let kv = 58; kv <= 88; kv++) {
+					await pageC.evaluate((t) => window.__wrQuarto.seek(t), kv / 60);
+					await aguardar2Raf(pageC);
+					contatoS[kv] = await pageC.evaluate(() => {
+						const c = window.__wrVitrines?.medirContatoAtual?.();
+						const ch = window.__wrVitrines?.medirChegada?.();
+						const pass = window.__wrVitrines?.medirPassaporteAtual?.() ?? null;
+						return {
+							obras: c?.obras ?? [],
+							bboxes: Object.fromEntries((ch?.obras ?? []).map((o) => [o.id, o.bboxTela])),
+							bboxesVidro: Object.fromEntries((ch?.obras ?? []).map((o) => [o.id, o.bboxVidroTela])),
+							passaporte: pass,
+						};
+					});
+					cacheC[kv] = await pageC.screenshot();
+					await pageV.evaluate((t) => window.__wrQuarto.seek(t), kv / 60);
+					await aguardar2Raf(pageV);
+					cacheV[kv] = await pageV.screenshot();
+				}
+				await ctxS.close();
+				lerQuadros = async (kv) => ({
+					rc: await decodificarRaw(cacheC[kv]),
+					rv: await decodificarRaw(cacheV[kv]),
+				});
+			}
+
+			let vpMaxPx = 0;
+			let vpViolPass = 0;
+			let vpMaxComps = 0;
+			let vpPior = null;
+			const bboxesFinal = contatoS[88]?.bboxes ?? contatoS[86]?.bboxes ?? {};
+			const W = Math.round(vpS.width * vpS.dpr);
+			const H = Math.round(vpS.height * vpS.dpr);
+			const yHeaderMin = Math.round(74 * vpS.dpr);
+
+			for (let kv = 58; kv <= 88; kv++) {
+				const infoK = contatoS[kv];
+				if (!infoK) continue;
+				const { rc, rv } = await lerQuadros(kv);
+				const tf = infoK.obras.find((o) => o.id === 'tracefarm');
+				const pass = infoK.passaporte;
+
+				// 1) Telemetria de apoio do Passaporte: nunca visível antes de a base da TraceFarm chegar,
+				//    nunca flutuando acima de 0,45 m sobre o topo do vidro nem atravessando o vidro.
+				if (pass && pass.visivel) {
+					const baseAindaSubindo = tf ? tf.elevacaoBaseM < -0.01 : true;
+					const folgaExcessiva = typeof pass.folgaSobreVidroMetros === 'number' && pass.folgaSobreVidroMetros > 0.45;
+					const folgaNegativa = typeof pass.folgaSobreVidroMetros === 'number' && pass.folgaSobreVidroMetros < -0.005;
+					if (baseAindaSubindo || folgaExcessiva || folgaNegativa) {
+						vpViolPass++;
+						totalViolacoesPassaporte++;
+						if (!piorViolacaoPassaporte) {
+							piorViolacaoPassaporte = `${vpS.id}@k${kv}(t=${(kv / 60).toFixed(3)}s,elevBase=${tf?.elevacaoBaseM?.toFixed(3)},folga=${pass.folgaSobreVidroMetros?.toFixed(3)}m)`;
+						}
+					}
+				}
+
+				// 2) Imagem real (com-Vitrines vs &vazio): para cada Vitrine cuja base ainda não chegou
+				//    (elevacaoBaseM < -0,01) ou que ainda não começou a subir, nenhum pixel opaco pode aparecer
+				//    acima do topo da base/vidro atual (ex.: Passaporte na emenda parede/chão ou flutuando solto).
+				for (const obra of infoK.obras) {
+					const bbFinal = bboxesFinal[obra.id];
+					if (!bbFinal) continue;
+					const jaSubidas = infoK.obras
+						.filter((o2) => o2.id !== obra.id && o2.visivel && o2.alturaOpacaAcimaPisoM > 0.015)
+						.map((o2) => infoK.bboxes?.[o2.id] ?? bboxesFinal[o2.id])
+						.filter(Boolean);
+
+					// Se a base ainda está subindo (elevacaoBaseM < -0,01), o topo atual do corpo opaco
+					// está em bboxesVidro[id].minY (ou bbox atual se já visível). Nada pode aparecer acima!
+					let yLimiteProibidoMax = null;
+					if (obra.alturaOpacaAcimaPisoM <= 0.001) {
+						// Base abaixo do piso: TODA a bbox final (incluindo Passaporte) deve ter 0 px!
+						yLimiteProibidoMax = Math.min(H, Math.ceil((bbFinal.maxY + 8) * vpS.dpr));
+					} else if (obra.elevacaoBaseM < -0.01) {
+						// Base ainda subindo: nada opaco pode aparecer na faixa superior acima da base/vidro atual
+						// (especialmente a região do Passaporte / emenda do fundo, que fica acima do topo atual da base).
+						const bbVidroAtual = infoK.bboxesVidro?.[obra.id];
+						const topoAtualCss = bbVidroAtual ? bbVidroAtual.minY : (infoK.bboxes?.[obra.id]?.minY ?? bbFinal.maxY);
+						yLimiteProibidoMax = Math.max(yHeaderMin, Math.floor((topoAtualCss - 12) * vpS.dpr));
+					}
+					if (yLimiteProibidoMax === null) continue;
+
+					const x0 = Math.max(0, Math.floor((bbFinal.minX - 10) * vpS.dpr));
+					const x1 = Math.min(W, Math.ceil((bbFinal.maxX + 10) * vpS.dpr));
+					const y0 = Math.max(yHeaderMin, Math.floor((bbFinal.minY - 12) * vpS.dpr));
+					const y1 = Math.min(H, yLimiteProibidoMax);
+					if (x1 <= x0 || y1 <= y0) continue;
+
+					let cnt = 0;
+					for (let y = y0; y < y1; y++) {
+						for (let x = x0; x < x1; x++) {
+							const xCss = x / vpS.dpr;
+							const yCss = y / vpS.dpr;
+							if (jaSubidas.some((b2) => xCss >= b2.minX - 16 && xCss <= b2.maxX + 16 && yCss >= b2.minY - 16 && yCss <= b2.maxY + 16)) {
+								continue;
+							}
+							const i = (y * W + x) * 4;
+							const d = Math.max(
+								Math.abs(rc.data[i] - rv.data[i]),
+								Math.abs(rc.data[i + 1] - rv.data[i + 1]),
+								Math.abs(rc.data[i + 2] - rv.data[i + 2]),
+							);
+							if (d > 10) cnt++;
+						}
+					}
+					if (cnt > vpMaxPx) {
+						vpMaxPx = cnt;
+						vpPior = `${obra.id}@k${kv}(t=${(kv / 60).toFixed(3)}s,elevBase=${obra.elevacaoBaseM.toFixed(3)})`;
+					}
+				}
+
+				// 3) Componentes conexas de pixels opacos soltos fora dos corpos suportados das 4 Vitrines
+				const diffMask = new Uint8Array(W * (H - yHeaderMin));
+				const passOk = pass && pass.visivel && tf && tf.elevacaoBaseM >= -0.01 && (pass.folgaSobreVidroMetros ?? 9) <= 0.45;
+				const caixasValidas = [];
+				for (const obra of infoK.obras) {
+					if (!obra.visivel || obra.alturaOpacaAcimaPisoM <= 0.001) continue;
+					const bb = infoK.bboxes?.[obra.id];
+					const bbV = infoK.bboxesVidro?.[obra.id];
+					if (!bb) continue;
+					// Se TraceFarm e Passaporte NÃO tem apoio válido, exclui a faixa do Passaporte da caixa válida!
+					const minYValido =
+						obra.id === 'tracefarm' && !passOk && bbV ? bbV.minY - 10 : bb.minY - 18;
+					caixasValidas.push({
+						x0: (bb.minX - 28) * vpS.dpr,
+						x1: (bb.maxX + 28) * vpS.dpr,
+						y0: minYValido * vpS.dpr,
+						y1: (bb.maxY + 28) * vpS.dpr,
+					});
+				}
+				const mh = H - yHeaderMin;
+				for (let y = yHeaderMin; y < H; y++) {
+					const row = (y - yHeaderMin) * W;
+					for (let x = 0; x < W; x++) {
+						if (caixasValidas.some((c) => x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1)) continue;
+						const i = (y * W + x) * 4;
+						const d = Math.max(
+							Math.abs(rc.data[i] - rv.data[i]),
+							Math.abs(rc.data[i + 1] - rv.data[i + 1]),
+							Math.abs(rc.data[i + 2] - rv.data[i + 2]),
+						);
+						// Ignora sombras suaves no piso (só acusa peças sólidas com contraste > 16 sRGB ou acima da linha do horizonte)
+						if (d > 16) diffMask[row + x] = 1;
+					}
+				}
+				const minAreaSolta = Math.max(6, Math.round(6 * vpS.dpr * vpS.dpr));
+				const compsSoltas = rotularComponentesConexas(diffMask, W, mh, 0, yHeaderMin).filter((c) => {
+					if (c.area < minAreaSolta) return false;
+					// Ignora sombras projetadas de Vitrines já subidas no piso inferior (y > 60% H fora da emenda do fundo)
+					// mantendo 100% da parede de fundo e da emenda parede/chão vigiadas!
+					return c.y0 < Math.round(H * 0.72);
+				});
+				if (compsSoltas.length > vpMaxComps) {
+					vpMaxComps = compsSoltas.length;
+					if (!vpPior) vpPior = `solto@k${kv}(${compsSoltas[0].cx},${compsSoltas[0].cy},area=${compsSoltas[0].area})`;
+				}
+			}
+
+			subidaPorVp[vpS.id] = {
+				maxPecaSemApoioPx: vpMaxPx,
+				violacoesPassaporte: vpViolPass,
+				maxComponentesSoltos: vpMaxComps,
+				pior: vpPior,
+			};
+			if (vpMaxPx > maxPecaSemApoioPx) {
+				maxPecaSemApoioPx = vpMaxPx;
+				piorPecaSemApoio = `${vpS.id}:${vpPior}`;
+			}
+			if (vpMaxComps > maxCompsSoltos) maxCompsSoltos = vpMaxComps;
+		}
+
+		res.pontosCorte.subidaVitrinesApoio = {
+			maxPecaSemApoioPx,
+			piorPecaSemApoio,
+			violacoesPassaporte: totalViolacoesPassaporte,
+			piorViolacaoPassaporte,
+			maxComponentesSoltos: maxCompsSoltos,
+			porViewport: subidaPorVp,
+		};
+
+		// --- A4. Item 0: Sonda do HLR também na home real `/` com relógio travado (0,006..0,016 s + construcao) ---
+		const ctxHlrHome = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const pageHlrHome = await ctxHlrHome.newPage();
+		await pageHlrHome.clock.install();
+		await pageHlrHome.goto(`${urlBase}/`, { waitUntil: 'load' });
+		await pageHlrHome.waitForFunction(() => window.__wrSplashEstado?.fase === 'animando', undefined, {
+			timeout: 25000,
+			polling: 'raf',
+		});
+		const nowHlr = await pageHlrHome.evaluate(() => Date.now() + 120);
+		await pageHlrHome.clock.pauseAt(nowHlr);
+		let passosHlr = 0;
+		while (passosHlr < 3000) {
+			const f = await pageHlrHome.evaluate(() => window.__wrSplashEstado?.fase ?? 'desconhecida');
+			if (f === 'finalizada') break;
+			await pageHlrHome.clock.runFor(17);
+			passosHlr += 17;
+		}
+		const hlrHomeDetalhes = {};
+		let hlrHomeApos16Px = 0;
+		let hlrHomeConst51Px = 0;
+		let hlrHomeConst120Px = 0;
+		let hlrHomeConstSobrePretoPx = 0;
+		let tHomeMs = 0;
+		const alvosHomeMs = [6, 9, 12, 15, 18, 24, 33, 51, 120];
+		for (const alvoMs of alvosHomeMs) {
+			if (alvoMs > tHomeMs) {
+				await pageHlrHome.clock.runFor(alvoMs - tHomeMs);
+				tHomeMs = alvoMs;
+			}
+			const com = await decodificarRaw(await pageHlrHome.screenshot());
+			await pageHlrHome.evaluate(() => {
+				const pCont = document.querySelector('[data-hlr-camada="contorno"]');
+				if (pCont) pCont.style.visibility = 'hidden';
+			});
+			const semCont = await decodificarRaw(await pageHlrHome.screenshot());
+			await pageHlrHome.evaluate(() => {
+				const pCont = document.querySelector('[data-hlr-camada="contorno"]');
+				if (pCont) pCont.style.visibility = '';
+				const pConst = document.querySelector('[data-hlr-camada="construcao"]');
+				if (pConst) pConst.style.visibility = 'hidden';
+			});
+			const semConst = await decodificarRaw(await pageHlrHome.screenshot());
+			await pageHlrHome.evaluate(() => {
+				const pConst = document.querySelector('[data-hlr-camada="construcao"]');
+				if (pConst) pConst.style.visibility = '';
+			});
+			const diffCont = pixelmatch(com.data, semCont.data, null, 1440, 900, { threshold: 0.05 });
+			let diffConst = 0;
+			let sobrePreto = 0;
+			for (let i = 0; i < com.data.length; i += 4) {
+				const d = Math.max(
+					Math.abs(com.data[i] - semConst.data[i]),
+					Math.abs(com.data[i + 1] - semConst.data[i + 1]),
+					Math.abs(com.data[i + 2] - semConst.data[i + 2]),
+				);
+				if (d > 6) {
+					diffConst++;
+					if (maxRgbAt(semConst.data, i) < 70 && maxRgbAt(com.data, i) > maxRgbAt(semConst.data, i) + 12) {
+						sobrePreto++;
+					}
+				}
+			}
+			hlrHomeDetalhes[`t${alvoMs}ms`] = { contornoPx: diffCont, construcaoPx: diffConst, construcaoSobrePretoPx: sobrePreto };
+			if (alvoMs >= 18 && diffCont > hlrHomeApos16Px) hlrHomeApos16Px = diffCont;
+			if (alvoMs === 51) hlrHomeConst51Px = diffConst;
+			if (alvoMs === 120) hlrHomeConst120Px = diffConst;
+			if (alvoMs >= 18 && alvoMs <= 51 && sobrePreto > hlrHomeConstSobrePretoPx) hlrHomeConstSobrePretoPx = sobrePreto;
+		}
+		res.pontosCorte.hlrHome = {
+			contornoApos16msPx: hlrHomeApos16Px,
+			construcao51msPx: hlrHomeConst51Px,
+			construcao120msPx: hlrHomeConst120Px,
+			construcaoSobrePretoPx: hlrHomeConstSobrePretoPx,
+			detalhes: hlrHomeDetalhes,
+		};
+		await ctxHlrHome.close();
+
+		// --- A5. Item 7: Gate de vértices e curva do R a 0,5 px por componente conexa nos 4 viewports ---
+		const vpsItem7 = capturarClock3Vps ? [...VIEWPORTS, VIEWPORT_IPHONE13] : [VIEWPORTS[0]];
+		let maxCompsExc7 = 0;
+		let maxCompsFal7 = 0;
+		let maxQuebraCurva7 = 0;
+		const item7PorVp = {};
+		for (const vp7 of vpsItem7) {
+			const dir7 = path.join(tagDir, vp7.id);
+			const f0Path = path.join(dir7, 'f_00.png');
+			if (!fs.existsSync(f0Path)) continue;
+			const raw0 = await decodificarRaw(f0Path);
+			const cam0 = avaliarCamera(0, vp7.width, vp7.height, vp7.dpr);
+			let vpMaxExc = 0;
+			let vpMaxFal = 0;
+			let vpMaxQuebra = 0;
+			let vpPiorDetalhes = null;
+			for (let k = 1; k <= 5; k++) {
+				const fkPath = path.join(dir7, `f_${String(k).padStart(2, '0')}.png`);
+				if (!fs.existsSync(fkPath)) continue;
+				const rawK = await decodificarRaw(fkPath);
+				const camK = avaliarCamera(k / 60, vp7.width, vp7.height, vp7.dpr);
+				const m7 = medirVerticesECurvaMeioPx(raw0, rawK, cam0, camK, vp7.dpr);
+				if (
+					m7.compsExcesso > vpMaxExc ||
+					m7.compsFalta > vpMaxFal ||
+					m7.quebraCurvaRPx > vpMaxQuebra ||
+					!vpPiorDetalhes
+				) {
+					if (m7.compsExcesso > vpMaxExc) vpMaxExc = m7.compsExcesso;
+					if (m7.compsFalta > vpMaxFal) vpMaxFal = m7.compsFalta;
+					if (m7.quebraCurvaRPx > vpMaxQuebra) vpMaxQuebra = m7.quebraCurvaRPx;
+					if (
+						!vpPiorDetalhes ||
+						m7.compsExcesso + m7.compsFalta + m7.quebraCurvaRPx >=
+							vpPiorDetalhes.compsExcesso + vpPiorDetalhes.compsFalta + vpPiorDetalhes.quebraCurvaRPx
+					) {
+						vpPiorDetalhes = { k, t: Number((k / 60).toFixed(3)), ...m7 };
+					}
+				}
+			}
+			item7PorVp[vp7.id] = {
+				maxCompsExcesso: vpMaxExc,
+				maxCompsFalta: vpMaxFal,
+				maxQuebraCurvaRPx: vpMaxQuebra,
+				piorQuadro: vpPiorDetalhes,
+			};
+			if (vpMaxExc > maxCompsExc7) maxCompsExc7 = vpMaxExc;
+			if (vpMaxFal > maxCompsFal7) maxCompsFal7 = vpMaxFal;
+			if (vpMaxQuebra > maxQuebraCurva7) maxQuebraCurva7 = vpMaxQuebra;
+		}
+		res.pontosCorte.verticesECurvaMeioPx = {
+			maxCompsExcesso: maxCompsExc7,
+			maxCompsFalta: maxCompsFal7,
+			maxQuebraCurvaRPx: maxQuebraCurva7,
+			porViewport: item7PorVp,
+		};
 	}
 
 	// --- B. Detectores numéricos sobre 1440x900 (e 390x844 dpr 3 quando solicitado) ---
@@ -1845,6 +2543,22 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 			res.metricas390.minCoberturaArestaPct >= LIMIARES_Q24.coberturaMinArestaPct &&
 			res.metricas390.maxVarPisoSolEntreQuadrosSrgb <= LIMIARES_Q24.variacaoPisoSolEntreQuadrosMaxSrgb
 		: true;
+	const hlrConstrucaoOk = res.pontosCorte.hlrConstrucao
+		? (res.pontosCorte.hlrConstrucao.t51ms?.diffTotal ?? 0) >= LIMIARES_Q24.hlrConstrucaoAtiva51msMinPx &&
+			(res.pontosCorte.hlrConstrucao.t120ms?.diffTotal ?? 0) <= LIMIARES_Q24.hlrConstrucaoRestante120msMaxPx &&
+			(res.pontosCorte.hlrConstrucao.t33ms?.sobrePreto ?? 0) <= LIMIARES_Q24.hlrConstrucaoSobreContornoMaxPx
+		: true;
+	const hlrHomeOk = res.pontosCorte.hlrHome
+		? res.pontosCorte.hlrHome.contornoApos16msPx <= LIMIARES_Q24.hlrHomeContornoApos16msPx &&
+			res.pontosCorte.hlrHome.construcao51msPx >= LIMIARES_Q24.hlrConstrucaoAtiva51msMinPx &&
+			res.pontosCorte.hlrHome.construcao120msPx <= LIMIARES_Q24.hlrConstrucaoRestante120msMaxPx &&
+			res.pontosCorte.hlrHome.construcaoSobrePretoPx <= LIMIARES_Q24.hlrConstrucaoSobreContornoMaxPx
+		: true;
+	const item7Ok = res.pontosCorte.verticesECurvaMeioPx
+		? res.pontosCorte.verticesECurvaMeioPx.maxCompsExcesso <= LIMIARES_Q24.maxCompsExcessoMeioPx &&
+			res.pontosCorte.verticesECurvaMeioPx.maxCompsFalta <= LIMIARES_Q24.maxCompsFaltaMeioPx &&
+			res.pontosCorte.verticesECurvaMeioPx.maxQuebraCurvaRPx <= LIMIARES_Q24.maxQuebraCurvaRPx
+		: true;
 	const c2ContornoTopoOk =
 		res.metricas60Hz.minContencaoKEmSplashPct >= LIMIARES_Q24.contencaoArestasSplashMinPct &&
 		res.metricas60Hz.minContencaoSplashEmKPct >= LIMIARES_Q24.contencaoArestasSplashMinPct &&
@@ -1858,6 +2572,9 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 		res.metricas60Hz.maxDiff12ArestasMesmoQuadroPx <= LIMIARES_Q24.diffEspessuraEntre12ArestasMaxPx &&
 		res.metricas60Hz.maxDegrauEspessuraPx <= LIMIARES_Q24.degrauEspessuraMaxPxPorQuadro &&
 		(res.pontosCorte.hlrVsLine2_017_034_px ?? 0) <= LIMIARES_Q24.hlrVsLine2_017_034_px &&
+		hlrConstrucaoOk &&
+		hlrHomeOk &&
+		item7Ok &&
 		(res.pontosCorte.gapVerticeV390x666Px ?? 0) <= LIMIARES_Q24.gapVerticeV390x666MaxPx &&
 		c2_390Ok;
 	const c3SombraOk =
@@ -1867,12 +2584,18 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 		res.metricas60Hz.maxDegrauPisoSrgb <= LIMIARES_Q24.degrauPisoSolVsPaginaMaxSrgb &&
 		res.metricas60Hz.maxVarPisoSolEntreQuadrosSrgb <= LIMIARES_Q24.variacaoPisoSolEntreQuadrosMaxSrgb &&
 		res.metricas60Hz.maxGradienteBordaCuboSrgb <= LIMIARES_Q24.gradienteBordaCuboMaxSrgb;
+	const apoioSubidaOk = res.pontosCorte.subidaVitrinesApoio
+		? res.pontosCorte.subidaVitrinesApoio.maxPecaSemApoioPx <= LIMIARES_Q24.pixelsPecaSemApoioSubida &&
+			res.pontosCorte.subidaVitrinesApoio.violacoesPassaporte <= LIMIARES_Q24.violacoesApoioPassaporte &&
+			res.pontosCorte.subidaVitrinesApoio.maxComponentesSoltos <= LIMIARES_Q24.componentesSoltosSubida
+		: true;
 	const c5MascaraVitrinesOk = modoRapido15
 		? true
 		: (res.pontosCorte.mascaraR_080_090_pct ?? 0) <= LIMIARES_Q24.saltoMascaraR_080_090Pct &&
 			res.metricas60Hz.maxCaixaEscuraPx <= LIMIARES_Q24.pixelsCaixaEscuraVidroAntesBase &&
 			res.metricas60Hz.maxTampaAntesPecaPx <= LIMIARES_Q24.pixelsTampaVidroAntesPeca &&
 			res.metricas60Hz.maxVidroPecasAtravesPisoPx <= LIMIARES_Q24.pixelsVidroPecasAtravesPiso &&
+			apoioSubidaOk &&
 			res.metricas60Hz.maxSombraPassaportePx <= LIMIARES_Q24.pixelsSombraPassaporteNoPisoVazio &&
 			(res.poseFinalParada['1440x900-dpr1']?.diffPct ?? 0) <= LIMIARES_Q24.diffPoseFinalVsParadaPct;
 
