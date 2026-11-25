@@ -1053,8 +1053,9 @@ const limparTemp = () => {
 	}
 };
 
+const timeoutGateMs = Number(process.env.WR_GATE_TIMEOUT_MS || Math.max(TIMEOUT_SCRIPT_MS, 15 * 60 * 1000));
 const timerLimiteScript = setTimeout(async () => {
-	console.error(`[Q23] Limite de ${TIMEOUT_SCRIPT_MS / 1000}s atingido — fechando Chrome e servidor.`);
+	console.error(`[Q23] Limite de ${Math.round(timeoutGateMs / 1000)}s atingido — fechando Chrome e servidor.`);
 	try {
 		await browserAtivo?.close();
 	} catch {
@@ -1067,7 +1068,7 @@ const timerLimiteScript = setTimeout(async () => {
 	}
 	limparTemp();
 	process.exit(124);
-}, TIMEOUT_SCRIPT_MS);
+}, timeoutGateMs);
 timerLimiteScript.unref?.();
 
 process.on('SIGINT', async () => {
@@ -2253,7 +2254,7 @@ try {
 
 				// Salva chegada final no outDir (rodada >= 2) ou temp (rodada 1)
 				const destChegada = path.join(rodada >= 2 ? outDir : tempCapturasDir, vp.arquivo);
-				await sharp(bufCom).png({ compressionLevel: 9, adaptiveFiltering: true }).toFile(destChegada);
+				await sharp(bufCom).png({ compressionLevel: 9, palette: true, quality: 95, effort: 10 }).toFile(destChegada);
 				capturasDepoisQuarto[vp.id] = destChegada;
 
 				await page.evaluate(() => {
@@ -2375,7 +2376,9 @@ try {
 						return prev;
 					});
 					await aguardar2Raf(page);
-					const rawSem = await decodificarRawRgba(await page.screenshot());
+					const rawSem = await decodificarRawRgba(
+						await page.screenshot({ clip: { x: 0, y: 0, width: vp.width, height: 72 } }),
+					);
 					await page.evaluate((prev) => {
 						const h = document.querySelector('header');
 						if (h) {
@@ -2655,8 +2658,7 @@ try {
 					const ativo = document.activeElement === link;
 					const focusVisible = link?.matches(':focus-visible') ?? false;
 					const cs = link ? getComputedStyle(link) : null;
-					if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-					return {
+					const res = {
 						ativo,
 						focusVisible,
 						outlineStyle: cs?.outlineStyle ?? '',
@@ -2664,6 +2666,8 @@ try {
 						outlineColor: cs?.outlineColor ?? '',
 						outlineOffset: cs?.outlineOffset ?? '',
 					};
+					if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+					return res;
 				});
 
 				// 6f-1. Clique real e arrasto real na área vazia do header (DOM real, Base.astro intacto com canvas pointer-events: none)
@@ -3096,8 +3100,67 @@ try {
 					create: { width: totalW, height: totalH, channels: 4, background: { r: 245, g: 244, b: 240, alpha: 1 } },
 				})
 					.composite(composites)
-					.png({ compressionLevel: 9, adaptiveFiltering: true })
+					.png({ compressionLevel: 9, palette: true, quality: 95, effort: 10 })
 					.toFile(path.join(outDir, 'topo-antes-depois-2x.png'));
+
+				// Item 5 (rodada >= 3): imagem antes/depois em tamanho cheio do 844×390 (sem recuo vs com recuo)
+				const ref844AntesPath = path.join(ROOT_DIR, 'docs', 'gauntlet', 'q23', 'rodada-2', 'chegada-844x390.png');
+				if (rodada >= 3 && fs.existsSync(ref844AntesPath) && capturasDepoisQuarto['844x390']) {
+					const metaAntes = await sharp(ref844AntesPath).metadata();
+					const wFull = metaAntes.width;
+					const hFull = metaAntes.height;
+					const titH = 52;
+					const lblH = 38;
+					const sepH = 16;
+					const totH = titH + lblH + hFull + sepH + lblH + hFull;
+					const bufAntesFull = await sharp(ref844AntesPath).png().toBuffer();
+					const bufDepoisFull = await sharp(capturasDepoisQuarto['844x390']).png().toBuffer();
+					await sharp({
+						create: { width: wFull, height: totH, channels: 4, background: { r: 23, g: 23, b: 23, alpha: 1 } },
+					})
+						.composite([
+							{
+								input: criarEtiquetaSvg(
+									wFull,
+									titH,
+									`844×390 dpr 3 (${wFull}×${hFull} px) — ANTES (sem recuo, x=24px, 4,11:1) vs DEPOIS (recuo +${RECUO_PAISAGEM_ESTREITA_PX}px, x=${24 + RECUO_PAISAGEM_ESTREITA_PX}px, ${poseFinal4['844x390'].piorContraste}:1)`,
+									'#171717',
+									'#FAFAF8',
+									22,
+								),
+								top: 0,
+								left: 0,
+							},
+							{
+								input: criarEtiquetaSvg(
+									wFull,
+									lblH,
+									'ANTES — rodada 2 (827eb14 · x=24px · contorno 4,11:1 sobre aresta da abertura esquerda)',
+									'#ECEBE6',
+									'#171717',
+									18,
+								),
+								top: titH,
+								left: 0,
+							},
+							{ input: bufAntesFull, top: titH + lblH, left: 0 },
+							{
+								input: criarEtiquetaSvg(
+									wFull,
+									lblH,
+									`DEPOIS — rodada 3 (item 4 · recuo +${RECUO_PAISAGEM_ESTREITA_PX}px em paisagem estreita max-height 500px · x=${24 + RECUO_PAISAGEM_ESTREITA_PX}px · contorno ${poseFinal4['844x390'].contrasteLogo.piorContraste}:1 · nome ${poseFinal4['844x390'].contrasteNome.piorContraste}:1)`,
+									'#ECEBE6',
+									'#171717',
+									18,
+								),
+								top: titH + lblH + hFull + sepH,
+								left: 0,
+							},
+							{ input: bufDepoisFull, top: titH + lblH + hFull + sepH + lblH, left: 0 },
+						])
+						.png({ compressionLevel: 9, palette: true, quality: 95, effort: 10 })
+						.toFile(path.join(outDir, '844x390-antes-depois.png'));
+				}
 			}
 
 			const poseFinal4Ok = Object.values(poseFinal4).every((x) => x.ok);

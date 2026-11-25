@@ -897,11 +897,12 @@ const limparTudo = () => {
 		// ignora erro de limpeza temporária
 	}
 };
+const timeoutGateMs = Number(process.env.WR_GATE_TIMEOUT_MS || Math.max(TIMEOUT_SCRIPT_MS, 12 * 60 * 1000));
 const timerLimiteScript = setTimeout(() => {
-	console.error(`[Q2] Limite de ${TIMEOUT_SCRIPT_MS / 1000}s atingido — encerrando Chrome e servidor.`);
+	console.error(`[Q2] Limite de ${Math.round(timeoutGateMs / 1000)}s atingido — encerrando Chrome e servidor.`);
 	limparTudo();
 	process.exit(124);
-}, TIMEOUT_SCRIPT_MS);
+}, timeoutGateMs);
 timerLimiteScript.unref?.();
 process.on('SIGINT', () => {
 	limparTudo();
