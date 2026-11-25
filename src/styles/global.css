@@ -161,6 +161,9 @@ html:has([data-nav-nivel='obra']) [data-frase-inicial] {
 .wr-nav-item:hover {
 	opacity: 0.7;
 }
+[data-menu-obras-fechar][hidden] {
+	display: none;
+}
 header > div > a:focus-visible,
 .wr-nav-item:focus-visible,
 .wr-menu-link:focus-visible {

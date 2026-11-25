@@ -213,9 +213,12 @@ export function iniciarNavbar(): void {
 			}
 		});
 
-		fecharBtn?.addEventListener('click', () => {
-			fecharMenu(true);
-		});
+		if (fecharBtn) {
+			fecharBtn.hidden = false;
+			fecharBtn.addEventListener('click', () => {
+				fecharMenu(true);
+			});
+		}
 
 		// Disclosure simples (sem foco preso): Tab sai naturalmente e fecha o painel ao perder o foco
 		detailsEl.addEventListener('focusout', (ev) => {
