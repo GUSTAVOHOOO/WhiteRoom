@@ -18,6 +18,8 @@ const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
 const REF_BASE_COMMIT = '0981091';
 const CONTROLE_R1_COMMIT = '47877f8';
+const CONTROLE_R2_COMMIT = 'b927ba2';
+const HOME_GZ_R2_B927BA2 = 269602;
 const TETO_MODO_QUARTO_Q3_GZ = 43630;
 
 const argRodada = process.argv[2] ?? '1';
@@ -31,6 +33,7 @@ const tmpRealDir = fs.realpathSync.native(os.tmpdir());
 const tempBaseDir = path.join(tmpRealDir, `wr-q4-r${rodada}-${Date.now()}`);
 const tempRefRepoDir = path.join(tempBaseDir, 'ref-0981091');
 const tempControleRepoDir = path.join(tempBaseDir, 'controle-47877f8');
+const tempControleR2RepoDir = path.join(tempBaseDir, 'controle-b927ba2');
 const tempCapturasDir = path.join(tempBaseDir, 'capturas');
 
 fs.mkdirSync(outDir, { recursive: true });
@@ -556,7 +559,7 @@ async function rodarCasosCriticoR2(browser, distDir, rotulo, consoleBucketOpt) {
 
 		const cdp = await ctx.newCDPSession(page);
 		await cdp.send('HeapProfiler.enable');
-		await cdp.send('HeapProfiler.startSampling', { samplingInterval: 64 });
+		await cdp.send('HeapProfiler.startSampling', { samplingInterval: 16 });
 
 		// Dirige arrasto contínuo ao longo de 70 quadros reais (rAF) com foco ativo
 		await page.evaluate(async () => {
@@ -786,6 +789,382 @@ async function rodarCasosCriticoR2(browser, distDir, rotulo, consoleBucketOpt) {
 	};
 }
 
+async function contarOuvintesCdp(cdp, expr) {
+	const { result } = await cdp.send('Runtime.evaluate', { expression: expr, returnByValue: false });
+	if (!result?.objectId) return -1;
+	const { listeners } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
+	await cdp.send('Runtime.releaseObject', { objectId: result.objectId }).catch(() => {});
+	return listeners.length;
+}
+
+async function rodarCasosCriticoR3(browser, rotulo, consoleBucketOpt, salvarCaptura = false) {
+	// Caso 1: Ciclo de vida (pausar, retomar, destruir), troca de <main> 20x sem duplicar ouvintes
+	let caso1CicloVidaTrocaMain20x;
+	{
+		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const page = await ctx.newPage();
+		if (consoleBucketOpt) anexarColetaConsole(page, `r3-c1-${rotulo}`, consoleBucketOpt);
+		await page.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
+		await aguardarNavegacaoPronta(page);
+
+		const temApi = await page.evaluate(
+			() =>
+				typeof window.__wrNavegacao?.pausar === 'function' &&
+				typeof window.__wrNavegacao?.retomar === 'function' &&
+				typeof window.__wrNavegacao?.destruir === 'function',
+		);
+
+		if (!temApi) {
+			await ctx.close();
+			caso1CicloVidaTrocaMain20x = { temApi: false, ok: false };
+		} else {
+			const cdp = await ctx.newCDPSession(page);
+			const medirOuvintes = async () => ({
+				win: await contarOuvintesCdp(cdp, 'window'),
+				doc: await contarOuvintesCdp(cdp, 'document'),
+				sup: await contarOuvintesCdp(cdp, "document.querySelector('[data-nav-superficie]')"),
+				lista: await contarOuvintesCdp(cdp, "document.querySelector('main [data-quarto-obras]')"),
+			});
+
+			await page.evaluate(() => window.__wrNavegacao.aproximarObra('tracefarm', true));
+			await aguardar2Raf(page);
+
+			// Pausar: nenhum gesto, tecla, rAF nem popstate age
+			await page.evaluate(() => {
+				window.__wrNavegacao.pausar();
+				window.__wrQuarto.zerarContadoresRender();
+			});
+			await page.mouse.move(720, 450);
+			await page.mouse.down();
+			await page.mouse.move(860, 420, { steps: 4 });
+			await page.mouse.up();
+			await page.mouse.wheel(0, 120);
+			await page.keyboard.press('ArrowRight');
+			await page.keyboard.press('Escape');
+			await page.evaluate(() => {
+				window.dispatchEvent(new PopStateEvent('popstate', { state: { wr: { nivel: 'quarto', obra: null } } }));
+			});
+			await page.waitForTimeout(300);
+			const estadoPausado = await page.evaluate(() => ({
+				st: window.__wrNavegacao.obterEstado(),
+				renders: window.__wrQuarto.obterContadoresRender().renders,
+				navOculto: Boolean(document.querySelector('[data-quarto-nav]')?.hasAttribute('hidden')),
+				navEstado: document.documentElement.dataset.navEstado ?? '',
+			}));
+			const pausadaSilenciosaOk =
+				estadoPausado.st.pausada === true &&
+				estadoPausado.st.ativa === false &&
+				estadoPausado.st.nivel === 'obra' &&
+				estadoPausado.st.obraAtual === 'tracefarm' &&
+				estadoPausado.renders === 0 &&
+				estadoPausado.navOculto &&
+				estadoPausado.navEstado === 'pausada';
+
+			// Trocar <main> e retomar: lista reencontrada, estado preservado, Esc/clique funcionam no novo <main>
+			await page.evaluate(() => {
+				const antigo = document.querySelector('main');
+				const novo = document.createElement('main');
+				novo.innerHTML = '<ul data-quarto-obras="1" aria-label="Obras"></ul>';
+				antigo?.replaceWith(novo);
+				window.__wrNavegacao.retomar(novo.querySelector('[data-quarto-obras]'));
+			});
+			await aguardar2Raf(page);
+			const aposRetomar = await page.evaluate(() => ({
+				st: window.__wrNavegacao.obterEstado(),
+				itens: document.querySelectorAll('main [data-quarto-obras] li[data-obra-id]').length,
+				navEstado: document.documentElement.dataset.navEstado ?? '',
+			}));
+			await page.keyboard.press('Escape');
+			await aguardarAssentar(page);
+			const aposEscNovoMain = await page.evaluate(() => ({
+				nivel: window.__wrNavegacao.obterEstado().nivel,
+				foco: document.activeElement instanceof HTMLElement ? document.activeElement.dataset.obraBotao ?? null : null,
+				focoNoMainAtual: Boolean(document.querySelector('main')?.contains(document.activeElement)),
+			}));
+			await page.evaluate(() => {
+				const btn = document.querySelector('main [data-quarto-obras] [data-obra-botao="pde"]');
+				if (btn instanceof HTMLElement) btn.click();
+			});
+			await aguardarAssentar(page);
+			const aposCliqueNovoMain = await page.evaluate(() => window.__wrNavegacao.obterEstado().obraAtual);
+
+			const retomarNovoMainOk =
+				aposRetomar.st.ativa === true &&
+				!aposRetomar.st.pausada &&
+				aposRetomar.st.nivel === 'obra' &&
+				aposRetomar.st.obraAtual === 'tracefarm' &&
+				aposRetomar.itens >= 4 &&
+				aposRetomar.navEstado === 'pronta' &&
+				aposEscNovoMain.nivel === 'quarto' &&
+				aposEscNovoMain.foco === 'tracefarm' &&
+				aposEscNovoMain.focoNoMainAtual &&
+				aposCliqueNovoMain === 'pde';
+
+			// 20x: pausar -> trocar <main> -> retomar (contagem de ouvintes estável)
+			let ouvAntes = null;
+			let ouvDepois = null;
+			for (let k = 0; k < 20; k++) {
+				await page.evaluate(() => {
+					window.__wrNavegacao.pausar();
+					const antigo = document.querySelector('main');
+					const novo = document.createElement('main');
+					novo.innerHTML = '<ul data-quarto-obras="1" aria-label="Obras"></ul>';
+					antigo?.replaceWith(novo);
+					window.__wrNavegacao.retomar(novo.querySelector('[data-quarto-obras]'));
+				});
+				if (k === 0) ouvAntes = await medirOuvintes();
+				if (k === 19) ouvDepois = await medirOuvintes();
+			}
+			const ouvintesEstaveis20x =
+				Boolean(ouvAntes && ouvDepois) &&
+				ouvAntes.win === ouvDepois.win &&
+				ouvAntes.doc === ouvDepois.doc &&
+				ouvAntes.sup === ouvDepois.sup &&
+				ouvAntes.lista === ouvDepois.lista &&
+				ouvDepois.sup > 0 &&
+				ouvDepois.lista > 0;
+
+			// Destruir: remove todos os ouvintes e limpa atributos DOM
+			await page.evaluate(() => window.__wrNavegacao.destruir());
+			await aguardar2Raf(page);
+			const ouvDestruir = await medirOuvintes();
+			const domDestruir = await page.evaluate(() => {
+				const nav = document.querySelector('[data-quarto-nav]');
+				const sup = document.querySelector('[data-nav-superficie]');
+				const voltar = document.querySelector('[data-nav-voltar]');
+				return {
+					navOculto: Boolean(nav?.hasAttribute('hidden')),
+					semNavEstado: !('navEstado' in document.documentElement.dataset),
+					cursorLimpo: (sup?.style?.cursor ?? '') === '',
+					voltarTabIndex: voltar instanceof HTMLElement ? voltar.tabIndex : -99,
+				};
+			});
+			const destruirLimpoOk =
+				ouvDestruir.sup === 0 &&
+				ouvDestruir.lista === 0 &&
+				ouvDestruir.win < ouvDepois.win &&
+				domDestruir.navOculto &&
+				domDestruir.semNavEstado &&
+				domDestruir.cursorLimpo &&
+				domDestruir.voltarTabIndex === -1;
+
+			await ctx.close();
+			caso1CicloVidaTrocaMain20x = {
+				temApi: true,
+				pausadaSilenciosaOk,
+				retomarNovoMainOk,
+				ouvAntes,
+				ouvDepois,
+				ouvintesEstaveis20x,
+				ouvDestruir,
+				domDestruir,
+				destruirLimpoOk,
+				ok: pausadaSilenciosaOk && retomarNovoMainOk && ouvintesEstaveis20x && destruirLimpoOk,
+			};
+		}
+	}
+
+	// Caso 2: Pinça na fronteira do import() + retry após falha de rede
+	let caso2PincaFronteiraERetryChunk;
+	{
+		// 2a. Pinça de 2 dedos cruzando a fronteira do import()
+		const ctx2a = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page2a = await ctx2a.newPage();
+		if (consoleBucketOpt) anexarColetaConsole(page2a, `r3-c2a-${rotulo}`, consoleBucketOpt);
+		let liberarChunk = null;
+		const esperaChunk = new Promise((r) => {
+			liberarChunk = r;
+		});
+		await page2a.route('**/_astro/navegacao.*.js', async (route) => {
+			await esperaChunk;
+			await route.continue();
+		});
+		await page2a.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
+		await page2a.waitForFunction(() => Boolean(window.__wrQuarto && window.__wrVitrines), undefined, { timeout: 15000 });
+		const ptMob = await page2a.evaluate(() => {
+			const tf = window.__wrVitrines.medirChegada().obras.find((o) => o.id === 'tracefarm');
+			return {
+				x: Math.round((tf.bboxTela.minX + tf.bboxTela.maxX) * 0.5),
+				y: Math.round((tf.bboxTela.minY + tf.bboxTela.maxY) * 0.5),
+			};
+		});
+		// 1º dedo encosta ANTES do import() resolver
+		await page2a.evaluate(({ x, y }) => {
+			window.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 201, pointerType: 'touch', clientX: x, clientY: y, bubbles: true }));
+		}, ptMob);
+		liberarChunk?.();
+		await aguardarNavegacaoPronta(page2a);
+		// 2º dedo encosta DEPOIS do import() resolver, ambos movem e soltam
+		await page2a.evaluate(({ x, y }) => {
+			const sup = document.querySelector('[data-nav-superficie]');
+			sup?.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 202, pointerType: 'touch', clientX: x + 44, clientY: y + 18, bubbles: true }));
+			sup?.dispatchEvent(new PointerEvent('pointermove', { pointerId: 202, pointerType: 'touch', clientX: x + 96, clientY: y + 36, bubbles: true }));
+			window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 201, pointerType: 'touch', clientX: x, clientY: y, bubbles: true }));
+			window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 202, pointerType: 'touch', clientX: x + 96, clientY: y + 36, bubbles: true }));
+		}, ptMob);
+		await page2a.waitForTimeout(450);
+		const stPosPinca = await page2a.evaluate(() => window.__wrNavegacao.obterEstado());
+		// Confirma que não travou após a pinça (próximo gesto funciona)
+		await page2a.click('[data-nav-prox]');
+		await aguardarAssentar(page2a);
+		const stPosProximoGesto = await page2a.evaluate(() => window.__wrNavegacao.obterEstado());
+		await ctx2a.close();
+		const pincaFronteiraOk =
+			stPosPinca.nivel === 'quarto' &&
+			stPosPinca.obraAtual === null &&
+			!stPosPinca.emMovimento &&
+			stPosProximoGesto.obraEnquadrada !== 'tracefarm';
+
+		// 2b. Falha de rede no chunk tenta de novo no próximo gesto
+		const ctx2b = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const page2b = await ctx2b.newPage();
+		const pageErrors2b = [];
+		page2b.on('pageerror', (err) => pageErrors2b.push(err.message));
+		let bloquear = true;
+		let tentativasRede = 0;
+		await page2b.route('**/_astro/navegacao.*.js', (route) => {
+			tentativasRede++;
+			if (bloquear) route.abort('failed');
+			else route.continue();
+		});
+		await page2b.goto(`${URL_BASE}/?quarto=entrada`, { waitUntil: 'load' });
+		await page2b.waitForFunction(() => Boolean(window.__wrQuarto?.obterEstado()?.concluida), undefined, { timeout: 15000 });
+		await page2b.waitForTimeout(200);
+		const navAntesRetry = await page2b.evaluate(() => document.documentElement.dataset.navEstado ?? '');
+		bloquear = false;
+		const ptDesk = await page2b.evaluate(() => {
+			const tf = window.__wrVitrines.medirChegada().obras.find((o) => o.id === 'tracefarm');
+			return {
+				x: Math.round((tf.bboxTela.minX + tf.bboxTela.maxX) * 0.5),
+				y: Math.round((tf.bboxTela.minY + tf.bboxTela.maxY) * 0.5),
+			};
+		});
+		await page2b.mouse.click(ptDesk.x, ptDesk.y);
+		let recuperouOk = false;
+		try {
+			await page2b.waitForFunction(
+				() =>
+					document.documentElement.dataset.navEstado === 'pronta' &&
+					Boolean(window.__wrNavegacao?.obterEstado()?.ativa) &&
+					!window.__wrNavegacao.obterEstado().emMovimento,
+				undefined,
+				{ timeout: 4500 },
+			);
+			recuperouOk = true;
+		} catch {
+			recuperouOk = false;
+		}
+		const posRetry = await page2b.evaluate(() => ({
+			navEstado: document.documentElement.dataset.navEstado ?? '',
+			st: window.__wrNavegacao?.obterEstado() ?? null,
+		}));
+		await ctx2b.close();
+		const retryChunkOk =
+			pageErrors2b.length === 0 &&
+			navAntesRetry === 'indisponivel' &&
+			tentativasRede >= 2 &&
+			recuperouOk &&
+			posRetry.navEstado === 'pronta' &&
+			posRetry.st?.ativa === true &&
+			posRetry.st?.nivel === 'obra' &&
+			posRetry.st?.obraAtual === 'tracefarm';
+
+		caso2PincaFronteiraERetryChunk = {
+			pincaFronteiraOk,
+			nivelPosPinca: stPosPinca.nivel,
+			obraPosPinca: stPosPinca.obraAtual,
+			retryChunkOk,
+			navAntesRetry,
+			tentativasRede,
+			navPosRetry: posRetry.navEstado,
+			obraPosRetry: posRetry.st?.obraAtual ?? null,
+			ok: pincaFronteiraOk && retryChunkOk,
+		};
+	}
+
+	// Caso 3: 844x390 dpr 3 (paisagem baixa) — TraceFarm não recuada além do briefing, margem 5..8% na área útil e barra sem sobrepor
+	let caso3Paisagem844x390TraceFarm;
+	{
+		const ctx = await browser.newContext({
+			viewport: { width: 844, height: 390 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page = await ctx.newPage();
+		if (consoleBucketOpt) anexarColetaConsole(page, `r3-c3-${rotulo}`, consoleBucketOpt);
+		await page.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
+		await aguardarNavegacaoPronta(page);
+		await page.evaluate(() => window.__wrNavegacao.aproximarObra('tracefarm', true));
+		await aguardar2Raf(page);
+		if (salvarCaptura) {
+			const buf = await page.screenshot();
+			await salvarPngOtimizado(buf, path.join(outDir, 'obra-tracefarm-844x390.png'), 1080);
+		}
+		const info = await page.evaluate(() => {
+			const rel = window.__wrNavegacao.medirTodasAsViagens();
+			const enq = rel.enquadramentos.find((e) => e.id === 'tracefarm');
+			const pose = window.__wrNavegacao.obterPoseAtual();
+			const tf = window.__wrVitrines.medirChegada().obras.find((o) => o.id === 'tracefarm');
+			const barra = document.querySelector('[data-nav-barra-movel]');
+			const br = barra && !barra.hasAttribute('hidden') ? barra.getBoundingClientRect() : null;
+			const alvoOk = (sel) => {
+				const r = document.querySelector(sel)?.getBoundingClientRect();
+				return Boolean(r && r.width >= 44 && r.height >= 44);
+			};
+			const distHorizM =
+				pose && tf
+					? Number(
+							(
+								Math.hypot(pose.posicao[0] - pose.alvo[0], pose.posicao[2] - pose.alvo[2]) *
+								(1.65 / 0.2896)
+							).toFixed(3),
+						)
+					: 99;
+			const semSobreposicaoBarra = Boolean(
+				br &&
+					tf?.bboxTela &&
+					(br.right + 12 <= tf.bboxTela.minX ||
+						br.left >= tf.bboxTela.maxX + 12 ||
+						br.top >= tf.bboxTela.maxY + 4),
+			);
+			return {
+				enq,
+				distHorizM,
+				barraRect: br ? { x: Math.round(br.left), y: Math.round(br.top), w: Math.round(br.width), h: Math.round(br.height) } : null,
+				vitrineBbox: tf?.bboxTela ?? null,
+				semSobreposicaoBarra,
+				alvos44Ok: alvoOk('[data-nav-voltar]') && alvoOk('[data-nav-ant]') && alvoOk('[data-nav-prox]') && alvoOk('[data-nav-nome-movel]'),
+			};
+		});
+		await ctx.close();
+		const enq = info.enq;
+		const margemOk = Boolean(enq && enq.inteiraNaAreaUtil && enq.margemMinPct >= 5.0 && enq.margemMinPct <= 8.0 && enq.anguloFrenteGraus <= 0.1);
+		const semRecuoExcessivoOk = Boolean(enq && enq.folgaPoseMetros >= 0.9 && info.distHorizM <= 2.85);
+		caso3Paisagem844x390TraceFarm = {
+			...info,
+			margemOk,
+			semRecuoExcessivoOk,
+			ok: margemOk && semRecuoExcessivoOk && info.semSobreposicaoBarra && info.alvos44Ok,
+		};
+	}
+
+	return {
+		caso1CicloVidaTrocaMain20x,
+		caso2PincaFronteiraERetryChunk,
+		caso3Paisagem844x390TraceFarm,
+		ok:
+			caso1CicloVidaTrocaMain20x.ok &&
+			caso2PincaFronteiraERetryChunk.ok &&
+			caso3Paisagem844x390TraceFarm.ok,
+	};
+}
+
 function prepararDistCommit(commitSha, destDir) {
 	fs.mkdirSync(destDir, { recursive: true });
 	const tarPath = path.join(tempBaseDir, `${commitSha}.tar`);
@@ -911,9 +1290,12 @@ const resultados = {
 		refHomeGz: bytesRef.totalHomeGz,
 		atualHomeGz: bytesAtual.totalHomeGz,
 		deltaHomeGz,
+		folgaVs12KbGz: META_DELTA_BYTES_HOME_GZ - deltaHomeGz,
+		ganhoVsR2Gz: HOME_GZ_R2_B927BA2 - bytesAtual.totalHomeGz,
 		telemetriaLazyGz: bytesAtual.telemetriaGz,
 		detalhesAtual: bytesAtual.detalhes,
 		ok: deltaHomeGz <= META_DELTA_BYTES_HOME_GZ,
+		folga1KbOk: META_DELTA_BYTES_HOME_GZ - deltaHomeGz >= 1024 && HOME_GZ_R2_B927BA2 - bytesAtual.totalHomeGz >= 1024,
 	},
 	viagens: {},
 	gestosReais: {},
@@ -923,6 +1305,8 @@ const resultados = {
 	sabotagens: {},
 	correcoesCriticoR2: {},
 	controle47877f8: {},
+	correcoesCriticoR3: {},
+	controleB927ba2: {},
 	artefatos: {},
 };
 
@@ -1879,6 +2263,36 @@ try {
 			`  Controle ${CONTROLE_R1_COMMIT} (reprovou 5/5): ok=${resultados.controle47877f8.ok} [c1=${reprovouPorCaso.caso1Reprovou}, c2=${reprovouPorCaso.caso2Reprovou}, c3=${reprovouPorCaso.caso3Reprovou}, c4=${reprovouPorCaso.caso4Reprovou}, c5=${reprovouPorCaso.caso5Reprovou}]`,
 		);
 	}
+
+	// === H. Casos 1 a 3 da rodada 3 + Controle obrigatório na b927ba2 (reprova 3/3) ===
+	console.log(`[Q4 rodada ${rodada}] 10/10 Validando casos 1..3 da R3 no HEAD e controle obrigatório na ${CONTROLE_R2_COMMIT}...`);
+	{
+		srv.definirDist(distAtual);
+		const r3Head = await rodarCasosCriticoR3(browser, 'head', consoleBucket, true);
+		resultados.correcoesCriticoR3 = r3Head;
+
+		const distControleR2 = prepararDistCommit(CONTROLE_R2_COMMIT, tempControleR2RepoDir);
+		srv.definirDist(distControleR2);
+		const r3Controle = await rodarCasosCriticoR3(browser, 'controle-b927ba2', null, false);
+		const reprovouR3 = {
+			caso1Reprovou: !r3Controle.caso1CicloVidaTrocaMain20x.ok,
+			caso2Reprovou: !r3Controle.caso2PincaFronteiraERetryChunk.ok,
+			caso3Reprovou: !r3Controle.caso3Paisagem844x390TraceFarm.ok,
+		};
+		resultados.controleB927ba2 = {
+			commit: CONTROLE_R2_COMMIT,
+			...reprovouR3,
+			detalhes: r3Controle,
+			ok: Object.values(reprovouR3).every(Boolean),
+		};
+		srv.definirDist(distAtual);
+		console.log(
+			`  Casos R3 (HEAD): ok=${r3Head.ok} [c1=${r3Head.caso1CicloVidaTrocaMain20x.ok}, c2=${r3Head.caso2PincaFronteiraERetryChunk.ok}, c3=${r3Head.caso3Paisagem844x390TraceFarm.ok}]`,
+		);
+		console.log(
+			`  Controle ${CONTROLE_R2_COMMIT} (reprovou 3/3): ok=${resultados.controleB927ba2.ok} [c1=${reprovouR3.caso1Reprovou}, c2=${reprovouR3.caso2Reprovou}, c3=${reprovouR3.caso3Reprovou}]`,
+		);
+	}
 } finally {
 	if (browser) await browser.close();
 	if (srv) await srv.fechar();
@@ -1907,10 +2321,13 @@ const resumoPass = {
 	chegadaIdenticaEPuloToque: resultados.chegada.ok,
 	paradoZeroGlCpu4x50Viagens: resultados.desempenhoMemoria.ok,
 	bytesHomeAte12KbGz: resultados.bytes.ok,
+	bytesHomeFolga1KbGz: resultados.bytes.folga1KbOk,
 	acessibilidade: resultados.acessibilidade.ok,
 	sabotagens4de4: resultados.sabotagens.ok,
 	correcoesCriticoR2: resultados.correcoesCriticoR2.ok,
 	controle47877f8Reprovou5de5: resultados.controle47877f8.ok,
+	correcoesCriticoR3: resultados.correcoesCriticoR3.ok,
+	controleB927ba2Reprovou3de3: resultados.controleB927ba2.ok,
 	artefatosAte8Mb: resultados.artefatos.ok,
 };
 
