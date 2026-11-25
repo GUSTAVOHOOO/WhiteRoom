@@ -1,24 +1,5 @@
 ---
-interface Props {
-	local: 'canto' | 'menu';
-}
-
-const { local } = Astro.props;
+// Ponto único e autocontido de acesso à Versão simples no Quarto 3D.
 ---
 
-{
-	local === 'canto' ? (
-		<button type="button" data-btn-modo-simples="canto" class="wr-nav-item wr-simples-canto">
-			Versão simples
-		</button>
-	) : (
-		<div class="wr-menu-modo-mob">
-			<button type="button" data-btn-modo-simples="menu" class="wr-menu-link wr-menu-modo-btn">
-				<span class="wr-menu-row">
-					<span class="wr-menu-nome">Versão simples</span>
-					<span aria-hidden="true" class="wr-menu-ind">→</span>
-				</span>
-			</button>
-		</div>
-	)
-}
+<button type="button" data-btn-modo-simples class="wr-btn-simples">Versão simples</button>

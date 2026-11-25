@@ -117,12 +117,6 @@ export function iniciarSplash(): void {
 	const root = document.documentElement;
 	const overlayEl = document.querySelector<HTMLElement>('[data-splash-overlay]');
 
-	if (root.dataset.wrModoSimples === '1') {
-		overlayEl?.remove();
-		root.classList.remove('splash-ativa', 'splash-reduzida', 'quarto-ativo', 'quarto-entrada-header');
-		return;
-	}
-
 	if (root.dataset.wrVoltaSemSplash === '1') {
 		delete root.dataset.wrVoltaSemSplash;
 		window.__wrSplashPuladaPorVolta = true;

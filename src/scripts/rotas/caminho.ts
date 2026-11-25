@@ -53,13 +53,5 @@ export function assinaturaModoEspecial(search: string): string {
 		.join('&');
 }
 
-export function searchSemSimples(search: string): string {
-	if (!search || !search.includes('simples')) return search;
-	const p = new URLSearchParams(search);
-	p.delete('simples');
-	const s = p.toString();
-	return s ? `?${s}` : '';
-}
-
 export const prefereMovimentoReduzido = (): boolean =>
 	Boolean(matchMedia?.('(prefers-reduced-motion: reduce)').matches);

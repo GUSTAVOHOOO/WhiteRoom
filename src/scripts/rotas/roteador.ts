@@ -8,7 +8,6 @@ import {
 	normalizarCaminho,
 	obterMain,
 	prefereMovimentoReduzido,
-	searchSemSimples,
 	urlParaObra,
 } from './caminho';
 import { criarCicloPagina } from './ciclo-pagina';
@@ -109,6 +108,12 @@ interface PaginaExtraida {
 	readonly main: HTMLElement | null;
 }
 
+const semSimples = (s: string): string => {
+	const p = new URLSearchParams(s);
+	p.delete('simples');
+	return p.toString();
+};
+
 const obterNavigationApi = (): NavigationLike | null => {
 	const nav = (window as unknown as { navigation?: NavigationLike }).navigation;
 	return nav && typeof nav.addEventListener === 'function' ? nav : null;
@@ -148,8 +153,8 @@ export function criarRoteador(): Roteador {
 	const root = document.documentElement;
 
 	let caminhoAtual = normalizarCaminho(location.pathname);
-	let searchAtual = location.search;
-	const modoEspecialInicial = ehRotaQuarto(caminhoAtual) ? assinaturaModoEspecial(searchAtual) : '';
+	let searchAtual = semSimples(location.search);
+	const modoEspecialInicial = ehRotaQuarto(caminhoAtual) ? assinaturaModoEspecial(location.search) : '';
 	let ultimaObraVisitada = extrairSlugObra(caminhoAtual);
 
 	const anuncioEl = document.getElementById('wr-anuncio');
@@ -342,8 +347,7 @@ export function criarRoteador(): Roteador {
 		const destinoCaminho = normalizarCaminho(destino.pathname);
 		cancelarNavegacaoAtiva();
 
-		if (destinoCaminho === caminhoAtual && searchSemSimples(destino.search) === searchSemSimples(searchAtual)) {
-			searchAtual = destino.search;
+		if (destinoCaminho === caminhoAtual && semSimples(destino.search) === searchAtual) {
 			const seqRest = ++navegacaoSeq;
 			const travaCancel = ehRotaQuarto(destinoCaminho) ? travaPassagem : null;
 			abortAtual = null;
@@ -521,7 +525,7 @@ export function criarRoteador(): Roteador {
 		if (foiCancelada()) return encerrarAbortado();
 
 		caminhoAtual = destinoCaminho;
-		searchAtual = destino.search;
+		searchAtual = semSimples(destino.search);
 		cicloPagina.montarPaginaAtual(clonado, destino.pathname);
 		if (retomouQuarto) notificarRetomadaQuarto(clonado);
 
@@ -684,9 +688,8 @@ export function criarRoteador(): Roteador {
 			if (
 				(!navegacaoEmCurso || evento.navigationType === 'replace') &&
 				caminhoDestino === caminhoAtual &&
-				searchSemSimples(destino.search) === searchSemSimples(searchAtual)
+				semSimples(destino.search) === searchAtual
 			) {
-				searchAtual = destino.search;
 				return;
 			}
 

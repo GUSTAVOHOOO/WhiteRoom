@@ -13,20 +13,14 @@ let promMod: Promise<ModuloModoQuarto> | null = null;
 let promOcioso: Promise<boolean> | null = null;
 let precarregado = false;
 let semWebGL = false;
-let ultimoErroQuarto: 'sem-webgl' | 'rede' | null = null;
+let erroRede = false;
 let tmOcioso: number | null = null;
 let idleId: number | null = null;
 
-export const obterUltimoErroQuarto = (): 'sem-webgl' | 'rede' | null => ultimoErroQuarto;
+export const houveErroRedeQuarto = (): boolean => erroRede;
 
-export function palcoContextoPerdido(palco: Palco | null): boolean {
-	if (!palco) return false;
-	try {
-		return palco.estaContextoPerdido() || Boolean(palco.renderer?.getContext?.()?.isContextLost?.());
-	} catch {
-		return true;
-	}
-}
+const perdido = (p: Palco | null): boolean =>
+	Boolean(p && (p.estaContextoPerdido() || p.renderer.getContext().isContextLost()));
 
 export function configurarGanchosQuartoOcioso(ganchos: {
 	aoEntrar: (obra: IdObra) => void;
@@ -140,53 +134,25 @@ export async function garantirERetomarQuarto(
 	signal?: AbortSignal,
 	ignorarSimples = false,
 ): Promise<boolean> {
-	ultimoErroQuarto = null;
+	erroRede = false;
 	if (signal?.aborted || (!ignorarSimples && estaModoSimplesAtivo())) return false;
 	cancelarPreloadOciosoPendente();
-	if (semWebGL || window.__wrSplashEstado?.motivoFallback === 'sem-webgl') {
-		semWebGL = true;
-		ultimoErroQuarto = 'sem-webgl';
-		return false;
-	}
+	if (semWebGL || window.__wrSplashEstado?.motivoFallback === 'sem-webgl') return ((semWebGL = true), false);
 	let palco = obterPalcoAtivo();
-	if (palcoContextoPerdido(palco)) {
-		ultimoErroQuarto = 'sem-webgl';
-		return false;
-	}
 	if (!palco) {
-		if (promOcioso) {
-			const okOcioso = await promOcioso;
-			if (signal?.aborted) return false;
-			if (!okOcioso && semWebGL) {
-				ultimoErroQuarto = 'sem-webgl';
-				return false;
-			}
-		}
-		if (!obterPalcoAtivo()) {
+		if (promOcioso && !(await promOcioso) && (signal?.aborted || semWebGL)) return false;
+		if (!signal?.aborted && !obterPalcoAtivo()) {
 			try {
 				const mod = await carregarMod();
-				if (signal?.aborted) return false;
-				if (!garantirControlavelOcioso(mod)) {
-					semWebGL = true;
-					ultimoErroQuarto = 'sem-webgl';
-					return false;
-				}
-			} catch (err) {
-				if (!signal?.aborted) {
-					const ehWebgl = err instanceof Error && (err.name === 'ErroSemWebGL' || /webgl/i.test(err.message));
-					if (ehWebgl) semWebGL = true;
-					ultimoErroQuarto = ehWebgl ? 'sem-webgl' : 'rede';
-				}
+				if (signal?.aborted || !garantirControlavelOcioso(mod)) return (!signal?.aborted && (semWebGL = true), false);
+			} catch {
+				if (!signal?.aborted) erroRede = true;
 				return false;
 			}
 		}
-		if (signal?.aborted) return false;
 		palco = obterPalcoAtivo();
 	}
-	if (signal?.aborted || !palco?.obterCenaAtiva() || palcoContextoPerdido(palco)) {
-		if (!signal?.aborted && palcoContextoPerdido(palco)) ultimoErroQuarto = 'sem-webgl';
-		return false;
-	}
+	if (signal?.aborted || !palco?.obterCenaAtiva() || perdido(palco)) return false;
 	encerrarSplashAtivaSeHouver();
 	mostrarERetomarPalco(palco, iniciarOculto ? '0' : '1', true);
 	return true;
@@ -206,11 +172,8 @@ export function notificarRetomadaQuarto(mainEl?: HTMLElement | null): void {
 export function restaurarVisualQuartoAposCancelamento(noQuarto: boolean): void {
 	const palco = obterPalcoAtivo();
 	if (noQuarto && !estaModoSimplesAtivo()) {
-		if (!semWebGL && palco?.obterCenaAtiva() && !palcoContextoPerdido(palco)) {
-			mostrarERetomarPalco(palco, '1', false);
-		} else if (palcoContextoPerdido(palco)) {
-			pausarQuarto();
-		}
+		if (!semWebGL && palco?.obterCenaAtiva() && !perdido(palco)) mostrarERetomarPalco(palco, '1', false);
+		else if (perdido(palco)) pausarQuarto();
 	} else if ((palco && !palco.estaPausado()) || document.documentElement.classList.contains('quarto-ativo')) {
 		pausarQuarto();
 	}
