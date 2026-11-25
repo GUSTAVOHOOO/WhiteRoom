@@ -381,3 +381,35 @@ main :is(a, [data-btn-ver-3d]):focus-visible {
 	cursor: pointer;
 	text-align: left;
 }
+@media print {
+	html,
+	body {
+		overflow: visible !important;
+		height: auto !important;
+	}
+	[data-palco],
+	#wr-splash,
+	[data-quarto-nav],
+	[data-frase-inicial],
+	[data-btn-modo-simples],
+	[data-btn-ver-3d],
+	[data-quarto-hlr] {
+		display: none !important;
+	}
+	html.quarto-ativo main {
+		position: static;
+		width: auto;
+		height: auto;
+		padding: 1.5rem;
+		margin: 0 auto;
+		overflow: visible;
+		clip-path: none;
+		white-space: normal;
+		opacity: 1;
+	}
+	html.quarto-ativo header {
+		background: var(--color-papel);
+		border-color: var(--color-parede);
+		opacity: 1;
+	}
+}
