@@ -1038,14 +1038,15 @@ function contarTransicoesSombraFD(raw, cam) {
 			if (px < 1 || px >= info.width - 1 || py < 1 || py >= info.height - 1) continue;
 			const i = (py * info.width + px) * 4;
 			const l = lumSrgb(data[i], data[i + 1], data[i + 2]);
+			const ehOcreR = data[i] - data[i + 2] > 35;
 			if (!saiuDaQuina) {
-				if (l >= 80) {
+				if (l >= 80 && !ehOcreR) {
 					saiuDaQuina = true;
 					lums.push(l);
 				}
 				continue;
 			}
-			if (l < 75) break;
+			if (l < 75 || ehOcreR) break;
 			lums.push(l);
 		}
 		const lumsLimpas = lums.slice(2, Math.max(2, lums.length - 3));
