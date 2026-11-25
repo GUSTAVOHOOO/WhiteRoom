@@ -353,12 +353,10 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 
 	const aplicarVisual = (): void => {
 		const p = smootherstep(progresso);
-		const luzVis = p * opEntrada > 1e-4;
 		matFresta.opacity = (0.03 + PORTA_OP_FRESTA * p) * opEntrada;
 		matBatenteLuz.opacity = PORTA_OP_BATENTE * p * opEntrada;
 		matFeixePiso.opacity = PORTA_OP_FEIXE_PISO * p * opEntrada;
 		matParedeLuz.opacity = PORTA_OP_PAREDE_LUZ * p * opEntrada;
-		meshBatenteLuz.visible = meshFeixePiso.visible = meshParedeLuz.visible = luzVis;
 		matFolha.opacity = opEntrada;
 		matFolha.color.copy(corFolhaRepouso).lerp(corFolhaHover, p);
 		matMacaneta.opacity = opEntrada;
@@ -421,7 +419,8 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 			const opAntes = opEntrada;
 			for (const t of texs) renderer.initTexture(t);
 			opEntrada = 1;
-			grupo.visible = meshBatenteLuz.visible = meshFeixePiso.visible = meshParedeLuz.visible = true;
+			grupo.visible = true;
+			aplicarVisual();
 			renderer.compile(scene, camera);
 			opEntrada = opAntes;
 			grupo.visible = visAntes;
