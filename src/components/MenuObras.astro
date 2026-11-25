@@ -20,7 +20,7 @@ const rotaAtual = normalizar(caminhoAtual);
 		data-menu-obras-gatilho
 		aria-expanded="false"
 		aria-controls="wr-menu-obras-painel"
-		class="wr-nav-item inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-sm px-2.5 text-sm font-medium text-carbono select-none"
+		class="wr-nav-item"
 	>
 		<span>Obras</span>
 		<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" data-menu-seta>
@@ -30,12 +30,12 @@ const rotaAtual = normalizar(caminhoAtual);
 
 	<div id="wr-menu-obras-painel" data-menu-obras-painel>
 		<div class="wr-menu-cabeca">
-			<span class="text-xs font-semibold tracking-widest uppercase">Menu de Obras</span>
+			<span>Menu de Obras</span>
 			<button
 				type="button"
 				data-menu-obras-fechar
 				aria-label="Fechar Menu de Obras"
-				class="wr-nav-item inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-sm text-sm font-medium text-carbono"
+				class="wr-nav-item"
 			>
 				Fechar
 			</button>
@@ -54,11 +54,11 @@ const rotaAtual = normalizar(caminhoAtual);
 								aria-current={ativa ? 'page' : undefined}
 								class="wr-menu-link"
 							>
-								<span class="flex items-center justify-between gap-3">
-									<span class="text-sm font-semibold tracking-tight text-carbono">{obra.nome}</span>
-									<span aria-hidden="true" class="wr-menu-ind text-xs">{ativa ? '●' : '→'}</span>
+								<span class="wr-menu-row">
+									<span class="wr-menu-nome">{obra.nome}</span>
+									<span aria-hidden="true" class="wr-menu-ind">{ativa ? '●' : '→'}</span>
 								</span>
-								<span class="wr-menu-sub text-xs">{obra.subtitulo}</span>
+								<span class="wr-menu-sub">{obra.subtitulo}</span>
 							</a>
 						</li>
 					);
@@ -73,9 +73,9 @@ const rotaAtual = normalizar(caminhoAtual);
 				aria-current={rotaAtual === '/contato/' ? 'page' : undefined}
 				class="wr-menu-link"
 			>
-				<span class="flex items-center justify-between gap-3">
-					<span class="text-sm font-semibold text-carbono">Contato</span>
-					<span aria-hidden="true" class="wr-menu-ind text-xs">{rotaAtual === '/contato/' ? '●' : '→'}</span>
+				<span class="wr-menu-row">
+					<span class="wr-menu-nome">Contato</span>
+					<span aria-hidden="true" class="wr-menu-ind">{rotaAtual === '/contato/' ? '●' : '→'}</span>
 				</span>
 			</a>
 		</div>
