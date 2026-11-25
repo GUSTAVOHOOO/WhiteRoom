@@ -654,16 +654,18 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 				document.documentElement.dataset.quartoPronto = '1';
 			},
 		);
-		void import('./navegacao/telemetria')
-			.then(({ anexarTelemetriaNavegacao }) => {
-				anexarTelemetriaNavegacao({
-					obterQuarto: () => quartoAtual,
-					obterNavegacao: () => navegacaoAtual,
+		if (tempoUrl === null) {
+			void import('./navegacao/telemetria')
+				.then(({ anexarTelemetriaNavegacao }) => {
+					anexarTelemetriaNavegacao({
+						obterQuarto: () => quartoAtual,
+						obterNavegacao: () => navegacaoAtual,
+					});
+				})
+				.catch(() => {
+					// Ignora falha de telemetria se navegacao estiver indisponivel
 				});
-			})
-			.catch(() => {
-				// Ignora falha de telemetria se navegacao estiver indisponivel
-			});
+		}
 	} else {
 		document.documentElement.dataset.quartoPronto = '1';
 	}
