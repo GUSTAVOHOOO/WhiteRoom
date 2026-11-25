@@ -145,10 +145,7 @@ export function criarPeca() {
 
     const arqFechadaDouble = fazerModulo('fechada-double', true, 'THREE.DoubleSide');
     const relFechadaDouble = await avaliarModuloPeca(arqFechadaDouble, { gerarPngs: false });
-    assert.ok(
-      regrasReprovadas(relFechadaDouble).includes('topologia-fechamento'),
-      `fechada DoubleSide deve reprovar em topologia-fechamento: ${JSON.stringify(regrasReprovadas(relFechadaDouble))}`,
-    );
+    assert.deepEqual(regrasReprovadas(relFechadaDouble), ['topologia-fechamento']);
   } finally {
     rmSync(pastaTmp, { recursive: true, force: true });
   }

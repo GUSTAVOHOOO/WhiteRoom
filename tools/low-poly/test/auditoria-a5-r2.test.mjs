@@ -650,7 +650,7 @@ test('item 2 — travas de motivo tela e fresta por tipo, área e luminosidade',
   assert.equal(rFrestaNat.luminosidade.status, 'FAIL');
 });
 
-test('item 2 — fake-4a, fake-4b e controles de fenda-escura (família na malha vizinha >=50% vértices em <=0,2% H, <=2% área, <=6° matiz)', async () => {
+test('item 2 — fake-4a, fake-4b e controles de fenda-escura (família na malha vizinha >=35% contorno em <=0,2% H, distMax <=1,5% H, <=2% área, <=6° matiz)', async () => {
   const { oklchParaHex } = await import('../cor.mjs');
   const { analisarPaletaECores } = await import('../paleta.mjs');
 

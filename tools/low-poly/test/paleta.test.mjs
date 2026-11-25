@@ -62,7 +62,7 @@ test('preto puro (#0f1012) sem exceção declarada reprova em luminosidade', () 
   assert.ok(r.luminosidade.violacoes.length > 0);
 });
 
-test('preto puro com exceção declarada (fresta <= 3% em fabricado) passa em luminosidade, mas 100% reprova', () => {
+test('preto puro com exceção declarada (fresta <= 3% em fabricado) passa em luminosidade e na Regra 9, mas 100% reprova', () => {
   const paleta = criarPaletaValida();
   const grupo = new THREE.Group();
   const corpo = new THREE.Mesh(
@@ -82,8 +82,9 @@ test('preto puro com exceção declarada (fresta <= 3% em fabricado) passa em lu
     excecoesLuminosidade: [{ hex: '#0f1012', motivo: 'fresta' }],
   });
   assert.equal(rOk.luminosidade.status, 'PASS');
+  assert.equal(rOk.variacaoPorFace.status, 'PASS');
 
-  // 100% em fresta excede o teto de 3% de área -> FAIL
+  // 100% em fresta excede o teto de 3% de área -> FAIL em R11 e R9
   const meshCheio = new THREE.Mesh(
     new THREE.BoxGeometry(0.4, 0.3, 0.2).toNonIndexed(),
     new THREE.MeshStandardMaterial({ color: '#0f1012', flatShading: true }),
@@ -94,6 +95,7 @@ test('preto puro com exceção declarada (fresta <= 3% em fabricado) passa em lu
     excecoesLuminosidade: [{ hex: '#0f1012', motivo: 'fresta' }],
   });
   assert.equal(rCheio.luminosidade.status, 'FAIL');
+  assert.equal(rCheio.variacaoPorFace.status, 'FAIL');
 });
 
 test('ruído de cor por triângulo isolado reprova na regra 9; grupos de 2–4 faces passam', () => {

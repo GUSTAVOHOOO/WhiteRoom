@@ -442,7 +442,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
   const avisosTam = [];
   if (!dentroBanda) {
     avisosTam.push(
-      `Distribuição G/M/P (${formatarNum(tam.porcentagemArea.G, 0)}/${formatarNum(tam.porcentagemArea.M, 0)}/${formatarNum(tam.porcentagemArea.P, 0)}%) fora da banda v0 de 60/30/10 — mantida como AVISO até calibração em A5`,
+      `Distribuição G/M/P (${formatarNum(tam.porcentagemArea.G, 0)}/${formatarNum(tam.porcentagemArea.M, 0)}/${formatarNum(tam.porcentagemArea.P, 0)}%) fora da banda 60/30/10 (AVISO informativo)`,
     );
   }
   if (!razaoOk) {
@@ -461,7 +461,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     regra: 'Distribuição G/M/P (60/30/10) e razão maior/menor (Regra 5)',
     status: problemasTam.length > 0 ? 'FAIL' : avisosTam.length > 0 ? 'AVISO' : 'PASS',
     medido: `G/M/P ${formatarNum(tam.porcentagemArea.G, 1)}/${formatarNum(tam.porcentagemArea.M, 1)}/${formatarNum(tam.porcentagemArea.P, 1)}%; razão ${formatarNum(tam.razaoMaiorMenor, 2)}x (${tam.totalFacetas} facetas)`,
-    limite: `60/30/10% em AVISO até A5; razão ≥ ${limites.tamanhos.razaoMaiorMenorMin}x (FAIL em natureza com ≥ ${limites.tamanhos.minFacetasParaReguaFirme} facetas)`,
+    limite: `60/30/10% em AVISO informativo; razão ≥ ${limites.tamanhos.razaoMaiorMenorMin}x (FAIL em natureza com ≥ ${limites.tamanhos.minFacetasParaReguaFirme} facetas)`,
     detalhes: { ...tam, problemas: problemasTam, avisos: avisosTam },
   });
 

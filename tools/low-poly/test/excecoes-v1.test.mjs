@@ -84,21 +84,20 @@ export function criarPeca() {
 }
 
 // 1. Exceção 1: ficha.tipo = 'arvore' (180–420 tris)
-test('v1 exceção 1 (tipo arvore): passa em 340 tris e reprova logo acima de 420 tris (432 tris)', async () => {
-  // 36 cubos * 12 tris = 432 tris (> 420)
+test('v1 exceção 1 (tipo arvore): passa em 340 tris e reprova logo acima de 420 tris (456 tris)', async () => {
   const rel = await avaliarFonteTmp(
-    'arvore-432-tris',
+    'arvore-456-tris',
     `import * as THREE from ${JSON.stringify(THREE_URL)};
 import { PALETA_TESTE, criarGeometriaPedraIndexada, aplicarCorPorGrupos } from ${JSON.stringify(HELPERS_URL)};
 export const ficha = {
-  id: 'sab/arvore-432',
-  nome: 'Árvore acima do teto (432 tris)',
+  id: 'sab/arvore-456',
+  nome: 'Árvore acima do teto (456 tris)',
   tipo: 'arvore',
   categoria: 'natureza',
   fechada: true,
   alturaH: 1.0,
-  fraseMinima: 'árvore teste com 432 triângulos (teto 420)',
-  decisaoManual: 'blocos facetados somando 432 tris para testar teto do tipo arvore',
+  fraseMinima: 'árvore teste com 456 triângulos (teto 420)',
+  decisaoManual: 'blocos facetados somando 456 tris para testar teto do tipo arvore',
 };
 export const paleta = PALETA_TESTE;
 export function criarPeca(semente = ficha.id) {
@@ -121,8 +120,8 @@ export function criarPeca(semente = ficha.id) {
   assert.deepEqual(regrasFalhas(rel), ['triangulos-e-desenho']);
 });
 
-// 2. Exceção 2: PALETA_V0.luz (#FFF4D2) + nucleo-luz (área <= 10%, hex exato)
-test('v1 exceção 2 (paleta.luz / nucleo-luz): passa em 3% área; reprova em 14% área (> 10%) ou sem declarar nucleo-luz', () => {
+// 2. Exceção 2: PALETA_V0.luz (#FFF4D2) + nucleo-luz (área <= 5%, hex exato)
+test('v1 exceção 2 (paleta.luz / nucleo-luz): passa em ~2% área; reprova em ~18% área (> 5%) ou sem declarar nucleo-luz', () => {
   const makeObj = (tamLuz) => {
     const g = new THREE.Group();
     const corpo = new THREE.Mesh(
@@ -149,7 +148,7 @@ test('v1 exceção 2 (paleta.luz / nucleo-luz): passa em 3% área; reprova em 14
   assert.equal(pOk.luminosidade.status, 'PASS');
   assert.equal(pOk.variacaoPorFace.status, 'PASS');
 
-  // Sabotagem 2a: área de nucleo-luz > 10% (~18%) -> FAIL em luminosidade
+  // Sabotagem 2a: área de nucleo-luz > 5% (~18%) -> FAIL em luminosidade
   const objGrande = makeObj(0.26);
   const gGrande = analisarGeometria(objGrande, { alturaH: 1.0 });
   const pGrande = analisarPaletaECores(PALETA_TESTE, gGrande, {
@@ -169,7 +168,7 @@ test('v1 exceção 2 (paleta.luz / nucleo-luz): passa em 3% área; reprova em 14
   assert.equal(pSemDecl.variacaoPorFace.status, 'FAIL');
 });
 
-// 3. Exceção 3: parede-caiada (#F2EEE4: 0,94 < L <= 0,955, 0,005 <= C <= 0,025, só construcao-pequena fabricado)
+// 3. Exceção 3: parede-caiada (#F2EEE4: 0,92 <= L <= 0,955, 0,005 <= C <= 0,025, só construcao-pequena/galpao fabricado)
 test('v1 exceção 3 (parede-caiada): passa #F2EEE4 em construcao-pequena; reprova L=0,962 (> 0,955), C=0,001 ou tipo errado', () => {
   const geo = criarGeometriaCaixaChanfrada(0.32, 0.24, 0.20, 0.006);
   const testar = (hex, opts) => {
@@ -214,8 +213,8 @@ test('v1 exceção 3 (parede-caiada): passa #F2EEE4 em construcao-pequena; repro
   assert.equal(sabTipo.luminosidade.status, 'FAIL');
 });
 
-// 4. Exceção 4: fenda-escura (#4a2c1d: familia da paleta presente na malha vizinha, L>=0,28, ΔL<=0,20, ΔH<=6°, área<=2%)
-test('v1 exceção 4 (fenda-escura): passa escurecimento da família ≤ 2% área; reprova ΔH=16°, ΔL=0,23 ou área 8%', () => {
+// 4. Exceção 4: fenda-escura (#4a2c1d: familia da paleta presente na malha vizinha, L>=0,28, ΔL<=0,20, ΔH<=6°, área<=2%, contorno>=35%, distMax<=1,5% H)
+test('v1 exceção 4 (fenda-escura): passa escurecimento da família ≤ 2% área; reprova ΔH=18°, ΔL=0,225 ou área > 2%', () => {
   const escuroTerra = PALETA_TESTE.familias[2].degraus[2]; // terra escuro: L=0,39, C=0,068, h=68°
   const fendaOkHex = oklchParaHex(0.295, 0.055, 66); // ΔL=0,095 <= 0,20, ΔH=2° <= 6°, L=0,295 >= 0,28
   const fendaMatizRuim = oklchParaHex(0.295, 0.055, 86); // ΔH=18° > 6°
@@ -231,7 +230,7 @@ test('v1 exceção 4 (fenda-escura): passa escurecimento da família ≤ 2% áre
       new THREE.BoxGeometry(tamFenda, tamFenda * 0.35, 0.01).toNonIndexed(),
       new THREE.MeshStandardMaterial({ color: hexFenda, flatShading: true }),
     );
-    // Encosta a 0,05% H da face frontal z=0,12 (4/8 = 50% vértices a <= 0,2% H)
+    // Encosta a 0,05% H da face frontal z=0,12 (~46% do contorno a <= 0,2% H, distMax 1,05% <= 1,5% H)
     fenda.position.set(0, 0, 0.12 + 0.0005 + 0.005);
     g.add(corpo, fenda);
     return g;
@@ -248,7 +247,7 @@ test('v1 exceção 4 (fenda-escura): passa escurecimento da família ≤ 2% áre
   assert.equal(rOk.variacaoPorFace.status, 'PASS');
   assert.equal(rOk.luminosidade.status, 'PASS');
 
-  // Sabotagem 4a: ΔH = 18° (> 12°) -> FAIL
+  // Sabotagem 4a: ΔH = 18° (> 6°) -> FAIL
   const gMatiz = analisarGeometria(makeComFenda(fendaMatizRuim, 0.09), { alturaH: 1.0 });
   const rMatiz = analisarPaletaECores(PALETA_TESTE, gMatiz, {
     tipo: 'colmeia',
@@ -267,7 +266,7 @@ test('v1 exceção 4 (fenda-escura): passa escurecimento da família ≤ 2% áre
   });
   assert.equal(rFunda.variacaoPorFace.status, 'FAIL');
 
-  // Sabotagem 4c: área de fenda-escura > 5% (~12% da área) -> FAIL
+  // Sabotagem 4c: área de fenda-escura > 2% (~12% da área) -> FAIL
   const gArea = analisarGeometria(makeComFenda(fendaOkHex, 0.34), { alturaH: 1.0 });
   const rArea = analisarPaletaECores(PALETA_TESTE, gArea, {
     tipo: 'colmeia',
@@ -278,7 +277,7 @@ test('v1 exceção 4 (fenda-escura): passa escurecimento da família ≤ 2% áre
 });
 
 // 5. Exceção 5: colmeia / objeto médio chanfrado (teto 280 tris)
-test('v1 exceção 5 (colmeia teto 280 tris): passa em 264 tris e reprova logo acima (288 tris)', async () => {
+test('v1 exceção 5 (colmeia teto 280 tris): passa em 264 tris e reprova logo acima (308 tris)', async () => {
   // 6 caixas chanfradas * 44 tris = 264 tris (<= 280) -> PASS
   const relOk = await avaliarFonteTmp('colmeia-264', codigoCaixas(6, 'colmeia'));
   assert.equal(relOk.veredito, 'PASS', JSON.stringify(relOk.regras.filter((r) => r.status === 'FAIL')));
@@ -399,20 +398,20 @@ export function criarPecaSimplificada() {
   const silM = analisarSilhueta(gMicro, geomM, { alturaH: 1.0, gerarPngs: false, detalheMinimoFacetaFracaoH: 0.0008 });
   assert.equal(silM.detalheMinimo.status, 'FAIL');
 
-  // 6e. Ângulos 3°–12° acima de 8% (cilindro de 48 lados: ~33% das arestas em 7,5°) -> FAIL em angulos
+  // 6e. Ângulos 3°–12° acima de 6% (cilindro de 48 lados: ~33% das arestas em 7,5°) -> FAIL em angulos
   const relAng = await avaliarFonteTmp(
-    'simbolo-ang-acima-8',
+    'simbolo-ang-acima-6',
     `import * as THREE from ${JSON.stringify(THREE_URL)};
 import { PALETA_TESTE } from ${JSON.stringify(HELPERS_URL)};
 export const ficha = {
   id: 'sab/simbolo-ang',
-  nome: 'Símbolo com >8% em 3-12°',
+  nome: 'Símbolo com >6% em 3-12°',
   tipo: 'objeto-simbolo',
   categoria: 'fabricado',
   fechada: true,
   alturaH: 1.0,
-  fraseMinima: 'cilindro de 48 lados excedendo 8% na faixa 3-12°',
-  decisaoManual: 'cilindro de 48 lados para exceder o limite de 8% de curvas tipográficas',
+  fraseMinima: 'cilindro de 48 lados excedendo 6% na faixa 3-12°',
+  decisaoManual: 'cilindro de 48 lados para exceder o limite de 6% de curvas tipográficas',
   excecoesMaterial: ['texto-vetorial'],
 };
 export const paleta = PALETA_TESTE;
