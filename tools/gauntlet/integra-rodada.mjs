@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
-const DIST_DIR = path.join(ROOT_DIR, 'dist');
+const DIST_DIR = process.env.WR_DIST_DIR ? path.resolve(process.env.WR_DIST_DIR) : path.join(ROOT_DIR, 'dist');
 
 const PORTA = Number(process.env.WR_GAUNTLET_PORT || 4431);
 const HOST = '127.0.0.1';
@@ -17,10 +17,10 @@ const URL_BASE = `http://${HOST}:${PORTA}`;
 const URL_ALT = `http://localhost:${PORTA}`;
 const CAPTURAS_DIR = process.env.WR_CAPTURAS_DIR
 	? path.resolve(process.env.WR_CAPTURAS_DIR)
-	: path.resolve('C:/Users/Windows 11/Documents/WhiteRoom/ideias/integra-p3');
+	: path.resolve('C:/Users/Windows 11/Documents/WhiteRoom/ideias/integra-p4');
 const OUT_JSON = process.env.WR_OUT_JSON
 	? path.resolve(process.env.WR_OUT_JSON)
-	: path.join(ROOT_DIR, 'docs', 'gauntlet', 'integra', 'parte-3-resumo.json');
+	: path.join(ROOT_DIR, 'docs', 'gauntlet', 'integra', 'parte-4-resumo.json');
 
 const PULAR_BUILD = process.argv.includes('--sem-build');
 const SALVAR_CAPTURAS = !process.argv.includes('--sem-capturas');
@@ -2362,6 +2362,346 @@ async function testarItemI(browser, bucket) {
 	};
 }
 
+// =============================================================================
+// ITEM J (Parte 4): Roteiro misto qualidade caindo/subindo + menu + porta +
+//                   Voltar + Esc + Passagem + aba oculta + contexto perdido (20 voltas)
+// =============================================================================
+async function testarItemJ(browser, bucket) {
+	// j1: Desktop 1440x900 -> qualidade inativa (0 trocas de degrau/dpr mesmo com porta e voos)
+	let desktopZeroTrocas;
+	{
+		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const page = await ctx.newPage();
+		anexarConsole(page, 'j1-desktop', bucket);
+		try {
+			await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+			await aguardarQuartoENavProntos(page);
+			const temApi = await page.evaluate(() => typeof window.__wrQuarto?.obterQualidade === 'function');
+			if (!temApi) {
+				desktopZeroTrocas = { ok: false, motivo: 'ausencia-api-qualidade' };
+			} else {
+				await aproximarViaLista(page, 'tracefarm');
+				await page.keyboard.press('Escape');
+				await aguardarAssentarNav(page, 'quarto', null);
+				await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.focus());
+				await page.waitForTimeout(260);
+				await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.blur());
+				await page.waitForTimeout(260);
+				const q = await page.evaluate(() => ({
+					qual: window.__wrQuarto?.obterQualidade(),
+					sombra: window.__wrQuarto?.obterInfoSombra(),
+				}));
+				desktopZeroTrocas = {
+					ok:
+						q.qual?.ativo === false &&
+						q.qual?.trocasDegrau === 0 &&
+						q.qual?.trocasDpr === 0 &&
+						q.sombra?.tamanhoMapa === 4096 &&
+						q.sombra?.momentosAtivos === true,
+					...q,
+				};
+			}
+		} finally {
+			await ctx.close();
+		}
+	}
+
+	// j2: Mobile 390x844 dpr 3 -> qualidade caindo/subindo + porta + menu + Voltar + Esc + Passagem + aba oculta + contexto perdido (20 voltas)
+	let mobileMisto20;
+	{
+		const ctx = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page = await ctx.newPage();
+		anexarConsole(page, 'j2-mobile-misto-20', bucket);
+		const cdp = await ctx.newCDPSession(page);
+		try {
+			await cdp.send('Performance.enable');
+			await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+			await aguardarQuartoENavProntos(page);
+			await page.waitForFunction(() => Boolean(window.__wrPorta), undefined, { timeout: 10000 }).catch(() => {});
+			await raf2(page);
+
+			const temApi = await page.evaluate(() => typeof window.__wrQuarto?.obterQualidade === 'function');
+			if (!temApi) {
+				mobileMisto20 = { ok: false, motivo: 'ausencia-api-qualidade' };
+			} else {
+				const lerEstadoQual = () =>
+					page.evaluate(() => {
+						const c = document.querySelector('canvas[data-palco]');
+						return {
+							w: c?.width ?? 0,
+							h: c?.height ?? 0,
+							qual: window.__wrQuarto?.obterQualidade() ?? null,
+							sombra: window.__wrQuarto?.obterInfoSombra() ?? null,
+							porta: window.__wrPorta?.obterEstado() ?? null,
+						};
+					});
+
+				// 1. Porta parada não dispara movimento nem borra dpr 3
+				await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.focus());
+				await page.waitForTimeout(350);
+				const portaParada = await lerEstadoQual();
+				await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.blur());
+				await page.waitForTimeout(350);
+				const portaParadaOk =
+					portaParada.qual?.ativo === true &&
+					portaParada.qual?.emMovimento === false &&
+					portaParada.w === 1170 &&
+					(portaParada.porta?.progresso ?? 0) > 0.7;
+
+				// 2. Queda em movimento: mov-2 -> mov-1.5 -> sombra-leve, depois parado sempre nítido (1170, 4096 + momentos)
+				const quedaRes = await page.evaluate(() => {
+					const q = window.__wrQuarto;
+					const c = document.querySelector('canvas[data-palco]');
+					let t = performance.now() + 1000;
+					q.sinalizarMovimento(true, { semDesenhoInicial: true });
+					const degraus = [q.obterQualidade().degrau];
+					for (let k = 0; k < 40; k++) {
+						t += 55;
+						q.desenharComTempo(t);
+						const d = q.obterQualidade().degrau;
+						if (degraus[degraus.length - 1] !== d) degraus.push(d);
+					}
+					const emQueda = {
+						degrau: q.obterQualidade().degrau,
+						w: c?.width ?? 0,
+						sombra: q.obterInfoSombra(),
+					};
+					q.sinalizarMovimento(false, { imediato: true });
+					return { degraus, emQueda };
+				});
+				await page.waitForTimeout(80);
+				await raf2(page);
+				const posQuedaParado = await lerEstadoQual();
+				const quedaOk =
+					quedaRes.emQueda.degrau === 'sombra-leve' &&
+					quedaRes.emQueda.w === 585 &&
+					quedaRes.emQueda.sombra.tamanhoMapa === 2048 &&
+					quedaRes.emQueda.sombra.momentosAtivos === false &&
+					posQuedaParado.w === 1170 &&
+					posQuedaParado.qual?.emMovimento === false &&
+					posQuedaParado.sombra?.tamanhoMapa === 4096 &&
+					posQuedaParado.sombra?.momentosAtivos === true;
+
+				// 3. Recuperação: só entre movimentos após 3 movimentos bons, sobe 1 degrau uma única vez por visita
+				const subidaRes = await page.evaluate(async () => {
+					const q = window.__wrQuarto;
+					let t = performance.now() + 10000;
+					const historico = [];
+					for (let m = 0; m < 7; m++) {
+						q.sinalizarMovimento(true, { semDesenhoInicial: true });
+						const dIni = q.obterQualidade().degrau;
+						let subiuDentro = false;
+						for (let f = 0; f < 8; f++) {
+							t += 16.5;
+							q.desenharComTempo(t);
+							if (q.obterQualidade().degrau !== dIni) subiuDentro = true;
+						}
+						historico.push({ m, dIni, dFim: q.obterQualidade().degrau, subiuDentro });
+						q.sinalizarMovimento(false, { imediato: true });
+						await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+						t += 200;
+					}
+					return historico;
+				});
+				await page.waitForTimeout(80);
+				await raf2(page);
+				const posSubidaParado = await lerEstadoQual();
+				const subidaOk =
+					subidaRes.every((h) => !h.subiuDentro) &&
+					subidaRes[0].dIni === 'sombra-leve' &&
+					subidaRes[2].dIni === 'sombra-leve' &&
+					subidaRes[3].dIni === 'movimento-1.5' &&
+					subidaRes[6].dIni === 'movimento-1.5' &&
+					posSubidaParado.w === 1170 &&
+					posSubidaParado.sombra?.tamanhoMapa === 4096 &&
+					posSubidaParado.sombra?.momentosAtivos === true;
+
+				const medirSnapshot = async () => {
+					const [wL, dL, sL, lL, metrics] = await Promise.all([
+						contarOuvintesCdp(cdp, 'window'),
+						contarOuvintesCdp(cdp, 'document'),
+						contarOuvintesCdp(cdp, 'document.querySelector("[data-nav-superficie]")'),
+						contarOuvintesCdp(cdp, 'document.querySelector("main [data-quarto-obras]")'),
+						cdp.send('Performance.getMetrics').catch(() => ({ metrics: [] })),
+					]);
+					const heap = metrics.metrics?.find((m) => m.name === 'JSHeapUsedSize')?.value ?? 0;
+					const stats = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco());
+					return { wL, dL, sL, lL, heapMb: Number((heap / (1024 * 1024)).toFixed(2)), stats };
+				};
+
+				// Aquecimento (todas as obras + contato) + GC antes das 20 voltas
+				for (const sAq of OBRAS) await aproximarViaLista(page, sAq);
+				await page.keyboard.press('Escape');
+				await aguardarAssentarNav(page, 'quarto', null);
+				await page.click('[data-navbar-contato]');
+				await aguardarRotaPronta(page, '/contato/');
+				await page.click('main a[data-voltar-quarto]');
+				await aguardarRotaPronta(page, '/');
+				await aguardarAssentarNav(page, 'quarto', null);
+				await cdp.send('HeapProfiler.collectGarbage').catch(() => {});
+
+				const base = await medirSnapshot();
+				let falhas = 0;
+				const amostraFalhas = [];
+				let abaOcultaTestes = 0;
+				let contextoPerdidoTestes = 0;
+
+				for (let i = 0; i < 20; i++) {
+					const slug = OBRAS[i % OBRAS.length];
+					const modo = i % 4;
+					let passoOk = false;
+					let detalhe = {};
+
+					if (modo === 0) {
+						// Menu -> Esc -> Menu -> Obra (Passagem) -> Voltar ao Quarto
+						await page.click('[data-menu-obras-gatilho]');
+						await raf2(page);
+						await page.keyboard.press('Escape');
+						await raf2(page);
+						const escMenuOk = await page.evaluate(
+							() =>
+								!document.querySelector('[data-menu-obras]')?.hasAttribute('open') &&
+								Boolean(document.activeElement?.hasAttribute('data-menu-obras-gatilho')),
+						);
+						await page.click('[data-menu-obras-gatilho]');
+						await raf2(page);
+						await page.click(`[data-menu-obra="${slug}"]`);
+						await aguardarRotaPronta(page, `/obras/${slug}/`);
+						await page.click('a[data-voltar-quarto]');
+						await aguardarRotaPronta(page, '/');
+						await aguardarAssentarNav(page, 'quarto', null);
+						const focoOk = await page.evaluate((s) => document.activeElement?.getAttribute?.('data-obra-link') === s, slug);
+						passoOk = escMenuOk && focoOk;
+						detalhe = { modo, slug, escMenuOk, focoOk };
+					} else if (modo === 1) {
+						// Porta (foco -> luz com dpr cheio -> Enter -> /contato/ -> Esc volta ao Quarto)
+						await page.evaluate(() => document.querySelector('main [data-porta-contato-link]')?.focus());
+						await raf2(page);
+						await page.keyboard.press('Enter');
+						await aguardarRotaPronta(page, '/contato/');
+						await page.keyboard.press('Escape');
+						await aguardarRotaPronta(page, '/');
+						await aguardarAssentarNav(page, 'quarto', null);
+						const focoOk = await page.evaluate(() => Boolean(document.activeElement && document.activeElement !== document.body));
+						passoOk = focoOk;
+						detalhe = { modo, focoOk };
+					} else if (modo === 2) {
+						// Voo real na barra móvel -> Menu -> Esc (mantém Obra) -> Enter entra -> Back -> Voltar botão
+						await aproximarViaLista(page, slug);
+						await page.click('[data-menu-obras-gatilho]');
+						await raf2(page);
+						await page.keyboard.press('Escape');
+						await raf2(page);
+						const ficouObra = await page.evaluate((s) => {
+							const st = window.__wrNavegacao?.obterEstado();
+							return !document.querySelector('[data-menu-obras]')?.hasAttribute('open') && st?.nivel === 'obra' && st?.obraAtual === s;
+						}, slug);
+						await entrarViaLista(page, slug);
+						await page.goBack();
+						await aguardarRotaPronta(page, '/');
+						await aguardarAssentarNav(page, 'obra', slug);
+						await page.tap('[data-nav-voltar]');
+						await aguardarAssentarNav(page, 'quarto', null);
+						passoOk = ficouObra;
+						detalhe = { modo, slug, ficouObra };
+					} else {
+						// Voo + aba oculta (i=3,11) ou perda/restauração WebGL (i=7,15) + Esc volta
+						await aproximarViaLista(page, slug);
+						let extraOk = true;
+						if (i === 3 || i === 11) {
+							const aba2 = await ctx.newPage();
+							await aba2.goto('about:blank');
+							await aba2.bringToFront();
+							await page.waitForTimeout(160);
+							await page.bringToFront();
+							await aba2.close();
+							await raf2(page);
+							abaOcultaTestes++;
+						} else if (i === 7 || i === 15) {
+							const restaurou = await page.evaluate(() => window.__wrQuarto?.forcarPerdaContexto() ?? false);
+							await raf2(page);
+							extraOk = Boolean(restaurou);
+							contextoPerdidoTestes++;
+						}
+						await page.keyboard.press('Escape');
+						await aguardarAssentarNav(page, 'quarto', null);
+						passoOk = extraOk;
+						detalhe = { modo, slug, extraOk };
+					}
+
+					await raf2(page);
+					const nitido = await lerEstadoQual();
+					const paradoOk =
+						nitido.w === 1170 &&
+						nitido.qual?.emMovimento === false &&
+						nitido.sombra?.tamanhoMapa === 4096 &&
+						nitido.sombra?.momentosAtivos === true;
+					if (!passoOk || !paradoOk) {
+						falhas++;
+						if (amostraFalhas.length < 5) amostraFalhas.push({ i, ...detalhe, paradoOk, w: nitido.w, emMov: nitido.qual?.emMovimento, sombra: nitido.sombra });
+					}
+				}
+
+				await cdp.send('HeapProfiler.collectGarbage').catch(() => {});
+				const fim = await medirSnapshot();
+				const heapDeltaMb = Number((fim.heapMb - base.heapMb).toFixed(2));
+				const ouvintesEstaveis =
+					fim.wL === base.wL && fim.dL === base.dL && fim.sL === base.sL && fim.lL === base.lL;
+				const glEstavel =
+					fim.stats?.contextoId === 1 &&
+					fim.stats?.perdasContexto === contextoPerdidoTestes &&
+					fim.stats?.restauracoesContexto === contextoPerdidoTestes &&
+					fim.stats?.geometries > 0 &&
+					fim.stats?.geometries <= base.stats?.geometries &&
+					fim.stats?.textures > 0 &&
+					fim.stats?.textures <= base.stats?.textures &&
+					fim.stats?.programs > 0 &&
+					fim.stats?.programs <= base.stats?.programs;
+
+				mobileMisto20 = {
+					ok:
+						portaParadaOk &&
+						quedaOk &&
+						subidaOk &&
+						falhas === 0 &&
+						abaOcultaTestes === 2 &&
+						contextoPerdidoTestes === 2 &&
+						ouvintesEstaveis &&
+						glEstavel &&
+						heapDeltaMb <= 15,
+					portaParadaOk,
+					quedaOk,
+					quedaDegraus: quedaRes.degraus,
+					subidaOk,
+					subidaDegraus: subidaRes.map((h) => h.dIni),
+					falhas,
+					amostraFalhas,
+					abaOcultaTestes,
+					contextoPerdidoTestes,
+					heapDeltaMb,
+					ouvintesEstaveis,
+					glEstavel,
+					base,
+					fim,
+				};
+			}
+		} finally {
+			await ctx.close();
+		}
+	}
+
+	return {
+		ok: desktopZeroTrocas.ok && mobileMisto20.ok,
+		desktopZeroTrocas,
+		mobileMisto20,
+	};
+}
+
 async function main() {
 	const timerGlobal = setTimeout(() => {
 		console.error(`TIMEOUT GLOBAL (${TIMEOUT_GLOBAL_MS / 1000}s)`);
@@ -2406,6 +2746,7 @@ async function main() {
 		await rodar('g', () => testarItemG(browser, bucket));
 		await rodar('h', () => testarItemH(browser, bucket));
 		await rodar('i', () => testarItemI(browser, bucket));
+		await rodar('j', () => testarItemJ(browser, bucket));
 	} finally {
 		if (browser) await browser.close().catch(() => {});
 		await new Promise((r) => server.close(r));
