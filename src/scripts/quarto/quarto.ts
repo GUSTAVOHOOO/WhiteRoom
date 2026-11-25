@@ -355,6 +355,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		uR.uDiscardOmbroR.value = estado.mascaraDireitaRAtiva ? 1.0 : 0.0;
 
 		uniformesPiso.uOpacidade.value = estado.opacidadePiso;
+		uniformesPiso.uTomSalaPiso.value = estado.tomSalaPiso;
+		uniformesPiso.uMaciezSombra.value = estado.misturaMateriais;
 
 		const escalaCubo = calcularEscalaEnquadramento(larguraAtual, alturaAtual);
 		const opRodape = ocultarLinhas3D

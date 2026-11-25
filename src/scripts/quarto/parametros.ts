@@ -55,6 +55,8 @@ export const PARAMETROS_QUARTO = {
 
 	pisoInicioS: 0.14,
 	pisoFimS: 0.64,
+	pisoTomSalaInicioS: 0.95,
+	pisoTomSalaFimS: 1.38,
 	materiaisInicioS: 0.16,
 	materiaisFimS: 0.72,
 	desmascaraDireitaRS: 0.84,

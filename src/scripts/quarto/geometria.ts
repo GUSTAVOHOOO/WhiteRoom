@@ -291,11 +291,13 @@ export function criarControladorGeometriaQuarto(opts: {
 		meshSeloR.visible = true;
 		meshTopoUnico.visible = true;
 
-		// Piso dinâmico (estende 0,012 sob as paredes e 0,07 na soleira da porta)
-		const xPisoMin = -BORDA_INTERNA - expansao - 0.07;
-		const xPisoMax = BORDA_INTERNA + 0.012;
-		const zPisoMin = -BORDA_INTERNA - expansao - 0.012;
-		const zPisoMax = BORDA_INTERNA + 0.012;
+		// Piso contínuo: estende para fora do cubo em todas as direções para que sombra de W/R
+		// e piso pela porta se dissolvam com a distância, sem quadrado creme nem corte reto.
+		const margemExternaPiso = 1.6;
+		const xPisoMin = -0.5 - expansao - margemExternaPiso;
+		const xPisoMax = 0.5 + margemExternaPiso;
+		const zPisoMin = -0.5 - expansao - margemExternaPiso;
+		const zPisoMax = 0.5 + margemExternaPiso;
 		meshPiso.scale.set(xPisoMax - xPisoMin, 1, zPisoMax - zPisoMin);
 		meshPiso.position.set((xPisoMin + xPisoMax) * 0.5, -0.5, (zPisoMin + zPisoMax) * 0.5);
 

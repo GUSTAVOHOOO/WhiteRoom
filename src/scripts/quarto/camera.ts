@@ -45,6 +45,7 @@ export interface EstadoCameraQuarto {
 	fatorEspessuraLine2: number;
 	suavizacaoCorLine2: number;
 	opacidadePiso: number;
+	tomSalaPiso: number;
 	misturaMateriais: number;
 	mascaraDireitaRAtiva: boolean;
 	direcaoSol: THREE.Vector3;
@@ -244,6 +245,10 @@ export function avaliar(
 		(t - PARAMETROS_QUARTO.pisoInicioS) /
 			(PARAMETROS_QUARTO.pisoFimS - PARAMETROS_QUARTO.pisoInicioS),
 	);
+	const tomSalaPiso = smootherstep(
+		(t - PARAMETROS_QUARTO.pisoTomSalaInicioS) /
+			(PARAMETROS_QUARTO.pisoTomSalaFimS - PARAMETROS_QUARTO.pisoTomSalaInicioS),
+	);
 	const misturaMateriais = smootherstep(
 		(t - PARAMETROS_QUARTO.materiaisInicioS) /
 			(PARAMETROS_QUARTO.materiaisFimS - PARAMETROS_QUARTO.materiaisInicioS),
@@ -274,6 +279,7 @@ export function avaliar(
 		fatorEspessuraLine2,
 		suavizacaoCorLine2,
 		opacidadePiso,
+		tomSalaPiso,
 		misturaMateriais,
 		mascaraDireitaRAtiva,
 		direcaoSol: sol.direcao,

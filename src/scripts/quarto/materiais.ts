@@ -64,6 +64,8 @@ export interface UniformesMaterialParedeQuarto extends UniformesLuzQuarto {
 export interface UniformesMaterialPisoQuarto extends UniformesLuzQuarto {
 	uCorFundo: { value: THREE.Color };
 	uOpacidade: { value: number };
+	uTomSalaPiso: { value: number };
+	uMaciezSombra: { value: number };
 }
 
 export function criarUniformesLuzBase(estadoLuz: EstadoLuz): UniformesLuzQuarto {
@@ -521,10 +523,12 @@ float wrOclusaoContato(vec3 P, vec3 N, vec4 bounds, vec2 portaZ, vec2 janelaX) {
 		occ += 0.45 * exp( -min( dxMin, dzMin ) / r );
 	}
 
-	float recPorta = clamp( ( xMin - P.x ) / 0.07, 0.0, 1.0 );
-	float recJanela = clamp( ( zMin - P.z ) / 0.135, 0.0, 1.0 );
-	float rec = max( recPorta, recJanela );
-	occ += 0.35 * sin( rec * 3.14159265 );
+	if ( N.y <= 0.75 ) {
+		float recPorta = clamp( ( xMin - P.x ) / 0.07, 0.0, 1.0 );
+		float recJanela = clamp( ( zMin - P.z ) / 0.135, 0.0, 1.0 );
+		float rec = max( recPorta, recJanela );
+		occ += 0.35 * sin( rec * 3.14159265 );
+	}
 
 	return clamp( 1.0 - 0.145 * occ, 0.76, 1.0 );
 }
@@ -855,6 +859,8 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 		...criarUniformesLuzBase(estadoLuz),
 		uCorFundo: { value: new THREE.Color(CORES.fundo) },
 		uOpacidade: { value: 0.0 },
+		uTomSalaPiso: { value: 0.0 },
+		uMaciezSombra: { value: 0.0 },
 	};
 
 	const material = new THREE.MeshLambertMaterial({
@@ -866,7 +872,7 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 		polygonOffsetUnits: 1.5,
 	});
 
-	material.customProgramCacheKey = () => 'wr-quarto-piso-v1';
+	material.customProgramCacheKey = () => 'wr-quarto-piso-v2';
 
 	material.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, uniformes);
@@ -895,6 +901,8 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 				${GLSL_UNIFORMES_LUZ}
 				uniform vec3 uCorFundo;
 				uniform float uOpacidade;
+				uniform float uTomSalaPiso;
+				uniform float uMaciezSombra;
 				varying vec3 vWrWorldPos;
 				`,
 			)
@@ -905,21 +913,49 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 			.replace(
 				'#include <opaque_fragment>',
 				/* glsl */ `
+				vec2 wrExtMin = vec2( uQuartoLimites.x - 0.135, uQuartoLimites.z - 0.135 );
+				vec2 wrExtMax = vec2( uQuartoLimites.y + 0.135, uQuartoLimites.w + 0.135 );
+				vec2 wrForaExt = max( max( wrExtMin - vWrWorldPos.xz, vWrWorldPos.xz - wrExtMax ), vec2( 0.0 ) );
+				float wrDistExt = length( wrForaExt );
+				if ( wrDistExt > 0.68 ) discard;
+
 				vec3 wrN = vec3( 0.0, 1.0, 0.0 );
-				float wrSombra = wrAmostrarSombraQuarto( wrN, uDirLuz, uShadowParams );
-				vec3 wrCorPiso = wrCalcularLuzQuarto(
-					vWrWorldPos,
-					wrN,
-					uDirLuz,
-					wrSombra,
-					uQuartoLimites,
-					uPortaZ,
-					uJanelaX,
-					vec3( 0.975, 0.968, 0.948 )
+				float wrSombra = wrAmostrarSombraQuartoComMaciez( wrN, uDirLuz, uShadowParams, uMaciezSombra );
+
+				// Enquanto visto de fora (e além das paredes do cubo): piso ao sol casa exatamente com o
+				// fundo #FAFAF8 e a sombra de W e R atravessa a borda dissolvendo com a distância.
+				vec3 wrIndiretaBase = uCorCavidade + uCorCeu * ( uIntensidadeCeu * 0.48 );
+				vec3 wrCorSombraChao = clamp( vec3( 0.975, 0.968, 0.948 ) * wrIndiretaBase * 1.025, 0.0, 0.996 );
+				float wrAtenSombraExt = exp( -wrDistExt * 3.2 ) * ( 1.0 - smoothstep( 0.22, 0.62, wrDistExt ) );
+				vec3 wrCorChaoContinuo = mix( uCorFundo, wrCorSombraChao, wrSombra * wrAtenSombraExt );
+
+				// Tom final do Quarto entra suavemente quando a câmera já está dentro (uTomSalaPiso -> 1)
+				// e se dissolve continuamente pela porta/janela para fora, sem corte reto na soleira.
+				vec2 wrForaInt = max(
+					max( uQuartoLimites.xz - vWrWorldPos.xz, vWrWorldPos.xz - uQuartoLimites.yw ),
+					vec2( 0.0 )
 				);
+				float wrDistInt = length( wrForaInt );
+				float wrPesoSala = uTomSalaPiso * ( 1.0 - smoothstep( 0.0, 0.55, wrDistInt ) );
+
+				vec3 wrCorPiso = wrCorChaoContinuo;
+				if ( wrPesoSala > 0.001 ) {
+					vec3 wrCorPisoSala = wrCalcularLuzQuarto(
+						vWrWorldPos,
+						wrN,
+						uDirLuz,
+						wrSombra,
+						uQuartoLimites,
+						uPortaZ,
+						uJanelaX,
+						vec3( 0.975, 0.968, 0.948 )
+					);
+					wrCorPiso = mix( wrCorChaoContinuo, wrCorPisoSala, wrPesoSala );
+				}
 
 				outgoingLight = wrCorPiso;
-				diffuseColor.a = uOpacidade;
+				float wrFadeBorda = 1.0 - smoothstep( 0.48, 0.68, wrDistExt );
+				diffuseColor.a = uOpacidade * wrFadeBorda;
 
 				#include <opaque_fragment>
 				`,
