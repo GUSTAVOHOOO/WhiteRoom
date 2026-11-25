@@ -1,0 +1,748 @@
+{
+  "versaoLimites": "v0",
+  "modulo": "node_modules/.cache/a4-passaporte-gate/passaporte-bundle.mjs",
+  "ficha": {
+    "id": "tracefarm/passaporte",
+    "nome": "Passaporte de origem",
+    "tipo": "objeto-simbolo",
+    "categoria": "fabricado",
+    "fechada": true,
+    "alturaH": 1.05,
+    "fraseMinima": "passaporte = capa verde-mata dobrada em lombada vincada + miolo aparente + assinatura vetorial",
+    "decisaoManual": "Corte diagonal em bisel (CORTE_CANTO_BISEL = 3,6% H) no canto superior da abertura com o mesmo chanfro de 0,50% H da capa, revelando a folha interna #FFE100 sobre o miolo creme recuado e contracapa reta lógica; capa frontal montada no grupo dobradica-capa (13°) pronta para a Passagem; assinatura vetorial em relevo chapado redesenhada da capa original.",
+    "excecoesMaterial": [
+      "texto-vetorial"
+    ]
+  },
+  "semente": "tracefarm/passaporte",
+  "veredito": "FAIL",
+  "resumo": {
+    "PASS": 10,
+    "FAIL": 2,
+    "AVISO": 2,
+    "HUMANO": 1
+  },
+  "regras": [
+    {
+      "id": "ficha-contrato",
+      "regra": "Contrato e Regra 18 (ficha da peça)",
+      "status": "PASS",
+      "medido": "objeto-simbolo (fabricado)",
+      "limite": "id, tipo válido, categoria, fraseMinima, decisaoManual, paleta, criarPeca",
+      "detalhes": {
+        "problemas": []
+      }
+    },
+    {
+      "id": "triangulos-e-desenho",
+      "regra": "Orçamento de triângulos, chamadas de desenho e degenerados (6.2)",
+      "status": "FAIL",
+      "medido": "5180 tris, 2 draw call(s), 0 degenerado(s)",
+      "limite": "150–1200 tris (objeto-simbolo); ≤ 25 draw calls; 0 degenerados",
+      "detalhes": {
+        "triangulos": 5180,
+        "chamadasDesenho": 2,
+        "triangulosDegenerados": 0,
+        "problemas": [
+          "triângulos (5180) fora da faixa 150–1200 para objeto-simbolo"
+        ]
+      }
+    },
+    {
+      "id": "topologia-fechamento",
+      "regra": "Soldagem, fendas (bordas), não-manifold e orientação de faces",
+      "status": "PASS",
+      "medido": "0 borda(s), 0 não-manifold, 0 winding inconsistente, 0 casca(s) invertida(s), 1555 facetas",
+      "limite": "0 bordas (fechada); 0 não-manifold; 0 winding inconsistente; 0 cascas com volume negativo",
+      "detalhes": {
+        "fechada": true,
+        "abertaDoubleSide": false,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "arestasWindingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "facetas": 1555,
+        "notas": []
+      }
+    },
+    {
+      "id": "sombreamento-natureza",
+      "regra": "Sombreamento facetado em natureza (Regra 3)",
+      "status": "PASS",
+      "medido": "não aplicável a fabricado (Regra 3: fabricado é liso com 1 chanfro)",
+      "limite": "fabricado não exige flatShading",
+      "detalhes": {
+        "categoria": "fabricado",
+        "malhasSemSombreamentoFacetado": 0,
+        "triangulosComNormalSuave": 0
+      }
+    },
+    {
+      "id": "angulos",
+      "regra": "Ângulos entre facetas vizinhas (Regra 4)",
+      "status": "PASS",
+      "medido": "0.0% em 3°–12°; mediana 90.0° (4077 arestas)",
+      "limite": "≤ 5% em 3°–12° (mediana só para natureza)",
+      "detalhes": {
+        "arestasEntreFacetas": 4077,
+        "medianaGraus": 89.99999999999997,
+        "minGraus": 13.853455771513007,
+        "maxGraus": 158.7874748395127,
+        "contagemFaixaProibida": 0,
+        "porcentagemFaixaProibida": 0,
+        "histograma": [
+          {
+            "faixa": "0°–3°",
+            "de": 0,
+            "ate": 3,
+            "contagem": 0
+          },
+          {
+            "faixa": "3°–12°",
+            "de": 3,
+            "ate": 12,
+            "contagem": 0
+          },
+          {
+            "faixa": "12°–20°",
+            "de": 12,
+            "ate": 20,
+            "contagem": 146
+          },
+          {
+            "faixa": "20°–30°",
+            "de": 20,
+            "ate": 30,
+            "contagem": 267
+          },
+          {
+            "faixa": "30°–45°",
+            "de": 30,
+            "ate": 45,
+            "contagem": 322
+          },
+          {
+            "faixa": "45°–60°",
+            "de": 45,
+            "ate": 60,
+            "contagem": 187
+          },
+          {
+            "faixa": "60°–90°",
+            "de": 60,
+            "ate": 90,
+            "contagem": 1355
+          },
+          {
+            "faixa": "90°–180°",
+            "de": 90,
+            "ate": 180,
+            "contagem": 1800
+          }
+        ],
+        "problemas": []
+      }
+    },
+    {
+      "id": "tamanhos-facetas",
+      "regra": "Distribuição G/M/P (60/30/10) e razão maior/menor (Regra 5)",
+      "status": "AVISO",
+      "medido": "G/M/P 98.4/0.5/1.1%; razão 133368.34x (1555 facetas)",
+      "limite": "60/30/10% em AVISO até A5; razão ≥ 2.5x (FAIL em natureza com ≥ 24 facetas)",
+      "detalhes": {
+        "totalFacetas": 1555,
+        "areaTotal": 0.8981870290129893,
+        "areaMin": 5.788773289194245e-7,
+        "areaMax": 0.07720390921240805,
+        "areaRefP95": 0.000511657651357284,
+        "razaoMaiorMenor": 133368.34136607597,
+        "razaoP95P05": 440.7414401711944,
+        "porcentagemArea": {
+          "G": 98.38579923484845,
+          "M": 0.5041943583807236,
+          "P": 1.110006406770733
+        },
+        "contagemFacetas": {
+          "G": 102,
+          "M": 37,
+          "P": 1416
+        },
+        "problemas": [],
+        "avisos": [
+          "Distribuição G/M/P (98/1/1%) fora da banda v0 de 60/30/10 — mantida como AVISO até calibração em A5"
+        ]
+      }
+    },
+    {
+      "id": "paleta-contagem",
+      "regra": "Contagem de cores-base, famílias e degraus (Regra 7)",
+      "status": "PASS",
+      "medido": "20 cores-base, 6 famílias",
+      "limite": "5–7 famílias × 3 degraus; ≤ 24 cores-base",
+      "detalhes": {
+        "status": "PASS",
+        "totalCoresBase": 20,
+        "totalFamilias": 6,
+        "degrausPorFamilia": [
+          {
+            "nome": "folhagem-oliva",
+            "degraus": 3
+          },
+          {
+            "nome": "passaporte-mata",
+            "degraus": 3
+          },
+          {
+            "nome": "mel-madeira",
+            "degraus": 3
+          },
+          {
+            "nome": "terra-corte",
+            "degraus": 3
+          },
+          {
+            "nome": "pedra-abrigo",
+            "degraus": 3
+          },
+          {
+            "nome": "agua-nascente",
+            "degraus": 3
+          }
+        ],
+        "problemas": [],
+        "avisos": []
+      }
+    },
+    {
+      "id": "paleta-degraus",
+      "regra": "ΔL e Δmatiz entre degraus (Regra 8)",
+      "status": "PASS",
+      "medido": "12 pares dentro da faixa",
+      "limite": "ΔL 0.06–0.12; Δmatiz 6–20° (AVISO se croma < 0.01)",
+      "detalhes": {
+        "status": "PASS",
+        "pares": [
+          {
+            "familia": "folhagem-oliva",
+            "par": "#bcbe63 -> #8fa255",
+            "deltaL": 0.1008,
+            "deltaHGraus": 10.75,
+            "cromaMin": 0.1049,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "folhagem-oliva",
+            "par": "#8fa255 -> #658649",
+            "deltaL": 0.1001,
+            "deltaHGraus": 11.32,
+            "cromaMin": 0.095,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "passaporte-mata",
+            "par": "#466f49 -> #27553b",
+            "deltaL": 0.0916,
+            "deltaHGraus": 10.77,
+            "cromaMin": 0.0675,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "passaporte-mata",
+            "par": "#27553b -> #0b3c2d",
+            "deltaL": 0.0892,
+            "deltaHGraus": 11.15,
+            "cromaMin": 0.0578,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "mel-madeira",
+            "par": "#eecb4e -> #dca833",
+            "deltaL": 0.0893,
+            "deltaHGraus": 10.1,
+            "cromaMin": 0.1402,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "mel-madeira",
+            "par": "#dca833 -> #c1842b",
+            "deltaL": 0.1004,
+            "deltaHGraus": 11.28,
+            "cromaMin": 0.1251,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "terra-corte",
+            "par": "#c39965 -> #ab7649",
+            "deltaL": 0.0999,
+            "deltaHGraus": 11.45,
+            "cromaMin": 0.0851,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "terra-corte",
+            "par": "#ab7649 -> #8d5639",
+            "deltaL": 0.1015,
+            "deltaHGraus": 12.3,
+            "cromaMin": 0.0846,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "pedra-abrigo",
+            "par": "#d8d0c1 -> #b5b1a3",
+            "deltaL": 0.1002,
+            "deltaHGraus": 10.46,
+            "cromaMin": 0.0201,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "pedra-abrigo",
+            "par": "#b5b1a3 -> #939386",
+            "deltaL": 0.1003,
+            "deltaHGraus": 13.18,
+            "cromaMin": 0.0188,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "agua-nascente",
+            "par": "#9bc6d1 -> #7aaabd",
+            "deltaL": 0.0888,
+            "deltaHGraus": 9.37,
+            "cromaMin": 0.048,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "agua-nascente",
+            "par": "#7aaabd -> #5d89a5",
+            "deltaL": 0.1016,
+            "deltaHGraus": 12.7,
+            "cromaMin": 0.0581,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          }
+        ],
+        "problemas": [],
+        "avisos": []
+      }
+    },
+    {
+      "id": "luminosidade",
+      "regra": "Luminosidade OKLCH dos materiais (Regra 11)",
+      "status": "PASS",
+      "medido": "L em [0.320, 0.907] (0 violação/ões)",
+      "limite": "0.28 ≤ L ≤ 0.94 (salvo exceção declarada: fresta, tela, nucleo-luz)",
+      "detalhes": {
+        "status": "PASS",
+        "minL": 0.3197,
+        "maxL": 0.9067,
+        "violacoes": [],
+        "excecoesUsadas": []
+      }
+    },
+    {
+      "id": "variacao-cor-face",
+      "regra": "Variação por face em grupos de 2–4 faces (Regra 9)",
+      "status": "PASS",
+      "medido": "sem variação por face (cor sólida de paleta)",
+      "limite": "ΔL ±0.02–0.035; ΔH ±4–8°; grupos 2–4 faces (unitárias ≤ 35%)",
+      "detalhes": {
+        "status": "PASS",
+        "variacaoDetectada": false,
+        "facetasVariadas": 0,
+        "facetasComCorDividida": 0,
+        "maxDeltaL": 0,
+        "maxDeltaHGraus": 0,
+        "maxDeltaC": 0,
+        "totalIlhasCor": 88,
+        "ilhasUnitarias": 0,
+        "fracaoIlhasUnitarias": 0,
+        "medianaTamanhoIlha": 14,
+        "problemas": [],
+        "avisos": []
+      }
+    },
+    {
+      "id": "contraste-faces-vizinhas",
+      "regra": "ΔE OKLab entre faces vizinhas — modelo Anexo A (Regra 10)",
+      "status": "AVISO",
+      "medido": "claro: 92.3% ≥ 0,02 (mediana 0.1177); sombra: 85.5% ≥ 0,015 (mediana 0.0789)",
+      "limite": "≥ 0.02 (claro) e ≥ 0.015 (sombra) em ≥ 90% das arestas",
+      "detalhes": {
+        "status": "AVISO",
+        "arestasClaro": 1117,
+        "pctClaroAcimaLimiar": 92.3,
+        "medianaDeltaEClaro": 0.1177,
+        "arestasSombra": 1121,
+        "pctSombraAcimaLimiar": 85.5,
+        "medianaDeltaESombra": 0.0789,
+        "arestasTransicao": 1839,
+        "medianaDeltaETransicao": 0.2392,
+        "avisos": [
+          "Sombra (modelo Anexo A, sem luzes locais): 85.5% das arestas >= 0.015 (meta >= 90%)"
+        ],
+        "notaModelo": "Calculado com modelo Lambert simplificado do Anexo A (direcional 0,65 + hemisférica 0,35); confirmar na captura da cena real."
+      }
+    },
+    {
+      "id": "silhueta-e-detalhe",
+      "regra": "Silhueta (preenchimento, componentes) e detalhe mínimo ≥ 0,5% H (Regra 6)",
+      "status": "FAIL",
+      "medido": "frente Quarto: 7.3% preenchida, 1 comp.; menor detalhe sub-malha=21.86% H, faceta=0.07% H",
+      "limite": "preenchimento ≥ 0.5%; nenhum detalhe < 0.5% H",
+      "detalhes": {
+        "problemas": [],
+        "avisos": [],
+        "detalheMinimo": {
+          "status": "FAIL",
+          "menorSubMalhaFracaoH": 0.21855,
+          "menorFacetaFrontalFracaoH": 0.00067,
+          "limiarMinimoAbsolutoFracaoH": 0.005,
+          "violacoes": [
+            {
+              "tipo": "micro-faceta",
+              "quantidade": 514,
+              "menorSpanFracaoH": 0.00067,
+              "menorSpanDesktopPx": 0.5,
+              "limiarFracaoH": 0.005
+            }
+          ]
+        },
+        "vistas": [
+          {
+            "camera": "quarto",
+            "tela": "desktop",
+            "angulo": "frente",
+            "arquivo": "silhueta-quarto-desktop-frente.png",
+            "larguraPx": 264,
+            "alturaPx": 240,
+            "alturaHPx": 240,
+            "fracaoPreenchida": 0.0727,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 102,
+              "minY": 78,
+              "maxX": 160,
+              "maxY": 160,
+              "larguraPx": 59,
+              "alturaPx": 83
+            },
+            "caixaFracaoH": {
+              "largura": 0.2458,
+              "altura": 0.3458
+            }
+          },
+          {
+            "camera": "quarto",
+            "tela": "desktop",
+            "angulo": "tres-quartos",
+            "arquivo": "silhueta-quarto-desktop-tres-quartos.png",
+            "larguraPx": 264,
+            "alturaPx": 240,
+            "alturaHPx": 240,
+            "fracaoPreenchida": 0.0599,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 113,
+              "minY": 73,
+              "maxX": 161,
+              "maxY": 168,
+              "larguraPx": 49,
+              "alturaPx": 96
+            },
+            "caixaFracaoH": {
+              "largura": 0.2042,
+              "altura": 0.4
+            }
+          },
+          {
+            "camera": "quarto",
+            "tela": "desktop",
+            "angulo": "lateral",
+            "arquivo": "silhueta-quarto-desktop-lateral.png",
+            "larguraPx": 264,
+            "alturaPx": 240,
+            "alturaHPx": 240,
+            "fracaoPreenchida": 0.0323,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 120,
+              "minY": 74,
+              "maxX": 144,
+              "maxY": 169,
+              "larguraPx": 25,
+              "alturaPx": 96
+            },
+            "caixaFracaoH": {
+              "largura": 0.1042,
+              "altura": 0.4
+            }
+          },
+          {
+            "camera": "quarto",
+            "tela": "celular",
+            "angulo": "frente",
+            "arquivo": "silhueta-quarto-celular-frente.png",
+            "larguraPx": 132,
+            "alturaPx": 120,
+            "alturaHPx": 120,
+            "fracaoPreenchida": 0.0725,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 51,
+              "minY": 39,
+              "maxX": 80,
+              "maxY": 80,
+              "larguraPx": 30,
+              "alturaPx": 42
+            },
+            "caixaFracaoH": {
+              "largura": 0.25,
+              "altura": 0.35
+            }
+          },
+          {
+            "camera": "quarto",
+            "tela": "celular",
+            "angulo": "tres-quartos",
+            "arquivo": "silhueta-quarto-celular-tres-quartos.png",
+            "larguraPx": 132,
+            "alturaPx": 120,
+            "alturaHPx": 120,
+            "fracaoPreenchida": 0.0597,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 57,
+              "minY": 37,
+              "maxX": 80,
+              "maxY": 83,
+              "larguraPx": 24,
+              "alturaPx": 47
+            },
+            "caixaFracaoH": {
+              "largura": 0.2,
+              "altura": 0.3917
+            }
+          },
+          {
+            "camera": "quarto",
+            "tela": "celular",
+            "angulo": "lateral",
+            "arquivo": "silhueta-quarto-celular-lateral.png",
+            "larguraPx": 132,
+            "alturaPx": 120,
+            "alturaHPx": 120,
+            "fracaoPreenchida": 0.0326,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 60,
+              "minY": 37,
+              "maxX": 71,
+              "maxY": 84,
+              "larguraPx": 12,
+              "alturaPx": 48
+            },
+            "caixaFracaoH": {
+              "largura": 0.1,
+              "altura": 0.4
+            }
+          },
+          {
+            "camera": "aproximacao",
+            "tela": "desktop",
+            "angulo": "frente",
+            "arquivo": "silhueta-aproximacao-desktop-frente.png",
+            "larguraPx": 825,
+            "alturaPx": 750,
+            "alturaHPx": 750,
+            "fracaoPreenchida": 0.0729,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 320,
+              "minY": 243,
+              "maxX": 502,
+              "maxY": 504,
+              "larguraPx": 183,
+              "alturaPx": 262
+            },
+            "caixaFracaoH": {
+              "largura": 0.244,
+              "altura": 0.3493
+            }
+          },
+          {
+            "camera": "aproximacao",
+            "tela": "desktop",
+            "angulo": "tres-quartos",
+            "arquivo": "silhueta-aproximacao-desktop-tres-quartos.png",
+            "larguraPx": 825,
+            "alturaPx": 750,
+            "alturaHPx": 750,
+            "fracaoPreenchida": 0.0598,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 354,
+              "minY": 229,
+              "maxX": 504,
+              "maxY": 527,
+              "larguraPx": 151,
+              "alturaPx": 299
+            },
+            "caixaFracaoH": {
+              "largura": 0.2013,
+              "altura": 0.3987
+            }
+          },
+          {
+            "camera": "aproximacao",
+            "tela": "desktop",
+            "angulo": "lateral",
+            "arquivo": "silhueta-aproximacao-desktop-lateral.png",
+            "larguraPx": 825,
+            "alturaPx": 750,
+            "alturaHPx": 750,
+            "fracaoPreenchida": 0.0324,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 376,
+              "minY": 232,
+              "maxX": 451,
+              "maxY": 529,
+              "larguraPx": 76,
+              "alturaPx": 298
+            },
+            "caixaFracaoH": {
+              "largura": 0.1013,
+              "altura": 0.3973
+            }
+          },
+          {
+            "camera": "aproximacao",
+            "tela": "celular",
+            "angulo": "frente",
+            "arquivo": "silhueta-aproximacao-celular-frente.png",
+            "larguraPx": 341,
+            "alturaPx": 310,
+            "alturaHPx": 310,
+            "fracaoPreenchida": 0.0733,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 132,
+              "minY": 100,
+              "maxX": 207,
+              "maxY": 208,
+              "larguraPx": 76,
+              "alturaPx": 109
+            },
+            "caixaFracaoH": {
+              "largura": 0.2452,
+              "altura": 0.3516
+            }
+          },
+          {
+            "camera": "aproximacao",
+            "tela": "celular",
+            "angulo": "tres-quartos",
+            "arquivo": "silhueta-aproximacao-celular-tres-quartos.png",
+            "larguraPx": 341,
+            "alturaPx": 310,
+            "alturaHPx": 310,
+            "fracaoPreenchida": 0.0598,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 146,
+              "minY": 95,
+              "maxX": 208,
+              "maxY": 217,
+              "larguraPx": 63,
+              "alturaPx": 123
+            },
+            "caixaFracaoH": {
+              "largura": 0.2032,
+              "altura": 0.3968
+            }
+          },
+          {
+            "camera": "aproximacao",
+            "tela": "celular",
+            "angulo": "lateral",
+            "arquivo": "silhueta-aproximacao-celular-lateral.png",
+            "larguraPx": 341,
+            "alturaPx": 310,
+            "alturaHPx": 310,
+            "fracaoPreenchida": 0.0324,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 155,
+              "minY": 96,
+              "maxX": 186,
+              "maxY": 218,
+              "larguraPx": 32,
+              "alturaPx": 123
+            },
+            "caixaFracaoH": {
+              "largura": 0.1032,
+              "altura": 0.3968
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "silhueta-reconhecimento",
+      "regra": "Reconhecimento da silhueta em preto em 3 ângulos (Regras 2 e 19)",
+      "status": "HUMANO",
+      "medido": "12 vistas geradas (Quarto e Aproximação, desktop e celular)",
+      "limite": "4 de 5 pessoas descrevem o assunto em preto chapado",
+      "detalhes": {
+        "status": "HUMANO",
+        "nota": "Reconhecimento da silhueta em preto (4 de 5 pessoas descrevem o assunto) é avaliação humana; o gate entrega os PNGs."
+      }
+    },
+    {
+      "id": "material-e-codigo",
+      "regra": "Sem contorno (Line*), textura (map), gradiente ou transparência não declarada (Regra 1)",
+      "status": "PASS",
+      "medido": "0 violações",
+      "limite": "0 violações (exceções permitidas: texto-vetorial, tela-pixel)",
+      "detalhes": {
+        "status": "PASS",
+        "violacoes": []
+      }
+    },
+    {
+      "id": "determinismo",
+      "regra": "Determinismo e independência de ordem (Regra 15)",
+      "status": "PASS",
+      "medido": "buffers idênticos em 2 execuções e independentes da ordem",
+      "limite": "0 divergências; sem MathUtils.seededRandom global nem Math.random()",
+      "detalhes": {
+        "status": "PASS",
+        "identicoDuasVezes": true,
+        "independenteOrdem": true,
+        "violacoes": []
+      }
+    }
+  ]
+}
