@@ -1,12 +1,6 @@
 import type { IdObra } from '../quarto/vitrines/medidas';
 
 /**
- * Idiomas publicados na barra. Na Fase 6, ao publicar `/en/`, basta incluir `'en'`
- * e renderizar o alternador no encaixe `[data-navbar-idioma]`.
- */
-export const IDIOMAS_DISPONIVEIS = ['pt-BR'] as const;
-
-/**
  * Gancho pequeno de integração para a Q4 (navegação no Quarto):
  * se registrado e retornar `true`, a Q4 assume o clique de uma Obra no Menu de Obras
  * (por exemplo, aproximar ou disparar Passagem curta); caso contrário, segue a rota Q5.

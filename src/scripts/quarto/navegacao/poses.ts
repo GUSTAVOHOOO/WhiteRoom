@@ -320,17 +320,6 @@ export function escolherAlvoQuartoPorRaio(
 	return mId;
 }
 
-export function escolherVitrinePorRaio(
-	x: number,
-	y: number,
-	rect: DOMRect,
-	cam: THREE.PerspectiveCamera,
-	ativas: readonly InstanciaVitrine[],
-): IdObra | null {
-	const alvo = escolherAlvoQuartoPorRaio(x, y, rect, cam, ativas, null);
-	return alvo === 'porta' ? null : alvo;
-}
-
 export function calcularObraMaisCentralNoQuadro(
 	cam: THREE.PerspectiveCamera,
 	ativas: readonly InstanciaVitrine[],

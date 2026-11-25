@@ -1,18 +1,13 @@
 ---
 import { OBRAS_LANCAMENTO } from '../data/obras';
+import { normalizarCaminho } from '../scripts/rotas/caminho';
 
 interface Props {
 	caminhoAtual: string;
 }
 
 const { caminhoAtual } = Astro.props;
-
-const normalizar = (p: string): string => {
-	if (!p || p === '/' || p === '/index.html') return '/';
-	return p.endsWith('/') ? p : `${p}/`;
-};
-
-const rotaAtual = normalizar(caminhoAtual);
+const rotaAtual = normalizarCaminho(caminhoAtual);
 ---
 
 <details data-menu-obras class="relative">
@@ -45,7 +40,7 @@ const rotaAtual = normalizar(caminhoAtual);
 		<ul data-menu-obras-lista>
 			{
 				OBRAS_LANCAMENTO.map((obra) => {
-					const ativa = rotaAtual === normalizar(obra.url);
+					const ativa = rotaAtual === normalizarCaminho(obra.url);
 					return (
 						<li>
 							<a
