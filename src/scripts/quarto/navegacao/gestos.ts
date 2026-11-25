@@ -46,6 +46,24 @@ export function criarControladorGestos(
 	let ultimoDeltaAbs = 0;
 	let bloqueioRodaAteMs = 0;
 
+	const capturarPonteiro = (pointerId: number): void => {
+		try {
+			superficie.setPointerCapture?.(pointerId);
+		} catch {
+			// Ignora ponteiros sintéticos ou já inativos
+		}
+	};
+
+	const liberarCaptura = (pointerId: number): void => {
+		try {
+			if (superficie.hasPointerCapture?.(pointerId)) {
+				superficie.releasePointerCapture(pointerId);
+			}
+		} catch {
+			// Ignora ponteiro já liberado
+		}
+	};
+
 	const atualizarCursor = (hoverId: IdObra | null): void => {
 		if (arrastoId !== null && arrastoTipo !== 'touch' && cb.obterNivel() === 'quarto') {
 			superficie.style.cursor = 'grabbing';
@@ -65,13 +83,15 @@ export function criarControladorGestos(
 
 		ponteirosAtivos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
 
-		// Dois ou mais dedos: libera para a pinça nativa de zoom
+		// Dois ou mais dedos: libera captura e entrega para a pinça nativa de zoom
 		if (ponteirosAtivos.size >= 2) {
 			pincaEmAndamento = true;
 			if (arrastoId !== null) {
+				liberarCaptura(arrastoId);
 				arrastoId = null;
 				arrastoMoveu = false;
 				cb.aoEncerrarArrastoOlhar();
+				atualizarCursor(null);
 			}
 			return;
 		}
@@ -84,6 +104,7 @@ export function criarControladorGestos(
 		arrastoUltimoX = ev.clientX;
 		arrastoUltimoY = ev.clientY;
 		arrastoMoveu = false;
+		capturarPonteiro(ev.pointerId);
 
 		if (arrastoTipo !== 'touch' && cb.obterNivel() === 'quarto') {
 			superficie.style.cursor = 'grabbing';
@@ -139,14 +160,20 @@ export function criarControladorGestos(
 	};
 
 	const encerrarPonteiro = (ev: PointerEvent, cancelado: boolean): void => {
-		ponteirosAtivos.delete(ev.pointerId);
+		liberarCaptura(ev.pointerId);
+		const eraAtivo = ponteirosAtivos.delete(ev.pointerId);
 		const eraPinca = pincaEmAndamento;
 		if (ponteirosAtivos.size === 0) {
 			pincaEmAndamento = false;
 		}
 
 		// Ignora pointerup cujo pointerdown não começou com a navegação ativa (ex.: toque que pulou a chegada)
-		if (arrastoId !== ev.pointerId) return;
+		if (arrastoId !== ev.pointerId) {
+			if (eraAtivo && ponteirosAtivos.size === 0) {
+				atualizarCursor(null);
+			}
+			return;
+		}
 		arrastoId = null;
 		cb.aoEncerrarArrastoOlhar();
 
@@ -165,14 +192,16 @@ export function criarControladorGestos(
 			Math.abs(dxTot) > 36 &&
 			Math.abs(dxTot) > Math.abs(dyTot) * 1.2
 		) {
+			arrastoMoveu = false;
 			const dir: 1 | -1 = dxTot < 0 ? 1 : -1;
 			cb.aoDeslizarObraToque(dir);
+			atualizarCursor(null);
 			return;
 		}
 
 		// Clique ou toque simples
 		const limiarClique = ev.pointerType === 'touch' ? 14 : 10;
-		if (!arrastoMoveu && Math.hypot(dxTot, dyTot) <= limiarClique) {
+		if (!arrastoMoveu && ev.target === superficie && Math.hypot(dxTot, dyTot) <= limiarClique) {
 			const rect = superficie.getBoundingClientRect();
 			const hit = escolherVitrinePorRaio(
 				ev.clientX,
@@ -188,11 +217,29 @@ export function criarControladorGestos(
 			return;
 		}
 
+		arrastoMoveu = false;
 		atualizarCursor(null);
 	};
 
 	const onPointerUp = (ev: PointerEvent): void => encerrarPonteiro(ev, false);
 	const onPointerCancel = (ev: PointerEvent): void => encerrarPonteiro(ev, true);
+	const onLostPointerCapture = (ev: PointerEvent): void => {
+		if (arrastoId === ev.pointerId || ponteirosAtivos.has(ev.pointerId)) {
+			encerrarPonteiro(ev, true);
+		}
+	};
+	const onWindowBlur = (): void => {
+		if (arrastoId !== null) {
+			liberarCaptura(arrastoId);
+			arrastoId = null;
+		}
+		arrastoMoveu = false;
+		pincaEmAndamento = false;
+		ponteirosAtivos.clear();
+		cb.aoEncerrarArrastoOlhar();
+		cb.aoMudarHover(null);
+		atualizarCursor(null);
+	};
 	const onPointerLeave = (ev: PointerEvent): void => {
 		if (ev.pointerType !== 'touch' && arrastoId === null) {
 			cb.aoMudarHover(null);
@@ -247,8 +294,12 @@ export function criarControladorGestos(
 	superficie.addEventListener('pointermove', onPointerMove);
 	superficie.addEventListener('pointerup', onPointerUp);
 	superficie.addEventListener('pointercancel', onPointerCancel);
+	superficie.addEventListener('lostpointercapture', onLostPointerCapture);
 	superficie.addEventListener('pointerleave', onPointerLeave);
 	superficie.addEventListener('wheel', onWheel, { passive: false });
+	window.addEventListener('pointerup', onPointerUp);
+	window.addEventListener('pointercancel', onPointerCancel);
+	window.addEventListener('blur', onWindowBlur);
 
 	return {
 		notificarViagemAssentou() {
@@ -256,12 +307,20 @@ export function criarControladorGestos(
 			atualizarCursor(null);
 		},
 		destruir() {
+			if (arrastoId !== null) {
+				liberarCaptura(arrastoId);
+				arrastoId = null;
+			}
 			superficie.removeEventListener('pointerdown', onPointerDown);
 			superficie.removeEventListener('pointermove', onPointerMove);
 			superficie.removeEventListener('pointerup', onPointerUp);
 			superficie.removeEventListener('pointercancel', onPointerCancel);
+			superficie.removeEventListener('lostpointercapture', onLostPointerCapture);
 			superficie.removeEventListener('pointerleave', onPointerLeave);
 			superficie.removeEventListener('wheel', onWheel);
+			window.removeEventListener('pointerup', onPointerUp);
+			window.removeEventListener('pointercancel', onPointerCancel);
+			window.removeEventListener('blur', onWindowBlur);
 			ponteirosAtivos.clear();
 		},
 	};
