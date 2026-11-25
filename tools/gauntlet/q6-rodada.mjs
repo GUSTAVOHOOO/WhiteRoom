@@ -1306,7 +1306,7 @@ try {
 		}));
 		await ctx.close();
 
-		// Sem JS: <details> + <a href>
+		// Sem JS: <details> + <a href> (desktop e mobile 390x844 — botão Fechar deve fechar nativamente ou não aparecer)
 		const ctxNoJs = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
 		const pNoJs = await ctxNoJs.newPage();
 		await pNoJs.goto(`${URL_BASE}/`, { waitUntil: 'load' });
@@ -1316,6 +1316,64 @@ try {
 		await pNoJs.click('[data-navbar-contato]');
 		const noJsContatoOk = new URL(pNoJs.url()).pathname === '/contato/';
 		await ctxNoJs.close();
+
+		const ctxNoJsMob = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+			javaScriptEnabled: false,
+		});
+		const pNoJsMob = await ctxNoJsMob.newPage();
+		await pNoJsMob.goto(`${URL_BASE}/`, { waitUntil: 'load' });
+		await pNoJsMob.click('[data-menu-obras-gatilho]');
+		const noJsFecharEstado = await pNoJsMob.evaluate(() => {
+			const btn = document.querySelector('[data-menu-obras-fechar]');
+			if (!btn) return { existe: false, visivel: false };
+			const cs = getComputedStyle(btn);
+			const r = btn.getBoundingClientRect();
+			const visivel = !btn.hasAttribute('hidden') && cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+			return { existe: true, visivel };
+		});
+		let noJsFecharOk = !noJsFecharEstado.visivel;
+		if (noJsFecharEstado.visivel) {
+			await pNoJsMob.click('[data-menu-obras-fechar]');
+			const aindaAberto = await pNoJsMob.evaluate(() => Boolean(document.querySelector('[data-menu-obras]')?.hasAttribute('open')));
+			noJsFecharOk = !aindaAberto;
+		}
+		await ctxNoJsMob.close();
+
+		// Com JS em 390x844: botão Fechar aparece quando navbar.js liga e fecha o menu devolvendo foco ao gatilho
+		const ctxJsMob = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const pJsMob = await ctxJsMob.newPage();
+		anexarConsole(pJsMob, 'menu-fechar-js-mob');
+		await pJsMob.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
+		await aguardarQuartoPronto(pJsMob, true);
+		await pJsMob.click('[data-menu-obras-gatilho]');
+		await aguardar2Raf(pJsMob);
+		const jsFecharVisivel = await pJsMob.evaluate(() => {
+			const btn = document.querySelector('[data-menu-obras-fechar]');
+			if (!btn) return false;
+			const cs = getComputedStyle(btn);
+			const r = btn.getBoundingClientRect();
+			return !btn.hasAttribute('hidden') && cs.display !== 'none' && r.width >= 44 && r.height >= 44;
+		});
+		let jsFecharOk = false;
+		if (jsFecharVisivel) {
+			await pJsMob.click('[data-menu-obras-fechar]');
+			await aguardar2Raf(pJsMob);
+			jsFecharOk = await pJsMob.evaluate(
+				() =>
+					!document.querySelector('[data-menu-obras]')?.hasAttribute('open') &&
+					Boolean(document.activeElement?.hasAttribute('data-menu-obras-gatilho')),
+			);
+		}
+		await ctxJsMob.close();
 
 		resultados.menuDeObras = {
 			ok:
@@ -1350,7 +1408,9 @@ try {
 				voltouOk.quartoAtivo &&
 				voltouOk.splashExecucoes === 1 &&
 				noJsObraOk &&
-				noJsContatoOk,
+				noJsContatoOk &&
+				noJsFecharOk &&
+				jsFecharOk,
 			quatroObrasOk,
 			aposCliqueObra,
 			aposTrocaPde,
@@ -1358,9 +1418,12 @@ try {
 			voltouOk,
 			noJsObraOk,
 			noJsContatoOk,
+			noJsFecharEstado,
+			noJsFecharOk,
+			jsFecharOk,
 		};
 		console.log(
-			`  Menu de Obras: ${resultados.menuDeObras.ok ? 'PASS' : 'FAIL'} · marcadorSpa=${aposCliqueObra.indTf}/${aposTrocaPde.indPde} · estiloAtual=${aposCliqueObra.estiloDistinto} · ctxId=${aposCliqueObra.contextoId} · noJS=${noJsObraOk && noJsContatoOk}`,
+			`  Menu de Obras: ${resultados.menuDeObras.ok ? 'PASS' : 'FAIL'} · marcadorSpa=${aposCliqueObra.indTf}/${aposTrocaPde.indPde} · estiloAtual=${aposCliqueObra.estiloDistinto} · ctxId=${aposCliqueObra.contextoId} · noJS=${noJsObraOk && noJsContatoOk && noJsFecharOk} · fecharMob=${jsFecharOk}`,
 		);
 	}
 
@@ -2123,6 +2186,57 @@ try {
 		liberarNavbar?.();
 		await ctx3g.close();
 
+		// 8a-quarto. 3G antes de navbar.*.js carregar no Quarto com Obra aproximada:
+		// 1º Esc fecha só o menu e NÃO vaza para teclado.ts; 2º Esc sai da Obra aproximada.
+		const ctx3gQ = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const p3gQ = await ctx3gQ.newPage();
+		anexarConsole(p3gQ, '3g-pre-navbar-quarto');
+		let liberarNavbarQ = null;
+		const promNavbarQ = new Promise((r) => {
+			liberarNavbarQ = r;
+		});
+		let interceptouNavbarQ = false;
+		await p3gQ.route('**/_astro/navbar*.js', async (route) => {
+			interceptouNavbarQ = true;
+			await promNavbarQ;
+			await route.continue().catch(() => {});
+		});
+		await p3gQ.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+		await aguardarQuartoPronto(p3gQ, true);
+		await p3gQ.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', true));
+		await aguardar2Raf(p3gQ);
+		await p3gQ.click('[data-menu-obras-gatilho]');
+		await aguardar2Raf(p3gQ);
+		await p3gQ.keyboard.press('Escape');
+		await p3gQ.waitForTimeout(250);
+		const apos1oEscQuarto = await p3gQ.evaluate(() => {
+			const st = window.__wrNavegacao?.obterEstado();
+			return {
+				menuFechado: !document.querySelector('[data-menu-obras]')?.hasAttribute('open'),
+				nivel: st?.nivel ?? null,
+				obra: st?.obraAtual ?? null,
+				emMovimento: Boolean(st?.emMovimento),
+				focoNoGatilho: Boolean(document.activeElement?.hasAttribute('data-menu-obras-gatilho')),
+			};
+		});
+		await p3gQ.keyboard.press('Escape');
+		await p3gQ.waitForFunction(() => {
+			const st = window.__wrNavegacao?.obterEstado();
+			return st && st.nivel === 'quarto' && !st.emMovimento;
+		}, undefined, { timeout: 6000 }).catch(() => {});
+		const apos2oEscQuarto = await p3gQ.evaluate(() => window.__wrNavegacao?.obterEstado()?.nivel ?? null);
+		liberarNavbarQ?.();
+		await ctx3gQ.close();
+
+		const escPreNavbarQuartoOk =
+			interceptouNavbarQ &&
+			apos1oEscQuarto.menuFechado &&
+			apos1oEscQuarto.nivel === 'obra' &&
+			apos1oEscQuarto.obra === 'tracefarm' &&
+			!apos1oEscQuarto.emMovimento &&
+			apos1oEscQuarto.focoNoGatilho &&
+			apos2oEscQuarto === 'quarto';
+
 		// 8b. aria-current e marcador '●' mudam NA TROCA DO DOM (antes de wr:navegacao-fim)
 		const ctxDom = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const pDom = await ctxDom.newPage();
@@ -2183,6 +2297,7 @@ try {
 			cliqueAntesNavbar.path === '/obras/pde/' &&
 			cliqueAntesNavbar.origem === 'menu-obras' &&
 			cliqueAntesNavbar.menuFechado &&
+			escPreNavbarQuartoOk &&
 			Boolean(trocaDom?.capturado) &&
 			Boolean(trocaDom?.antesDeNavFim) &&
 			trocaDom?.pdeAria === 'page' &&
@@ -2195,10 +2310,11 @@ try {
 			interceptouNavbar,
 			escAntesNavbar,
 			cliqueAntesNavbar,
+			escPreNavbarQuarto: { ok: escPreNavbarQuartoOk, apos1oEscQuarto, apos2oEscQuarto },
 			trocaDom,
 		};
 		console.log(
-			`  3G + troca DOM: ${ok3gETroca ? 'PASS' : 'FAIL'} · escPreNav=${escAntesNavbar.path}/fechou=${escAntesNavbar.menuFechado} · cliquePreNav=${cliqueAntesNavbar.origem}/fechou=${cliqueAntesNavbar.menuFechado} · marcadorNaTroca=${trocaDom?.pdeAria}/${trocaDom?.pdeInd} (antesFim=${trocaDom?.antesDeNavFim})`,
+			`  3G + troca DOM: ${ok3gETroca ? 'PASS' : 'FAIL'} · escPreNav=${escAntesNavbar.path}/fechou=${escAntesNavbar.menuFechado} · escQuartoObra=${escPreNavbarQuartoOk} (1o=${apos1oEscQuarto.nivel}) · cliquePreNav=${cliqueAntesNavbar.origem}/fechou=${cliqueAntesNavbar.menuFechado} · marcadorNaTroca=${trocaDom?.pdeAria}/${trocaDom?.pdeInd} (antesFim=${trocaDom?.antesDeNavFim})`,
 		);
 	}
 
