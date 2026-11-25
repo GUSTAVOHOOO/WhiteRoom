@@ -141,3 +141,8 @@ Ele respondeu "sim, canto reto, pode desligar a 4410" às recomendações do orq
 - **Passaporte com canto reto**, como a capa real. Substitui o canto cortado do estudo B.
 - **Pouso do passaporte na entrada mais calmo:** desce de mais perto e pousa por último.
 - **Ipê:** `#FFE100` em até 14% da área visível da copa.
+
+## Defeitos que o dono viu na chegada da Q2 (2026-11-24)
+- "Tem alguns frames antes da logo virar o quarto, tá o R bugando no W": linha preta que nasce no topo, entre o pilar do W e a barra do R, no segundo quadro da entrada, com falhas no contorno.
+- "Dentro do cubo o chão tá com uma cor diferente em lugares que tem luz, como se tivesse chão fora do cubo e um dentro": o piso acaba na base do cubo e o tom ao sol difere do fundo. O chão tem de parecer um só.
+- Os dois entram no laudo e na rodada de conserto, antes de qualquer merge da Q2 ou da Q3.
