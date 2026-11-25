@@ -1,0 +1,232 @@
+---
+import '../../../styles/global.css';
+---
+
+<!doctype html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Teste de carga no celular — WhiteRoom P4</title>
+	</head>
+	<body class="m-0 min-h-screen bg-papel text-carbono antialiased">
+		<!-- Canvas WebGL sempre pronto por baixo -->
+		<canvas
+			data-p4-teste-canvas
+			aria-label="Cena 3D sendo medida no teste de carga"
+			class="fixed inset-0 z-0 block h-full w-full"
+		></canvas>
+
+		<!-- TELA 1: INÍCIO (letra grande, 1 botão óbvio, linguagem não técnica) -->
+		<main
+			data-p4-tela="inicio"
+			class="relative z-10 flex min-h-screen items-center justify-center bg-papel/92 p-5 backdrop-blur-xs"
+		>
+			<section class="w-full max-w-lg rounded-2xl border border-stone-300 bg-white p-6 shadow-xl sm:p-8">
+				<p class="m-0 text-sm font-semibold tracking-wide text-stone-500 uppercase">
+					WhiteRoom · Protótipo P4
+				</p>
+				<h1 class="mt-2 mb-3 text-3xl leading-tight font-bold text-carbono sm:text-4xl">
+					Teste de carga do Quarto
+				</h1>
+				<p class="m-0 text-lg leading-relaxed text-stone-700">
+					Vamos medir se o Quarto com 4 Mini-mundos roda liso neste celular e descobrir o que pesa mais.
+				</p>
+
+				<div class="mt-5 rounded-xl border-2 border-amber-500/70 bg-amber-50 p-4 text-base leading-snug text-amber-950">
+					<strong class="block text-lg font-bold">Antes de apertar Começar:</strong>
+					<ul class="mt-2 mb-0 list-disc space-y-1 pl-5">
+						<li>Dura cerca de <strong>2 minutos e meio</strong> (<span data-p4-total-degraus>16</span> etapas).</li>
+						<li><strong>Não mexa no celular</strong> nem bloqueie a tela durante o teste.</li>
+						<li>Se trocar de aplicativo sem querer, a etapa atual recomeça sozinha ao voltar.</li>
+					</ul>
+				</div>
+
+				<button
+					type="button"
+					data-p4-btn-comecar
+					class="mt-6 w-full cursor-pointer rounded-xl bg-carbono px-6 py-4 text-xl font-bold text-papel shadow-md transition active:scale-[0.99] hover:bg-neutral-800"
+				>
+					Começar
+				</button>
+
+				<div class="mt-4 flex items-center justify-between gap-4 text-sm text-stone-600">
+					<span>Teto testado: 20 mil triângulos e 25 chamadas por Mini-mundo</span>
+					<a href="/prototipo-p4/" class="shrink-0 font-semibold whitespace-nowrap underline hover:text-carbono">
+						Ver cena livre
+					</a>
+				</div>
+			</section>
+		</main>
+
+		<!-- TELA 2: RODANDO (barra compacta no topo sobre a cena 3D ao vivo) -->
+		<section
+			data-p4-tela="rodando"
+			class="pointer-events-none fixed inset-x-0 top-0 z-20 hidden p-3 sm:p-4"
+			aria-live="polite"
+		>
+			<div class="pointer-events-auto mx-auto max-w-xl rounded-2xl border border-stone-300 bg-papel/94 p-4 shadow-lg backdrop-blur-sm">
+				<div class="flex items-center justify-between gap-3">
+					<span data-p4-progresso-contagem class="text-base font-bold text-carbono">
+						Degrau 1 de 16
+					</span>
+					<span data-p4-progresso-tempo class="text-sm font-semibold text-stone-600">
+						Falta cerca de 2 min 20 s
+					</span>
+				</div>
+
+				<div class="mt-2 h-3 w-full overflow-hidden rounded-full bg-stone-200">
+					<div
+						data-p4-barra
+						class="h-full w-2 rounded-full bg-carbono transition-all duration-300"
+					></div>
+				</div>
+
+				<p data-p4-progresso-titulo class="mt-2.5 mb-0 text-base font-semibold text-carbono">
+					Preparando...
+				</p>
+				<div class="mt-1 flex items-center justify-between gap-3">
+					<p data-p4-progresso-fase class="m-0 text-sm text-stone-600">
+						Não mexa no celular.
+					</p>
+					<button
+						type="button"
+						data-p4-btn-cancelar
+						class="cursor-pointer rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+					>
+						Cancelar
+					</button>
+				</div>
+				<p class="mt-2 mb-0 rounded-lg bg-amber-100 px-3 py-1.5 text-center text-sm font-bold text-amber-950">
+					Não mexa no celular até o fim do teste
+				</p>
+			</div>
+		</section>
+
+		<!-- TELA 3: RESULTADO FINAL -->
+		<main
+			data-p4-tela="resultado"
+			class="relative z-20 hidden min-h-screen bg-papel p-4 pb-16 sm:p-6"
+		>
+			<div class="mx-auto max-w-4xl space-y-5">
+				<header class="flex flex-wrap items-center justify-between gap-3">
+					<div>
+						<p class="m-0 text-xs font-semibold tracking-wide text-stone-500 uppercase">
+							WhiteRoom · Resultado P4
+						</p>
+						<h1 class="m-0 text-2xl font-bold text-carbono sm:text-3xl">
+							Resultado no aparelho
+						</h1>
+					</div>
+					<div class="flex flex-wrap gap-2">
+						<button
+							type="button"
+							data-p4-btn-copiar
+							class="cursor-pointer rounded-xl bg-carbono px-5 py-3 text-base font-bold text-papel shadow hover:bg-neutral-800"
+						>
+							Copiar resultado
+						</button>
+						<button
+							type="button"
+							data-p4-btn-repetir
+							class="cursor-pointer rounded-xl border border-stone-300 bg-white px-4 py-3 text-base font-semibold text-carbono hover:bg-stone-100"
+						>
+							Rodar de novo
+						</button>
+					</div>
+				</header>
+
+				<p data-p4-feedback-copiar class="m-0 min-h-[1.25rem] text-sm font-semibold text-emerald-800"></p>
+
+				<!-- Veredito principal -->
+				<div data-p4-veredito-box class="rounded-2xl border-2 p-5">
+					<h2 data-p4-veredito-titulo class="m-0 text-xl font-bold sm:text-2xl"></h2>
+					<p data-p4-veredito-sub class="mt-1.5 mb-0 text-base"></p>
+				</div>
+
+				<!-- O que pesou mais + Calor -->
+				<section class="rounded-2xl border border-stone-300 bg-white p-5 shadow-xs">
+					<h2 class="m-0 text-xl font-bold text-carbono">O que pesou mais</h2>
+					<p class="mt-1 mb-3 text-sm text-stone-600">
+						Comparado pelo tempo real por cena (medida sem trava de vsync, desenhando N vezes até passar de 33 ms).
+					</p>
+					<ul data-p4-pesou-lista class="m-0 list-none p-0"></ul>
+					<p data-p4-calor-texto class="mt-3 mb-0 rounded-lg bg-stone-100 p-3 text-sm font-semibold text-stone-800"></p>
+				</section>
+
+				<!-- Tabela verde / vermelho -->
+				<section class="overflow-hidden rounded-2xl border border-stone-300 bg-white shadow-xs">
+					<div class="border-b border-stone-200 p-4">
+						<h2 class="m-0 text-xl font-bold text-carbono">Todos os degraus</h2>
+						<p class="mt-1 mb-0 text-sm text-stone-600">
+							Verde = pelo menos 30 fps reais e folga ≥ 1,0×. Vermelho = abaixo de 30 fps.
+						</p>
+					</div>
+					<div class="overflow-x-auto">
+						<table class="w-full border-collapse text-left">
+							<thead>
+								<tr class="border-b border-stone-200 bg-stone-100 text-xs font-bold text-stone-700 uppercase">
+									<th class="px-3 py-2.5">Status</th>
+									<th class="px-3 py-2.5">Degrau</th>
+									<th class="px-3 py-2.5">Média (rAF)</th>
+									<th class="px-3 py-2.5">p95 / pior / &gt;50 ms</th>
+									<th class="px-3 py-2.5">Folga sem vsync</th>
+								</tr>
+							</thead>
+							<tbody data-p4-tabela-corpo></tbody>
+						</table>
+					</div>
+				</section>
+
+				<!-- Imagem simples pronta para print -->
+				<section class="rounded-2xl border border-stone-300 bg-white p-5 shadow-xs">
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<div>
+							<h2 class="m-0 text-xl font-bold text-carbono">Imagem para print</h2>
+							<p class="mt-1 mb-0 text-sm text-stone-600">
+								Cartão pronto para tirar print da tela ou baixar como PNG.
+							</p>
+						</div>
+						<a
+							data-p4-btn-baixar-img
+							href="#"
+							class="rounded-lg border border-stone-300 bg-stone-100 px-3.5 py-2 text-sm font-semibold text-carbono hover:bg-stone-200"
+						>
+							Baixar PNG
+						</a>
+					</div>
+					<div class="mt-3 overflow-x-auto rounded-xl border border-stone-200 bg-stone-50 p-2">
+						<canvas
+							data-p4-canvas-print
+							class="mx-auto block h-auto max-w-full"
+						></canvas>
+					</div>
+				</section>
+
+				<!-- Dados do aparelho e texto copiável -->
+				<section class="rounded-2xl border border-stone-300 bg-white p-5 shadow-xs">
+					<h2 class="m-0 text-lg font-bold text-carbono">Dados do aparelho</h2>
+					<pre
+						data-p4-aparelho-info
+						class="mt-2 mb-4 overflow-x-auto rounded-lg bg-stone-100 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-stone-800"
+					></pre>
+
+					<details>
+						<summary class="cursor-pointer text-sm font-semibold text-stone-700">
+							Ver texto completo do resultado
+						</summary>
+						<pre
+							data-p4-texto-copiavel
+							class="mt-2 mb-0 overflow-x-auto rounded-lg bg-stone-100 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-stone-800"
+						></pre>
+					</details>
+				</section>
+			</div>
+		</main>
+
+		<script>
+			import { iniciarPaginaTesteP4 } from '../../../scripts/prototipo-p4/ui-teste';
+			iniciarPaginaTesteP4();
+		</script>
+	</body>
+</html>
