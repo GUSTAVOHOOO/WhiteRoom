@@ -129,7 +129,12 @@ export function criarNavegacaoQuarto(
 	const setMov = (ativo: boolean): void => {
 		if (movSinal === ativo) return;
 		movSinal = ativo;
-		quarto.sinalizarMovimento(ativo, ativo ? undefined : { imediato: true });
+		try {
+			quarto.sinalizarMovimento(ativo, ativo ? undefined : { imediato: true });
+		} catch (err) {
+			movSinal = false;
+			throw err;
+		}
 	};
 
 	const syncVg = (): void => {
@@ -168,10 +173,9 @@ export function criarNavegacaoQuarto(
 	};
 	const checarParada = (ativo: boolean, forcar = false): void => {
 		if (ativo) {
-			const f = poseAtual.f;
+			const { p, a, f } = poseAtual;
 			const px =
-				(((poseAtual.p.distanceTo(poseAnt.p) + poseAtual.a.distanceTo(poseAnt.a)) /
-					Math.max(0.1, poseAtual.p.distanceTo(poseAtual.a))) *
+				(((p.distanceTo(poseAnt.p) + a.distanceTo(poseAnt.a)) / Math.max(0.1, p.distanceTo(a))) *
 					(0.5 / Math.tan(MU.degToRad(f * 0.5))) +
 					Math.abs(f - poseAnt.f) / f) *
 				st.ht;
@@ -219,7 +223,12 @@ export function criarNavegacaoQuarto(
 		if (dest || pausada || document.hidden) return;
 		parados = 0;
 		copiar(poseAnt, poseAtual);
-		if (precisa()) setMov(true);
+		try {
+			if (precisa()) setMov(true);
+		} catch (err) {
+			abortarMov();
+			throw err;
+		}
 		if (raf) return;
 		ultTick = performance.now();
 		raf = requestAnimationFrame(tick);
@@ -236,68 +245,83 @@ export function criarNavegacaoQuarto(
 		syncUi();
 	};
 
+	const abortarMov = (): void => {
+		arrast = false;
+		parar();
+		const p = pendPop;
+		pendPop = null;
+		try {
+			cancelarV();
+		} finally {
+			p?.();
+		}
+	};
+
 	const tick = (agora: number): void => {
 		raf = 0;
 		if (dest || pausada || document.hidden) return;
-		const dt = Math.min(0.05, Math.max(0.001, (agora - ultTick) / 1000));
-		ultTick = agora;
-		if (curva) {
-			const t = Math.max(0, (agora - iniV) / 1000);
-			if (t >= curva.dur) {
-				evalCurva(curva.dur, false);
-				curva = null;
-				syncVg();
-				if (!precisa()) setMov(false);
-				assentar();
-				const r = resV;
-				resV = null;
-				r?.();
-				const p = pendPop;
-				pendPop = null;
-				p?.();
-				if (precisa()) agendar();
-				else setMov(false);
-				return;
-			}
-			evalCurva(t, true);
-			checarParada(movSinal && t >= curva.dur * 0.5);
-			aplicarEDesenhar();
-			raf = requestAnimationFrame(tick);
-			return;
-		}
-		if (st.n === 'quarto') {
-			const ay = aplicarLimiteMacio(yawR, LIM_YAW);
-			const ap = aplicarLimiteMacio(pitR, LIM_PITCH);
-			const dy = ay - yaw;
-			const dp = ap - pit;
-			const mov = Math.abs(dy) > 1e-3 || Math.abs(dp) > 1e-3;
-			if (mov || yaw !== ay || pit !== ap) {
-				const k = mov ? 1 - Math.exp(-dt * 9.5) : 1;
-				yaw += dy * k;
-				pit += dp * k;
-				aplicarOlharNaChegadaEm(poseBase, yaw, pit, poseAtual);
-				checarParada(movSinal && !arrast, !mov);
-				aplicarEDesenhar();
-				const c = mov ? calcularObraMaisCentralNoQuadro(st.c, st.a) : null;
-				if (c && c !== st.e) st.e = c;
-				if (!mov || c || st.f !== null || st.h !== null) syncUi();
-				if (mov) {
+		let erro = true;
+		try {
+			const dt = Math.min(0.05, Math.max(0.001, (agora - ultTick) / 1000));
+			ultTick = agora;
+			if (curva) {
+				const t = Math.max(0, (agora - iniV) / 1000);
+				if (t >= curva.dur) {
+					evalCurva(curva.dur, false);
+					curva = null;
+					syncVg();
+					if (!precisa()) setMov(false);
+					assentar();
+					const r = resV;
+					resV = null;
+					r?.();
+					const p = pendPop;
+					pendPop = null;
+					p?.();
+					if (precisa()) agendar();
+					else setMov(false);
+				} else {
+					evalCurva(t, true);
+					checarParada(movSinal && t >= curva.dur * 0.5);
+					aplicarEDesenhar();
 					raf = requestAnimationFrame(tick);
-					return;
 				}
+			} else {
+				let seg = false;
+				if (st.n === 'quarto') {
+					const ay = aplicarLimiteMacio(yawR, LIM_YAW);
+					const ap = aplicarLimiteMacio(pitR, LIM_PITCH);
+					const dy = ay - yaw;
+					const dp = ap - pit;
+					const mov = Math.abs(dy) > 1e-3 || Math.abs(dp) > 1e-3;
+					if (mov || yaw !== ay || pit !== ap) {
+						const k = mov ? 1 - Math.exp(-dt * 9.5) : 1;
+						yaw += dy * k;
+						pit += dp * k;
+						aplicarOlharNaChegadaEm(poseBase, yaw, pit, poseAtual);
+						checarParada(movSinal && !arrast, !mov);
+						aplicarEDesenhar();
+						const c = mov ? calcularObraMaisCentralNoQuadro(st.c, st.a) : null;
+						if (c && c !== st.e) st.e = c;
+						if (!mov || c || st.f !== null || st.h !== null) syncUi();
+						seg = mov;
+					}
+					if (!seg && arrast) {
+						parados = 0;
+						seg = true;
+					}
+				}
+				if (!seg && st.s === 'laco-nao-para') {
+					desenhar();
+					seg = true;
+				}
+				if (seg) raf = requestAnimationFrame(tick);
+				else setMov(false);
 			}
-			if (arrast) {
-				parados = 0;
-				raf = requestAnimationFrame(tick);
-				return;
-			}
+			erro = false;
+		} finally {
+			if (erro) abortarMov();
 		}
-		if (st.s === 'laco-nao-para') {
-			desenhar();
-			raf = requestAnimationFrame(tick);
-			return;
-		}
-		setMov(false);
 	};
 
 	const cancelarV = (): void => {
@@ -526,24 +550,29 @@ export function criarNavegacaoQuarto(
 		ui.inv();
 
 		if (curva) {
-			const dec = Math.max(0, (performance.now() - iniV) / 1000);
-			evalCurva(Math.min(curva.dur, dec), true);
-			const instD = st.n === 'obra' ? instDe(st.o) : null;
-			curva = planejarViagemCamera(
-				poseAtual,
-				instD ? poseCache(instD) : poseBase,
-				st.a,
-				st.n === 'obra',
-				velP,
-				velA,
-				Math.max(0.4, curva.dur - dec),
-				st.s,
-			);
-			syncVg();
-			iniV = performance.now();
-			aplicarEDesenhar();
-			syncUi();
-			agendar();
+			try {
+				const dec = Math.max(0, (performance.now() - iniV) / 1000);
+				evalCurva(Math.min(curva.dur, dec), true);
+				const instD = st.n === 'obra' ? instDe(st.o) : null;
+				curva = planejarViagemCamera(
+					poseAtual,
+					instD ? poseCache(instD) : poseBase,
+					st.a,
+					st.n === 'obra',
+					velP,
+					velA,
+					Math.max(0.4, curva.dur - dec),
+					st.s,
+				);
+				syncVg();
+				iniV = performance.now();
+				aplicarEDesenhar();
+				syncUi();
+				agendar();
+			} catch (err) {
+				abortarMov();
+				throw err;
+			}
 			return;
 		}
 
@@ -653,9 +682,12 @@ export function criarNavegacaoQuarto(
 			if (dest) return;
 			dest = true;
 			pausada = false;
-			cancelarV();
-			desligarTodos(true);
-			delete document.documentElement.dataset.navEstado;
+			try {
+				cancelarV();
+			} finally {
+				desligarTodos(true);
+				delete document.documentElement.dataset.navEstado;
+			}
 		},
 		_t: [
 			() => [

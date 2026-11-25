@@ -28,7 +28,6 @@ export class ErroSemWebGL extends Error {
 	}
 }
 
-const instanciasPorCanvas = new WeakMap<HTMLCanvasElement, Palco>();
 const SIMBOLO_PALCO = Symbol.for('wr.palco');
 let contadorContextosPalco = 0;
 
@@ -45,13 +44,9 @@ function configurarRendererPadrao(renderer: THREE.WebGLRenderer): void {
 function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	const attrs: WebGLContextAttributes = {
 		alpha: true,
-		depth: true,
 		stencil: true,
 		antialias: true,
-		premultipliedAlpha: true,
-		preserveDrawingBuffer: false,
 		powerPreference: 'high-performance',
-		failIfMajorPerformanceCaveat: false,
 	};
 	const gl = canvas.getContext('webgl2', attrs);
 	if (!gl) {
@@ -216,8 +211,11 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			trocarDprCena(resolverDpr());
 			notificarQualidade();
 		}
-		executarQuadro(tempoMs, true, injetado);
-		descarregarCallbacksParado();
+		try {
+			executarQuadro(tempoMs, true, injetado);
+		} finally {
+			descarregarCallbacksParado();
+		}
 	};
 
 	const desenharAgora = (tempoMs?: number): void => {
@@ -240,12 +238,8 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	};
 
 	const contexto: ContextoPalco = {
-		get renderer() {
-			return renderer;
-		},
-		get canvas() {
-			return canvas;
-		},
+		renderer,
+		canvas,
 		get largura() {
 			return larguraAtual;
 		},
@@ -332,7 +326,12 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 				const qual = obterQualidade();
 				cenaAtiva.aoMudarQualidade?.(qual);
 				if ((mudouDpr || qual.sombraLeve) && !opcoes?.semDesenhoInicial) {
-					executarQuadro(performance.now(), true);
+					try {
+						executarQuadro(performance.now(), true);
+					} catch (err) {
+						sinalizarMovimento(false);
+						throw err;
+					}
 				}
 			}
 			return;
@@ -610,11 +609,6 @@ export function obterCanvasPalco(): HTMLCanvasElement {
 }
 
 export function obterPalco(canvas?: HTMLCanvasElement): Palco {
-	const alvo = canvas ?? obterCanvasPalco();
-	const existente = instanciasPorCanvas.get(alvo);
-	if (existente) return existente;
-	const novo = criarInstanciaPalco(alvo);
-	instanciasPorCanvas.set(alvo, novo);
-	(alvo as HTMLCanvasElement & Record<symbol, Palco | undefined>)[SIMBOLO_PALCO] = novo;
-	return novo;
+	const alvo = (canvas ?? obterCanvasPalco()) as HTMLCanvasElement & Record<symbol, Palco | undefined>;
+	return (alvo[SIMBOLO_PALCO] ??= criarInstanciaPalco(alvo));
 }

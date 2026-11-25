@@ -81,6 +81,31 @@ interface MapaMomentosSombra {
 	destruir: () => void;
 }
 
+function comAlvoOffscreen(
+	renderer: THREE.WebGLRenderer,
+	alvo: THREE.WebGLRenderTarget,
+	shadow: boolean,
+	fn: () => void,
+): void {
+	const alvoAnt = renderer.getRenderTarget();
+	const autoClearAnt = renderer.autoClear;
+	const shadowAnt = renderer.shadowMap.enabled;
+	const autoUpdAnt = renderer.shadowMap.autoUpdate;
+	renderer.autoClear = false;
+	renderer.shadowMap.enabled = shadow;
+	if (shadow) {
+		renderer.shadowMap.autoUpdate = false;
+		renderer.shadowMap.needsUpdate = true;
+	}
+	renderer.setRenderTarget(alvo);
+	fn();
+	if (shadow) renderer.shadowMap.needsUpdate = false;
+	renderer.setRenderTarget(alvoAnt);
+	renderer.autoClear = autoClearAnt;
+	renderer.shadowMap.enabled = shadowAnt;
+	renderer.shadowMap.autoUpdate = autoUpdAnt;
+}
+
 function criarMapaMomentosSombra(tamanhoMapaSombra = 4096): MapaMomentosSombra {
 	let inicializado = false;
 	let suportado = false;
@@ -138,20 +163,8 @@ function criarMapaMomentosSombra(tamanhoMapaSombra = 4096): MapaMomentosSombra {
 	const atualizarDeMapa = (renderer: THREE.WebGLRenderer, depthTex: THREE.Texture): void => {
 		const alvo = garantirAlvo(renderer);
 		if (!alvo) return;
-
-		const alvoAnterior = renderer.getRenderTarget();
-		const autoClearAnt = renderer.autoClear;
-		const shadowAnt = renderer.shadowMap.enabled;
-
-		renderer.autoClear = false;
-		renderer.shadowMap.enabled = false;
 		matExtrair.uniforms.tProfundidade.value = depthTex;
-		renderer.setRenderTarget(alvo);
-		renderer.render(cenaQuad, camQuad);
-
-		renderer.setRenderTarget(alvoAnterior);
-		renderer.autoClear = autoClearAnt;
-		renderer.shadowMap.enabled = shadowAnt;
+		comAlvoOffscreen(renderer, alvo, false, () => renderer.render(cenaQuad, camQuad));
 	};
 
 	const limpar = (descartar: boolean): void => {
@@ -197,17 +210,14 @@ export function criarEstadoLuzAprovado(direcaoSol?: THREE.Vector3): EstadoLuz {
 	};
 }
 
-export function clonarEstadoLuz(origem: EstadoLuz): EstadoLuz {
+export function clonarEstadoLuz(o: EstadoLuz): EstadoLuz {
 	return {
-		direcaoSol: origem.direcaoSol.clone().normalize(),
-		corSol: origem.corSol.clone(),
-		intensidadeSol: origem.intensidadeSol,
-		corCeu: origem.corCeu.clone(),
-		intensidadeCeu: origem.intensidadeCeu,
-		corRebatimento: origem.corRebatimento.clone(),
-		intensidadeRebatimento: origem.intensidadeRebatimento,
-		corCavidade: origem.corCavidade.clone(),
-		tanRaioSolar: origem.tanRaioSolar,
+		...o,
+		direcaoSol: o.direcaoSol.clone().normalize(),
+		corSol: o.corSol.clone(),
+		corCeu: o.corCeu.clone(),
+		corRebatimento: o.corRebatimento.clone(),
+		corCavidade: o.corCavidade.clone(),
 	};
 }
 
@@ -232,16 +242,16 @@ export function criarControladorLuzQuarto(
 	const camDisparoSombra = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
 	camDisparoSombra.layers.set(2);
 
-	direcional.shadow.mapSize.set(tamanhoMapaSombra, tamanhoMapaSombra);
-	direcional.shadow.camera.left = -0.95;
-	direcional.shadow.camera.right = 0.95;
-	direcional.shadow.camera.top = 0.95;
-	direcional.shadow.camera.bottom = -0.95;
-	direcional.shadow.camera.near = 0.5;
-	direcional.shadow.camera.far = 9;
-	direcional.shadow.bias = -0.0005;
-	direcional.shadow.normalBias = 0.002;
-	direcional.shadow.camera.updateProjectionMatrix();
+	const sh = direcional.shadow;
+	const sc = sh.camera;
+	sh.mapSize.set(tamanhoMapaSombra, tamanhoMapaSombra);
+	sc.left = sc.bottom = -0.95;
+	sc.right = sc.top = 0.95;
+	sc.near = 0.5;
+	sc.far = 9;
+	sh.bias = -0.0005;
+	sh.normalBias = 0.002;
+	sc.updateProjectionMatrix();
 
 	let mapaMomentos: MapaMomentosSombra | null = desativarMomentos
 		? null
@@ -252,16 +262,15 @@ export function criarControladorLuzQuarto(
 	let ultimaAssinatura = '';
 	let atualizacoesSombra = 0;
 
-	const aplicarEstadoLuz = (novoEstado: EstadoLuz): void => {
-		estado.direcaoSol.copy(novoEstado.direcaoSol).normalize();
-		estado.corSol.copy(novoEstado.corSol);
-		estado.intensidadeSol = novoEstado.intensidadeSol;
-		estado.corCeu.copy(novoEstado.corCeu);
-		estado.intensidadeCeu = novoEstado.intensidadeCeu;
-		estado.corRebatimento.copy(novoEstado.corRebatimento);
-		estado.intensidadeRebatimento = novoEstado.intensidadeRebatimento;
-		estado.corCavidade.copy(novoEstado.corCavidade);
-		estado.tanRaioSolar = novoEstado.tanRaioSolar;
+	const aplicarEstadoLuz = (n: EstadoLuz): void => {
+		Object.assign(estado, {
+			...n,
+			direcaoSol: estado.direcaoSol.copy(n.direcaoSol).normalize(),
+			corSol: estado.corSol.copy(n.corSol),
+			corCeu: estado.corCeu.copy(n.corCeu),
+			corRebatimento: estado.corRebatimento.copy(n.corRebatimento),
+			corCavidade: estado.corCavidade.copy(n.corCavidade),
+		});
 	};
 
 	const marcarSombraSuja = (): void => {
@@ -313,20 +322,14 @@ export function criarControladorLuzQuarto(
 		const cx = -e * 0.5;
 		const cz = -e * 0.5;
 
-		const frustumFim = 0.78 + 0.78 * e;
-		const frustum = THREE.MathUtils.lerp(0.95, frustumFim, progressoSol);
-		const near = THREE.MathUtils.lerp(1.5, 1.9, progressoSol);
-		const far = THREE.MathUtils.lerp(7.5, 6.1 + 0.6 * e, progressoSol);
-		const bias = THREE.MathUtils.lerp(-0.0005, -0.00022, progressoSol);
-		const normalBias = THREE.MathUtils.lerp(0.002, 0.0022, progressoSol);
+		const lerp = THREE.MathUtils.lerp;
+		const frustum = lerp(0.95, 0.78 + 0.78 * e, progressoSol);
+		const near = lerp(1.5, 1.9, progressoSol);
+		const far = lerp(7.5, 6.1 + 0.6 * e, progressoSol);
+		const bias = lerp(-0.0005, -0.00022, progressoSol);
+		const normalBias = lerp(0.002, 0.0022, progressoSol);
 
-		const assinatura = [
-			dir.x.toFixed(6),
-			dir.y.toFixed(6),
-			dir.z.toFixed(6),
-			e.toFixed(6),
-			progressoSol.toFixed(6),
-		].join('|');
+		const assinatura = [dir.x, dir.y, dir.z, e, progressoSol].map((n) => n.toFixed(6)).join('|');
 
 		// Sombra congelada: só refaz o shadow map (e o mapa de momentos) quando geometria/sol mudam
 		renderer.shadowMap.autoUpdate = false;
@@ -335,17 +338,14 @@ export function criarControladorLuzQuarto(
 			direcional.position.set(cx, 0, cz).addScaledVector(dir, 4.0);
 			direcional.target.updateMatrixWorld();
 
-			const sc = direcional.shadow.camera;
-			sc.left = -frustum;
-			sc.right = frustum;
-			sc.top = frustum;
-			sc.bottom = -frustum;
+			sc.left = sc.bottom = -frustum;
+			sc.right = sc.top = frustum;
 			sc.near = near;
 			sc.far = far;
 			sc.updateProjectionMatrix();
 
-			direcional.shadow.bias = bias;
-			direcional.shadow.normalBias = normalBias;
+			sh.bias = bias;
+			sh.normalBias = normalBias;
 
 			renderer.shadowMap.needsUpdate = true;
 			sombraSuja = false;
@@ -375,23 +375,7 @@ export function criarControladorLuzQuarto(
 		if (!alvo) return;
 
 		// Atualiza apenas o shadow map (camDisparoSombra só enxerga a luz na layer 2, 0 malhas)
-		const alvoAnterior = renderer.getRenderTarget();
-		const autoClearAnt = renderer.autoClear;
-		const shadowAnt = renderer.shadowMap.enabled;
-		const autoUpdAnt = renderer.shadowMap.autoUpdate;
-
-		renderer.autoClear = false;
-		renderer.shadowMap.enabled = true;
-		renderer.shadowMap.autoUpdate = false;
-		renderer.shadowMap.needsUpdate = true;
-		renderer.setRenderTarget(alvo);
-		renderer.render(scene, camDisparoSombra);
-		renderer.shadowMap.needsUpdate = false;
-
-		renderer.setRenderTarget(alvoAnterior);
-		renderer.autoClear = autoClearAnt;
-		renderer.shadowMap.enabled = shadowAnt;
-		renderer.shadowMap.autoUpdate = autoUpdAnt;
+		comAlvoOffscreen(renderer, alvo, true, () => renderer.render(scene, camDisparoSombra));
 
 		const depthTex = direcional.shadow.map?.depthTexture ?? null;
 		if (depthTex) {

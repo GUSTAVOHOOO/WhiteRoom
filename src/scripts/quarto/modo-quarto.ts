@@ -376,17 +376,16 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		iniciarNav();
 		if (conclusaoNotificada || !opcoes.aoConcluir || !quartoAtual) return;
 		conclusaoNotificada = true;
-		const infoSombra = quartoAtual.luz.obterInfoSombra();
-		const dims = palco.obterDimensoes();
-		const qual = palco.obterQualidade();
+		const { tamanhoMapa: tamanhoMapaSombra, momentosAtivos } = quartoAtual.luz.obterInfoSombra();
+		const { dprMovimento, degrau: degrauQualidade } = palco.obterQualidade();
 		opcoes.aoConcluir({
 			renderer: palco.renderer,
 			canvas,
-			tamanhoMapaSombra: infoSombra.tamanhoMapa,
-			momentosAtivos: infoSombra.momentosAtivos,
-			dprWebgl: dims.dpr,
-			dprMovimento: qual.dprMovimento,
-			degrauQualidade: qual.degrau,
+			tamanhoMapaSombra,
+			momentosAtivos,
+			dprWebgl: palco.obterDimensoes().dpr,
+			dprMovimento,
+			degrauQualidade,
 		});
 	};
 	let cameraPousou = iniciarNaPoseFinal;
@@ -516,14 +515,17 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 
 	const durCenaS = quartoAtual.duracaoEntradaS;
 
+	const concluirEntradaAgora = (): void => {
+		cancelarAnimacao();
+		quartoAtual?.aplicarPoseFinal(true);
+		cameraPousou = true;
+		finalizarEntrada();
+	};
+
 	if (!concluida && tempoUrl === null && opcoes.modo !== 'parado') {
 		const w = window as Window & { __wrEncerrarEntradaQuarto?: () => void };
 		encerrarEntradaLocal = () => {
-			if (concluida) return;
-			cancelarAnimacao();
-			quartoAtual?.aplicarPoseFinal(true);
-			cameraPousou = true;
-			finalizarEntrada();
+			if (!concluida) concluirEntradaAgora();
 		};
 		w.__wrEncerrarEntradaQuarto = encerrarEntradaLocal;
 	}
@@ -571,11 +573,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		addEventListener(
 			'pageshow',
 			(ev) => {
-				if (!ev.persisted || concluida) return;
-				cancelarAnimacao();
-				quartoAtual?.aplicarPoseFinal(true);
-				cameraPousou = true;
-				finalizarEntrada();
+				if (ev.persisted && !concluida) concluirEntradaAgora();
 			},
 			{ signal: sEnt },
 		);
