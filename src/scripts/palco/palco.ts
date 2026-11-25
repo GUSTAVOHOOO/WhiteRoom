@@ -262,12 +262,11 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			const cw = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth || 1));
 			const ch = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight || 1));
 			const dprAlvo = politicaDpr(cw, ch, window.devicePixelRatio || 1);
+			redimensionamentoPendente = false;
 			if (
-				redimensionamentoPendente ||
-				(!dimensoesFixas &&
-					(cw !== larguraAtual || ch !== alturaAtual || Math.abs(dprAlvo - dprAtual) > 1e-4))
+				!dimensoesFixas &&
+				(cw !== larguraAtual || ch !== alturaAtual || Math.abs(dprAlvo - dprAtual) > 1e-4)
 			) {
-				redimensionamentoPendente = false;
 				redimensionarAgora();
 			}
 			desenharAgora();

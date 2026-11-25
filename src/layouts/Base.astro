@@ -30,11 +30,6 @@ const { titulo, descricao, lang = 'pt-BR' } = Astro.props;
 			aria-hidden="true"
 			class="pointer-events-none fixed inset-0 z-0 block h-full w-full opacity-0"
 		></canvas>
-		<div
-			data-wr-passagem-veu
-			aria-hidden="true"
-			class="pointer-events-none fixed inset-0 z-[5] bg-papel opacity-0"
-		></div>
 		<Header />
 		<div id="wr-anuncio" data-wr-anuncio aria-live="polite" aria-atomic="true" class="sr-only"></div>
 		<slot />

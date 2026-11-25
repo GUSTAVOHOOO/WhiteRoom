@@ -15,8 +15,8 @@ const { obra } = Astro.props;
 	class="relative z-10 mx-auto max-w-3xl px-6 py-16 sm:py-24"
 >
 	<div class="border-t border-parede pt-10">
-		<p class="text-xs font-medium tracking-widest text-ocre uppercase">Obra</p>
-		<h1 tabindex="-1" class="mt-3 text-4xl font-bold tracking-tight text-carbono sm:text-5xl">
+		<p class="text-xs tracking-widest text-ocre uppercase">Obra</p>
+		<h1 tabindex="-1" class="mt-3 text-4xl font-semibold tracking-tight text-carbono outline-none sm:text-5xl">
 			{obra.nome}
 		</h1>
 		<p class="mt-5 text-base text-carbono/75">Exposição em preparação</p>
@@ -25,14 +25,14 @@ const { obra } = Astro.props;
 			<a
 				href="/"
 				data-voltar-quarto="1"
-				class="inline-flex min-h-11 items-center border border-carbono px-5 py-2.5 text-sm font-medium text-carbono no-underline hover:bg-carbono hover:text-papel"
+				class="inline-flex min-h-11 items-center border border-carbono px-5 py-2.5 text-sm font-semibold text-carbono no-underline hover:bg-carbono hover:text-papel"
 			>
 				Voltar ao Quarto
 			</a>
 			<a
 				href={obra.proximaUrl}
 				data-proxima-obra={obra.proximaId}
-				class="inline-flex min-h-11 items-center border border-parede px-5 py-2.5 text-sm font-medium text-carbono no-underline hover:border-carbono"
+				class="inline-flex min-h-11 items-center border border-parede px-5 py-2.5 text-sm font-semibold text-carbono no-underline hover:border-carbono"
 			>
 				Próxima Obra: {obra.proximaNome}
 			</a>

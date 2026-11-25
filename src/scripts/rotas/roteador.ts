@@ -12,6 +12,7 @@ import {
 import { criarCicloPagina } from './ciclo-pagina';
 import {
 	agendarPreloadQuartoOcioso,
+	cancelarPreloadOciosoPendente,
 	foiQuartoPrecarregadoOcioso,
 	garantirERetomarQuarto,
 	obterPalcoAtivo,
@@ -99,6 +100,25 @@ function redeEconomica(): boolean {
 	return Boolean(conn && (conn.saveData || conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g'));
 }
 
+interface PaginaExtraida {
+	readonly status: number;
+	readonly titulo: string;
+	readonly lang: string | null;
+	readonly descricao: string | null;
+	readonly main: HTMLElement | null;
+}
+
+function extrairPaginaDeDoc(doc: Document, status: number): PaginaExtraida {
+	const main = doc.querySelector<HTMLElement>('main');
+	return {
+		status,
+		titulo: doc.title || 'WhiteRoom Software House',
+		lang: doc.documentElement.getAttribute('lang'),
+		descricao: doc.querySelector('meta[name="description"]')?.getAttribute('content') ?? null,
+		main: main ? (main.cloneNode(true) as HTMLElement) : null,
+	};
+}
+
 function criarMain404Seguro(pathname: string): HTMLElement {
 	const main = document.createElement('main');
 	main.id = 'wr-conteudo';
@@ -135,7 +155,7 @@ export function criarRoteador(): Roteador {
 	let ultimaObraVisitada = obraAtual;
 
 	const anuncioEl = document.getElementById('wr-anuncio');
-	const cachePrebusca = new Map<string, Promise<string | null>>();
+	const cachePrebusca = new Map<string, Promise<PaginaExtraida | null>>();
 	const obrasPrebuscadas = new Set<string>();
 
 	let navegacaoSeq = 0;
@@ -165,7 +185,14 @@ export function criarRoteador(): Roteador {
 
 		obrasPrebuscadas.add(id);
 		const promessa = fetch(url, { headers: { 'X-WR-Prebusca': '1' } })
-			.then((res) => (res.ok ? res.text() : (cachePrebusca.delete(chave), null)))
+			.then(async (res) => {
+				if (!res.ok) {
+					cachePrebusca.delete(chave);
+					return null;
+				}
+				const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+				return extrairPaginaDeDoc(doc, 200);
+			})
 			.catch(() => (cachePrebusca.delete(chave), null));
 
 		if (cachePrebusca.size >= 8) {
@@ -212,34 +239,47 @@ export function criarRoteador(): Roteador {
 		restaurarVisualQuartoAposCancelamento(ehRotaQuarto(caminhoAtual));
 	};
 
-	const buscarDocumento = async (destino: URL, signal: AbortSignal) => {
+	const buscarDocumento = async (destino: URL, signal: AbortSignal): Promise<PaginaExtraida> => {
 		const chave = normalizarCaminho(destino.pathname);
 		const pre = !destino.search ? cachePrebusca.get(chave) : undefined;
 		if (pre) {
-			const htmlCache = await pre;
+			const pagCache = await pre;
 			if (signal.aborted) throw new DOMException('Abort', 'AbortError');
-			if (htmlCache !== null) {
-				return { status: 200, doc: new DOMParser().parseFromString(htmlCache, 'text/html') };
-			}
+			if (pagCache !== null) return pagCache;
 		}
 		const res = await fetch(destino.href, { signal, headers: { 'X-WR-Rota': '1' } });
-		return { status: res.status, doc: new DOMParser().parseFromString(await res.text(), 'text/html') };
+		const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+		const extraida = extrairPaginaDeDoc(doc, res.status);
+		if (res.status === 200 && !destino.search && extraida.main) {
+			if (cachePrebusca.size >= 8) {
+				const primeira = cachePrebusca.keys().next().value;
+				if (primeira) cachePrebusca.delete(primeira);
+			}
+			cachePrebusca.set(chave, Promise.resolve(extraida));
+		}
+		return extraida;
 	};
 
-	const carregarDocumento404 = async (pathname: string, signal: AbortSignal): Promise<Document> => {
+	const carregarDocumento404 = async (pathname: string, signal: AbortSignal): Promise<PaginaExtraida> => {
 		try {
 			const res = await fetch('/404.html', { signal });
 			if (res.ok) {
-				const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-				if (doc.querySelector('main')) return doc;
+				const extraida = extrairPaginaDeDoc(
+					new DOMParser().parseFromString(await res.text(), 'text/html'),
+					404,
+				);
+				if (extraida.main) return extraida;
 			}
 		} catch (erro) {
 			if (signal.aborted) throw erro;
 		}
-		const doc = document.implementation.createHTMLDocument('Página não encontrada — WhiteRoom');
-		doc.documentElement.lang = 'pt-BR';
-		doc.body.append(criarMain404Seguro(pathname));
-		return doc;
+		return {
+			status: 404,
+			titulo: 'Página não encontrada — WhiteRoom',
+			lang: 'pt-BR',
+			descricao: 'O endereço solicitado não foi encontrado na WhiteRoom Software House.',
+			main: criarMain404Seguro(pathname),
+		};
 	};
 
 	const executarTroca = async (
@@ -295,6 +335,7 @@ export function criarRoteador(): Roteador {
 		}
 		sinalExterno.addEventListener('abort', abortarLocal, { once: true });
 		encerrarSplashAtivaSeHouver();
+		cancelarPreloadOciosoPendente();
 
 		const mainAtual = obterMainDom();
 		if (mainAtual) {
@@ -346,16 +387,14 @@ export function criarRoteador(): Roteador {
 
 		const foiCancelada = (): boolean => controlador.signal.aborted || seq !== navegacaoSeq;
 
-		let statusResposta = 200;
-		let novoDoc: Document;
+		let pagina: PaginaExtraida;
 
 		try {
 			const [carregado] = await Promise.all([
 				buscarDocumento(destino, controlador.signal),
 				passagem.promessaTroca,
 			]);
-			statusResposta = carregado.status;
-			novoDoc = carregado.doc;
+			pagina = carregado;
 		} catch (erro) {
 			if (foiCancelada()) {
 				encerrarAbortado();
@@ -370,36 +409,35 @@ export function criarRoteador(): Roteador {
 			return;
 		}
 
-		let novoMain = novoDoc.querySelector<HTMLElement>('main');
+		const statusResposta = pagina.status;
 		if (statusResposta === 404) {
 			respostas404 += 1;
-			if (!novoMain) {
+			if (!pagina.main) {
 				try {
-					novoDoc = await carregarDocumento404(destino.pathname, controlador.signal);
-					novoMain = novoDoc.querySelector<HTMLElement>('main');
+					pagina = await carregarDocumento404(destino.pathname, controlador.signal);
 				} catch {
 					encerrarAbortado();
 					return;
 				}
 			}
-		} else if (!novoMain) {
+		} else if (!pagina.main) {
 			cairParaCargaNormal('destino-sem-main');
 			return;
 		}
 
-		if (foiCancelada() || !novoMain) {
+		if (foiCancelada() || !pagina.main) {
 			encerrarAbortado();
 			return;
 		}
 
-		if (ehRotaQuarto(destinoCaminho)) {
-			await garantirERetomarQuarto();
+		// Garante o Quarto pronto e desenhado em opacidade 0 antes de a fase 2 revelá-lo
+		const indoParaQuarto = ehRotaQuarto(destinoCaminho);
+		if (indoParaQuarto) {
+			await garantirERetomarQuarto(!transicaoSistema);
 			if (foiCancelada()) {
 				encerrarAbortado();
 				return;
 			}
-		} else {
-			pausarQuarto();
 		}
 
 		// --- TROCA ATÔMICA GARANTIDA (desmonta a anterior somente agora) ---
@@ -409,34 +447,42 @@ export function criarRoteador(): Roteador {
 		cicloPagina.desmontarAtual();
 
 		const mainDom = obterMainDom();
-		const clonado = document.importNode(novoMain, true) as HTMLElement;
+		const clonado = pagina.main.cloneNode(true) as HTMLElement;
 		clonado.id = 'wr-conteudo';
 		clonado.inert = false;
 		clonado.removeAttribute('aria-busy');
+		if (!indoParaQuarto && !transicaoSistema) {
+			clonado.style.opacity = '0';
+		}
 		if (statusResposta === 404) clonado.dataset.wrPagina = '404';
 		if (mainDom) mainDom.replaceWith(clonado);
 		else document.body.append(clonado);
 
-		const novoTitulo = novoDoc.title || 'WhiteRoom Software House';
+		if (!indoParaQuarto) {
+			pausarQuarto();
+		}
+
+		const novoTitulo = pagina.titulo;
 		document.title = novoTitulo;
-
-		const novoLang = novoDoc.documentElement.getAttribute('lang');
-		if (novoLang) document.documentElement.setAttribute('lang', novoLang);
-
-		const novaDesc = novoDoc.querySelector('meta[name="description"]')?.getAttribute('content');
+		if (pagina.lang) document.documentElement.setAttribute('lang', pagina.lang);
 		const metaDesc = document.querySelector('meta[name="description"]');
-		if (novaDesc != null && metaDesc) metaDesc.setAttribute('content', novaDesc);
+		if (pagina.descricao != null && metaDesc) metaDesc.setAttribute('content', pagina.descricao);
 
+		// 4. Monta a nova página e libera a fase 2; foca no próximo quadro para evitar reflow síncrono na troca
 		caminhoAtual = destinoCaminho;
 		obraAtual = extrairSlugObra(destinoCaminho);
 		cicloPagina.montarPaginaAtual(clonado, destino.pathname);
 
-		garantirFoco(clonado, destinoCaminho, obraQueSaiu);
 		const msg = statusResposta === 404 ? `Página não encontrada: ${novoTitulo}` : `Página aberta: ${novoTitulo}`;
 		ultimoAnuncio = msg;
 		if (anuncioEl) anuncioEl.textContent = msg;
 
 		liberarRevelacao();
+		window.requestAnimationFrame(() => {
+			if (seq === navegacaoSeq && clonado.isConnected) {
+				garantirFoco(clonado, destinoCaminho, obraQueSaiu);
+			}
+		});
 		await passagem.promessaFim;
 		sinalExterno.removeEventListener('abort', abortarLocal);
 
@@ -445,6 +491,9 @@ export function criarRoteador(): Roteador {
 			navegacoesConcluidas += 1;
 			passagemAtual = null;
 			abortAtual = null;
+			if (!ehRotaQuarto(destinoCaminho) && modoAtivo === 'navigation-api') {
+				agendarPreloadQuartoOcioso(() => !ehRotaQuarto(caminhoAtual));
+			}
 			window.dispatchEvent(
 				new CustomEvent('wr:navegacao-fim', {
 					detail: { origem: origemCaminho, destino: destinoCaminho, tipo, status: statusResposta },
@@ -487,7 +536,12 @@ export function criarRoteador(): Roteador {
 
 	document.documentElement.dataset.wrModoRota = modoAtivo;
 	const mainInicial = obterMainDom();
-	if (mainInicial) cicloPagina.montarPaginaAtual(mainInicial, window.location.pathname);
+	if (mainInicial) {
+		if (!window.location.search && mainInicial.dataset.wrPagina !== '404') {
+			cachePrebusca.set(caminhoAtual, Promise.resolve(extrairPaginaDeDoc(document, 200)));
+		}
+		cicloPagina.montarPaginaAtual(mainInicial, window.location.pathname);
+	}
 
 	if (!ehRotaQuarto(caminhoAtual)) {
 		limparMarcaVoltaSemSplash();

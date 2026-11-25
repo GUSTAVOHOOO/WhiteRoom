@@ -1,19 +1,19 @@
 import { ehRotaQuarto } from './caminho';
 import type { ContextoPassagem, ControlePassagem, ProvedorPassagem } from './tipos';
 
-const DURACAO_IDA_SAIDA_MS = 420;
-const DURACAO_IDA_ENTRADA_MS = 380;
-const DURACAO_VOLTA_SAIDA_MS = 240;
-const DURACAO_VOLTA_ENTRADA_MS = 360;
-const DURACAO_REDUZIDA_MEIA_MS = 70;
+const DUR_IDA_SAIDA_MS = 420;
+const DUR_IDA_ENTRADA_MS = 380;
+const DUR_VOLTA_SAIDA_MS = 240;
+const DUR_VOLTA_ENTRADA_MS = 360;
+const DUR_REDUZIDA_MEIA_MS = 50;
 
 function easeInOutCubic(t: number): number {
-	const u = Math.max(0, Math.min(1, t));
+	const u = t < 0 ? 0 : t > 1 ? 1 : t;
 	return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
 }
 
-function obterVeu(): HTMLElement | null {
-	return document.querySelector<HTMLElement>('[data-wr-passagem-veu]');
+function obterCanvas(): HTMLElement | null {
+	return document.querySelector<HTMLElement>('[data-palco]');
 }
 
 function obterMainAtual(): HTMLElement | null {
@@ -29,20 +29,18 @@ function animarOpacidade(
 	registrarCancelavel: (fn: () => void) => void,
 ): Promise<void> {
 	if (!el || duracaoMs <= 0) {
-		if (el && !estaCancelado()) {
-			el.style.opacity = String(para);
-		}
+		if (el && !estaCancelado()) el.style.opacity = String(para);
 		return Promise.resolve();
 	}
 
 	return new Promise<void>((resolve) => {
 		const inicio = performance.now();
 		let rafId = 0;
-		let encerrada = false;
+		let fim = false;
 
-		const finalizar = (): void => {
-			if (encerrada) return;
-			encerrada = true;
+		const encerrar = (): void => {
+			if (fim) return;
+			fim = true;
 			if (rafId !== 0) {
 				window.cancelAnimationFrame(rafId);
 				rafId = 0;
@@ -50,22 +48,20 @@ function animarOpacidade(
 			resolve();
 		};
 
-		registrarCancelavel(finalizar);
+		registrarCancelavel(encerrar);
 		el.style.opacity = String(de);
 
 		const passo = (agora: number): void => {
-			if (encerrada || estaCancelado()) {
-				finalizar();
+			if (fim || estaCancelado()) {
+				encerrar();
 				return;
 			}
 			const f = Math.min(1, Math.max(0, (agora - inicio) / duracaoMs));
-			const valor = de + (para - de) * easeInOutCubic(f);
-			el.style.opacity = valor.toFixed(4);
-			if (f < 1) {
-				rafId = window.requestAnimationFrame(passo);
-			} else {
+			el.style.opacity = (de + (para - de) * easeInOutCubic(f)).toFixed(4);
+			if (f < 1) rafId = window.requestAnimationFrame(passo);
+			else {
 				rafId = 0;
-				finalizar();
+				encerrar();
 			}
 		};
 
@@ -74,7 +70,8 @@ function animarOpacidade(
 }
 
 /**
- * Passagem neutra (~0,8 s ida, ~0,6 s volta; ~0,14 s em movimento reduzido).
+ * Passagem neutra (~0,8 s ida, ~0,6 s volta; ~0,10 s em movimento reduzido).
+ * Esmaece diretamente o canvas do Quarto para o papel (#fafaf8) e revela a Exposição (e vice-versa).
  * Atrás de `ProvedorPassagem`, substituível por Obra na fase 4.
  */
 export const passagemNeutra: ProvedorPassagem = {
@@ -85,18 +82,18 @@ export const passagemNeutra: ProvedorPassagem = {
 		const durSaidaMs = contexto.transicaoSistema
 			? 0
 			: contexto.reduzido
-				? DURACAO_REDUZIDA_MEIA_MS
+				? DUR_REDUZIDA_MEIA_MS
 				: saindoDoQuarto
-					? DURACAO_IDA_SAIDA_MS
-					: DURACAO_VOLTA_SAIDA_MS;
+					? DUR_IDA_SAIDA_MS
+					: DUR_VOLTA_SAIDA_MS;
 
 		const durEntradaMs = contexto.transicaoSistema
 			? 0
 			: contexto.reduzido
-				? DURACAO_REDUZIDA_MEIA_MS
+				? DUR_REDUZIDA_MEIA_MS
 				: saindoDoQuarto
-					? DURACAO_IDA_ENTRADA_MS
-					: DURACAO_VOLTA_ENTRADA_MS;
+					? DUR_IDA_ENTRADA_MS
+					: DUR_VOLTA_ENTRADA_MS;
 
 		let cancelado = false;
 		const canceladores = new Set<() => void>();
@@ -113,18 +110,15 @@ export const passagemNeutra: ProvedorPassagem = {
 			resolverFim = r;
 		});
 
-		const veu = obterVeu();
+		const canvas = obterCanvas();
 		const mainSaida = obterMainAtual();
+		const quartoEstavaAtivo = document.documentElement.classList.contains('quarto-ativo');
 
 		const executar = async (): Promise<void> => {
-			// Fase 1: saída (Quarto esmaece para o papel, ou Exposição esmaece antes da troca)
-			if (saindoDoQuarto) {
-				await animarOpacidade(veu, 0, 1, durSaidaMs, () => cancelado, registrarCancelavel);
+			if (saindoDoQuarto && quartoEstavaAtivo) {
+				await animarOpacidade(canvas, 1, 0, durSaidaMs, () => cancelado, registrarCancelavel);
 			} else {
 				await animarOpacidade(mainSaida, 1, 0, durSaidaMs, () => cancelado, registrarCancelavel);
-				if (!cancelado && voltandoAoQuarto && veu) {
-					veu.style.opacity = '1';
-				}
 			}
 
 			resolverTroca();
@@ -133,27 +127,35 @@ export const passagemNeutra: ProvedorPassagem = {
 				return;
 			}
 
-			// Aguarda o roteador executar a troca atômica do <main> e retomar/pausar o 3D
 			await contexto.aguardarTrocaDom;
 			if (cancelado) {
 				resolverFim();
 				return;
 			}
 
-			// Fase 2: revelação do destino
+			if (durEntradaMs > 0) {
+				await new Promise<void>((r) => {
+					const id = window.requestAnimationFrame(() => r());
+					registrarCancelavel(() => {
+						window.cancelAnimationFrame(id);
+						r();
+					});
+				});
+			}
+			if (cancelado) {
+				resolverFim();
+				return;
+			}
+
 			const mainNovo = obterMainAtual();
-			if (voltandoAoQuarto) {
+			if (voltandoAoQuarto && document.documentElement.classList.contains('quarto-ativo')) {
 				if (mainNovo) mainNovo.style.opacity = '';
-				await animarOpacidade(veu, 1, 0, durEntradaMs, () => cancelado, registrarCancelavel);
+				await animarOpacidade(canvas, 0, 1, durEntradaMs, () => cancelado, registrarCancelavel);
 			} else {
-				if (veu) veu.style.opacity = '0';
 				if (mainNovo && durEntradaMs > 0) {
-					mainNovo.style.opacity = '0';
 					await animarOpacidade(mainNovo, 0, 1, durEntradaMs, () => cancelado, registrarCancelavel);
 				}
-				if (mainNovo && !cancelado) {
-					mainNovo.style.opacity = '';
-				}
+				if (mainNovo && !cancelado) mainNovo.style.opacity = '';
 			}
 
 			resolverFim();
@@ -167,12 +169,8 @@ export const passagemNeutra: ProvedorPassagem = {
 			cancelar: () => {
 				if (cancelado) return;
 				cancelado = true;
-				for (const fn of canceladores) {
-					fn();
-				}
+				for (const fn of canceladores) fn();
 				canceladores.clear();
-				const veuAtual = obterVeu();
-				if (veuAtual) veuAtual.style.opacity = '0';
 				const mainAtual = obterMainAtual();
 				if (mainAtual) mainAtual.style.opacity = '';
 				resolverTroca();

@@ -85,27 +85,29 @@ export function agendarPreloadQuartoOcioso(estaNaObraAinda: () => boolean): void
 	};
 
 	const agendarNoOcioso = (): void => {
-		// Cede 2 quadros após o load para garantir que o texto da Exposição pintou antes de qualquer byte do Three
+		// Aguarda 2 quadros + janela curta após o load para que <h1> pinte e cliques imediatos
+		// (como Próxima Obra) não disputem a thread principal com a compilação WebGL ociosa.
 		window.requestAnimationFrame(() => {
 			window.requestAnimationFrame(() => {
 				if (!estaNaObraAinda()) return;
-				const w = window as Window & {
-					requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-				};
-				if (typeof w.requestIdleCallback === 'function') {
-					idleCallbackId = w.requestIdleCallback(
-						() => {
-							idleCallbackId = null;
-							executarPreload();
-						},
-						{ timeout: 600 },
-					);
-				} else {
-					timerOcioso = window.setTimeout(() => {
-						timerOcioso = null;
+				timerOcioso = window.setTimeout(() => {
+					timerOcioso = null;
+					if (!estaNaObraAinda()) return;
+					const w = window as Window & {
+						requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+					};
+					if (typeof w.requestIdleCallback === 'function') {
+						idleCallbackId = w.requestIdleCallback(
+							() => {
+								idleCallbackId = null;
+								executarPreload();
+							},
+							{ timeout: 600 },
+						);
+					} else {
 						executarPreload();
-					}, 180);
-				}
+					}
+				}, 450);
 			});
 		});
 	};
@@ -131,12 +133,10 @@ export function pausarQuarto(): void {
 	if (palco) {
 		palco.pausar();
 		palco.canvas.style.opacity = '0';
-		palco.canvas.style.visibility = 'hidden';
 	} else {
 		const canvas = document.querySelector<HTMLCanvasElement>('[data-palco]');
 		if (canvas) {
 			canvas.style.opacity = '0';
-			canvas.style.visibility = 'hidden';
 		}
 	}
 
@@ -152,7 +152,7 @@ export function pausarQuarto(): void {
  * Garante o Quarto pronto em pose final (sem splash) e desenha o primeiro quadro
  * antes de o véu da Passagem abrir — 0 canvas branco, 0 clarão, 0 salto de câmera.
  */
-export async function garantirERetomarQuarto(): Promise<boolean> {
+export async function garantirERetomarQuarto(iniciarOculto = false): Promise<boolean> {
 	pausadoPorRota = false;
 	cancelarPreloadOciosoPendente();
 
@@ -199,7 +199,7 @@ export async function garantirERetomarQuarto(): Promise<boolean> {
 	root.classList.add('quarto-ativo');
 
 	palco.canvas.style.visibility = 'visible';
-	palco.canvas.style.opacity = '1';
+	palco.canvas.style.opacity = iniciarOculto ? '0' : '1';
 
 	if (palco.estaPausado()) {
 		palco.retomar();
