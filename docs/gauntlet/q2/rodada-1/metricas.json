@@ -1,0 +1,709 @@
+{
+  "rodada": 1,
+  "timestamp": "2026-11-25T02:09:18.036Z",
+  "porta": 4413,
+  "erroGate": null,
+  "criterios": {
+    "checkBuildConsole": true,
+    "ate260IgualT6": true,
+    "descidaIgualQ1": true,
+    "projecaoELuminancia": true,
+    "folhaDensa": true,
+    "headerFinalECls": true,
+    "semEngasgo4x": true,
+    "caminhosExcecaoEMedidor": true,
+    "contextoParadoMemoria": true,
+    "sabotagens": true,
+    "artefatosAte8Mb": true
+  },
+  "check": {
+    "ok": true,
+    "duracaoMs": 16245
+  },
+  "build": {
+    "ok": true,
+    "duracaoMs": 6355
+  },
+  "geradorLogos": {
+    "ok": true
+  },
+  "ate260VsT6": {
+    "ok": true,
+    "maxPct": 0,
+    "checks": {
+      "1280x800-t2.40": {
+        "largura": 1280,
+        "altura": 800,
+        "totalPixels": 1024000,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "1280x800-t2.59": {
+        "largura": 1280,
+        "altura": 800,
+        "totalPixels": 1024000,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "1920x1080-t2.40": {
+        "largura": 1920,
+        "altura": 1080,
+        "totalPixels": 2073600,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "390x844-t0.00": {
+        "largura": 1170,
+        "altura": 2532,
+        "totalPixels": 2962440,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "390x844-t0.70": {
+        "largura": 1170,
+        "altura": 2532,
+        "totalPixels": 2962440,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "390x844-t1.25": {
+        "largura": 1170,
+        "altura": 2532,
+        "totalPixels": 2962440,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "390x844-t1.90": {
+        "largura": 1170,
+        "altura": 2532,
+        "totalPixels": 2962440,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "390x844-t2.40": {
+        "largura": 1170,
+        "altura": 2532,
+        "totalPixels": 2962440,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "390x844-t2.59": {
+        "largura": 1170,
+        "altura": 2532,
+        "totalPixels": 2962440,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "360x740-t2.40": {
+        "largura": 1080,
+        "altura": 2220,
+        "totalPixels": 2397600,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "320x568-t2.40": {
+        "largura": 640,
+        "altura": 1136,
+        "totalPixels": 727040,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "844x390-t2.40": {
+        "largura": 2532,
+        "altura": 1170,
+        "totalPixels": 2962440,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "740x360-t2.40": {
+        "largura": 2220,
+        "altura": 1080,
+        "totalPixels": 2397600,
+        "pixelsDiferentes": 1,
+        "porcentagem": 0,
+        "ok": true
+      },
+      "768x1024-t2.40": {
+        "largura": 1536,
+        "altura": 2048,
+        "totalPixels": 3145728,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0,
+        "ok": true
+      }
+    }
+  },
+  "descidaVsQ1": {
+    "ok": true,
+    "metaPct": 0.1,
+    "maxPct": 0,
+    "porViewport": {
+      "1440x900-dpr1": {
+        "0.00": {
+          "largura": 1440,
+          "altura": 836,
+          "totalPixels": 1203840,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        },
+        "0.25": {
+          "largura": 1440,
+          "altura": 836,
+          "totalPixels": 1203840,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        },
+        "0.50": {
+          "largura": 1440,
+          "altura": 836,
+          "totalPixels": 1203840,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        },
+        "0.75": {
+          "largura": 1440,
+          "altura": 836,
+          "totalPixels": 1203840,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        },
+        "1.00": {
+          "largura": 1440,
+          "altura": 836,
+          "totalPixels": 1203840,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        },
+        "1.25": {
+          "largura": 1440,
+          "altura": 836,
+          "totalPixels": 1203840,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        },
+        "1.50": {
+          "largura": 1440,
+          "altura": 836,
+          "totalPixels": 1203840,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        }
+      },
+      "390x844-dpr3": {
+        "0.00": {
+          "largura": 1170,
+          "altura": 2340,
+          "totalPixels": 2737800,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        },
+        "0.25": {
+          "largura": 1170,
+          "altura": 2340,
+          "totalPixels": 2737800,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        },
+        "0.50": {
+          "largura": 1170,
+          "altura": 2340,
+          "totalPixels": 2737800,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        },
+        "0.75": {
+          "largura": 1170,
+          "altura": 2340,
+          "totalPixels": 2737800,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        },
+        "1.00": {
+          "largura": 1170,
+          "altura": 2340,
+          "totalPixels": 2737800,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        },
+        "1.25": {
+          "largura": 1170,
+          "altura": 2340,
+          "totalPixels": 2737800,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        },
+        "1.50": {
+          "largura": 1170,
+          "altura": 2340,
+          "totalPixels": 2737800,
+          "pixelsDiferentes": 0,
+          "porcentagem": 0,
+          "ok": true
+        }
+      }
+    }
+  },
+  "projecaoELuminancia": {
+    "ok": true,
+    "trocaProjecao": [
+      {
+        "viewport": "1440x900-dpr1",
+        "largura": 1440,
+        "altura": 900,
+        "dpr": 1,
+        "fovInicialGraus": 0.2498,
+        "desvioMaxPxFisico": 0.1091,
+        "desvioMaxPxCss": 0.1091,
+        "passou": true,
+        "diffT0Pct": 0,
+        "ok": true
+      },
+      {
+        "viewport": "390x844-dpr3",
+        "largura": 390,
+        "altura": 844,
+        "dpr": 3,
+        "fovInicialGraus": 0.3015,
+        "desvioMaxPxFisico": 0.1091,
+        "desvioMaxPxCss": 0.0364,
+        "passou": true,
+        "diffT0Pct": 0,
+        "ok": true
+      }
+    ],
+    "luminancia60Hz": {
+      "ok": true,
+      "limiteSrgb": 6,
+      "paredeEsquerda": {
+        "max": 2.52,
+        "emT": 0.4833,
+        "amostrasValidas": 90
+      },
+      "paredeDireita": {
+        "max": 3.03,
+        "emT": 0.4333,
+        "amostrasValidas": 90
+      },
+      "piso": {
+        "max": 3.91,
+        "emT": 0.9167,
+        "amostrasValidas": 59
+      }
+    }
+  },
+  "folhaDensa": {
+    "ok": true,
+    "quadrosPorOrientacao": 35,
+    "paisagem": "docs/gauntlet/q2/rodada-1/folha-densa-paisagem.png",
+    "retrato": "docs/gauntlet/q2/rodada-1/folha-densa-retrato.png"
+  },
+  "headerFinalECls": {
+    "ok": true,
+    "porViewport": {
+      "1280x800-dpr1": {
+        "ok": true,
+        "diffContainerPct": 0,
+        "diffLinkPct": 0,
+        "diffAlvoPct": 0,
+        "cls": {
+          "total": 0,
+          "entradas": 0
+        },
+        "a11yInicio": {
+          "linkExisteDesdeInicio": true,
+          "nomeAcessivel": "WhiteRoom",
+          "mainNoDom": true
+        }
+      },
+      "390x844-dpr3": {
+        "ok": true,
+        "diffContainerPct": 0,
+        "diffLinkPct": 0,
+        "diffAlvoPct": 0,
+        "cls": {
+          "total": 0,
+          "entradas": 0
+        },
+        "a11yInicio": {
+          "linkExisteDesdeInicio": true,
+          "nomeAcessivel": "WhiteRoom",
+          "mainNoDom": true
+        }
+      }
+    }
+  },
+  "engasgo4x": {
+    "ok": true,
+    "metaMs": 50,
+    "desktop1440": {
+      "ok": true,
+      "piorQuadroJanelaMs": 25.1,
+      "piorQuadroMontagemMs": 41.5,
+      "quadrosJanela": 163,
+      "acima50": [],
+      "tAnimInicioMs": 1862.7,
+      "reqQuartoMs": 274,
+      "quartoAntesDaMontagem": true,
+      "baixouTelemetria": false,
+      "baixouMedidor": false
+    },
+    "mobile390": {
+      "ok": true,
+      "piorQuadroJanelaMs": 33.3,
+      "piorQuadroMontagemMs": 41.6,
+      "quadrosJanela": 187,
+      "acima50": [],
+      "tAnimInicioMs": 1689.3,
+      "reqQuartoMs": 256,
+      "quartoAntesDaMontagem": true,
+      "baixouTelemetria": false,
+      "baixouMedidor": false
+    }
+  },
+  "caminhosExcecao": {
+    "ok": true,
+    "caminhos": {
+      "pular-1-barra": {
+        "ok": true,
+        "durMs": 717,
+        "fantasmas": 0,
+        "quartoAtivo": true,
+        "headerVis": true,
+        "aceitaClique": true
+      },
+      "pular-2-montagem-ini": {
+        "ok": true,
+        "durMs": 256,
+        "fantasmas": 0,
+        "quartoAtivo": true,
+        "headerVis": true,
+        "aceitaClique": true
+      },
+      "pular-3-montagem-fim": {
+        "ok": true,
+        "durMs": 257,
+        "fantasmas": 0,
+        "quartoAtivo": true,
+        "headerVis": true,
+        "aceitaClique": true
+      },
+      "pular-4-descida-ini": {
+        "ok": true,
+        "durMs": 132,
+        "fantasmas": 0,
+        "quartoAtivo": true,
+        "headerVis": true,
+        "aceitaClique": true
+      },
+      "pular-5-descida-fim": {
+        "ok": true,
+        "durMs": 139,
+        "fantasmas": 0,
+        "quartoAtivo": true,
+        "headerVis": true,
+        "aceitaClique": true
+      },
+      "reduzido": {
+        "ok": true,
+        "durMs": 755,
+        "quartoAtivo": true,
+        "cameraMoveu": false,
+        "aceitaClique": true
+      },
+      "semWebgl": {
+        "ok": true,
+        "quartoAtivo": false,
+        "mainVisivel": true,
+        "scrollY": 220,
+        "motivo": "sem-webgl",
+        "aceitaClique": true
+      },
+      "falha": {
+        "ok": true,
+        "quartoAtivo": false,
+        "mainVisivel": true,
+        "scrollY": 220,
+        "aceitaClique": true
+      },
+      "limite10s": {
+        "ok": true,
+        "durMs": 10367,
+        "quartoAtivo": false,
+        "motivo": "timeout-10s",
+        "scrollY": 220,
+        "aceitaClique": true
+      },
+      "reload": {
+        "ok": true
+      },
+      "bfcache": {
+        "ok": true,
+        "tentativas": [
+          {
+            "tentativa": 1,
+            "persisted": true,
+            "splashAtiva": false,
+            "quartoAtivo": true,
+            "diffPct": 0,
+            "aceitaClique": true,
+            "memoriaLivreMb": 2140,
+            "notUsedEventos": []
+          }
+        ]
+      },
+      "abaOculta": {
+        "ok": true,
+        "aindaNaoConcluiuDuranteOculta": true,
+        "durAposOcultarMs": 2118,
+        "aceitaClique": true
+      },
+      "rotacaoDescida": {
+        "ok": true,
+        "dims": {
+          "w": 844,
+          "h": 390
+        },
+        "aceitaClique": true
+      },
+      "perdaContexto": {
+        "ok": true,
+        "restaurou": true,
+        "diffPct": 0,
+        "aceitaClique": true
+      }
+    },
+    "folha": "docs/gauntlet/q2/rodada-1/caminhos-excecao.png"
+  },
+  "medidor": {
+    "ok": true,
+    "padrao": {
+      "modoSombra": "padrao",
+      "montagem": {
+        "fpsMedio": 95.6,
+        "piorQuadroMs": 191.3,
+        "quadros": 248
+      },
+      "descida": {
+        "fpsMedio": 81.2,
+        "piorQuadroMs": 249.6,
+        "quadros": 169
+      },
+      "dprDispositivo": 3,
+      "dprWebgl": 3,
+      "canvasCss": {
+        "largura": 390,
+        "altura": 844
+      },
+      "canvasFisico": {
+        "largura": 1170,
+        "altura": 2532
+      },
+      "gpuInformada": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "tamanhoMapaSombra": 4096,
+      "momentosAtivos": true,
+      "perdasContexto": 0,
+      "errosShader": 0,
+      "detalhesErrosShader": [],
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+    },
+    "leve": {
+      "modoSombra": "leve",
+      "montagem": {
+        "fpsMedio": 97.6,
+        "piorQuadroMs": 574,
+        "quadros": 307
+      },
+      "descida": {
+        "fpsMedio": 116.7,
+        "piorQuadroMs": 25,
+        "quadros": 205
+      },
+      "dprDispositivo": 3,
+      "dprWebgl": 3,
+      "canvasCss": {
+        "largura": 390,
+        "altura": 844
+      },
+      "canvasFisico": {
+        "largura": 1170,
+        "altura": 2532
+      },
+      "gpuInformada": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "tamanhoMapaSombra": 2048,
+      "momentosAtivos": false,
+      "perdasContexto": 0,
+      "errosShader": 0,
+      "detalhesErrosShader": [],
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36"
+    }
+  },
+  "contextoParadoMemoria": {
+    "ok": true,
+    "contextoWebgl": {
+      "calls": 1,
+      "canvases": 1,
+      "domCanvases": 1
+    },
+    "parado1200ms": {
+      "renders": 0,
+      "passesSombra": 0
+    },
+    "memoria10Ciclos": {
+      "antes": {
+        "geometries": 21,
+        "textures": 3,
+        "programs": 10
+      },
+      "depois": {
+        "geometries": 15,
+        "textures": 3,
+        "programs": 10
+      },
+      "estavel": true
+    }
+  },
+  "bytes": {
+    "antesMain": {
+      "indexHtmlRaw": 28064,
+      "indexHtmlGz": 5653,
+      "cssGz": 3972,
+      "controladorGz": 35968,
+      "animacaoGz": 5296,
+      "threeBaseGz": 167956,
+      "modoQuartoGz": 24759,
+      "telemetriaGz": 0,
+      "medidorGz": 0,
+      "debugGz": 4660,
+      "totalAntesMontagemGz": 243604,
+      "arquivos": {
+        "75bd2ea1-dad6-4791-aad9-9eb8a08a2b09.C1XIjCZ_.jpg": {
+          "raw": 145870,
+          "gz": 145296
+        },
+        "Splash.astro_astro_type_script_index_0_lang.CdlZJmgY.js": {
+          "raw": 93141,
+          "gz": 35968
+        },
+        "animacao.ByVIwx3n.js": {
+          "raw": 15068,
+          "gz": 5296
+        },
+        "debug.Czy0Nd6A.js": {
+          "raw": 15850,
+          "gz": 4660
+        },
+        "index.DtPIaDZy.css": {
+          "raw": 15881,
+          "gz": 3972
+        },
+        "modo-quarto.DNzVRLnb.js": {
+          "raw": 76490,
+          "gz": 24759
+        },
+        "pecas.G2welgRS.js": {
+          "raw": 647023,
+          "gz": 167956
+        }
+      }
+    },
+    "depoisQ2": {
+      "indexHtmlRaw": 12262,
+      "indexHtmlGz": 5118,
+      "cssGz": 3938,
+      "controladorGz": 32568,
+      "animacaoGz": 4290,
+      "threeBaseGz": 168102,
+      "modoQuartoGz": 24678,
+      "telemetriaGz": 2952,
+      "medidorGz": 2908,
+      "debugGz": 4524,
+      "totalAntesMontagemGz": 238694,
+      "arquivos": {
+        "75bd2ea1-dad6-4791-aad9-9eb8a08a2b09.C1XIjCZ_.jpg": {
+          "raw": 145870,
+          "gz": 145296
+        },
+        "Splash.astro_astro_type_script_index_0_lang.CSAhBfdK.js": {
+          "raw": 85579,
+          "gz": 32568
+        },
+        "animacao.BXQTpQFs.js": {
+          "raw": 12345,
+          "gz": 4290
+        },
+        "debug.CkNHdRgv.js": {
+          "raw": 15465,
+          "gz": 4524
+        },
+        "index.CBrXEQ_u.css": {
+          "raw": 15684,
+          "gz": 3938
+        },
+        "medidor.DNWh-mDn.js": {
+          "raw": 7707,
+          "gz": 2908
+        },
+        "modo-quarto.DeW5SVGb.js": {
+          "raw": 77313,
+          "gz": 24678
+        },
+        "pecas.D0iEThXs.js": {
+          "raw": 647364,
+          "gz": 168102
+        },
+        "telemetria.DUZc8MCS.js": {
+          "raw": 7322,
+          "gz": 2952
+        }
+      }
+    }
+  },
+  "sabotagens": {
+    "ok": true,
+    "header1pxDesvio": {
+      "pixelsDiferentes": 374,
+      "reprovouComoEsperado": true
+    },
+    "quartoBaixadoSoEm260": {
+      "reprovouComoEsperado": true
+    },
+    "splashRepetidaNaVolta": {
+      "reprovouComoEsperado": true
+    }
+  },
+  "console": {
+    "erros": 0,
+    "avisosWebgl": 0,
+    "detalhesErros": [],
+    "detalhesPageErrors": [],
+    "detalhesAvisosWebgl": []
+  },
+  "artefatosBytes": 1731431,
+  "artefatosMb": 1.65,
+  "passou": true
+}
