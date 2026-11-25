@@ -1,5 +1,5 @@
 /**
- * Gate oficial da A4 — Passaporte de origem (Objeto-símbolo da TraceFarm · Rodada 2).
+ * Gate oficial da A4 — Passaporte de origem (Objeto-símbolo da TraceFarm · Rodada 3: canto reto).
  *
  * Uso:
  *   node tools/gauntlet/a4-passaporte-rodada.mjs [rodada]
@@ -8,7 +8,9 @@
  * - Usa exclusivamente a porta 4418 (--host 127.0.0.1), 1 servidor, 1 navegador.
  * - Derruba o servidor pelo PID exato em finally (nunca taskkill por nome de imagem).
  * - Medição da assinatura por DISTÂNCIA DE CONTORNO (média ≤ 0,4% H_capa, máxima ≤ 1,2% H_capa)
- *   + sobreposição ampliada 4x fora do git + sabotagem do selo da rodada 1 + título +3% + folha escondida.
+ *   + sobreposição ampliada 4x fora do git + cantos iguais (4 cantos ≤ 0,1% H)
+ *   + área visível da folha amarela em frente, 3/4 e aproximação (≥ protótipo A3 aprovado)
+ *   + 4 sabotagens (selo R1, título +3%, folha escondida, corte de volta).
  * - Nunca grava imagens de estudo/referência externas dentro do repositório git.
  */
 
@@ -35,7 +37,7 @@ const require = createRequire(import.meta.url);
 const sharp = require(path.join(__dirname, 'node_modules', 'sharp'));
 const { chromium } = require(path.join(__dirname, 'node_modules', 'playwright'));
 
-const RODADA = String(process.argv[2] ?? '2').trim();
+const RODADA = String(process.argv[2] ?? '3').trim();
 const PORTA = 4418;
 const URL_BASE = `http://127.0.0.1:${PORTA}`;
 
@@ -219,6 +221,175 @@ function analisarFolhaAmarela(passaporteObj, THREE) {
 		areaAmarela: Number(areaAmarela.toFixed(6)),
 		ok: trisAmarelos >= 16 && areaAmarela >= 0.05,
 	};
+}
+
+/**
+ * Avalia se os 4 cantos de uma placa retangular chanfrada possuem o mesmo contorno em XY
+ * (distância de Hausdorff simétrica entre qualquer par de cantos ≤ 0,1% H).
+ */
+function medirCantosPlacaXY(ptsXY, alturaH) {
+	if (ptsXY.length === 0) {
+		return { ok: false, maxDesvioPctH: 99, porCanto: {} };
+	}
+	let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
+	for (const [x, y] of ptsXY) {
+		if (x < xMin) xMin = x;
+		if (x > xMax) xMax = x;
+		if (y < yMin) yMin = y;
+		if (y > yMax) yMax = y;
+	}
+	const raioCanto = 0.06 * alturaH; // 6% H cobre chanfro fino (0,5% H) e qualquer corte de bisel (3,6% H)
+	const cantos = {
+		'inf-esq': [],
+		'inf-dir': [],
+		'sup-dir': [],
+		'sup-esq': [],
+	};
+	const dedupAdd = (arr, u, v) => {
+		for (const [pu, pv] of arr) {
+			if (Math.hypot(pu - u, pv - v) < 1e-5) return;
+		}
+		arr.push([u, v]);
+	};
+	for (const [x, y] of ptsXY) {
+		if (x - xMin <= raioCanto && y - yMin <= raioCanto) dedupAdd(cantos['inf-esq'], x - xMin, y - yMin);
+		if (xMax - x <= raioCanto && y - yMin <= raioCanto) dedupAdd(cantos['inf-dir'], xMax - x, y - yMin);
+		if (xMax - x <= raioCanto && yMax - y <= raioCanto) dedupAdd(cantos['sup-dir'], xMax - x, yMax - y);
+		if (x - xMin <= raioCanto && yMax - y <= raioCanto) dedupAdd(cantos['sup-esq'], x - xMin, yMax - y);
+	}
+
+	const hausdorff = (a, b) => {
+		if (a.length === 0 || b.length === 0) return alturaH;
+		let pior = 0;
+		for (const [ua, va] of a) {
+			let melhor = Infinity;
+			for (const [ub, vb] of b) {
+				const d = Math.hypot(ua - ub, va - vb);
+				if (d < melhor) melhor = d;
+			}
+			if (melhor > pior) pior = melhor;
+		}
+		return pior;
+	};
+
+	const nomes = Object.keys(cantos);
+	let maxDesvio = 0;
+	for (let i = 0; i < nomes.length; i++) {
+		for (let j = i + 1; j < nomes.length; j++) {
+			const d = Math.max(hausdorff(cantos[nomes[i]], cantos[nomes[j]]), hausdorff(cantos[nomes[j]], cantos[nomes[i]]));
+			if (d > maxDesvio) maxDesvio = d;
+		}
+	}
+
+	const porCanto = {};
+	for (const nome of nomes) {
+		let minSoma = Infinity;
+		for (const [u, v] of cantos[nome]) {
+			const s = u + v;
+			if (s < minSoma) minSoma = s;
+		}
+		porCanto[nome] = {
+			verticesUnicos: cantos[nome].length,
+			recuoQuinaPctH: Number(((minSoma / Math.SQRT2 / alturaH) * 100).toFixed(4)),
+		};
+	}
+
+	const maxDesvioPctH = Number(((maxDesvio / alturaH) * 100).toFixed(4));
+	return {
+		ok: maxDesvioPctH <= 0.1,
+		maxDesvioPctH,
+		porCanto,
+	};
+}
+
+/**
+ * Verifica "cantos iguais" (4 cantos com o mesmo contorno até 0,1% H) na capa frontal e na folha amarela.
+ */
+function verificarCantosIguais(passaporteObj, THREE, alturaH) {
+	const capaMesh = passaporteObj.getObjectByName('passaporte-capa-frontal');
+	const corpoMesh = passaporteObj.getObjectByName('passaporte-corpo');
+	if (!capaMesh?.isMesh || !corpoMesh?.isMesh) {
+		return { ok: false, maxDesvioPctH: 99, capa: null, folha: null };
+	}
+
+	// 1) Capa frontal: vértices da placa verde-mata (#27553b) no plano local da dobradiça
+	const cCapa = new THREE.Color('#27553b');
+	const posC = capaMesh.geometry.attributes.position;
+	const colC = capaMesh.geometry.attributes.color;
+	const ptsCapa = [];
+	for (let i = 0; i < posC.count; i++) {
+		const dr = Math.abs(colC.getX(i) - cCapa.r) + Math.abs(colC.getY(i) - cCapa.g) + Math.abs(colC.getZ(i) - cCapa.b);
+		if (dr < 0.05) ptsCapa.push([posC.getX(i), posC.getY(i)]);
+	}
+	const resCapa = medirCantosPlacaXY(ptsCapa, alturaH);
+
+	// 2) Folha amarela (#FFE100) no corpo: projeta no plano da própria folha (desfazendo rotação Y de -7,8°)
+	const cFolha = new THREE.Color('#FFE100');
+	const posF = corpoMesh.geometry.attributes.position;
+	const colF = corpoMesh.geometry.attributes.color;
+	const angFolha = (7.8 * Math.PI) / 180;
+	const cosA = Math.cos(angFolha);
+	const sinA = Math.sin(angFolha);
+	const ptsFolha = [];
+	for (let i = 0; i < posF.count; i++) {
+		const dr = Math.abs(colF.getX(i) - cFolha.r) + Math.abs(colF.getY(i) - cFolha.g) + Math.abs(colF.getZ(i) - cFolha.b);
+		if (dr < 0.06) {
+			const x = posF.getX(i);
+			const y = posF.getY(i);
+			const z = posF.getZ(i);
+			// Rotaciona por +7,8° em torno de Y para alinhar a folha ao plano XY
+			ptsFolha.push([x * cosA + z * sinA, y]);
+		}
+	}
+	const resFolha = medirCantosPlacaXY(ptsFolha, alturaH);
+
+	const maxDesvioPctH = Math.max(resCapa.maxDesvioPctH, resFolha.maxDesvioPctH);
+	return {
+		ok: resCapa.ok && resFolha.ok,
+		maxDesvioPctH: Number(maxDesvioPctH.toFixed(4)),
+		limitePctH: 0.1,
+		capa: resCapa,
+		folha: resFolha,
+	};
+}
+
+/**
+ * Sabotagem "corte de volta": devolve o corte diagonal em bisel de 3,6% H no canto superior direito
+ * da capa frontal para provar que o critério "cantos iguais" (≤ 0,1% H) reprova qualquer retorno do corte.
+ */
+function criarPassaporteSabotagemCorteDeVolta(passaporteObjBase, THREE, alturaH) {
+	const clone = passaporteObjBase.clone(true);
+	const capaMesh = clone.getObjectByName('passaporte-capa-frontal');
+	const geo = capaMesh.geometry.clone();
+	const pos = geo.attributes.position;
+	const col = geo.attributes.color;
+	const cCapa = new THREE.Color('#27553b');
+
+	let xMax = -Infinity, yMax = -Infinity;
+	for (let i = 0; i < pos.count; i++) {
+		const dr = Math.abs(col.getX(i) - cCapa.r) + Math.abs(col.getY(i) - cCapa.g) + Math.abs(col.getZ(i) - cCapa.b);
+		if (dr < 0.05) {
+			if (pos.getX(i) > xMax) xMax = pos.getX(i);
+			if (pos.getY(i) > yMax) yMax = pos.getY(i);
+		}
+	}
+
+	const corte = 0.036 * alturaH;
+	for (let i = 0; i < pos.count; i++) {
+		const dr = Math.abs(col.getX(i) - cCapa.r) + Math.abs(col.getY(i) - cCapa.g) + Math.abs(col.getZ(i) - cCapa.b);
+		if (dr < 0.05) {
+			const x = pos.getX(i);
+			const y = pos.getY(i);
+			// Empurra vértices da quina superior direita para a linha de corte diagonal (x - xMax) + (y - yMax) = -corte
+			const excesso = x - xMax + (y - yMax) + corte;
+			if (excesso > 0) {
+				pos.setXY(i, x - excesso * 0.5, y - excesso * 0.5);
+			}
+		}
+	}
+	pos.needsUpdate = true;
+	capaMesh.geometry = geo;
+	return clone;
 }
 
 // ============================================================================
@@ -1020,13 +1191,18 @@ async function main() {
 	const erroVaoPct = (Math.abs(vaoReal - medidas.PASSAPORTE.vaoLivre) / medidas.PASSAPORTE.vaoLivre) * 100;
 	const vitrineBudgetOk = totalTrisVitrine <= 20000 && totalCallsVitrine <= 25 && erroVaoPct <= 0.5;
 
-	// 4) Comparação por CONTORNO contra capa original (média <= 0,4%, máx <= 1,2%) + 3 sabotagens!
+	// 4) Comparação por CONTORNO contra capa original (média <= 0,4%, máx <= 1,2%), cantos iguais (<= 0,1% H) + 4 sabotagens!
 	const refCapa = await prepararReferenciasContornoCapa();
 	const contornoRes = await compararContornosAssinatura(objPass, refCapa, THREE, {
 		gravarOverlay4xPath: CAMINHO_SOBREPOSICAO_4X,
 		gravarContornoRepoPath: path.join(PASTA_SAIDA, 'contornos-assinatura.png'),
 	});
 	const folhaOkRes = analisarFolhaAmarela(objPass, THREE);
+	const cantosIguaisRes = verificarCantosIguais(objPass, THREE, medidas.H);
+	const semCodigoCorteMorto =
+		!/CORTE_CANTO_BISEL|corteBisel|corteFolha|corteCantoBisel/i.test(fonteTs) &&
+		objPass.userData.corteCantoBisel === undefined;
+	const cantosIguaisOk = cantosIguaisRes.ok && semCodigoCorteMorto;
 
 	// Sabotagem 1: selo da Rodada 1 DEVE reprovar na métrica por contorno!
 	const objSabSeloR1 = passaporte.criarPassaporte({ modoCor: 'v0', sabotagem: 'selo-rodada-1' });
@@ -1044,7 +1220,13 @@ async function main() {
 	const sabFolhaRes = analisarFolhaAmarela(objSabFolha, THREE);
 	const sabFolhaDetectada = !sabFolhaRes.ok && sabFolhaRes.trisAmarelos === 0;
 
+	// Sabotagem 4: corte de volta (bisel 3,6% H no canto superior direito) DEVE reprovar em cantos iguais!
+	const objSabCorte = criarPassaporteSabotagemCorteDeVolta(objPass, THREE, medidas.H);
+	const sabCorteRes = verificarCantosIguais(objSabCorte, THREE, medidas.H);
+	const sabCorteDetectada = !sabCorteRes.ok && sabCorteRes.capa.maxDesvioPctH >= 2.0;
+
 	console.log(`  dimensões: alt=${(altMed / medidas.H * 100).toFixed(2)}%H, larg=${(largMed / medidas.H * 100).toFixed(2)}%H, esp=${(espMed / medidas.H * 100).toFixed(2)}%H -> ${caixaOk ? 'PASS' : 'FAIL'}`);
+	console.log(`  cantos iguais (4 cantos ≤ 0,1% H): capa=${cantosIguaisRes.capa.maxDesvioPctH}%H, folha=${cantosIguaisRes.folha.maxDesvioPctH}%H, semCorteMorto=${semCodigoCorteMorto} -> ${cantosIguaisOk ? 'PASS' : 'FAIL'}`);
 	console.log(`  orçamento: completa=${geomPass.triangulos} tris (${geomPass.chamadasDesenho} calls), simplificada=${geomSimp.triangulos} tris (${geomSimp.chamadasDesenho} calls), vitrine=${totalTrisVitrine}/${totalCallsVitrine} -> ${orcamentoPecaOk && vitrineBudgetOk ? 'PASS' : 'FAIL'}`);
 	console.log(`  contornos assinatura vs capa original: pior média=${contornoRes.piorMediaPctH}% (<=0,4%), pior máx=${contornoRes.piorMaxPctH}% (<=1,2%) -> ${contornoRes.ok ? 'PASS' : 'FAIL'}`);
 	for (const it of contornoRes.itens) {
@@ -1053,6 +1235,7 @@ async function main() {
 	console.log(`  sabotagem selo R1: média=${seloR1Item?.mediaPctH}%, máx=${seloR1Item?.maxPctH}% -> ${sabSeloR1Detectada ? 'FAIL esperado (DETECTADA)' : 'NÃO DETECTADA'}`);
 	console.log(`  sabotagem título +3%: máx=${sabTituloRes.piorMaxPctH}% -> ${sabTituloDetectada ? 'FAIL esperado (DETECTADA)' : 'NÃO DETECTADA'}`);
 	console.log(`  sabotagem folha escondida: tris=${sabFolhaRes.trisAmarelos} -> ${sabFolhaDetectada ? 'FAIL esperado (DETECTADA)' : 'NÃO DETECTADA'}`);
+	console.log(`  sabotagem corte de volta: desvio=${sabCorteRes.capa.maxDesvioPctH}%H -> ${sabCorteDetectada ? 'FAIL esperado (DETECTADA)' : 'NÃO DETECTADA'}`);
 
 	// 5) Servidor único (porta 4418) + Playwright (capturas, ΔE, creme, dpr 1..3, regressão Vitrine)
 	const srv = spawn(
@@ -1069,6 +1252,7 @@ async function main() {
 	let corTextoCreme = null;
 	let dprNitidez = null;
 	let regressaoVitrine = null;
+	let areaFolhaVisivel = null;
 
 	try {
 		await esperarServidor(`${URL_BASE}/prototipo-a3`);
@@ -1128,19 +1312,19 @@ async function main() {
 
 				const pass = criarPassaporte({ modoCor, detalhe });
 				if (angulo === '34') {
-					// Mesma pose e câmera do estudo B aprovado (revelando bisel + folha amarela + miolo creme + contracapa)
-					pass.rotation.set(-0.08, 0.04, -0.09, 'YXZ');
+					// Mesma câmera, inclinação e proporção do estudo B aprovado (sem achatar o texto na capa!)
+					pass.rotation.set(0.07, 0.06, -0.095, 'YXZ');
 				}
 				cena.add(pass);
 				pass.updateMatrixWorld(true);
 				const box = new THREE.Box3().setFromObject(pass);
 				const centro = box.getCenter(new THREE.Vector3());
 				const raio = box.getBoundingSphere(new THREE.Sphere()).radius;
-				// Peça generosa no quadro (~78% da altura, mesma escala do estudo B!)
-				const dist = (raio / Math.sin((camera.fov * Math.PI) / 360)) * 0.9;
+				const dist = (raio / Math.sin((camera.fov * Math.PI) / 360)) * (angulo === '34' ? 1.0 : 0.9);
 
 				if (angulo === '34') {
-					camera.position.set(centro.x + dist * 0.48, centro.y + dist * 0.14, centro.z + dist * 0.87);
+					const dir34 = new THREE.Vector3(0.29, 0.26, 0.92).normalize();
+					camera.position.copy(centro).addScaledVector(dir34, dist);
 				} else if (angulo === 'frente') {
 					camera.position.set(centro.x, centro.y, centro.z + dist * 1.02);
 				} else if (angulo === 'perfil') {
@@ -1151,6 +1335,244 @@ async function main() {
 				camera.lookAt(centro);
 				camera.updateProjectionMatrix();
 				renderer.render(cena, camera);
+			};
+
+			// Medição exata (com oclusão real de Z-buffer) da área visível da folha amarela nas mesmas câmeras:
+			// compara protótipo A3 aprovado, R2 (antes, com corte) e R3 atual (depois, canto reto).
+			window.__MEDIR_AREA_FOLHA = async () => {
+				const { CHANFRO_FABRICADO, PASSAPORTE, VITRINE, h } = await import('/src/scripts/prototipo-a3/medidas.ts');
+				const { PALETA_V0 } = await import('/src/scripts/prototipo-a3/paleta.ts');
+				const { criarCaixaChanfrada, mesclarGeometrias, pintarConstante, transformarGeometria } = await import(
+					'/src/scripts/prototipo-a3/geometria-utils.ts'
+				);
+				const { criarVitrine } = await import('/src/scripts/prototipo-a3/vitrine.ts');
+				const { calcularPoseCamera } = await import('/src/scripts/prototipo-a3/camera.ts');
+
+				const criarA3Tag = () => {
+					const [mataClaro, mataMedio, mataEscuro] = PALETA_V0.passaporteMata;
+					const [pedraClaro] = PALETA_V0.pedraAbrigo;
+					const partesFixas = [];
+					const folga = h(0.0004);
+					const H_L = PASSAPORTE.altura, W_L = PASSAPORTE.largura, T_F = PASSAPORTE.espessura;
+					const espCapa = h(0.0068), wLomb = h(0.022), wPan = W_L - wLomb - folga;
+					const xDob = -W_L * 0.5 + wLomb, xPan = xDob + folga + wPan * 0.5;
+					const zTras = -(T_F - espCapa) * 0.5, zFrenteF = (T_F - espCapa) * 0.5;
+					const cCapa = CHANFRO_FABRICADO * 0.45;
+					const lomb = pintarConstante(criarCaixaChanfrada(wLomb, H_L, T_F, h(0.0042)), mataEscuro);
+					transformarGeometria(lomb, { pos: [-W_L * 0.5 + wLomb * 0.5, 0, 0] });
+					partesFixas.push(lomb);
+					const cc = pintarConstante(criarCaixaChanfrada(wPan, H_L, espCapa, cCapa), mataEscuro);
+					transformarGeometria(cc, { pos: [xPan, 0, zTras] });
+					partesFixas.push(cc);
+					const tMiolo = T_F - espCapa * 2 - folga * 2, wM = wPan - h(0.01), hM = H_L - h(0.014);
+					const mb = pintarConstante(criarCaixaChanfrada(wM, hM, tMiolo * 0.62, h(0.0014)), pedraClaro);
+					transformarGeometria(mb, { pos: [xDob + folga + wM * 0.5, 0, zTras + espCapa * 0.5 + folga + tMiolo * 0.31] });
+					partesFixas.push(mb);
+					const ms = pintarConstante(criarCaixaChanfrada(wM - h(0.002), hM - h(0.002), tMiolo * 0.28, h(0.0012)), PALETA_V0.luz);
+					transformarGeometria(ms, { pos: [wM * 0.5, 0, 0] });
+					transformarGeometria(ms, { rot: [0, -(3.5 * Math.PI) / 180, 0], pos: [xDob + folga * 2, 0, zFrenteF - espCapa * 0.5 - tMiolo * 0.2] });
+					partesFixas.push(ms);
+					const folha = pintarConstante(criarCaixaChanfrada(wM + h(0.012), hM + h(0.008), h(0.0022), h(0.0005)), '#FF00FF');
+					transformarGeometria(folha, { pos: [(wM + h(0.012)) * 0.5, h(0.004), 0] });
+					transformarGeometria(folha, { rot: [0, -(6.8 * Math.PI) / 180, 0], pos: [xDob + folga * 2, 0, zFrenteF - espCapa * 0.5 - h(0.0015)] });
+					const cf = pintarConstante(criarCaixaChanfrada(wPan, H_L, espCapa, cCapa), mataMedio);
+					transformarGeometria(cf, { pos: [wPan * 0.5, 0, 0] });
+					transformarGeometria(cf, { rot: [0, -PASSAPORTE.aberturaCapaRad, 0], pos: [xDob + folga, 0, zFrenteF] });
+					const all = mesclarGeometrias([...partesFixas, folha, cf]);
+					all.computeBoundingBox();
+					const b = all.boundingBox;
+					const sx = PASSAPORTE.largura / (b.max.x - b.min.x), sy = PASSAPORTE.altura / (b.max.y - b.min.y);
+					const cx = (b.min.x + b.max.x) * 0.5, cy = (b.min.y + b.max.y) * 0.5, cz = (b.min.z + b.max.z) * 0.5;
+					const gOut = mesclarGeometrias([...partesFixas, cf]);
+					transformarGeometria(gOut, { pos: [-cx * sx, -cy * sy, -cz], escala: [sx, sy, 1] });
+					transformarGeometria(folha, { pos: [-cx * sx, -cy * sy, -cz], escala: [sx, sy, 1] });
+					const g = new THREE.Group();
+					g.add(new THREE.Mesh(gOut, new THREE.MeshBasicMaterial({ color: '#000000' })), new THREE.Mesh(folha, new THREE.MeshBasicMaterial({ color: '#FF00FF' })));
+					return g;
+				};
+
+				const criarPlacaLocal = (contornoXY, espZ, ch) => {
+					const n = contornoXY.length, hz = espZ * 0.5, c = Math.min(ch, hz * 0.86);
+					const norm = [];
+					for (let i = 0; i < n; i++) {
+						const [x0, y0] = contornoXY[i], [x1, y1] = contornoXY[(i + 1) % n], dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1;
+						norm.push([-dy / l, dx / l]);
+					}
+					const inn = [];
+					for (let i = 0; i < n; i++) {
+						const p = norm[(i - 1 + n) % n], q = norm[i], d = p[0] * q[0] + p[1] * q[1], s = c / Math.max(0.25, 1 + d);
+						inn.push([contornoXY[i][0] + (p[0] + q[0]) * s, contornoXY[i][1] + (p[1] + q[1]) * s]);
+					}
+					const v = [];
+					for (const [x, y] of inn) v.push(x, y, hz);
+					for (const [x, y] of contornoXY) v.push(x, y, hz - c);
+					for (const [x, y] of contornoXY) v.push(x, y, -(hz - c));
+					for (const [x, y] of inn) v.push(x, y, -hz);
+					const idx = [];
+					for (let i = 1; i < n - 1; i++) idx.push(0, i, i + 1);
+					for (let i = 0; i < n; i++) {
+						const j = (i + 1) % n;
+						idx.push(i, n + i, n + j, i, n + j, j, n + i, 2 * n + i, 2 * n + j, n + i, 2 * n + j, n + j, 2 * n + i, 3 * n + i, 3 * n + j, 2 * n + i, 3 * n + j, 2 * n + j);
+					}
+					const off = 3 * n;
+					for (let i = 1; i < n - 1; i++) idx.push(off, off + i + 1, off + i);
+					const geo = new THREE.BufferGeometry();
+					geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+					geo.setIndex(idx);
+					const out = geo.toNonIndexed();
+					out.computeVertexNormals();
+					return out;
+				};
+
+				const criarR2AntesTag = () => {
+					const H_L = PASSAPORTE.altura, W_L = PASSAPORTE.largura, T_F = PASSAPORTE.espessura;
+					const meiaH = H_L * 0.5, meiaW = W_L * 0.5, meiaT = T_F * 0.5;
+					const espC = h(0.0114), chC = h(0.005), wLomb = h(0.0235), folgaV = h(0.0016);
+					const xDob = -meiaW + wLomb, wPan = W_L - wLomb - folgaV;
+					const zTrasC = -meiaT + espC * 0.5, zFrenteC = meiaT - espC * 0.5;
+					const zMaxA = zFrenteC + espC * 0.5 + wPan * Math.sin(PASSAPORTE.aberturaCapaRad);
+					const zOff = -(zMaxA - meiaT) * 0.5;
+					const rect = (x0, x1, y0, y1, ct = 0) =>
+						ct > 0 ? [[x0, y0], [x1, y0], [x1, y1 - ct], [x1 - ct, y1], [x0, y1]] : [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+					const outros = [];
+					const lomb = criarPlacaLocal(rect(-meiaW, xDob, -meiaH, meiaH), T_F, CHANFRO_FABRICADO);
+					transformarGeometria(lomb, { pos: [0, 0, zOff] }); outros.push(lomb);
+					const cc = criarPlacaLocal(rect(xDob + folgaV, meiaW, -meiaH, meiaH), espC, chC);
+					transformarGeometria(cc, { pos: [0, 0, zTrasC + zOff] }); outros.push(cc);
+					const espM = T_F - espC * 2 - h(0.0024), rec = h(0.0082), xMF = meiaW - rec, yMM = meiaH - rec;
+					const espCT = espM * 0.58, mt = criarPlacaLocal(rect(xDob + folgaV, xMF, -yMM, yMM), espCT, h(0.0022));
+					transformarGeometria(mt, { pos: [0, 0, -meiaT + espC + h(0.0012) + espCT * 0.5 + zOff] }); outros.push(mt);
+					const espCF = espM * 0.34, mf = criarPlacaLocal(rect(0, xMF - (xDob + folgaV), -yMM, yMM), espCF, h(0.0016));
+					transformarGeometria(mf, { rot: [0, -(3.2 * Math.PI) / 180, 0], pos: [xDob + folgaV, 0, -meiaT + espC + h(0.0012) + espCT + espCF * 0.5 + zOff] }); outros.push(mf);
+					const cf = criarPlacaLocal(rect(0, wPan, -meiaH, meiaH, h(0.036)), espC, chC);
+					transformarGeometria(cf, { rot: [0, -PASSAPORTE.aberturaCapaRad, 0], pos: [xDob + folgaV, 0, zFrenteC + zOff] }); outros.push(cf);
+					const espF = h(0.0046);
+					const folha = criarPlacaLocal(rect(0, wPan - h(0.0026), -(meiaH - h(0.0014)), meiaH - h(0.0014), h(0.036) * 0.24), espF, h(0.0014));
+					transformarGeometria(folha, { rot: [0, -(7.8 * Math.PI) / 180, 0], pos: [xDob + folgaV + h(0.0008), 0, zFrenteC - espC * 0.5 - espF * 0.5 - h(0.0016) + zOff] });
+					const g = new THREE.Group();
+					g.add(new THREE.Mesh(mesclarGeometrias(outros), new THREE.MeshBasicMaterial({ color: '#000000' })), new THREE.Mesh(folha, new THREE.MeshBasicMaterial({ color: '#FF00FF' })));
+					return g;
+				};
+
+				const criarR3AtualTag = () => {
+					const obj = criarPassaporte({ modoCor: 'v0', detalhe: 'completa' });
+					const cAcento = new THREE.Color('#FFE100');
+					obj.traverse((no) => {
+						if (!no.isMesh) return;
+						if (no.name === 'passaporte-corpo') {
+							const geo = no.geometry.clone();
+							const col = geo.attributes.color;
+							for (let i = 0; i < col.count; i++) {
+								const d = Math.abs(col.getX(i) - cAcento.r) + Math.abs(col.getY(i) - cAcento.g) + Math.abs(col.getZ(i) - cAcento.b);
+								if (d < 0.06) col.setXYZ(i, 1, 0, 1);
+								else col.setXYZ(i, 0, 0, 0);
+							}
+							col.needsUpdate = true;
+							no.geometry = geo;
+							no.material = new THREE.MeshBasicMaterial({ vertexColors: true });
+						} else {
+							no.material = new THREE.MeshBasicMaterial({ color: '#000000' });
+						}
+					});
+					return obj;
+				};
+
+				const canvasTag = document.createElement('canvas');
+				const renTag = new THREE.WebGLRenderer({ canvas: canvasTag, antialias: false, preserveDrawingBuffer: true });
+				renTag.setPixelRatio(1);
+
+				const vit = criarVitrine({ modoCor: 'v0', modoBase: 'baixa' });
+				vit.raiz.updateMatrixWorld(true);
+				const boxVit = new THREE.Box3().setFromObject(vit.raiz);
+				const boxPassVit = new THREE.Box3().setFromObject(vit.passaportePivo);
+				const poseAprox = calcularPoseCamera('aproximacao', {
+					larguraPx: 1440,
+					alturaPx: 900,
+					yTopoBase: vit.yTopoBase,
+					yTopoVidro: vit.yTopoVidro,
+					caixaVitrineComPassaporte: boxVit,
+					caixaPassaporte: boxPassVit,
+					giroGraus: 12,
+				});
+
+				// Câmera fixa canônica para que A3, R2 e R3 sejam medidos EXATAMENTE na mesma câmera
+				const refBox = new THREE.Box3(
+					new THREE.Vector3(-PASSAPORTE.largura * 0.5, -PASSAPORTE.altura * 0.5, -0.04),
+					new THREE.Vector3(PASSAPORTE.largura * 0.5, PASSAPORTE.altura * 0.5, 0.04),
+				);
+				const refCentro = refBox.getCenter(new THREE.Vector3());
+				const refRaio = refBox.getBoundingSphere(new THREE.Sphere()).radius;
+
+				const contar = (fabrica, modo) => {
+					const W = modo === 'aproximacao' ? 1440 : 1536;
+					const Hpx = modo === 'aproximacao' ? 900 : 1536;
+					renTag.setSize(W, Hpx, false);
+					const c = new THREE.Scene();
+					c.background = new THREE.Color('#FFFFFF');
+					const obj = fabrica();
+					const cam = new THREE.PerspectiveCamera(modo === 'aproximacao' ? poseAprox.fov : 26, W / Hpx, 0.02, 20);
+					if (modo === 'aproximacao') {
+						obj.rotation.set(PASSAPORTE.rotX, PASSAPORTE.rotY, PASSAPORTE.rotZ, 'YXZ');
+						obj.updateMatrixWorld(true);
+						const bLocal = new THREE.Box3().setFromObject(obj);
+						const yRep = vit.yTopoBase + VITRINE.alturaVidro + PASSAPORTE.vaoLivre - bLocal.min.y;
+						obj.position.set(PASSAPORTE.posX, yRep, PASSAPORTE.posZ);
+						c.add(obj);
+						cam.position.copy(poseAprox.posicao);
+						cam.lookAt(poseAprox.alvo);
+					} else {
+						if (modo === 'tresQuartos') obj.rotation.set(0.07, 0.06, -0.095, 'YXZ');
+						c.add(obj);
+						const dist = (refRaio / Math.sin((cam.fov * Math.PI) / 360)) * (modo === 'tresQuartos' ? 1.0 : 0.9);
+						if (modo === 'frente') {
+							cam.position.set(refCentro.x, refCentro.y, refCentro.z + dist * 1.02);
+						} else {
+							const dir34 = new THREE.Vector3(0.29, 0.26, 0.92).normalize();
+							cam.position.copy(refCentro).addScaledVector(dir34, dist);
+						}
+						cam.lookAt(refCentro);
+					}
+					cam.updateProjectionMatrix();
+					renTag.render(c, cam);
+					const gl = renTag.getContext();
+					const buf = new Uint8Array(W * Hpx * 4);
+					gl.readPixels(0, 0, W, Hpx, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+					let pxFolha = 0;
+					let pxLivro = 0;
+					for (let i = 0; i < W * Hpx; i++) {
+						const r = buf[i * 4], g = buf[i * 4 + 1], b = buf[i * 4 + 2];
+						if (r > 200 && g < 50 && b > 200) {
+							pxFolha++;
+							pxLivro++;
+						} else if (r < 50 && g < 50 && b < 50) {
+							pxLivro++;
+						}
+					}
+					return {
+						px: pxFolha,
+						pctLivro: Number(((pxFolha / Math.max(1, pxLivro)) * 100).toFixed(3)),
+					};
+				};
+
+				const medirModelo = (fabrica) => ({
+					frente: contar(fabrica, 'frente'),
+					tresQuartos: contar(fabrica, 'tresQuartos'),
+					aproximacao: contar(fabrica, 'aproximacao'),
+				});
+
+				const a3Aprovado = medirModelo(criarA3Tag);
+				const r2Antes = medirModelo(criarR2AntesTag);
+				const r3Atual = medirModelo(criarR3AtualTag);
+				renTag.dispose();
+				return {
+					ok:
+						r3Atual.frente.px >= a3Aprovado.frente.px &&
+						r3Atual.tresQuartos.px >= a3Aprovado.tresQuartos.px &&
+						r3Atual.aproximacao.px >= a3Aprovado.aproximacao.px,
+					a3Aprovado,
+					r2Antes,
+					r3Atual,
+				};
 			};
 		});
 
@@ -1178,6 +1600,13 @@ async function main() {
 			});
 			console.log(`  capturado: ${arq}`);
 		}
+		areaFolhaVisivel = await pageIso.evaluate(() => window.__MEDIR_AREA_FOLHA());
+		console.log(
+			`  área visível da folha #FFE100 (frente / 3/4 / aprox): ` +
+				`A3=${areaFolhaVisivel.a3Aprovado.frente.px}/${areaFolhaVisivel.a3Aprovado.tresQuartos.px}/${areaFolhaVisivel.a3Aprovado.aproximacao.px} px · ` +
+				`R2=${areaFolhaVisivel.r2Antes.frente.px}/${areaFolhaVisivel.r2Antes.tresQuartos.px}/${areaFolhaVisivel.r2Antes.aproximacao.px} px · ` +
+				`R${RODADA}=${areaFolhaVisivel.r3Atual.frente.px}/${areaFolhaVisivel.r3Atual.tresQuartos.px}/${areaFolhaVisivel.r3Atual.aproximacao.px} px -> ${areaFolhaVisivel.ok ? 'PASS' : 'FAIL'}`,
+		);
 		await ctxIso.close();
 
 		corTextoCreme = await medirCorTextoCremeCapa(path.join(PASTA_SAIDA, 'isolado-34-cor.png'));
@@ -1378,7 +1807,7 @@ async function main() {
 			await montarLadoALado(
 				[
 					{ input: path.join(PASTA_A3_BASE, 'perto-cor.png'), rotulo: 'Perto A3 (antes)' },
-					{ input: bufPertoCor, rotulo: 'Perto A4 R2 (depois)' },
+					{ input: bufPertoCor, rotulo: `Perto A4 R${RODADA} (depois)` },
 					{ input: bufDiff, rotulo: 'Máscara Passaporte+sombra + Diff 12×' },
 				],
 				480,
@@ -1391,7 +1820,7 @@ async function main() {
 			await montarLadoALado(
 				[
 					{ input: path.join(PASTA_A3_BASE, 'aproximacao-cor.png'), rotulo: 'Aproximação A3 (antes)' },
-					{ input: bufAproxCor, rotulo: 'Aproximação A4 R2 (depois)' },
+					{ input: bufAproxCor, rotulo: `Aproximação A4 R${RODADA} (depois)` },
 				],
 				640,
 				400,
@@ -1424,13 +1853,13 @@ async function main() {
 		});
 		await ctxMob.close();
 
-		// --- 5e) Comparativo externo (Protótipo A3 | Estudo B | Peça A4 R2) na mesma câmera do estudo! ---
+		// --- 5e) Comparativo externo (Protótipo A3 | Estudo B | Peça A4 R3) na mesma câmera e proporção do estudo! ---
 		if (fs.existsSync(CAMINHO_ESTUDO_B)) {
 			await montarLadoALado(
 				[
 					{ input: path.join(PASTA_A3_BASE, 'para-codex', 'passaporte-cor.png'), rotulo: 'Protótipo A3' },
 					{ input: CAMINHO_ESTUDO_B, rotulo: 'Estudo B (aprovado)' },
-					{ input: path.join(PASTA_SAIDA, 'isolado-34-cor.png'), rotulo: 'Peça A4 · Passaporte R2' },
+					{ input: path.join(PASTA_SAIDA, 'isolado-34-cor.png'), rotulo: `Peça A4 · Passaporte R${RODADA}` },
 				],
 				768,
 				768,
@@ -1443,14 +1872,14 @@ async function main() {
 		derrubarServidorPorPid(srv.pid);
 	}
 
-	// 6) Tamanho total da pasta da rodada (<= 3 MB)
+	// 6) Tamanho total da pasta da rodada (<= 2 MB)
 	const arquivosSaida = fs.readdirSync(PASTA_SAIDA);
 	let totalBytes = 0;
 	for (const f of arquivosSaida) {
 		totalBytes += fs.statSync(path.join(PASTA_SAIDA, f)).size;
 	}
 	const totalMB = Number((totalBytes / (1024 * 1024)).toFixed(3));
-	const tamanhoPastaOk = totalMB <= 3.0;
+	const tamanhoPastaOk = totalMB <= 2.0;
 
 	// 7) Tabela consolidada PASS/FAIL
 	const tabela = [
@@ -1508,9 +1937,16 @@ async function main() {
 			medido: corTextoCreme ? `rgb(${corTextoCreme.srgb.join(',')}), L=${corTextoCreme.L}` : 'não medido',
 		},
 		{
-			criterio: 'Folha interna #FFE100 presente e visível',
-			ok: folhaOkRes.ok,
-			medido: `${folhaOkRes.trisAmarelos} tris, área ${folhaOkRes.areaAmarela} m²`,
+			criterio: 'Cantos iguais (4 cantos da capa e folha ≤ 0,1% H, sem corte morto)',
+			ok: cantosIguaisOk,
+			medido: `capa ${cantosIguaisRes.capa.maxDesvioPctH}%H, folha ${cantosIguaisRes.folha.maxDesvioPctH}%H, código limpo=${semCodigoCorteMorto}`,
+		},
+		{
+			criterio: 'Folha interna #FFE100 presente e visível (≥ A3 em frente, 3/4 e aprox.)',
+			ok: folhaOkRes.ok && Boolean(areaFolhaVisivel?.ok),
+			medido: areaFolhaVisivel
+				? `${folhaOkRes.trisAmarelos} tris · frente ${areaFolhaVisivel.r3Atual.frente.px}≥${areaFolhaVisivel.a3Aprovado.frente.px}, 3/4 ${areaFolhaVisivel.r3Atual.tresQuartos.px}≥${areaFolhaVisivel.a3Aprovado.tresQuartos.px}, aprox ${areaFolhaVisivel.r3Atual.aproximacao.px}≥${areaFolhaVisivel.a3Aprovado.aproximacao.px} px`
+				: `${folhaOkRes.trisAmarelos} tris, área ${folhaOkRes.areaAmarela} m²`,
 		},
 		{
 			criterio: 'Cor na luz da Vitrine (capa #27553b e lombada #0b3c2d, ΔE ≤ 0,02)',
@@ -1547,7 +1983,12 @@ async function main() {
 			medido: `trisAmarelos=${sabFolhaRes.trisAmarelos} (${sabFolhaRes.ok ? 'PASS indevido' : 'FAIL esperado'})`,
 		},
 		{
-			criterio: 'Tamanho da pasta de capturas (≤ 3 MB)',
+			criterio: 'Sabotagem 4 (corte de volta → FAIL em cantos iguais)',
+			ok: sabCorteDetectada,
+			medido: `desvio=${sabCorteRes.capa.maxDesvioPctH}%H (${sabCorteRes.ok ? 'PASS indevido' : 'FAIL esperado'})`,
+		},
+		{
+			criterio: 'Tamanho da pasta de capturas (≤ 2 MB)',
 			ok: tamanhoPastaOk,
 			medido: `${totalMB} MB (${arquivosSaida.length} arquivos)`,
 		},
@@ -1566,11 +2007,14 @@ async function main() {
 		chamadasVitrine: totalCallsVitrine,
 		lowPolyResumo: relLowPoly.resumo,
 		lowPolyFails: relLowPoly.regras.filter((r) => r.status === 'FAIL').map((r) => ({ id: r.id, medido: r.medido })),
+		cantosIguais: { ...cantosIguaisRes, semCodigoCorteMorto },
+		areaFolhaVisivel,
 		contornos: contornoRes,
 		sabotagens: {
 			seloRodada1: { detectada: sabSeloR1Detectada, mediaPctH: seloR1Item?.mediaPctH, maxPctH: seloR1Item?.maxPctH },
 			tituloDeslocado: { detectada: sabTituloDetectada, piorMaxPctH: sabTituloRes.piorMaxPctH },
 			folhaEscondida: { detectada: sabFolhaDetectada, trisAmarelos: sabFolhaRes.trisAmarelos },
+			corteDeVolta: { detectada: sabCorteDetectada, maxDesvioPctH: sabCorteRes.capa.maxDesvioPctH },
 		},
 		corTextoCreme,
 		corVitrine,

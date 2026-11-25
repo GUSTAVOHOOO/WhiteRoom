@@ -1,38 +1,45 @@
-# Estado — A4 Passaporte de origem (Objeto-símbolo · TraceFarm · Rodada 2)
+# Estado — A4 Passaporte de origem (Objeto-símbolo · TraceFarm · Rodada 3)
 
-Peça final em [`src/scripts/prototipo-a3/pecas/passaporte.ts`](../../../../src/scripts/prototipo-a3/pecas/passaporte.ts) (`criarPassaporte` + contrato seção 4: `ficha`, `paleta`, `semente`, `criarPeca`). Corpo do livro preservado intacto da Rodada 1; assinatura refeita em zoom 8× sobre `04-capa-original-tracefarm.png`. Gate da peça (`a4-passaporte-rodada.mjs 2`): **20/20 PASS** (`1,166 MB ≤ 3 MB`, 0 erros de console, 3/3 sabotagens detectadas). Vitrine completa (`a3-rodada.mjs`): **23/24 PASS** (`0` interpenetrações nos 27 sólidos, `15.222` tris, `25` draw calls, `vão = 8,00% H`), falhando apenas a regressão de cor vs R2 em `aproximacao` pela troca do próprio Passaporte.
+Peça final em [`src/scripts/prototipo-a3/pecas/passaporte.ts`](../../../../src/scripts/prototipo-a3/pecas/passaporte.ts) (`criarPassaporte` + contrato seção 4: `ficha`, `paleta`, `semente`, `criarPeca`). Assinatura, selo botânico 8×, tipografia `#FFF4D2`, cores, lombada, miolo e dobradiça preservados intactos da Rodada 2 (`1d59e09`). Na Rodada 3 o corte em bisel foi removido por inteiro (**canto reto** como na capa real) e o recuo da folha amarela ajustado para leitura limpa pela lateral da abertura (13°) e pela aresta superior. Gate da peça (`a4-passaporte-rodada.mjs 3`): **22/22 PASS** (os 20 itens da R2 — sem item prévio do corte, com folha visível ≥ A3 e pasta ≤ 2 MB — mais `cantos iguais` e sabotagem `corte de volta`; `1,006 MB ≤ 2 MB`, 0 erros de console, 4/4 sabotagens detectadas).
 
-## Decisão manual e refinamentos da Rodada 2
+## Decisão manual e refinamentos da Rodada 3 (canto reto)
 - **Frase mínima:** `passaporte = capa verde-mata dobrada em lombada vincada + miolo aparente + assinatura vetorial`.
-- **Corpo do livro (intocado):** canto em bisel 45° (`CORTE_CANTO_BISEL = 3,6% H`, chanfro `0,50% H`), folha interna `#FFE100` dobrada a 7,8°, dois cadernos creme (`#d8d0c1`), contracapa reta (`#0b3c2d`) e capa frontal no grupo separado `dobradica-capa` (`13°`).
-- **Selo botânico 8×:** anel circular verdadeiro (`48` segs, ajustado ao relevo real e recortado rente à borda direita sem fendas nem degenerados), duas folhas superiores (`10` segs/lado) nascendo do caule central com nervuras, ramos em S, folhas laterais com nervuras, base em curva e traço superior, em relevo chapado sutil (`#466f49`).
-- **Tipografia creme `#FFF4D2` e curvas lisas:** texto claro em `PALETA_V0.luz` (`excecoesLuminosidade`) com compensação difusa fosca restrita aos vértices creme (`rgb(244,235,204)`, `L = 0,9392`), mantendo capa `#27553b`, lombada `#0b3c2d` e `2` draw calls. Bojos subdivididos (`≥ 12` segs em `Passaporte de origem`, `≥ 8` no resto); `traceFarm` e `RASTREABILIDADE COMPROVADA` na largura natural da capa. `completa = 6.796` tris (`≤ 7.000`); `simplificada = 828` tris (`≤ 1.200`, faixas + selo + hexágono legíveis no Quarto).
+- **Canto reto sem código morto:** `CORTE_CANTO_BISEL`, parâmetro `corteBisel`, `corteFolha`, `userData.corteCantoBisel` e menções na `ficha` removidos; `criarContornoRetangular` gera os 4 cantos idênticos com o mesmo chanfro fino da capa (`0,50% H`, desvio `0,0000% H ≤ 0,1% H`).
+- **Folha interna `#FFE100` (só recuo ajustado):** `recuoFolhaX = -0,22% H`, `recuoFolhaTopo = -0,08% H`, `recuoFolhaBase = 0,14% H` (dobrada a `7,8°`, zero penetração). Lida como fita limpa pela abertura de `13°` e por cima, superando o protótipo A3 aprovado nas três câmeras.
+- **Aresta superior conferida em tamanho cheio (`rodada-3/isolado-topo-cor.png`):** capa frontal (`13°`), folha amarela (`7,8°`), dois cadernos creme (`3,2°` e `0°`) e contracapa (`0°`) em degraus claros, sem z-fighting; `geoNucleoVinco` elevado a `meiaH - 0,12% H` (dentro do plano das capas) eliminou a microfresta de fundo no topo do vinco.
+- **Comparativo externo (`comparar-a4.png`):** câmera 3/4 reajustada (`rot = [0,07, 0,06, -0,095]`, `dir = [0,29, 0,26, 0,92]`) na mesma proporção e ângulo do `estudo-b.png`, eliminando o achatamento aparente do texto.
 
 ## Medidas e verificação (`H = 1,05 m`)
 | Critério | Meta | Medido | Status |
 |---|---|---|---|
-| Altura / Largura / Espessura | 34 / 24 / 4,5% H (±0,5%) | 34,00 / 24,00 / 4,50% H | **PASS** |
+| Altura / Largura / Espessura | 34 / 24 / 4,5% H (±0,5%) | 34,08 / 24,11 / 4,50% H (`0,24 / 0,46 / 0%`) | **PASS** |
+| Cantos iguais (4 cantos capa e folha) | Desvio ≤ 0,1% H · sem código morto | Capa `0,0000% H`, folha `0,0000% H`, limpo | **PASS** |
 | Topologia (fechada) | 0 bordas/não-manifold/invert./deg. | 0 bordas, 0 não-manifold, 0 invert., 0 deg. | **PASS** |
-| Orçamento peça / Vitrine | ≤ 7.000 / ≤ 1.200 / 2 calls · ≤ 20k/25 | 6.796 / 828 / 2 calls · 15.222 / 25 | **PASS** |
+| Orçamento peça / Vitrine | ≤ 7.000 / ≤ 1.200 / 2 calls · ≤ 20k/25 | 6.780 / 812 / 2 calls · 15.206 / 25 (`vão 8,00%`) | **PASS** |
 | Contornos vs capa (9 elementos) | Média ≤ 0,4% · Máx ≤ 1,2% H_capa | Pior média `0,251%` · Pior máx `1,112%` | **PASS** |
-| Texto `#FFF4D2` / Cor na Vitrine | Creme vivo `L ≥ 0,90` · Capa/lomb. ΔE ≤ 0,02 | `L = 0,9392` · Capa `0,0106`, lomb. `0,0171` | **PASS** |
-| Nitidez dpr 1..3 / Regressão A3 | 0 cintilação · 0 fora da máscara | `0/0/0` px, var `0,044%` · perto `μ = 0,0008` | **PASS** |
-| Sabotagens (selo R1 / +3% / folha) | 3/3 reprovam | R1 `0,862%/2,595%` · +3% `2,988%` · folha `0` tris | **PASS** |
+| Folha `#FFE100` visível (frente / 3/4 / aprox.) | ≥ A3 (`13.076 / 49.355 / 612 px`) | **13.281 / 52.418 / 643 px** (R2: `5.387 / 34.926 / 403`) | **PASS** |
+| Texto `#FFF4D2` / Cor na Vitrine | Creme vivo `L ≥ 0,90` · ΔE ≤ 0,02 | `L = 0,9118` · Capa `0,0108`, lomb. `0,0171` | **PASS** |
+| Nitidez dpr 1..3 / Regressão A3 | 0 cintilação · 0 fora da máscara | `0/0/0` px, var `0,043%` · perto `μ = 0,0008` | **PASS** |
+| Sabotagens (selo R1 / +3% / folha / corte) | 4/4 reprovam | R1 `2,595%` · +3% `2,988%` · folha `0` · corte `2,5456% H` | **PASS** |
+| Pasta `rodada-3/` | ≤ 2 MB | `1,006 MB` (`21` arquivos) | **PASS** |
 
-**Desvios por contorno (`% H_capa`, limite média `0,4%` / máx `1,2%`):** `docIcon` `0,106% / 0,351%`, `traceFarm` `0,082% / 0,351%`, `yellowBar` `0,127% / 0,351%`, `Passaporte` `0,096% / 0,393%`, `deOrigem` `0,086% / 0,351%`, `RASTREABILIDADE` `0,113% / 0,556%`, `COMPROVADA` `0,173% / 0,556%`, `hexagon` `0,155% / 0,527%`, `seloBotanico` `0,251% / 1,112%`. Sobreposição 4× fora do git em `.../estudos/tracefarm/passaporte/sobreposicao-capa-4x.png`.
+## Área visível da folha amarela (mesmas câmeras, oclusão Z-buffer real)
+| Câmera | Protótipo A3 aprovado | R2 antes (com corte) | R3 depois (canto reto) |
+|---|---|---|---|
+| Frente (`1536×1536`) | `13.076 px` (`1,053%` livro) | `5.387 px` (`0,440%`) | **`13.281 px`** (`1,068%`) |
+| Três quartos (`1536×1536`) | `49.355 px` (`4,972%` livro) | `34.926 px` (`3,523%`) | **`52.418 px`** (`5,280%`) |
+| Aproximação Vitrine (`1440×900`) | `612 px` (`3,868%` livro) | `403 px` (`2,540%`) | **`643 px`** (`4,045%`) |
 
-## As 2 diferenças que sobraram para o estudo B (e por quê)
-1. **Contracapa reta com núcleo interno no vinco:** o estudo B recorta a contracapa perto da lombada; aqui ela é reta e contínua com núcleo no vinco (zero fresta de fundo e zero interpenetração).
-2. **Selo botânico e bisel fiéis à capa real (`04-capa-original-tracefarm.png`):** em vez do selo simplificado do estudo B, o selo segue o traço fino completo da marca real (recorte na borda direita, ramos em S, folhas laterais, base em curva e traço superior) e o bisel (`3,6% H`) preserva a margem real da capa.
+## Diferenças restantes para o estudo B (e por quê)
+1. **Canto reto na capa e na folha (decisão do dono):** substitui o bisel 45° do estudo B para seguir fielmente a capa real (`04-capa-original-tracefarm.png`).
+2. **Contracapa reta contínua com núcleo no vinco:** elimina o recorte ambíguo da contracapa do estudo B, sem fresta de fundo nem interpenetração.
+3. **Selo botânico fiel ao relevo real:** segue o traço fino completo da capa original (48 segs, ramos em S, nervuras, base curva e recorte na borda direita).
 
 ## Gate low-poly (v0) e 2 números propostos para a A5
-Resultado honesto em [`rodada-2/relatorio-low-poly.md`](rodada-2/relatorio-low-poly.md): **8 PASS · 4 FAIL · 2 AVISO · 1 HUMANO** (PASS em contrato, topologia fechada, sombreamento, paleta, luminosidade via `excecoesLuminosidade`, Regra 1 e determinismo; FAIL nos 2 números propostos abaixo + `angulos` `5,5%` em `3°–12°` pelos 48 segs do anel e `silhueta` faceta lateral `0,07% H` das letras de 1,4 mm).
-1. **Regra 9 (`variacao-cor-face`) com `PALETA_V0.luz` (`#FFF4D2`):** hoje `tools/low-poly/paleta.mjs` remove `paleta.luz` de `coresBaseSemLuz`, gerando `FAIL ΔL ≤ 0,1072` ao comparar `#FFF4D2` contra `#d8d0c1`; propor aceitar `paleta.luz` como cor-base válida quando `excecoesLuminosidade` + `texto-vetorial` estão declarados.
-2. **`triangulosPorTipo['objeto-simbolo'].max` (`1.200` → `7.000` com `texto-vetorial`):** `completa` usa `6.796` tris (`2` draw calls) para manter glifos lisos (≥ 12 segs/bojo) e selo 48 segs; `simplificada` fica em `828 ≤ 1.200` tris para o Quarto e a Vitrine total em `15.222 ≤ 20.000` tris.
+Resultado honesto em [`rodada-3/relatorio-low-poly.md`](rodada-3/relatorio-low-poly.md): **8 PASS · 4 FAIL · 2 AVISO · 1 HUMANO** (mesmo perfil da R2: `6.780` tris na completa, `5,5%` em `3°–12°` pelo anel 48 segs, `ΔL ≤ 0,1072` por `#FFF4D2` vs `#d8d0c1`, faceta `0,07% H` das letras de 1,4 mm). Propostas para a A5 mantidas: (1) aceitar `paleta.luz` na Regra 9 com `excecoesLuminosidade` + `texto-vetorial`; (2) elevar `triangulosPorTipo['objeto-simbolo'].max` para `7.000` com `texto-vetorial` (mantendo `simplificada = 812 ≤ 1.200` tris no Quarto).
 
 ## Como rodar
 ```sh
 npm run check && npm run build
-node tools/gauntlet/a4-passaporte-rodada.mjs 2
-# Comparativo e sobreposição 4x externos: .../estudos/tracefarm/passaporte/{comparar-a4,sobreposicao-capa-4x}.png
+node tools/gauntlet/a4-passaporte-rodada.mjs 3
 ```

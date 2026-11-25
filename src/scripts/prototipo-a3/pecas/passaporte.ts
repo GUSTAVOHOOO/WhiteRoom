@@ -3,12 +3,6 @@ import { CHANFRO_FABRICADO, H, PASSAPORTE, h } from '../medidas';
 import { CORES_ID, PALETA_V0, criarMaterialFabricado, type ModoCor } from '../paleta';
 import { mesclarGeometrias, pintarConstante, transformarGeometria } from '../geometria-utils';
 
-/**
- * Constante única para o gesto do estudo B (canto superior do lado da abertura cortado em bisel
- * como papel dobrado, revelando a folha interna #FFE100). Zerar esta constante devolve o canto reto.
- */
-export const CORTE_CANTO_BISEL = h(0.036);
-
 /** Espessura útil de cada capa rígida chanfrada (permite chanfro de 0,50% H conforme Regras 3 e 6) */
 const ESPESSURA_CAPA = h(0.0114);
 const CHANFRO_CAPA = h(0.005); // 0,50% H (dentro de 0,5–0,8% H)
@@ -39,7 +33,7 @@ export const ficha = {
 	fraseMinima:
 		'passaporte = capa verde-mata dobrada em lombada vincada + miolo aparente + assinatura vetorial',
 	decisaoManual:
-		'Corte diagonal em bisel (CORTE_CANTO_BISEL = 3,6% H) no canto superior da abertura com o mesmo chanfro de 0,50% H da capa, revelando a folha interna #FFE100 sobre o miolo creme recuado e contracapa reta lógica; capa frontal no grupo dobradica-capa (13°) pronta para a Passagem; assinatura vetorial em relevo chapado redesenhada em zoom 8x sobre a capa original com texto claro #FFF4D2, curvas lisas e selo botânico contínuo.',
+		'Capa em canto reto como na capa real (quatro cantos iguais com o mesmo chanfro fino de 0,50% H), folha interna #FFE100 dobrada a 7,8° lida como fita limpa pela abertura de 13° e pela aresta superior em degraus claros sobre o miolo creme recuado e a contracapa reta lógica; capa frontal no grupo dobradica-capa (13°) pronta para a Passagem; assinatura vetorial em relevo chapado redesenhada em zoom 8x sobre a capa original com texto claro #FFF4D2, curvas lisas e selo botânico contínuo.',
 	excecoesMaterial: ['texto-vetorial'],
 	excecoesLuminosidade: [{ hex: PALETA_V0.luz, motivo: 'nucleo-luz' }],
 } as const;
@@ -144,27 +138,11 @@ function criarPlacaChanfrada(
 	return out;
 }
 
-function criarContornoCapa(
-	x0: number,
-	x1: number,
-	y0: number,
-	y1: number,
-	corteBisel: number,
-): Pt2[] {
-	const corte = Math.max(0, Math.min(corteBisel, (x1 - x0) * 0.35, (y1 - y0) * 0.25));
-	if (corte <= 1e-5) {
-		return [
-			[x0, y0],
-			[x1, y0],
-			[x1, y1],
-			[x0, y1],
-		];
-	}
+function criarContornoRetangular(x0: number, x1: number, y0: number, y1: number): Pt2[] {
 	return [
 		[x0, y0],
 		[x1, y0],
-		[x1, y1 - corte],
-		[x1 - corte, y1],
+		[x1, y1],
 		[x0, y1],
 	];
 }
@@ -1224,21 +1202,21 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 	const partesCorpo: THREE.BufferGeometry[] = [];
 
 	const geoLombada = pintarConstante(
-		criarPlacaChanfrada(criarContornoCapa(-meiaW, xDobradica, -meiaH, meiaH, 0), T_FECHADO, CHANFRO_FABRICADO),
+		criarPlacaChanfrada(criarContornoRetangular(-meiaW, xDobradica, -meiaH, meiaH), T_FECHADO, CHANFRO_FABRICADO),
 		corBase(mataEscuro),
 	);
 	transformarGeometria(geoLombada, { pos: [0, 0, zCentroOffset] });
 	partesCorpo.push(geoLombada);
 
-	const zNucleoMin = -meiaT + h(0.003);
+	const zNucleoMin = -meiaT + h(0.0058);
 	const zNucleoMax = zFrenteCentro - ESPESSURA_CAPA * 0.5 - h(0.0018);
 	const espNucleo = zNucleoMax - zNucleoMin;
 	const zNucleoCentro = (zNucleoMin + zNucleoMax) * 0.5;
 	const geoNucleoVinco = pintarConstante(
 		criarPlacaChanfrada(
-			criarContornoCapa(xDobradica - h(0.0018), xDobradica + FOLGA_VINCO + h(0.004), -(meiaH - h(0.005)), meiaH - h(0.005), 0),
+			criarContornoRetangular(xDobradica - h(0.0018), xDobradica + FOLGA_VINCO + h(0.004), -(meiaH - h(0.0012)), meiaH - h(0.0012)),
 			espNucleo,
-			h(0.0018),
+			h(0.0012),
 		),
 		corBase(mataEscuro),
 	);
@@ -1246,7 +1224,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 	partesCorpo.push(geoNucleoVinco);
 
 	const geoContraCapa = pintarConstante(
-		criarPlacaChanfrada(criarContornoCapa(xDobradica + FOLGA_VINCO, meiaW, -meiaH, meiaH, 0), ESPESSURA_CAPA, CHANFRO_CAPA),
+		criarPlacaChanfrada(criarContornoRetangular(xDobradica + FOLGA_VINCO, meiaW, -meiaH, meiaH), ESPESSURA_CAPA, CHANFRO_CAPA),
 		corBase(mataEscuro),
 	);
 	transformarGeometria(geoContraCapa, { pos: [0, 0, zTrasCentro + zCentroOffset] });
@@ -1259,7 +1237,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 
 	const espCadernoTras = espMioloTotal * 0.58;
 	const geoMioloTras = pintarConstante(
-		criarPlacaChanfrada(criarContornoCapa(xDobradica + FOLGA_VINCO, xMioloFim, -yMioloMeia, yMioloMeia, 0), espCadernoTras, h(0.0022)),
+		criarPlacaChanfrada(criarContornoRetangular(xDobradica + FOLGA_VINCO, xMioloFim, -yMioloMeia, yMioloMeia), espCadernoTras, h(0.0022)),
 		corBase(pedraClaro),
 	);
 	transformarGeometria(geoMioloTras, {
@@ -1269,7 +1247,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 
 	const espCadernoFrente = espMioloTotal * 0.34;
 	const geoMioloFrente = pintarConstante(
-		criarPlacaChanfrada(criarContornoCapa(0, xMioloFim - (xDobradica + FOLGA_VINCO), -yMioloMeia, yMioloMeia, 0), espCadernoFrente, h(0.0016)),
+		criarPlacaChanfrada(criarContornoRetangular(0, xMioloFim - (xDobradica + FOLGA_VINCO), -yMioloMeia, yMioloMeia), espCadernoFrente, h(0.0016)),
 		corBase(pedraClaro),
 	);
 	transformarGeometria(geoMioloFrente, {
@@ -1284,13 +1262,14 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 
 	if (sabotagem !== 'folha-escondida') {
 		const espFolha = h(0.0046);
-		const margemFolhaX = h(0.0026);
-		const margemFolhaY = h(0.0014);
-		const wFolha = wPainel - margemFolhaX;
-		const hFolhaMeia = meiaH - margemFolhaY;
-		const corteFolha = CORTE_CANTO_BISEL > 0 ? CORTE_CANTO_BISEL * 0.24 : 0;
+		const recuoFolhaX = -h(0.0022);
+		const recuoFolhaTopo = -h(0.0008);
+		const recuoFolhaBase = h(0.0014);
+		const wFolha = wPainel - recuoFolhaX;
+		const yFolhaTopo = meiaH - recuoFolhaTopo;
+		const yFolhaBase = -meiaH + recuoFolhaBase;
 		const geoFolha = pintarConstante(
-			criarPlacaChanfrada(criarContornoCapa(0, wFolha, -hFolhaMeia, hFolhaMeia, corteFolha), espFolha, h(0.0014)),
+			criarPlacaChanfrada(criarContornoRetangular(0, wFolha, yFolhaBase, yFolhaTopo), espFolha, h(0.0014)),
 			corAcento(),
 		);
 		transformarGeometria(geoFolha, {
@@ -1306,7 +1285,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 	const partesCapaFrente: THREE.BufferGeometry[] = [];
 
 	const geoCapaFrente = pintarConstante(
-		criarPlacaChanfrada(criarContornoCapa(0, wPainel, -meiaH, meiaH, CORTE_CANTO_BISEL), ESPESSURA_CAPA, CHANFRO_CAPA),
+		criarPlacaChanfrada(criarContornoRetangular(0, wPainel, -meiaH, meiaH), ESPESSURA_CAPA, CHANFRO_CAPA),
 		corBase(mataMedio),
 	);
 	partesCapaFrente.push(geoCapaFrente);
@@ -1483,7 +1462,6 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 
 	grupo.userData.espessuraFechada = T_FECHADO;
 	grupo.userData.eixoDobra = dobradicaCapa;
-	grupo.userData.corteCantoBisel = CORTE_CANTO_BISEL;
 	grupo.userData.detalheAssinatura = detalhe;
 	return grupo;
 }

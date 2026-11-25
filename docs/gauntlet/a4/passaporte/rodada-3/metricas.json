@@ -1,0 +1,458 @@
+{
+  "rodada": "3",
+  "vereditoGatePeca": "PASS",
+  "passCount": 22,
+  "totalCount": 22,
+  "triangulosCompleta": 6780,
+  "chamadasCompleta": 2,
+  "triangulosSimplificada": 812,
+  "chamadasSimplificada": 2,
+  "triangulosVitrine": 15206,
+  "chamadasVitrine": 25,
+  "lowPolyResumo": {
+    "PASS": 8,
+    "FAIL": 4,
+    "AVISO": 2,
+    "HUMANO": 1
+  },
+  "lowPolyFails": [
+    {
+      "id": "triangulos-e-desenho",
+      "medido": "6780 tris, 2 draw call(s), 0 degenerado(s)"
+    },
+    {
+      "id": "angulos",
+      "medido": "5.5% em 3°–12°; mediana 90.0° (5278 arestas)"
+    },
+    {
+      "id": "variacao-cor-face",
+      "medido": "ΔL≤0.1072, ΔH≤8.92°, 96 ilhas (unitárias: 0.0%, mediana=14)"
+    },
+    {
+      "id": "silhueta-e-detalhe",
+      "medido": "frente Quarto: 7.4% preenchida, 1 comp.; menor detalhe sub-malha=21.94% H, faceta=0.07% H"
+    }
+  ],
+  "cantosIguais": {
+    "ok": true,
+    "maxDesvioPctH": 0,
+    "limitePctH": 0.1,
+    "capa": {
+      "ok": true,
+      "maxDesvioPctH": 0,
+      "porCanto": {
+        "inf-esq": {
+          "verticesUnicos": 2,
+          "recuoQuinaPctH": 0
+        },
+        "inf-dir": {
+          "verticesUnicos": 2,
+          "recuoQuinaPctH": 0
+        },
+        "sup-dir": {
+          "verticesUnicos": 2,
+          "recuoQuinaPctH": 0
+        },
+        "sup-esq": {
+          "verticesUnicos": 2,
+          "recuoQuinaPctH": 0
+        }
+      }
+    },
+    "folha": {
+      "ok": true,
+      "maxDesvioPctH": 0,
+      "porCanto": {
+        "inf-esq": {
+          "verticesUnicos": 2,
+          "recuoQuinaPctH": 0
+        },
+        "inf-dir": {
+          "verticesUnicos": 2,
+          "recuoQuinaPctH": 0
+        },
+        "sup-dir": {
+          "verticesUnicos": 2,
+          "recuoQuinaPctH": 0
+        },
+        "sup-esq": {
+          "verticesUnicos": 2,
+          "recuoQuinaPctH": 0
+        }
+      }
+    },
+    "semCodigoCorteMorto": true
+  },
+  "areaFolhaVisivel": {
+    "ok": true,
+    "a3Aprovado": {
+      "frente": {
+        "px": 13076,
+        "pctLivro": 1.053
+      },
+      "tresQuartos": {
+        "px": 49355,
+        "pctLivro": 4.972
+      },
+      "aproximacao": {
+        "px": 612,
+        "pctLivro": 3.868
+      }
+    },
+    "r2Antes": {
+      "frente": {
+        "px": 5387,
+        "pctLivro": 0.44
+      },
+      "tresQuartos": {
+        "px": 34926,
+        "pctLivro": 3.523
+      },
+      "aproximacao": {
+        "px": 403,
+        "pctLivro": 2.54
+      }
+    },
+    "r3Atual": {
+      "frente": {
+        "px": 13281,
+        "pctLivro": 1.068
+      },
+      "tresQuartos": {
+        "px": 52418,
+        "pctLivro": 5.28
+      },
+      "aproximacao": {
+        "px": 643,
+        "pctLivro": 4.045
+      }
+    }
+  },
+  "contornos": {
+    "ok": true,
+    "piorMediaPctH": 0.251,
+    "piorMaxPctH": 1.112,
+    "limitesPctH": {
+      "media": 0.4,
+      "maxima": 1.2
+    },
+    "itens": [
+      {
+        "nome": "docIcon",
+        "ok": true,
+        "mediaPctH": 0.106,
+        "maxPctH": 0.351,
+        "mParaRMediaPctH": 0.108,
+        "rParaMMediaPctH": 0.103,
+        "pontosContorno": 403
+      },
+      {
+        "nome": "traceFarm",
+        "ok": true,
+        "mediaPctH": 0.082,
+        "maxPctH": 0.351,
+        "mParaRMediaPctH": 0.051,
+        "rParaMMediaPctH": 0.112,
+        "pontosContorno": 337
+      },
+      {
+        "nome": "yellowBar",
+        "ok": true,
+        "mediaPctH": 0.127,
+        "maxPctH": 0.351,
+        "mParaRMediaPctH": 0.25,
+        "rParaMMediaPctH": 0.004,
+        "pontosContorno": 90
+      },
+      {
+        "nome": "Passaporte",
+        "ok": true,
+        "mediaPctH": 0.096,
+        "maxPctH": 0.393,
+        "mParaRMediaPctH": 0.061,
+        "rParaMMediaPctH": 0.131,
+        "pontosContorno": 1180
+      },
+      {
+        "nome": "deOrigem",
+        "ok": true,
+        "mediaPctH": 0.086,
+        "maxPctH": 0.351,
+        "mParaRMediaPctH": 0.067,
+        "rParaMMediaPctH": 0.105,
+        "pontosContorno": 1070
+      },
+      {
+        "nome": "RASTREABILIDADE",
+        "ok": true,
+        "mediaPctH": 0.113,
+        "maxPctH": 0.556,
+        "mParaRMediaPctH": 0.145,
+        "rParaMMediaPctH": 0.081,
+        "pontosContorno": 455
+      },
+      {
+        "nome": "COMPROVADA",
+        "ok": true,
+        "mediaPctH": 0.173,
+        "maxPctH": 0.556,
+        "mParaRMediaPctH": 0.205,
+        "rParaMMediaPctH": 0.141,
+        "pontosContorno": 365
+      },
+      {
+        "nome": "hexagon",
+        "ok": true,
+        "mediaPctH": 0.155,
+        "maxPctH": 0.527,
+        "mParaRMediaPctH": 0.243,
+        "rParaMMediaPctH": 0.067,
+        "pontosContorno": 165
+      },
+      {
+        "nome": "seloBotanico",
+        "ok": true,
+        "mediaPctH": 0.251,
+        "maxPctH": 1.112,
+        "mParaRMediaPctH": 0.132,
+        "rParaMMediaPctH": 0.37,
+        "pontosContorno": 2935
+      }
+    ]
+  },
+  "sabotagens": {
+    "seloRodada1": {
+      "detectada": true,
+      "mediaPctH": 0.862,
+      "maxPctH": 2.595
+    },
+    "tituloDeslocado": {
+      "detectada": true,
+      "piorMaxPctH": 2.988
+    },
+    "folhaEscondida": {
+      "detectada": true,
+      "trisAmarelos": 0
+    },
+    "corteDeVolta": {
+      "detectada": true,
+      "maxDesvioPctH": 2.5456
+    }
+  },
+  "corTextoCreme": {
+    "srgb": [
+      234,
+      226,
+      198
+    ],
+    "L": 0.9118,
+    "ok": true
+  },
+  "corVitrine": {
+    "capa": {
+      "alvoHex": "#27553b",
+      "srgb": [
+        47,
+        84,
+        62
+      ],
+      "deltaE": 0.0108,
+      "ok": true
+    },
+    "lombada": {
+      "alvoHex": "#0b3c2d",
+      "srgb": [
+        28,
+        61,
+        49
+      ],
+      "deltaE": 0.0171,
+      "ok": true
+    },
+    "ok": true
+  },
+  "dprNitidez": {
+    "ok": true,
+    "variacaoTextoDpr1a3Pct": 0.043,
+    "amostras": [
+      {
+        "dpr": 1,
+        "larguraPx": 640,
+        "alturaPx": 640,
+        "pixelsCintilando": 0,
+        "fracTextoClaroPct": 0.782,
+        "fracAmareloPct": 0.145
+      },
+      {
+        "dpr": 2,
+        "larguraPx": 1280,
+        "alturaPx": 1280,
+        "pixelsCintilando": 0,
+        "fracTextoClaroPct": 0.754,
+        "fracAmareloPct": 0.21
+      },
+      {
+        "dpr": 3,
+        "larguraPx": 1920,
+        "alturaPx": 1920,
+        "pixelsCintilando": 0,
+        "fracTextoClaroPct": 0.797,
+        "fracAmareloPct": 0.185
+      }
+    ]
+  },
+  "regressaoVitrine": {
+    "ok": true,
+    "vistas": {
+      "aproximacao-cor": {
+        "cameraFixa": false,
+        "ok": false,
+        "mediaQuadro": 0.00137,
+        "p99Quadro": 0.03914,
+        "mediaCena": 0.00937
+      },
+      "perto-cor": {
+        "cameraFixa": true,
+        "ok": true,
+        "mediaQuadro": 0.0008,
+        "p99Quadro": 0.01356,
+        "mediaCena": 0.00241
+      },
+      "perto-cinza": {
+        "cameraFixa": true,
+        "ok": true,
+        "mediaQuadro": 0.00108,
+        "p99Quadro": 0.0134,
+        "mediaCena": 0.00324
+      },
+      "quarto37-baixa-cor": {
+        "cameraFixa": true,
+        "ok": true,
+        "mediaQuadro": 0.0001,
+        "p99Quadro": 0.00325,
+        "mediaCena": 0.00279
+      },
+      "quarto37-baixa-cinza": {
+        "cameraFixa": true,
+        "ok": true,
+        "mediaQuadro": 0.00019,
+        "p99Quadro": 0.00698,
+        "mediaCena": 0.00523
+      }
+    }
+  },
+  "errosConsole": [],
+  "totalMB": 1.006,
+  "tabela": [
+    {
+      "criterio": "astro check (0 erros)",
+      "ok": true,
+      "medido": "exit 0"
+    },
+    {
+      "criterio": "astro build (0 erros)",
+      "ok": true,
+      "medido": "exit 0"
+    },
+    {
+      "criterio": "Console e página limpos",
+      "ok": true,
+      "medido": "0 erro(s)"
+    },
+    {
+      "criterio": "Dimensões e caixa declaradas (≤ 0,5%)",
+      "ok": true,
+      "medido": "A=34.08%H, L=24.11%H, E=4.50%H"
+    },
+    {
+      "criterio": "Grupo da dobra separado (13°)",
+      "ok": true,
+      "medido": "dobradica-capa @ 13.00°"
+    },
+    {
+      "criterio": "Topologia (0 fendas, 0 não-manifold, 0 invertidas, 0 degenerados)",
+      "ok": true,
+      "medido": "0 bordas, 0 não-manifold, 0 invertidas, 0 deg."
+    },
+    {
+      "criterio": "Código e Regra 1 direto no .ts",
+      "ok": true,
+      "medido": "0 violações"
+    },
+    {
+      "criterio": "Determinismo (2 execuções idênticas)",
+      "ok": true,
+      "medido": "buffers 100% idênticos"
+    },
+    {
+      "criterio": "Orçamento peça (≤ 7.000 completa, ≤ 1.200 simplificada, 2 calls)",
+      "ok": true,
+      "medido": "completa 6780 tris / 2 calls; simplificada 812 tris / 2 calls"
+    },
+    {
+      "criterio": "Orçamento da Vitrine (≤ 20.000 tris, ≤ 25 calls, vão 8% H)",
+      "ok": true,
+      "medido": "15206 tris, 25 calls, vão 8.00%H"
+    },
+    {
+      "criterio": "Contornos assinatura vs capa original (média ≤ 0,4%, máx ≤ 1,2%)",
+      "ok": true,
+      "medido": "pior média 0.251%, pior máx 1.112% (9/9 elementos)"
+    },
+    {
+      "criterio": "Texto claro #FFF4D2 creme vivo (sem acinzentar)",
+      "ok": true,
+      "medido": "rgb(234,226,198), L=0.9118"
+    },
+    {
+      "criterio": "Cantos iguais (4 cantos da capa e folha ≤ 0,1% H, sem corte morto)",
+      "ok": true,
+      "medido": "capa 0%H, folha 0%H, código limpo=true"
+    },
+    {
+      "criterio": "Folha interna #FFE100 presente e visível (≥ A3 em frente, 3/4 e aprox.)",
+      "ok": true,
+      "medido": "28 tris · frente 13281≥13076, 3/4 52418≥49355, aprox 643≥612 px"
+    },
+    {
+      "criterio": "Cor na luz da Vitrine (capa #27553b e lombada #0b3c2d, ΔE ≤ 0,02)",
+      "ok": true,
+      "medido": "capa ΔE=0.0108, lombada ΔE=0.0171"
+    },
+    {
+      "criterio": "Nitidez dpr 1..3 e z-fighting 0",
+      "ok": true,
+      "medido": "cintilação 0/0/0, varTexto 0.043%"
+    },
+    {
+      "criterio": "Regressão Vitrine vs A3 (0 fora da máscara Passaporte+sombra)",
+      "ok": true,
+      "medido": "perto-cor μ=0.0008 (p99=0.01356), quarto37 μ=0.0001"
+    },
+    {
+      "criterio": "Sabotagem 1 (selo da rodada 1 → FAIL no contorno)",
+      "ok": true,
+      "medido": "selo R1: média=0.862%, máx=2.595% (FAIL esperado)"
+    },
+    {
+      "criterio": "Sabotagem 2 (título deslocado 3% → FAIL no contorno)",
+      "ok": true,
+      "medido": "pior máx=2.988% (FAIL esperado)"
+    },
+    {
+      "criterio": "Sabotagem 3 (folha amarela escondida → FAIL)",
+      "ok": true,
+      "medido": "trisAmarelos=0 (FAIL esperado)"
+    },
+    {
+      "criterio": "Sabotagem 4 (corte de volta → FAIL em cantos iguais)",
+      "ok": true,
+      "medido": "desvio=2.5456%H (FAIL esperado)"
+    },
+    {
+      "criterio": "Tamanho da pasta de capturas (≤ 2 MB)",
+      "ok": true,
+      "medido": "1.006 MB (21 arquivos)"
+    }
+  ]
+}
