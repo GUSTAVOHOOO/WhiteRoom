@@ -217,6 +217,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 					cancelarFade = null;
 					pulando = false;
 					concluida = true;
+					removerListenersEntrada();
 					const decorrido = Math.round(performance.now() - inicioMs);
 					const r = resolverPularAtual;
 					resolverPularAtual = null;
@@ -226,29 +227,80 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		});
 	};
 
-	let toqueX = 0;
-	let toqueY = 0;
-	const onPointerDown = (ev: PointerEvent): void => {
-		toqueX = ev.clientX;
-		toqueY = ev.clientY;
+	let suprimirProximoClickAte = 0;
+	let timerLimparClick: number | null = null;
+
+	const limparBloqueioClick = (): void => {
+		suprimirProximoClickAte = 0;
+		if (timerLimparClick !== null) {
+			window.clearTimeout(timerLimparClick);
+			timerLimparClick = null;
+		}
+		window.removeEventListener('click', bloquearClickFantasma, true);
+		window.removeEventListener('pointerdown', liberarBloqueioNoProximoToque, true);
 	};
-	const onPointerUp = (ev: PointerEvent): void => {
-		if (concluida) return;
-		if (Math.hypot(ev.clientX - toqueX, ev.clientY - toqueY) > 18) return;
+
+	const bloquearClickFantasma = (ev: MouseEvent): void => {
+		if (performance.now() <= suprimirProximoClickAte) {
+			ev.preventDefault();
+			ev.stopPropagation();
+			ev.stopImmediatePropagation();
+		}
+		limparBloqueioClick();
+	};
+
+	const liberarBloqueioNoProximoToque = (): void => {
+		limparBloqueioClick();
+	};
+
+	const armarBloqueioClickFantasma = (): void => {
+		suprimirProximoClickAte = performance.now() + 500;
+		window.addEventListener('click', bloquearClickFantasma, true);
+		if (timerLimparClick !== null) {
+			window.clearTimeout(timerLimparClick);
+		}
+		timerLimparClick = window.setTimeout(limparBloqueioClick, 520);
+	};
+
+	const onPointerDown = (ev: PointerEvent): void => {
+		if (concluida || pulando) return;
+		if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+		ev.preventDefault();
+		ev.stopPropagation();
+		armarBloqueioClickFantasma();
 		void pularAnimacao();
 	};
 	const onKeyDown = (ev: KeyboardEvent): void => {
-		if (concluida) return;
-		if (ev.key === 'Escape' || ev.key === 'Enter' || ev.key === ' ') {
+		if (concluida || pulando) return;
+		if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
+		if (ev.key === 'Escape' || ev.key === 'Enter' || ev.key === ' ' || ev.code === 'Space') {
 			ev.preventDefault();
 			void pularAnimacao();
 		}
 	};
 
+	let onVisibilityChangeEntrada: (() => void) | null = null;
+	const onPageShowEntrada = (ev: PageTransitionEvent): void => {
+		if (!ev.persisted || concluida) return;
+		cancelarAnimacao();
+		quartoAtual?.aplicarPoseFinal(true);
+		concluida = true;
+		removerListenersEntrada();
+	};
+
 	const removerListenersEntrada = (): void => {
-		window.removeEventListener('pointerdown', onPointerDown);
-		window.removeEventListener('pointerup', onPointerUp);
+		window.removeEventListener('pointerdown', onPointerDown, true);
 		window.removeEventListener('keydown', onKeyDown);
+		window.removeEventListener('pageshow', onPageShowEntrada);
+		if (onVisibilityChangeEntrada) {
+			document.removeEventListener('visibilitychange', onVisibilityChangeEntrada);
+			onVisibilityChangeEntrada = null;
+		}
+		if (suprimirProximoClickAte > performance.now()) {
+			window.addEventListener('pointerdown', liberarBloqueioNoProximoToque, true);
+		} else {
+			limparBloqueioClick();
+		}
 	};
 
 	if (tempoUrl !== null) {
@@ -281,19 +333,19 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	} else {
 		// Entrada completa do Quarto (0 → 1,5 s) logo após a montagem da splash
 		quartoAtual.aplicarEntrada(0, true);
-		window.addEventListener('pointerdown', onPointerDown, { passive: true });
-		window.addEventListener('pointerup', onPointerUp, { passive: true });
+		window.addEventListener('pointerdown', onPointerDown, true);
 		window.addEventListener('keydown', onKeyDown);
+		window.addEventListener('pageshow', onPageShowEntrada);
 
 		let tempoAcumuladoS = 0;
 		let ultimoTickMs = performance.now();
 
 		const tickEntrada = (agora: number): void => {
-			if (pulando || concluida || !quartoAtual) {
+			if (pulando || concluida || !quartoAtual || document.hidden) {
 				rafEntrada = 0;
 				return;
 			}
-			const dtS = document.hidden ? 0 : Math.min(0.05, Math.max(0, (agora - ultimoTickMs) / 1000));
+			const dtS = Math.min(0.05, Math.max(0, (agora - ultimoTickMs) / 1000));
 			ultimoTickMs = agora;
 			tempoAcumuladoS = Math.min(PARAMETROS_QUARTO.duracaoEntradaS, tempoAcumuladoS + dtS);
 
@@ -317,7 +369,23 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 			}
 		};
 
-		rafEntrada = window.requestAnimationFrame(tickEntrada);
+		onVisibilityChangeEntrada = (): void => {
+			if (pulando || concluida || !quartoAtual) return;
+			if (document.hidden) {
+				if (rafEntrada !== 0) {
+					window.cancelAnimationFrame(rafEntrada);
+					rafEntrada = 0;
+				}
+			} else if (rafEntrada === 0) {
+				ultimoTickMs = performance.now();
+				rafEntrada = window.requestAnimationFrame(tickEntrada);
+			}
+		};
+		document.addEventListener('visibilitychange', onVisibilityChangeEntrada);
+
+		if (!document.hidden) {
+			rafEntrada = window.requestAnimationFrame(tickEntrada);
+		}
 	}
 
 	if (deveCarregarTelemetria()) {

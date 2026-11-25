@@ -841,6 +841,22 @@ export function criarAnimacaoControlavel(
 		typeof ResizeObserver !== 'undefined' ? new ResizeObserver(agendarResize) : null;
 	resizeObserver?.observe(container);
 
+	// Aba oculta no meio da montagem: pausa e retoma exatamente do ponto onde parou, sem salto
+	let pausadaPorVisibilidade = false;
+	const onVisibilityChange = (): void => {
+		if (destruida) return;
+		if (document.hidden) {
+			if (timeline.isActive() && !timeline.paused()) {
+				pausadaPorVisibilidade = true;
+				timeline.pause();
+			}
+		} else if (pausadaPorVisibilidade) {
+			pausadaPorVisibilidade = false;
+			timeline.resume();
+		}
+	};
+	document.addEventListener('visibilitychange', onVisibilityChange);
+
 	// Aquece o pipeline WebGL (compila shaders de todas as peças + shadow map em uma única
 	// passagem) enquanto o canvas ainda está oculto (`opacity: 0`), evitando travadas no 1º impacto.
 	const aquecerShaders = (): void => {
@@ -1175,6 +1191,7 @@ export function criarAnimacaoControlavel(
 		destruir(): void {
 			if (destruida) return;
 			destruida = true;
+			document.removeEventListener('visibilitychange', onVisibilityChange);
 			window.cancelAnimationFrame(resizeRaf);
 			resizeObserver?.disconnect();
 			tlPular?.kill();

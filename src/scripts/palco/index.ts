@@ -1,4 +1,5 @@
 export {
+	ErroSemWebGL,
 	obterCanvasPalco,
 	obterPalco,
 	POLITICA_DPR_PADRAO,

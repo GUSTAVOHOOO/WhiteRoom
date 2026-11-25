@@ -15,6 +15,13 @@ export const POLITICA_DPR_SPLASH: PoliticaDpr = (largura, altura, dprDispositivo
 	return Math.min(Math.max(1, dprDispositivo || 1), teto);
 };
 
+export class ErroSemWebGL extends Error {
+	constructor(mensagem = 'Contexto WebGL2 indisponível neste dispositivo.') {
+		super(mensagem);
+		this.name = 'ErroSemWebGL';
+	}
+}
+
 const instanciasPorCanvas = new WeakMap<HTMLCanvasElement, Palco>();
 
 function configurarRendererPadrao(renderer: THREE.WebGLRenderer): void {
@@ -28,8 +35,24 @@ function configurarRendererPadrao(renderer: THREE.WebGLRenderer): void {
 }
 
 function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
+	const attrs: WebGLContextAttributes = {
+		alpha: true,
+		depth: true,
+		stencil: true,
+		antialias: true,
+		premultipliedAlpha: true,
+		preserveDrawingBuffer: false,
+		powerPreference: 'high-performance',
+		failIfMajorPerformanceCaveat: false,
+	};
+	const gl = canvas.getContext('webgl2', attrs);
+	if (!gl) {
+		throw new ErroSemWebGL();
+	}
+
 	const renderer = new THREE.WebGLRenderer({
 		canvas,
+		context: gl,
 		antialias: true,
 		alpha: true,
 		stencil: true,

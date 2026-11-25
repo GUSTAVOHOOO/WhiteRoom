@@ -1,11 +1,6 @@
 import gsap from 'gsap';
 import { criarBarraCarregamento, type BarraCarregamento, type MetricasBarra } from './barra';
 import type { AlvoHeader, AnimacaoSplash, CriarAnimacao } from './contrato';
-import {
-	LOGO_CONTORNO_COMPLETO_PX,
-	LOGO_HEADER_METRICAS,
-	LOGO_VIEWBOX_COMPLETO,
-} from './logo';
 
 export type FaseSplash =
 	| 'carregando'
@@ -24,7 +19,7 @@ export interface EstadoTelemetriaSplash {
 	tempoAnimacaoInicioMs: number | null;
 	tempoTotalMs: number | null;
 	usouFallback: boolean;
-	motivoFallback: 'erro' | 'timeout-10s' | 'rede-3s' | null;
+	motivoFallback: 'erro' | 'sem-webgl' | 'timeout-10s' | 'rede-3s' | null;
 }
 
 declare global {
@@ -39,11 +34,8 @@ const TIMEOUT_CARREGAMENTO_MS = 10000;
 const ATRASO_LENTO_MS = 3000;
 const REDE_SEGURANCA_ANIMACAO_MS = 3000;
 const TETO_ABSOLUTO_MS = 8000;
-const ESPERA_REDUZIDA_MS = 600;
-const FADE_REDUZIDA_S = 0.3;
-const VOO_FALLBACK_S = 0.5;
-const VOO_PULAR_S = 0.3;
-const FADE_PULAR_BARRA_S = 0.25;
+const FADE_FALLBACK_HTML_S = 0.26;
+const TIMEOUT_PULAR_CARREGAMENTO_MS = 2500;
 
 interface FlagsTeste {
 	lento: boolean;
@@ -67,10 +59,34 @@ function lerFlagsTeste(): FlagsTeste {
 	};
 }
 
-function aguardar(ms: number): Promise<void> {
-	return new Promise((resolve) => {
-		window.setTimeout(resolve, ms);
+interface ControleEspera {
+	promessa: Promise<void>;
+	cancelar: () => void;
+}
+
+function aguardarCancelavel(ms: number): ControleEspera {
+	let timer: number | null = null;
+	let resolver: (() => void) | null = null;
+	const promessa = new Promise<void>((resolve) => {
+		resolver = resolve;
+		timer = window.setTimeout(() => {
+			timer = null;
+			resolver = null;
+			resolve();
+		}, ms);
 	});
+	const cancelar = (): void => {
+		if (timer !== null) {
+			window.clearTimeout(timer);
+			timer = null;
+		}
+		if (resolver) {
+			const r = resolver;
+			resolver = null;
+			r();
+		}
+	};
+	return { promessa, cancelar };
 }
 
 function aguardarProximoQuadro(): Promise<void> {
@@ -139,12 +155,17 @@ async function aguardarImagensPrimeiraDobra(overlayEl: HTMLElement): Promise<voi
 	);
 }
 
-async function importarModulo3D(flags: FlagsTeste): Promise<CriarAnimacao> {
+async function importarModulo3D(
+	flags: FlagsTeste,
+	registrarCancelavel: (cancelar: () => void) => void,
+): Promise<CriarAnimacao> {
 	if (flags.falha) {
 		throw new Error('Falha simulada do 3D (?splash=falha)');
 	}
 	if (flags.lento) {
-		await aguardar(ATRASO_LENTO_MS);
+		const espera = aguardarCancelavel(ATRASO_LENTO_MS);
+		registrarCancelavel(espera.cancelar);
+		await espera.promessa;
 	}
 
 	const modulo = await import('./animacao');
@@ -227,16 +248,16 @@ export function iniciarSplash(): void {
 	let animacao3D: AnimacaoSplash | null = null;
 
 	let timerTimeoutCarregamento: number | null = null;
-	let timerReduzida: number | null = null;
 	let timerRedeAnimacao: number | null = null;
 	let timerTeto: number | null = null;
+	let redeInicioMs = 0;
+	let redeRestanteMs = 0;
+	let tetoInicioMs = 0;
+	let tetoRestanteMs = 0;
+	let modoRedeAtivo: '3d' | 'fallback' | null = null;
 
-	let tweenFallbackLogo: gsap.core.Tween | null = null;
-	let tweenFallbackFundo: gsap.core.Tween | null = null;
-	let tweenFallbackConstrucao: gsap.core.Tween | null = null;
-	let tweenFallbackContorno: gsap.core.Tween | null = null;
-	let tweenReduzida: gsap.core.Tween | null = null;
-	let tweenPularBarra: gsap.core.Tween | null = null;
+	let tweenFallbackHtml: gsap.core.Tween | null = null;
+	let cancelarEsperaLento: (() => void) | null = null;
 
 	let suprimirProximoClickAte = 0;
 	let timerLimparClick: number | null = null;
@@ -245,7 +266,7 @@ export function iniciarSplash(): void {
 	let tempo3dProntoMs: number | null = null;
 	let tempoAnimacaoInicioMs: number | null = null;
 	let usouFallback = false;
-	let motivoFallback: 'erro' | 'timeout-10s' | 'rede-3s' | null = null;
+	let motivoFallback: 'erro' | 'sem-webgl' | 'timeout-10s' | 'rede-3s' | null = null;
 
 	const publicarEstado = (fase?: FaseSplash): void => {
 		if (fase) faseAtual = fase;
@@ -310,10 +331,6 @@ export function iniciarSplash(): void {
 	};
 
 	const limparTimersAnimacao = (): void => {
-		if (timerReduzida !== null) {
-			window.clearTimeout(timerReduzida);
-			timerReduzida = null;
-		}
 		if (timerRedeAnimacao !== null) {
 			window.clearTimeout(timerRedeAnimacao);
 			timerRedeAnimacao = null;
@@ -322,6 +339,9 @@ export function iniciarSplash(): void {
 			window.clearTimeout(timerTeto);
 			timerTeto = null;
 		}
+		redeRestanteMs = 0;
+		tetoRestanteMs = 0;
+		modoRedeAtivo = null;
 	};
 
 	type ModuloQuarto = typeof import('../quarto/modo-quarto');
@@ -340,31 +360,42 @@ export function iniciarSplash(): void {
 		}
 	};
 
+	const classificarMotivoErro = (err: unknown): 'sem-webgl' | 'erro' => {
+		if (err instanceof Error && (err.name === 'ErroSemWebGL' || /webgl/i.test(err.message))) {
+			return 'sem-webgl';
+		}
+		return 'erro';
+	};
+
 	const entregarParaQuarto = (opcoesQuarto: {
 		reduzido?: boolean;
 		pularImediato?: boolean;
 	}): void => {
 		if (finalizada) return;
+		if (flags.falha) {
+			executarFallbackHtml('erro');
+			return;
+		}
 		finalizada = true;
 
+		cancelarEsperaLento?.();
+		cancelarEsperaLento = null;
 		limparTimersCarregamento();
 		limparTimersAnimacao();
 		barra.destruir();
-
-		tweenFallbackLogo?.kill();
-		tweenFallbackFundo?.kill();
-		tweenFallbackConstrucao?.kill();
-		tweenFallbackContorno?.kill();
-		tweenReduzida?.kill();
-		tweenPularBarra?.kill();
+		tweenFallbackHtml?.kill();
 
 		window.removeEventListener('pointerdown', onPointerDown);
 		window.removeEventListener('keydown', onKeyDown);
-		window.removeEventListener('resize', onResize);
-		window.removeEventListener('orientationchange', onResize);
-		window.visualViewport?.removeEventListener('resize', onResize);
+		window.removeEventListener('pageshow', onPageShowSplash);
+		document.removeEventListener('visibilitychange', onVisibilityChangeSplash);
 		overlayEl.removeEventListener('touchmove', onTouchMove);
-		limparBloqueioClick();
+
+		if (suprimirProximoClickAte > performance.now()) {
+			window.addEventListener('pointerdown', liberarBloqueioNoProximoToque, true);
+		} else {
+			limparBloqueioClick();
+		}
 
 		const transferencia = animacao3D?.transferirPecas?.() as
 			| (Parameters<ModuloQuarto['iniciarModoQuarto']>[0]['pecasReaproveitadas'] & {
@@ -383,40 +414,58 @@ export function iniciarSplash(): void {
 		const preaquecido = quartoPreaquecido;
 		quartoPreaquecido = null;
 
-		publicarEstado('finalizada');
-
 		const promessa = pModuloQuarto ?? import('../quarto/modo-quarto');
-		void promessa.then(({ iniciarModoQuarto }) => {
-			iniciarModoQuarto({
-				modo: 'entrada',
-				pecasReaproveitadas: transferencia,
-				linhasHlrReaproveitadas: transferencia?.linhasHlr,
-				quartoPreaquecido: transferencia ? preaquecido : null,
-				svgLinhas: linhasEl,
-				overlayEl,
-				reduzido: opcoesQuarto.reduzido,
-				pularImediato: opcoesQuarto.pularImediato,
+		const promessaComLimite = opcoesQuarto.pularImediato
+			? Promise.race([
+					promessa,
+					new Promise<never>((_res, rej) => {
+						window.setTimeout(() => rej(new Error('Timeout ao pular carregamento do Quarto')), TIMEOUT_PULAR_CARREGAMENTO_MS);
+					}),
+				])
+			: promessa;
+
+		void promessaComLimite
+			.then(({ iniciarModoQuarto }) => {
+				try {
+					iniciarModoQuarto({
+						modo: 'entrada',
+						pecasReaproveitadas: transferencia,
+						linhasHlrReaproveitadas: transferencia?.linhasHlr,
+						quartoPreaquecido: transferencia ? preaquecido : null,
+						svgLinhas: linhasEl,
+						overlayEl,
+						reduzido: opcoesQuarto.reduzido,
+						pularImediato: opcoesQuarto.pularImediato,
+					});
+					if (!transferencia && preaquecido) {
+						preaquecido.destruir();
+					}
+					publicarEstado('finalizada');
+				} catch (err) {
+					preaquecido?.destruir();
+					finalizada = false;
+					executarFallbackHtml(classificarMotivoErro(err));
+				}
+			})
+			.catch((err) => {
+				preaquecido?.destruir();
+				finalizada = false;
+				executarFallbackHtml(classificarMotivoErro(err));
 			});
-			if (!transferencia && preaquecido) {
-				preaquecido.destruir();
-			}
-		});
 	};
 
 	const finalizar = (): void => {
 		if (finalizada) return;
 		finalizada = true;
 
+		cancelarEsperaLento?.();
+		cancelarEsperaLento = null;
 		limparTimersCarregamento();
 		limparTimersAnimacao();
 		barra.destruir();
 
-		tweenFallbackLogo?.kill();
-		tweenFallbackFundo?.kill();
-		tweenFallbackConstrucao?.kill();
-		tweenFallbackContorno?.kill();
-		tweenReduzida?.kill();
-		tweenPularBarra?.kill();
+		tweenFallbackHtml?.kill();
+		tweenFallbackHtml = null;
 
 		const alvosKill: Element[] = [overlayEl, fundoEl, logoEl, canvasEl];
 		if (linhasEl) alvosKill.push(linhasEl);
@@ -425,9 +474,8 @@ export function iniciarSplash(): void {
 
 		window.removeEventListener('pointerdown', onPointerDown);
 		window.removeEventListener('keydown', onKeyDown);
-		window.removeEventListener('resize', onResize);
-		window.removeEventListener('orientationchange', onResize);
-		window.visualViewport?.removeEventListener('resize', onResize);
+		window.removeEventListener('pageshow', onPageShowSplash);
+		document.removeEventListener('visibilitychange', onVisibilityChangeSplash);
 		overlayEl.removeEventListener('touchmove', onTouchMove);
 
 		if (suprimirProximoClickAte > performance.now()) {
@@ -455,188 +503,88 @@ export function iniciarSplash(): void {
 	};
 
 	// Rede de segurança de 3 s + teto absoluto de 8 s: contam a partir do INÍCIO da animação
-	const armarRedesSegurancaAnimacao = (modo: '3d' | 'fallback' | 'reduzida'): void => {
-		limparTimersAnimacao();
+	// e pausam automaticamente enquanto a aba estiver oculta.
+	const agendarTimersSeguranca = (): void => {
+		if (finalizada || !modoRedeAtivo || document.hidden) return;
+		const modo = modoRedeAtivo;
 
-		timerTeto = window.setTimeout(() => {
-			timerTeto = null;
-			finalizar();
-		}, TETO_ABSOLUTO_MS);
+		if (tetoRestanteMs > 0 && timerTeto === null) {
+			tetoInicioMs = performance.now();
+			timerTeto = window.setTimeout(() => {
+				timerTeto = null;
+				tetoRestanteMs = 0;
+				finalizar();
+			}, tetoRestanteMs);
+		}
 
-		timerRedeAnimacao = window.setTimeout(() => {
-			timerRedeAnimacao = null;
-			if (finalizada) return;
+		if (redeRestanteMs > 0 && timerRedeAnimacao === null) {
+			redeInicioMs = performance.now();
+			timerRedeAnimacao = window.setTimeout(() => {
+				timerRedeAnimacao = null;
+				redeRestanteMs = 0;
+				if (finalizada) return;
 
-			if (modo === '3d') {
-				// Se em 3 s após o início da animação 3D nem as linhas nem o SVG final renderizaram,
-				// a animação travou na partida -> aciona fallback para nunca prender a tela.
-				const dConst =
-					linhasEl?.querySelector('[data-hlr-camada="construcao"]')?.getAttribute('d') ?? '';
-				const dCont =
-					linhasEl?.querySelector('[data-hlr-camada="contorno"]')?.getAttribute('d') ?? '';
-				const svgFinalVisivel = Boolean(
-					svgFinalEl && window.getComputedStyle(svgFinalEl).display !== 'none',
-				);
-				if (dConst.length === 0 && dCont.length === 0 && !svgFinalVisivel) {
-					motivoFallback = 'rede-3s';
-					if (animacao3D) {
-						try {
-							animacao3D.destruir();
-						} catch {
-							// ignora erro ao encerrar instância travada
-						}
-						animacao3D = null;
+				if (modo === '3d') {
+					const dConst =
+						linhasEl?.querySelector('[data-hlr-camada="construcao"]')?.getAttribute('d') ?? '';
+					const dCont =
+						linhasEl?.querySelector('[data-hlr-camada="contorno"]')?.getAttribute('d') ?? '';
+					if (dConst.length === 0 && dCont.length === 0) {
+						executarFallbackHtml('rede-3s');
 					}
-					executarFallback(VOO_FALLBACK_S);
+					return;
 				}
-				return;
-			}
 
-			// Fallback (0,5 s) ou reduzida (0,9 s) que não concluiu em 3 s: encerra com segurança
-			finalizar();
-		}, REDE_SEGURANCA_ANIMACAO_MS);
+				finalizar();
+			}, redeRestanteMs);
+		}
 	};
 
-	const calcularDeltaFlip = (): {
-		dx: number;
-		dy: number;
-		scale: number;
-		originX: string;
-		originY: string;
-	} => {
-		const destino = obterAlvo().rect;
-		const origemLargura = logoEl.offsetWidth;
-		const origemAltura = logoEl.offsetHeight;
-		const lado = Math.min(origemLargura, origemAltura);
-		const originFracX = LOGO_HEADER_METRICAS.cx / LOGO_VIEWBOX_COMPLETO;
-		const originFracY = LOGO_HEADER_METRICAS.cy / LOGO_VIEWBOX_COMPLETO;
-		const origemCx =
-			(overlayEl.clientWidth || window.innerWidth) / 2 + (originFracX - 0.5) * lado;
-		const origemCy =
-			(overlayEl.clientHeight || window.innerHeight) / 2 + (originFracY - 0.5) * lado;
-		const destinoCx = destino.left + destino.width / 2;
-		const destinoCy = destino.top + destino.height / 2;
-		const alvoLado = Math.min(destino.width, destino.height);
-
-		const scale =
-			lado > 0 ? (alvoLado * LOGO_VIEWBOX_COMPLETO) / (lado * LOGO_HEADER_METRICAS.lado) : 1;
-
-		return {
-			dx: destinoCx - origemCx,
-			dy: destinoCy - origemCy,
-			scale,
-			originX: `${(originFracX * 100).toFixed(4)}%`,
-			originY: `${(originFracY * 100).toFixed(4)}%`,
-		};
+	const armarRedesSegurancaAnimacao = (modo: '3d' | 'fallback'): void => {
+		limparTimersAnimacao();
+		modoRedeAtivo = modo;
+		redeRestanteMs = REDE_SEGURANCA_ANIMACAO_MS;
+		tetoRestanteMs = TETO_ABSOLUTO_MS;
+		agendarTimersSeguranca();
 	};
 
-	const executarFallback = (duracaoSeg: number, preservarTransform = false): void => {
-		if (finalizada) return;
-		const iniciandoFallback = !emFallback;
+	const executarFallbackHtml = (
+		motivo: 'erro' | 'sem-webgl' | 'timeout-10s' | 'rede-3s',
+	): void => {
+		if (finalizada || emFallback) return;
 		emFallback = true;
 		usouFallback = true;
+		motivoFallback = motivo;
+		desistiuCarregamento = true;
+		cancelarEsperaLento?.();
+		cancelarEsperaLento = null;
 		limparTimersCarregamento();
 		barra.ocultarImediatamente();
 
-		if (iniciandoFallback) {
-			tempoAnimacaoInicioMs = Number((performance.now() - tInicioReferenciaMs).toFixed(1));
-			armarRedesSegurancaAnimacao('fallback');
-			publicarEstado('fallback');
+		descartarQuartoPreaquecido();
+		if (animacao3D) {
+			try {
+				animacao3D.destruir();
+			} catch {
+				// ignora erro ao liberar cena 3D em fallback
+			}
+			animacao3D = null;
 		}
 
-		logoEl.style.visibility = 'visible';
+		tempoAnimacaoInicioMs = Number((performance.now() - tInicioReferenciaMs).toFixed(1));
+		armarRedesSegurancaAnimacao('fallback');
+		publicarEstado('fallback');
+
+		// Restaura a página HTML visível e rolável, com a logo pronta no header
+		root.classList.remove('quarto-ativo', 'quarto-entrada');
 		canvasEl.style.opacity = '0';
+		canvasEl.style.visibility = 'hidden';
 		if (linhasEl) {
 			linhasEl.style.display = 'none';
 		}
 		if (svgFinalEl) {
 			svgFinalEl.style.display = 'none';
 		}
-
-		tweenFallbackLogo?.kill();
-		tweenFallbackFundo?.kill();
-		tweenFallbackConstrucao?.kill();
-		tweenFallbackContorno?.kill();
-
-		const { dx, dy, scale, originX, originY } = calcularDeltaFlip();
-		logoEl.style.transformOrigin = `${originX} ${originY}`;
-
-		if (!preservarTransform) {
-			gsap.set(logoEl, { x: 0, y: 0, scale: 1 });
-		}
-
-		const pathConstrucao = logoEl.querySelector<SVGPathElement>('[data-logo-camada="construcao"]');
-		const pathContorno = logoEl.querySelector<SVGPathElement>('[data-logo-camada="contorno"]');
-
-		if (pathConstrucao) {
-			tweenFallbackConstrucao = gsap.to(pathConstrucao, {
-				opacity: 0,
-				duration: Math.min(duracaoSeg * 0.6, 0.3),
-				ease: 'power2.inOut',
-			});
-		}
-		if (pathContorno) {
-			const estadoContorno = {
-				largura:
-					Number(pathContorno.getAttribute('stroke-width')) || LOGO_CONTORNO_COMPLETO_PX,
-			};
-			tweenFallbackContorno = gsap.to(estadoContorno, {
-				largura: LOGO_HEADER_METRICAS.contornoPx,
-				duration: duracaoSeg,
-				ease: 'power2.inOut',
-				onUpdate: () => {
-					pathContorno.setAttribute('stroke-width', estadoContorno.largura.toFixed(2));
-				},
-			});
-		}
-
-		tweenFallbackFundo = gsap.to(fundoEl, {
-			opacity: 0,
-			duration: duracaoSeg,
-			ease: 'power2.inOut',
-		});
-
-		tweenFallbackLogo = gsap.to(logoEl, {
-			x: dx,
-			y: dy,
-			scale,
-			duration: duracaoSeg,
-			ease: 'power3.inOut',
-			onComplete: finalizar,
-		});
-	};
-
-	const executarFadeReduzida = (): void => {
-		if (finalizada) return;
-		if (timerReduzida !== null) {
-			window.clearTimeout(timerReduzida);
-			timerReduzida = null;
-		}
-
-		// Mostra a logo do header por trás antes do fade para não piscar
-		alvoEl.style.visibility = 'visible';
-		overlayEl.style.zIndex = '9999';
-
-		tweenReduzida?.kill();
-		tweenReduzida = gsap.to(overlayEl, {
-			opacity: 0,
-			duration: FADE_REDUZIDA_S,
-			ease: 'power2.out',
-			onComplete: () => {
-				alvoEl.style.removeProperty('visibility');
-				finalizar();
-			},
-		});
-	};
-
-	const executarPularDuranteCarregamento = (): void => {
-		if (finalizada) return;
-		desistiuCarregamento = true;
-		limparTimersCarregamento();
-		barra.pausar();
-		publicarEstado('pulando');
-
-		// Mostra a logo do header por trás antes do fade; nunca exibe a logo SVG de reserva no carregamento normal
 		alvoEl.style.visibility = 'visible';
 
 		if (reduzida) {
@@ -644,15 +592,14 @@ export function iniciarSplash(): void {
 			return;
 		}
 
-		armarRedesSegurancaAnimacao('fallback');
 		overlayEl.style.zIndex = '9999';
-		tweenPularBarra?.kill();
-		tweenPularBarra = gsap.to(overlayEl, {
+		tweenFallbackHtml?.kill();
+		tweenFallbackHtml = gsap.to(overlayEl, {
 			opacity: 0,
-			duration: FADE_PULAR_BARRA_S,
+			duration: FADE_FALLBACK_HTML_S,
 			ease: 'power2.out',
 			onComplete: () => {
-				tweenPularBarra = null;
+				tweenFallbackHtml = null;
 				finalizar();
 			},
 		});
@@ -661,49 +608,17 @@ export function iniciarSplash(): void {
 	const pular = (): void => {
 		if (finalizada || pulando) return;
 		pulando = true;
-
-		if (quartoEntrada) {
-			desistiuCarregamento = true;
-			entregarParaQuarto({ pularImediato: true });
-			return;
-		}
-
-		if (faseAtual === 'carregando') {
-			executarPularDuranteCarregamento();
-			return;
-		}
-
-		if (reduzida) {
-			publicarEstado('pulando');
-			executarFadeReduzida();
-			return;
-		}
-
-		if (animacao3D) {
-			publicarEstado('pulando');
-			const instancia = animacao3D;
-			// O fade do fundo acontece durante o voo do SVG dentro de `instancia.pular()`
-			void instancia.pular().finally(finalizar);
-			return;
-		}
+		desistiuCarregamento = true;
+		cancelarEsperaLento?.();
+		cancelarEsperaLento = null;
 
 		if (emFallback) {
-			publicarEstado('pulando');
-			// Adianta o voo em andamento para terminar em ~300 ms
-			const restanteLogo = tweenFallbackLogo
-				? tweenFallbackLogo.duration() * (1 - tweenFallbackLogo.progress())
-				: VOO_PULAR_S;
-			if (restanteLogo > VOO_PULAR_S) {
-				const escalaTempo = restanteLogo / VOO_PULAR_S;
-				tweenFallbackLogo?.timeScale(escalaTempo);
-				tweenFallbackFundo?.timeScale(escalaTempo);
-				tweenFallbackConstrucao?.timeScale(escalaTempo);
-				tweenFallbackContorno?.timeScale(escalaTempo);
-			}
+			finalizar();
 			return;
 		}
 
-		executarPularDuranteCarregamento();
+		publicarEstado('pulando');
+		entregarParaQuarto({ pularImediato: true });
 	};
 
 	const onTouchMove = (event: TouchEvent): void => {
@@ -731,54 +646,51 @@ export function iniciarSplash(): void {
 		}
 	};
 
-	const onResize = (): void => {
-		if (finalizada) return;
-		if (emFallback && tweenFallbackLogo && tweenFallbackLogo.isActive()) {
-			const progresso = tweenFallbackLogo.progress();
-			const restante = Math.max(0.05, tweenFallbackLogo.duration() * (1 - progresso));
-			executarFallback(restante, true);
+	const onVisibilityChangeSplash = (): void => {
+		if (finalizada || !modoRedeAtivo) return;
+		if (document.hidden) {
+			if (timerRedeAnimacao !== null) {
+				window.clearTimeout(timerRedeAnimacao);
+				timerRedeAnimacao = null;
+				redeRestanteMs = Math.max(0, redeRestanteMs - (performance.now() - redeInicioMs));
+			}
+			if (timerTeto !== null) {
+				window.clearTimeout(timerTeto);
+				timerTeto = null;
+				tetoRestanteMs = Math.max(0, tetoRestanteMs - (performance.now() - tetoInicioMs));
+			}
+		} else {
+			agendarTimersSeguranca();
 		}
+	};
+
+	const onPageShowSplash = (event: PageTransitionEvent): void => {
+		if (!event.persisted || finalizada) return;
+		finalizar();
 	};
 
 	window.addEventListener('pointerdown', onPointerDown);
 	window.addEventListener('keydown', onKeyDown);
-	window.addEventListener('resize', onResize);
-	window.addEventListener('orientationchange', onResize);
-	window.visualViewport?.addEventListener('resize', onResize);
+	window.addEventListener('pageshow', onPageShowSplash);
+	document.addEventListener('visibilitychange', onVisibilityChangeSplash);
 	overlayEl.addEventListener('touchmove', onTouchMove, { passive: false });
 
 	publicarEstado('carregando');
 	barra.iniciar(tInicioReferenciaMs);
 
-	// Modo movimento reduzido: aguarda etapas reais (fontes + imagens primeira dobra),
-	// mostra a barra sem animações decorativas se demorar, depois segue o modo reduzido (~600 ms + fade).
+	// Modo movimento reduzido: sem viagem; carrega o Quarto e revela já montado em 0,26 s
+	// (ou esmaece para o HTML se WebGL falhar ou passar de 10 s).
 	if (reduzida) {
-		const iniciarFaseReduzida = (): void => {
-			if (finalizada || pulando) return;
-			if (quartoEntrada) {
-				entregarParaQuarto({ reduzido: true });
-				return;
-			}
-			limparTimersCarregamento();
-			barra.ocultarImediatamente();
-			root.classList.add('splash-reduzida-pronta');
-			logoEl.style.visibility = 'visible';
-			tempoAnimacaoInicioMs = Number((performance.now() - tInicioReferenciaMs).toFixed(1));
-			publicarEstado('reduzida');
-			armarRedesSegurancaAnimacao('reduzida');
-
-			timerReduzida = window.setTimeout(() => {
-				timerReduzida = null;
-				executarFadeReduzida();
-			}, ESPERA_REDUZIDA_MS);
-		};
-
 		timerTimeoutCarregamento = window.setTimeout(() => {
 			timerTimeoutCarregamento = null;
 			if (finalizada || pulando || faseAtual !== 'carregando') return;
-			desistiuCarregamento = true;
-			iniciarFaseReduzida();
+			executarFallbackHtml('timeout-10s');
 		}, TIMEOUT_CARREGAMENTO_MS);
+
+		if (flags.falha) {
+			executarFallbackHtml('erro');
+			return;
+		}
 
 		let marcoReduzida = 0;
 		const avancarReduzida = (peso: number): void => {
@@ -786,36 +698,42 @@ export function iniciarSplash(): void {
 			barra.atualizarProgresso(marcoReduzida, marcoReduzida);
 		};
 
-		const pFontes = aguardarFontes().then(() => avancarReduzida(50));
+		const pFontes = aguardarFontes().then(() => avancarReduzida(20));
 		const pImagens = aguardarImagensPrimeiraDobra(overlayEl)
-			.then(() => (flags.lento ? aguardar(ATRASO_LENTO_MS) : undefined))
-			.then(() => avancarReduzida(50));
+			.then(() => {
+				if (!flags.lento) return undefined;
+				const espera = aguardarCancelavel(ATRASO_LENTO_MS);
+				cancelarEsperaLento = espera.cancelar;
+				return espera.promessa;
+			})
+			.then(() => avancarReduzida(20));
+		pModuloQuarto = import('../quarto/modo-quarto').then((mod) => {
+			avancarReduzida(60);
+			return mod;
+		});
 
-		void Promise.all([pFontes, pImagens])
+		void Promise.all([pFontes, pImagens, pModuloQuarto])
 			.then(async () => {
 				if (finalizada || pulando || desistiuCarregamento) return;
 				limparTimersCarregamento();
 				tempoCarregamentoMs = Number((performance.now() - tInicioReferenciaMs).toFixed(1));
 				await barra.concluir();
 				if (finalizada || pulando || desistiuCarregamento) return;
-				iniciarFaseReduzida();
+				entregarParaQuarto({ reduzido: true });
 			})
-			.catch(() => {
+			.catch((err) => {
 				if (finalizada || pulando || desistiuCarregamento) return;
-				desistiuCarregamento = true;
-				iniciarFaseReduzida();
+				executarFallbackHtml(classificarMotivoErro(err));
 			});
 		return;
 	}
 
-	// Modo normal: carrega etapas reais (fontes, imagens primeira dobra, módulo 3D, cena + shaders)
-	// com limite de carregamento de 10 s; sem fallback de 800 ms no caminho normal.
+	// Modo normal: carrega etapas reais (fontes, imagens primeira dobra, módulo 3D, Quarto, cena + shaders + aquecimento)
+	// com limite de carregamento de 10 s.
 	timerTimeoutCarregamento = window.setTimeout(() => {
 		timerTimeoutCarregamento = null;
 		if (finalizada || pulando || animacao3D || faseAtual !== 'carregando') return;
-		desistiuCarregamento = true;
-		motivoFallback = 'timeout-10s';
-		executarFallback(VOO_FALLBACK_S);
+		executarFallbackHtml('timeout-10s');
 	}, TIMEOUT_CARREGAMENTO_MS);
 
 	let marcoReal = 0;
@@ -832,7 +750,9 @@ export function iniciarSplash(): void {
 
 	const pFontes = aguardarFontes().then(() => registrarMarco(10));
 	const pImagens = aguardarImagensPrimeiraDobra(overlayEl).then(() => registrarMarco(10));
-	const pImport3D = importarModulo3D(flags).then((criar) => {
+	const pImport3D = importarModulo3D(flags, (cancelar) => {
+		cancelarEsperaLento = cancelar;
+	}).then((criar) => {
 		modulo3DImportado = true;
 		registrarMarco(25);
 		return criar;
@@ -954,10 +874,8 @@ export function iniciarSplash(): void {
 				}
 			}
 		})
-		.catch(() => {
+		.catch((err) => {
 			if (finalizada || desistiuCarregamento || pulando) return;
-			desistiuCarregamento = true;
-			motivoFallback = 'erro';
-			executarFallback(VOO_FALLBACK_S);
+			executarFallbackHtml(classificarMotivoErro(err));
 		});
 }
