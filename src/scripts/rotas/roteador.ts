@@ -807,6 +807,7 @@ export function criarRoteador(): Roteador {
 		const menu = document.querySelector<HTMLDetailsElement>('[data-menu-obras][open]');
 		if (menu) {
 			evento.preventDefault();
+			evento.stopImmediatePropagation();
 			menu.open = false;
 			menu.querySelector<HTMLElement>('[data-menu-obras-gatilho]')?.focus({ preventScroll: true });
 			return;

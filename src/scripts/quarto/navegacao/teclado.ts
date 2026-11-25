@@ -48,7 +48,7 @@ export function criarControladorTeclado(
 	const onKey = (ev: Event): void => {
 		if (emPassagem() || menuAberto()) return;
 		const e = ev as KeyboardEvent;
-		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
 		const t = e.target;
 		if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
 		if (e.key === 'Escape') {
