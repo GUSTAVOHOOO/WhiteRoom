@@ -129,9 +129,14 @@ html.tf-em-passagem > body > header {
 	position: sticky;
 	top: 0;
 	z-index: 400;
-	background: rgba(244, 244, 244, 0.96);
-	backdrop-filter: blur(8px);
+	background: rgba(244, 244, 244, 0.98);
 	border-bottom: 1px solid var(--tf-line);
+}
+@media (min-width: 48rem) {
+	.tf-header {
+		background: rgba(244, 244, 244, 0.96);
+		backdrop-filter: blur(8px);
+	}
 }
 
 .tf-header-inner {
@@ -241,11 +246,11 @@ html.tf-em-passagem > body > header {
 }
 
 html.tf-scroll-ativo .tf-chapter {
-	height: 245svh;
+	height: 460svh;
 }
 @media (max-width: 48rem) {
 	html.tf-scroll-ativo .tf-chapter {
-		height: 215svh;
+		height: 380svh;
 	}
 }
 html.tf-scroll-ativo .tf-sticky {
@@ -591,14 +596,14 @@ html.tf-exposicao-ativa .tf-hero-copy [data-tf-beat='4'] { animation-delay: 180m
 	font-family: ui-monospace, Consolas, monospace;
 	color: var(--tf-green);
 	opacity: var(--hero-design, 0);
-	transform: translateY(-0.55rem);
+	transform: translateY(-0.95rem);
 }
 
 .tf-passport-book {
 	position: relative;
 	width: min(16.2rem, 64vw);
 	aspect-ratio: 242 / 340;
-	margin-block: 0.35rem;
+	margin: 0.7rem 0 0.35rem;
 	perspective: 1400px;
 	transform-style: preserve-3d;
 	/* Ao abrir a capa para a esquerda, desloca suavemente para a direita para não invadir o texto nem cortar na borda! */

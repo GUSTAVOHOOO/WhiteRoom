@@ -131,19 +131,44 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 		});
 	};
 
-	const progressoSecao = (sec: HTMLElement | null): number => {
-		if (!sec) return 0;
-		const rect = sec.getBoundingClientRect();
-		const vh = window.innerHeight || 900;
-		const span = Math.max(1, rect.height - vh);
-		return clamp(-rect.top / span, 0, 1);
+	interface MetricaSecao {
+		top: number;
+		height: number;
+	}
+	const metricas = {
+		hero: { top: 0, height: 1 },
+		journey: { top: 0, height: 1 },
+		seo: { top: 0, height: 1 },
+		panel: { top: 0, height: 1 },
+		footer: { top: 0, height: 1 },
+		vh: window.innerHeight || 900,
+		maxScroll: 1,
 	};
 
-	const progressoEntrada = (sec: HTMLElement | null): number => {
-		if (!sec) return 0;
-		const rect = sec.getBoundingClientRect();
-		const vh = window.innerHeight || 900;
-		return clamp((vh - rect.top) / Math.max(1, vh * 0.85), 0, 1);
+	const medirSecoes = (): void => {
+		const sy = window.scrollY;
+		metricas.vh = window.innerHeight || 900;
+		metricas.maxScroll = Math.max(1, document.documentElement.scrollHeight - metricas.vh);
+		const ler = (el: HTMLElement | null): MetricaSecao => {
+			if (!el) return { top: 0, height: 1 };
+			const r = el.getBoundingClientRect();
+			return { top: r.top + sy, height: Math.max(1, r.height) };
+		};
+		metricas.hero = ler(heroSec);
+		metricas.journey = ler(journeySec);
+		metricas.seo = ler(seoSec);
+		metricas.panel = ler(panelSec);
+		metricas.footer = ler(footerSec);
+	};
+
+	const progressoSecao = (m: MetricaSecao, y: number): number => {
+		const span = Math.max(1, m.height - metricas.vh);
+		return clamp((y - m.top) / span, 0, 1);
+	};
+
+	const progressoEntrada = (m: MetricaSecao, y: number): number => {
+		const span = Math.max(metricas.vh * 1.15, m.height);
+		return clamp((y + metricas.vh - m.top) / Math.max(1, span), 0, 1);
 	};
 
 	let ultimoEstado = {
@@ -155,6 +180,14 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 		footerP: 0,
 		passportDeg: 0,
 	};
+	let lastHeroP = -1;
+	let lastJourneyP = -1;
+	let lastSeoP = -1;
+	let lastPanelP = -1;
+	let lastFooterP = -1;
+	let lastActiveId = '';
+	let lastCaption = '';
+	let lastPassportOpen = '';
 
 	const aplicarCenaParadaReduzida = (): void => {
 		heroSec?.style.setProperty('--pp-deg', '148deg');
@@ -174,132 +207,150 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 		footerSec?.style.setProperty('--horizon-p', '1');
 	};
 
-	const atualizarQuadrosRolagem = (): void => {
+	const atualizarQuadrosRolagem = (yVisual = window.scrollY): void => {
 		if (reduzido) {
 			aplicarCenaParadaReduzida();
 			return;
 		}
 
-		const vh = window.innerHeight || 900;
-		const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
-		const globalP = clamp(window.scrollY / maxScroll, 0, 1);
+		const globalP = clamp(yVisual / metricas.maxScroll, 0, 1);
 		if (progressBar) {
-			mainEl.style.setProperty('--tf-global-p', globalP.toFixed(4));
+			progressBar.style.transform = `scaleX(${globalP.toFixed(4)})`;
 		}
 
-		// --- CAPÍTULO 1: ABERTURA + PASSAPORTE + DESIGN ---
-		const heroP = progressoSecao(heroSec);
-		const openIn = easeOut(sub(heroP, 0.02, 0.40));
-		const designIn = smooth(sub(heroP, 0.44, 0.58));
-		const designOut = smooth(sub(heroP, 0.86, 0.97));
-		const designP = clamp(designIn * (1 - designOut), 0, 1);
+		// --- CAPÍTULO 1: ABERTURA + PASSAPORTE + DESIGN (só muta DOM se heroP mudou!) ---
+		const heroP = progressoSecao(metricas.hero, yVisual);
+		let degDesign = ultimoEstado.passportDeg;
+		if (heroP !== lastHeroP) {
+			lastHeroP = heroP;
+			const openIn = easeOut(sub(heroP, 0.02, 0.40));
+			const designIn = smooth(sub(heroP, 0.44, 0.58));
+			const designOut = smooth(sub(heroP, 0.86, 0.97));
+			const designP = clamp(designIn * (1 - designOut), 0, 1);
 
-		const degBase = openIn * 158;
-		const degDesign = degBase * (1 - designP) + 32 * designP;
-		const ppShift = clamp(Math.sin((degDesign * Math.PI) / 180) * 0.5 + (degDesign / 158) * 0.65, 0, 1);
+			const degBase = openIn * 158;
+			degDesign = degBase * (1 - designP) + 32 * designP;
+			const ppShift = clamp(Math.sin((degDesign * Math.PI) / 180) * 0.5 + (degDesign / 158) * 0.65, 0, 1);
 
-		if (heroSec) {
-			heroSec.style.setProperty('--pp-deg', `${degDesign.toFixed(1)}deg`);
-			heroSec.style.setProperty('--pp-shift', ppShift.toFixed(3));
-			heroSec.style.setProperty('--hero-design', designP.toFixed(4));
-		}
-		if (passportBook) {
-			passportBook.dataset.open = degDesign >= 65 ? 'true' : 'false';
-		}
-		if (passportCaption) {
-			passportCaption.textContent =
+			if (heroSec) {
+				heroSec.style.setProperty('--pp-deg', `${degDesign.toFixed(1)}deg`);
+				heroSec.style.setProperty('--pp-shift', ppShift.toFixed(3));
+				heroSec.style.setProperty('--hero-design', designP.toFixed(4));
+			}
+			const isOpen = degDesign >= 65 ? 'true' : 'false';
+			if (passportBook && isOpen !== lastPassportOpen) {
+				lastPassportOpen = isOpen;
+				passportBook.dataset.open = isOpen;
+			}
+			const nextCaption =
 				designP > 0.35
 					? 'Construção em camadas · 0 px · 5 cores fixas'
 					: degDesign >= 65
 						? 'Passaporte aberto · Lote fictício TF-0426'
 						: 'Passaporte de demonstração · Lote TF-0426';
-		}
-		if (discRails.design) {
-			discRails.design.style.setProperty('--disc-o', designP.toFixed(3));
+			if (passportCaption && nextCaption !== lastCaption) {
+				lastCaption = nextCaption;
+				passportCaption.textContent = nextCaption;
+			}
+			if (discRails.design) {
+				discRails.design.style.setProperty('--disc-o', designP.toFixed(3));
+			}
 		}
 
 		// --- CAPÍTULO 2: CAMINHO + MARKETING (FLIP REORDER REAL!) ---
-		const journeyP = progressoSecao(journeySec);
-		const railP = easeOut(sub(journeyP, 0.0, 0.38));
-		const s07O = smooth(sub(journeyP, 0.28, 0.42));
+		const journeyP = progressoSecao(metricas.journey, yVisual);
+		if (journeyP !== lastJourneyP) {
+			lastJourneyP = journeyP;
+			const railP = easeOut(sub(journeyP, 0.0, 0.38));
+			const s07O = smooth(sub(journeyP, 0.28, 0.42));
 
-		const mktEnter = smooth(sub(journeyP, 0.39, 0.44));
-		const mktExit = smooth(sub(journeyP, 0.94, 1.0));
-		const mktP = clamp(mktEnter * (1 - mktExit), 0, 1);
+			const mktEnter = smooth(sub(journeyP, 0.39, 0.44));
+			const mktExit = smooth(sub(journeyP, 0.94, 1.0));
+			const mktP = clamp(mktEnter * (1 - mktExit), 0, 1);
 
-		// Transições nítidas e mutuamente exclusivas: título original apaga antes de ego entrar; ego apaga antes de cliente entrar!
-		const egoPhase = smooth(sub(journeyP, 0.44, 0.49)) * (1 - smooth(sub(journeyP, 0.65, 0.70)));
-		const clientPhase = smooth(sub(journeyP, 0.70, 0.75)) * (1 - mktExit);
+			const egoPhase = smooth(sub(journeyP, 0.44, 0.49)) * (1 - smooth(sub(journeyP, 0.65, 0.70)));
+			const clientPhase = smooth(sub(journeyP, 0.70, 0.75)) * (1 - mktExit);
 
-		if (journeySec) {
-			journeySec.style.setProperty('--rail-p', Math.max(0.06, railP).toFixed(4));
-			journeySec.style.setProperty('--s07-o', s07O.toFixed(3));
-			journeySec.style.setProperty('--mkt-p', mktP.toFixed(4));
-			journeySec.style.setProperty('--mkt-ego', egoPhase.toFixed(4));
-			journeySec.style.setProperty('--mkt-client', clientPhase.toFixed(4));
-			journeySec.dataset.mktActive = mktP > 0.15 ? '1' : '0';
-		}
-		const flipMid = Math.sin(egoPhase * Math.PI);
-		const isSingleCol = window.innerWidth < 928;
-		stageCards.forEach((card, idx) => {
-			const threshold = idx / 6;
-			const stO = smooth(sub(railP, Math.max(0, threshold - 0.08), Math.min(1, threshold + 0.12)));
-			const transitFade = isSingleCol ? 1 - flipMid * 0.55 : 1;
-			card.style.setProperty('--st-o', (Math.max(0.3, stO) * transitFade).toFixed(3));
-			card.dataset.reached = railP >= threshold - 0.02 ? '1' : '0';
+			if (journeySec) {
+				journeySec.style.setProperty('--rail-p', Math.max(0.06, railP).toFixed(4));
+				journeySec.style.setProperty('--s07-o', s07O.toFixed(3));
+				journeySec.style.setProperty('--mkt-p', mktP.toFixed(4));
+				journeySec.style.setProperty('--mkt-ego', egoPhase.toFixed(4));
+				journeySec.style.setProperty('--mkt-client', clientPhase.toFixed(4));
+				journeySec.dataset.mktActive = mktP > 0.15 ? '1' : '0';
+			}
+			const flipMid = Math.sin(egoPhase * Math.PI);
+			const isSingleCol = window.innerWidth < 928;
+			stageCards.forEach((card, idx) => {
+				const threshold = idx / 6;
+				const stO = smooth(sub(railP, Math.max(0, threshold - 0.08), Math.min(1, threshold + 0.12)));
+				const transitFade = isSingleCol ? 1 - flipMid * 0.55 : 1;
+				card.style.setProperty('--st-o', (Math.max(0.3, stO) * transitFade).toFixed(3));
+				card.dataset.reached = railP >= threshold - 0.02 ? '1' : '0';
 
-			const d = flipDeltas[idx] ?? { dx: 0, dy: 0 };
-			const arcY = d.dx !== 0 ? flipMid * (idx % 2 === 0 ? -14 : 14) : 0;
-			const arcX = isSingleCol && d.dy !== 0 ? flipMid * (idx % 2 === 0 ? -8 : 8) : 0;
-			card.style.setProperty('--flip-x', `${(d.dx * egoPhase + arcX).toFixed(1)}px`);
-			card.style.setProperty('--flip-y', `${(d.dy * egoPhase + arcY).toFixed(1)}px`);
-		});
-		if (discRails.marketing) {
-			discRails.marketing.style.setProperty('--disc-o', mktP.toFixed(3));
+				const d = flipDeltas[idx] ?? { dx: 0, dy: 0 };
+				const arcY = d.dx !== 0 ? flipMid * (idx % 2 === 0 ? -14 : 14) : 0;
+				const arcX = isSingleCol && d.dy !== 0 ? flipMid * (idx % 2 === 0 ? -8 : 8) : 0;
+				card.style.setProperty('--flip-x', `${(d.dx * egoPhase + arcX).toFixed(1)}px`);
+				card.style.setProperty('--flip-y', `${(d.dy * egoPhase + arcY).toFixed(1)}px`);
+			});
+			if (discRails.marketing) {
+				discRails.marketing.style.setProperty('--disc-o', mktP.toFixed(3));
+			}
 		}
 
 		// --- CAPÍTULO 3: PÁGINAS & PERGUNTAS + SEO ---
-		const seoP = progressoSecao(seoSec);
-		if (!userToggledFaq.has(1) && faqItems[1]) {
-			faqItems[1].open = seoP >= 0.16 && seoP < 0.88;
-		}
-		const seoBranch = easeOut(sub(seoP, 0.26, 0.56));
-		const seoSerp = smooth(sub(seoP, 0.50, 0.72));
-		if (seoSec) {
-			seoSec.style.setProperty('--seo-p', seoBranch.toFixed(4));
-			seoSec.style.setProperty('--seo-serp', seoSerp.toFixed(4));
-		}
-		topicItems.forEach((item, idx) => {
-			const tp = smooth(sub(seoP, 0.28 + idx * 0.06, 0.42 + idx * 0.06));
-			item.style.setProperty('--tp-o', tp.toFixed(3));
-		});
-		if (discRails.seo) {
-			discRails.seo.style.setProperty('--disc-o', smooth(sub(seoP, 0.38, 0.54)).toFixed(3));
+		const seoP = progressoSecao(metricas.seo, yVisual);
+		if (seoP !== lastSeoP) {
+			lastSeoP = seoP;
+			if (!userToggledFaq.has(1) && faqItems[1]) {
+				const shouldOpen = seoP >= 0.16 && seoP < 0.88;
+				if (faqItems[1].open !== shouldOpen) faqItems[1].open = shouldOpen;
+			}
+			const seoBranch = easeOut(sub(seoP, 0.26, 0.56));
+			const seoSerp = smooth(sub(seoP, 0.50, 0.72));
+			if (seoSec) {
+				seoSec.style.setProperty('--seo-p', seoBranch.toFixed(4));
+				seoSec.style.setProperty('--seo-serp', seoSerp.toFixed(4));
+			}
+			topicItems.forEach((item, idx) => {
+				const tp = smooth(sub(seoP, 0.28 + idx * 0.06, 0.42 + idx * 0.06));
+				item.style.setProperty('--tp-o', tp.toFixed(3));
+			});
+			if (discRails.seo) {
+				discRails.seo.style.setProperty('--disc-o', smooth(sub(seoP, 0.38, 0.54)).toFixed(3));
+			}
 		}
 
 		// --- CAPÍTULO 4: PAINEL CLARO/ESCURO + DEV ---
-		const panelP = progressoSecao(panelSec);
-		const sigX = easeOut(sub(panelP, 0.0, 0.26));
-		const devIn = smooth(sub(panelP, 0.40, 0.56));
-		const devOut = smooth(sub(panelP, 0.90, 0.99));
-		const devP = clamp(devIn * (1 - devOut), 0, 1);
+		const panelP = progressoSecao(metricas.panel, yVisual);
+		if (panelP !== lastPanelP) {
+			lastPanelP = panelP;
+			const sigX = easeOut(sub(panelP, 0.0, 0.26));
+			const devIn = smooth(sub(panelP, 0.40, 0.56));
+			const devOut = smooth(sub(panelP, 0.90, 0.99));
+			const devP = clamp(devIn * (1 - devOut), 0, 1);
 
-		if (panelSec) {
-			panelSec.style.setProperty('--sig-x', sigX.toFixed(4));
-			panelSec.style.setProperty('--dev-p', devP.toFixed(4));
-			panelSec.dataset.devActive = devP > 0.35 ? '1' : '0';
-		}
-		normItems.forEach((li, idx) => {
-			const nm = smooth(sub(panelP, 0.01 + idx * 0.07, 0.14 + idx * 0.07));
-			li.style.setProperty('--nm-o', Math.max(0.28, nm).toFixed(3));
-		});
-		if (discRails.dev) {
-			discRails.dev.style.setProperty('--disc-o', devP.toFixed(3));
+			if (panelSec) {
+				panelSec.style.setProperty('--sig-x', sigX.toFixed(4));
+				panelSec.style.setProperty('--dev-p', devP.toFixed(4));
+				panelSec.dataset.devActive = devP > 0.35 ? '1' : '0';
+			}
+			normItems.forEach((li, idx) => {
+				const nm = smooth(sub(panelP, 0.01 + idx * 0.07, 0.14 + idx * 0.07));
+				li.style.setProperty('--nm-o', Math.max(0.28, nm).toFixed(3));
+			});
+			if (discRails.dev) {
+				discRails.dev.style.setProperty('--disc-o', devP.toFixed(3));
+			}
 		}
 
 		// --- ATO 5: PAISAGEM DO FIM ---
-		const footerP = progressoEntrada(footerSec);
-		footerSec?.style.setProperty('--horizon-p', easeOut(footerP).toFixed(4));
+		const footerP = progressoEntrada(metricas.footer, yVisual);
+		if (footerP !== lastFooterP) {
+			lastFooterP = footerP;
+			footerSec?.style.setProperty('--horizon-p', easeOut(footerP).toFixed(4));
+		}
 
 		const activeId =
 			panelP > 0.05
@@ -309,8 +360,11 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 					: journeyP > 0.05
 						? '#tf-caminho'
 						: '#tf-abertura';
-		for (const a of navLinks) {
-			a.dataset.active = a.getAttribute('href') === activeId ? '1' : '0';
+		if (activeId !== lastActiveId) {
+			lastActiveId = activeId;
+			for (const a of navLinks) {
+				a.dataset.active = a.getAttribute('href') === activeId ? '1' : '0';
+			}
 		}
 
 		ultimoEstado = {
@@ -324,41 +378,84 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 		};
 	};
 
+	// Amortecimento visual leve (tau = 38 ms) em ponteiro fino (mouse/trackpad) sem sequestrar window.scrollY;
+	// em toque (pointer: coarse), o dedo já tem inércia nativa do SO -> 1:1 direto + 1 rAF por evento de scroll (0 rAF parado!).
+	const usaAmortecimento = !reduzido && !matchMedia?.('(pointer: coarse)').matches;
 	let rafId = 0;
+	let visualY = window.scrollY;
+	let alvoY = window.scrollY;
+	let lastTs = 0;
+	const TAU_MS = 38;
+
+	const passoAmortecido = (ts: number): void => {
+		rafId = 0;
+		const dt = lastTs > 0 ? Math.min(48, Math.max(4, ts - lastTs)) : 16.7;
+		lastTs = ts;
+		alvoY = window.scrollY;
+		if (!usaAmortecimento) {
+			visualY = alvoY;
+			lastTs = 0;
+			atualizarQuadrosRolagem(visualY);
+			return;
+		}
+		const diff = alvoY - visualY;
+		if (Math.abs(diff) <= 0.8 || Math.abs(diff) > metricas.vh * 0.65) {
+			visualY = alvoY;
+			lastTs = 0;
+			atualizarQuadrosRolagem(visualY);
+			return;
+		}
+		const alpha = 1 - Math.exp(-dt / TAU_MS);
+		visualY += diff * alpha;
+		atualizarQuadrosRolagem(visualY);
+		rafId = requestAnimationFrame(passoAmortecido);
+	};
+
 	const agendarAtualizacao = (): void => {
+		alvoY = window.scrollY;
+		if (reduzido) {
+			visualY = alvoY;
+			atualizarQuadrosRolagem(visualY);
+			return;
+		}
 		if (rafId) return;
-		rafId = requestAnimationFrame(() => {
-			rafId = 0;
-			atualizarQuadrosRolagem();
-		});
+		lastTs = 0;
+		rafId = requestAnimationFrame(passoAmortecido);
 	};
 
 	const onResize = (): void => {
+		medirSecoes();
 		medirFlipEtapas();
-		agendarAtualizacao();
+		visualY = alvoY = window.scrollY;
+		atualizarQuadrosRolagem(visualY);
 	};
 
 	window.addEventListener('scroll', agendarAtualizacao, { passive: true, signal });
 	window.addEventListener('resize', onResize, { passive: true, signal });
 
+	medirSecoes();
 	medirFlipEtapas();
-	atualizarQuadrosRolagem();
+	visualY = alvoY = window.scrollY;
+	atualizarQuadrosRolagem(visualY);
 
 	const prevMorph = window.__tfProduto?.setMorphProgress;
 	window.__tfProduto = {
 		scrollToFraction(frac: number) {
-			const vh = window.innerHeight || 900;
-			const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
-			const y = Math.round(clamp(frac, 0, 1) * maxScroll);
+			medirSecoes();
+			const y = Math.round(clamp(frac, 0, 1) * metricas.maxScroll);
+			if (rafId) {
+				cancelAnimationFrame(rafId);
+				rafId = 0;
+			}
 			window.scrollTo({ top: y, behavior: 'auto' });
-			atualizarQuadrosRolagem();
+			visualY = alvoY = window.scrollY;
+			lastTs = 0;
+			atualizarQuadrosRolagem(visualY);
 		},
 		getState() {
-			const vh = window.innerHeight || 900;
-			const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
 			return {
 				scrollY: window.scrollY,
-				maxScroll,
+				maxScroll: metricas.maxScroll,
 				...ultimoEstado,
 				rafPending: rafId !== 0,
 				morphProgress: null,

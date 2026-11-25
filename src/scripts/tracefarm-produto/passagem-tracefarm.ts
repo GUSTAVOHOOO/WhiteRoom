@@ -452,7 +452,8 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 		const ppDom = indoParaTrace ? mainAtual.querySelector<HTMLElement>('#tf-hero-passport') : null;
 
 		const { raiz, snapCanvas, svg, btnAbortar } = criarMorphOverlay(w, h);
-		const dpr = Math.min(window.devicePixelRatio || 1, 2);
+		const isMobileViewport = w <= 520;
+		const dpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.5 : 2);
 		snapCanvas.width = Math.round(w * dpr);
 		snapCanvas.height = Math.round(h * dpr);
 
@@ -466,6 +467,7 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 		const prevCanvasZ = canvasWebgl.style.zIndex;
 		const prevCanvasVis = canvasWebgl.style.visibility;
 		const prevCanvasOp = canvasWebgl.style.opacity;
+		const prevPixelRatio = palco.renderer.getPixelRatio();
 
 		if (palco.estaPausado()) palco.retomar();
 		palco.desenharAgora();
@@ -482,6 +484,9 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 
 			// CRÍTICO: pausa o laço do palco durante o morph para que sincronizarCena não reative piso/porta sobre o snapshot!
 			palco.pausar();
+			if (isMobileViewport && prevPixelRatio > 1.5) {
+				palco.renderer.setPixelRatio(1.5);
+			}
 
 			passExterno.updateWorldMatrix(true, true);
 			const startWorldPos = new THREE.Vector3();
@@ -735,6 +740,11 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 		const tmpPos2 = new THREE.Vector3();
 		const tmpQuat = new THREE.Quaternion();
 		const tmpScale = new THREE.Vector3();
+		const zeroVec = new THREE.Vector3(0, 0, 0);
+		let prevWinVis = true;
+		let prevContVis = true;
+		let prevStagesVis = true;
+		let prevLogoVis = true;
 
 		const renderizarMorph = (rawT: number): void => {
 			const t = clamp(rawT, 0, 1);
@@ -748,27 +758,41 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			snapCanvas.style.opacity = (1 - easeInOut(sub(t, 0.20, 0.58))).toFixed(3);
 
 			// 2. Janela -> Painel claro/escuro
-			const pWin = easeInOut(sub(t, 0.16, 0.62));
 			const winFade = clamp(sub(t, 0.08, 0.22), 0, 1) * (1 - sub(t, 0.70, 0.88));
-			const qWin = lerpQuad(proj3D.windowQuad, alvos.splitPanelQuad, pWin);
-			const midTopX = lerp(qWin[0][0], qWin[1][0], 0.5);
-			const midBotX = lerp(qWin[3][0], qWin[2][0], 0.5);
-			const qWinLeft: Quad2 = [qWin[0], [midTopX, qWin[0][1]], [midBotX, qWin[3][1]], qWin[3]];
-			const qWinRight: Quad2 = [[midTopX, qWin[1][1]], qWin[1], qWin[2], [midBotX, qWin[2][1]]];
-			elWinDark.setAttribute('points', quadPoints(qWinLeft));
-			elWinDark.setAttribute('opacity', (winFade * 0.22).toFixed(3));
-			elWinLight.setAttribute('points', quadPoints(qWinRight));
-			elWinLight.setAttribute('opacity', (winFade * 0.52).toFixed(3));
+			if (winFade > 0.002) {
+				prevWinVis = true;
+				const pWin = easeInOut(sub(t, 0.16, 0.62));
+				const qWin = lerpQuad(proj3D.windowQuad, alvos.splitPanelQuad, pWin);
+				const midTopX = lerp(qWin[0][0], qWin[1][0], 0.5);
+				const midBotX = lerp(qWin[3][0], qWin[2][0], 0.5);
+				const qWinLeft: Quad2 = [qWin[0], [midTopX, qWin[0][1]], [midBotX, qWin[3][1]], qWin[3]];
+				const qWinRight: Quad2 = [[midTopX, qWin[1][1]], qWin[1], qWin[2], [midBotX, qWin[2][1]]];
+				elWinDark.setAttribute('points', quadPoints(qWinLeft));
+				elWinDark.setAttribute('opacity', (winFade * 0.22).toFixed(3));
+				elWinLight.setAttribute('points', quadPoints(qWinRight));
+				elWinLight.setAttribute('opacity', (winFade * 0.52).toFixed(3));
+			} else if (prevWinVis) {
+				prevWinVis = false;
+				elWinDark.setAttribute('opacity', '0');
+				elWinLight.setAttribute('opacity', '0');
+			}
 
 			// 3. Sombra do sol -> Curvas topográficas
-			const pCont = easeInOut(sub(t, 0.14, 0.76));
 			const contOp = clamp(sub(t, 0.08, 0.24), 0, 1) * (1 - sub(t, 0.76, 0.94));
-			const contStroke = lerpHex('#8f8e88', '#324646', pCont);
-			elContours.forEach((path, i) => {
-				path.setAttribute('d', morphCubicPath(proj3D.shadowContours[i], alvos.targetContours[i], pCont));
-				path.setAttribute('stroke', contStroke);
-				path.setAttribute('stroke-opacity', (contOp * 0.34).toFixed(3));
-			});
+			if (contOp > 0.002) {
+				prevContVis = true;
+				const pCont = easeInOut(sub(t, 0.14, 0.76));
+				const contStroke = lerpHex('#8f8e88', '#324646', pCont);
+				const cOpStr = (contOp * 0.34).toFixed(3);
+				elContours.forEach((path, i) => {
+					path.setAttribute('d', morphCubicPath(proj3D.shadowContours[i], alvos.targetContours[i], pCont));
+					path.setAttribute('stroke', contStroke);
+					path.setAttribute('stroke-opacity', cOpStr);
+				});
+			} else if (prevContVis) {
+				prevContVis = false;
+				elContours.forEach((path) => path.setAttribute('stroke-opacity', '0'));
+			}
 
 			// 4. 12 Arestas do vidro -> Fios de 1 px da grade do site
 			const pGlass = easeInOut(sub(t, 0.08, 0.78));
@@ -804,22 +828,31 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			elOchreRail.setAttribute('stroke-opacity', ochreOp.toFixed(3));
 
 			// 7. 4 Placas + Porta + Marco -> 6 Etapas do Caminho
-			const pStages = easeInOut(sub(t, 0.14, 0.78));
 			const stagesOp = clamp(sub(t, 0.08, 0.22), 0, 1) * (1 - sub(t, 0.82, 0.95));
-			const nodeW = lerp(52, 34, pStages);
-			const nodeH = lerp(18, 34, pStages);
-			elStageNodes.forEach((n) => {
-				const nx = lerp(n.start[0], n.end[0], pStages);
-				const ny = lerp(n.start[1], n.end[1], pStages);
-				n.g.setAttribute('transform', `translate(${nx.toFixed(1)},${ny.toFixed(1)})`);
-				n.g.setAttribute('opacity', stagesOp.toFixed(3));
-				n.rect.setAttribute('x', (-nodeW * 0.5).toFixed(1));
-				n.rect.setAttribute('y', (-nodeH * 0.5).toFixed(1));
-				n.rect.setAttribute('width', nodeW.toFixed(1));
-				n.rect.setAttribute('height', nodeH.toFixed(1));
-				n.rect.setAttribute('fill', lerpHex('#f7f6f1', '#243535', sub(pStages, 0.5, 1)));
-				n.txt.setAttribute('fill', lerpHex('#171717', '#ffe100', sub(pStages, 0.5, 1)));
-			});
+			if (stagesOp > 0.002) {
+				prevStagesVis = true;
+				const pStages = easeInOut(sub(t, 0.14, 0.78));
+				const nodeW = lerp(52, 34, pStages);
+				const nodeH = lerp(18, 34, pStages);
+				const stOpStr = stagesOp.toFixed(3);
+				const fillR = lerpHex('#f7f6f1', '#243535', sub(pStages, 0.5, 1));
+				const fillT = lerpHex('#171717', '#ffe100', sub(pStages, 0.5, 1));
+				elStageNodes.forEach((n) => {
+					const nx = lerp(n.start[0], n.end[0], pStages);
+					const ny = lerp(n.start[1], n.end[1], pStages);
+					n.g.setAttribute('transform', `translate(${nx.toFixed(1)},${ny.toFixed(1)})`);
+					n.g.setAttribute('opacity', stOpStr);
+					n.rect.setAttribute('x', (-nodeW * 0.5).toFixed(1));
+					n.rect.setAttribute('y', (-nodeH * 0.5).toFixed(1));
+					n.rect.setAttribute('width', nodeW.toFixed(1));
+					n.rect.setAttribute('height', nodeH.toFixed(1));
+					n.rect.setAttribute('fill', fillR);
+					n.txt.setAttribute('fill', fillT);
+				});
+			} else if (prevStagesVis) {
+				prevStagesVis = false;
+				elStageNodes.forEach((n) => n.g.setAttribute('opacity', '0'));
+			}
 
 			// 8. Porta de Contato -> Botão amarelo (#tf-hero-cta)
 			const pDoor = easeInOut(sub(t, 0.12, 0.80));
@@ -835,40 +868,46 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			elDoorLabel.setAttribute('opacity', (sub(pDoor, 0.65, 0.92) * (1 - sub(t, 0.84, 0.94))).toFixed(3));
 
 			// 9. Letras "WhiteRoom" + cubo -> Logotipo "traceFarm" (traço a traço com stagger por letra!)
-			const pLogo = easeInOut(sub(t, 0.12, 0.78));
 			const logoOp = clamp(sub(t, 0.04, 0.16), 0, 1) * (1 - sub(t, 0.76, 0.88));
-			elBrandGroup.setAttribute('opacity', logoOp.toFixed(3));
-			const bx = lerp(proj3D.wrBrandRect.left, alvos.logoRect.left, pLogo);
-			const by = lerp(proj3D.wrBrandRect.top, alvos.logoRect.top, pLogo);
-			const bh = lerp(proj3D.wrBrandRect.height, alvos.logoRect.height, pLogo);
-			const markS = bh * 0.78;
-			const markPts = MARK_WR.map((pt, i) => [
-				bx + lerp(pt[0], MARK_TF[i][0], pLogo) * markS,
-				by + (bh - markS) * 0.5 + lerp(pt[1], MARK_TF[i][1], pLogo) * markS,
-			]);
-			elBrandMark.setAttribute('points', markPts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '));
-			elBrandMark.setAttribute('stroke', lerpHex('#171717', '#243535', pLogo));
-			elBrandCheck.setAttribute(
-				'd',
-				`M${(bx + markS * 0.44).toFixed(1)},${(by + bh * 0.62).toFixed(1)} L${(bx + markS * 0.60).toFixed(1)},${(by + bh * 0.78).toFixed(1)} L${(bx + markS * 0.96).toFixed(1)},${(by + bh * 0.42).toFixed(1)}`,
-			);
-			elBrandCheck.setAttribute('opacity', sub(pLogo, 0.52, 0.92).toFixed(3));
+			if (logoOp > 0.002) {
+				prevLogoVis = true;
+				const pLogo = easeInOut(sub(t, 0.12, 0.78));
+				elBrandGroup.setAttribute('opacity', logoOp.toFixed(3));
+				const bx = lerp(proj3D.wrBrandRect.left, alvos.logoRect.left, pLogo);
+				const by = lerp(proj3D.wrBrandRect.top, alvos.logoRect.top, pLogo);
+				const bh = lerp(proj3D.wrBrandRect.height, alvos.logoRect.height, pLogo);
+				const markS = bh * 0.78;
+				const markPts = MARK_WR.map((pt, i) => [
+					bx + lerp(pt[0], MARK_TF[i][0], pLogo) * markS,
+					by + (bh - markS) * 0.5 + lerp(pt[1], MARK_TF[i][1], pLogo) * markS,
+				]);
+				elBrandMark.setAttribute('points', markPts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '));
+				elBrandMark.setAttribute('stroke', lerpHex('#171717', '#243535', pLogo));
+				elBrandCheck.setAttribute(
+					'd',
+					`M${(bx + markS * 0.44).toFixed(1)},${(by + bh * 0.62).toFixed(1)} L${(bx + markS * 0.60).toFixed(1)},${(by + bh * 0.78).toFixed(1)} L${(bx + markS * 0.96).toFixed(1)},${(by + bh * 0.42).toFixed(1)}`,
+				);
+				elBrandCheck.setAttribute('opacity', sub(pLogo, 0.52, 0.92).toFixed(3));
 
-			const wordStartX = bx + markS + 10;
-			const wordBaseY = by + bh * 0.68;
-			const stepX = Math.max(9.5, (lerp(proj3D.wrBrandRect.width, alvos.logoRect.width, pLogo) - markS - 12) / 9);
-			elLetters.forEach(({ g, tWr, tTf }, idx) => {
-				const lx = wordStartX + idx * stepX;
-				const localP = clamp((pLogo - idx * 0.045) / 0.55, 0, 1);
-				const rotY = localP < 0.5 ? lerp(0, 82, localP * 2) : lerp(-82, 0, (localP - 0.5) * 2);
-				const scaleX = Math.max(0.12, Math.cos((rotY * Math.PI) / 180));
-				g.setAttribute('transform', `translate(${lx.toFixed(1)},${wordBaseY.toFixed(1)}) scale(${scaleX.toFixed(3)},1)`);
-				const showTf = localP >= 0.5;
-				tWr.setAttribute('opacity', showTf ? '0' : '1');
-				tWr.setAttribute('fill', localP < 0.2 ? '#171717' : 'none');
-				tTf.setAttribute('opacity', showTf ? '1' : '0');
-				tTf.setAttribute('fill', localP > 0.8 ? '#243535' : 'none');
-			});
+				const wordStartX = bx + markS + 10;
+				const wordBaseY = by + bh * 0.68;
+				const stepX = Math.max(9.5, (lerp(proj3D.wrBrandRect.width, alvos.logoRect.width, pLogo) - markS - 12) / 9);
+				elLetters.forEach(({ g, tWr, tTf }, idx) => {
+					const lx = wordStartX + idx * stepX;
+					const localP = clamp((pLogo - idx * 0.045) / 0.55, 0, 1);
+					const rotY = localP < 0.5 ? lerp(0, 82, localP * 2) : lerp(-82, 0, (localP - 0.5) * 2);
+					const scaleX = Math.max(0.12, Math.cos((rotY * Math.PI) / 180));
+					g.setAttribute('transform', `translate(${lx.toFixed(1)},${wordBaseY.toFixed(1)}) scale(${scaleX.toFixed(3)},1)`);
+					const showTf = localP >= 0.5;
+					tWr.setAttribute('opacity', showTf ? '0' : '1');
+					tWr.setAttribute('fill', localP < 0.2 ? '#171717' : 'none');
+					tTf.setAttribute('opacity', showTf ? '1' : '0');
+					tTf.setAttribute('fill', localP > 0.8 ? '#243535' : 'none');
+				});
+			} else if (prevLogoVis) {
+				prevLogoVis = false;
+				elBrandGroup.setAttribute('opacity', '0');
+			}
 
 			// 10. Passaporte 3D voando de cima do vidro até pousar 0 px em #tf-hero-passport!
 			if (capturaPP) {
@@ -882,7 +921,7 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 				capturaPP.grupoExterno.scale.copy(tmpScale);
 
 				if (capturaPP.meshSimbolo) {
-					capturaPP.meshSimbolo.position.lerpVectors(capturaPP.meshSimboloPosOrig, new THREE.Vector3(0, 0, 0), pPP);
+					capturaPP.meshSimbolo.position.lerpVectors(capturaPP.meshSimboloPosOrig, zeroVec, pPP);
 					capturaPP.meshSimbolo.rotation.set(
 						lerp(capturaPP.meshSimboloRotOrig.x, 0, pPP),
 						lerp(capturaPP.meshSimboloRotOrig.y, 0, pPP),
@@ -951,6 +990,9 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			canvasWebgl.style.zIndex = prevCanvasZ;
 			canvasWebgl.style.visibility = prevCanvasVis;
 			canvasWebgl.style.opacity = prevCanvasOp;
+			if (palco.renderer.getPixelRatio() !== prevPixelRatio) {
+				palco.renderer.setPixelRatio(prevPixelRatio);
+			}
 		};
 
 		const limparTudo = (destinoFinalEhTrace: boolean): void => {

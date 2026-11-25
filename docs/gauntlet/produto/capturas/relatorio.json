@@ -12,7 +12,7 @@
     "hasTfActive": true,
     "state": {
       "scrollY": 0,
-      "maxScroll": 8776,
+      "maxScroll": 16516,
       "globalP": 0,
       "heroP": 0,
       "journeyP": 0,
@@ -31,7 +31,7 @@
     "detailsCount": 5
   },
   "reducedMotion": {
-    "scrollHeight": 3776,
+    "scrollHeight": 3781,
     "overflowX": -15,
     "scrollAtivoClass": false
   },
@@ -56,10 +56,10 @@
     "contextoId": 1
   },
   "fps": {
-    "desktopMorphFps": 116.4,
-    "desktopScrollFps": 99.9,
-    "mobile4xMorphFps": 31,
-    "mobile4xScrollFps": 47.2
+    "desktopMorphFps": 119.8,
+    "desktopScrollFps": 120.2,
+    "mobile4xMorphFps": 45.5,
+    "mobile4xScrollFps": 110.7
   },
-  "contactSheet": "docs\\gauntlet\\produto\\capturas\\folha-20-momentos.png"
+  "contactSheet": "C:\\Users\\Windows 11\\.gemini\\antigravity-cli\\brain\\a21651a0-683d-4888-ac33-dbe6b66d5267\\scratch\\capturas-r1b\\folha-20-momentos.png"
 }
