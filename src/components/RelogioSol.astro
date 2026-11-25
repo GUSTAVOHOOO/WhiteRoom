@@ -234,13 +234,13 @@ const marcasPrincipais = [
 		transition: opacity 0.15s, border-color 0.15s;
 	}
 	.wr-relogio-agora {
-		border-color: rgb(23 23 23 / 0.22);
+		border-color: transparent;
+		border-bottom: 1px solid rgb(23 23 23 / 0.28);
 		border-radius: 2px;
 	}
 	.wr-relogio-agora[data-ativo='1'] {
-		border-color: var(--color-carbono, #171717);
-		text-decoration: underline rgb(23 23 23 / 0.55);
-		text-underline-offset: 4px;
+		border-bottom-color: var(--color-carbono, #171717);
+		font-weight: 600;
 	}
 	.wr-relogio-fechar {
 		font-size: 1.125rem;

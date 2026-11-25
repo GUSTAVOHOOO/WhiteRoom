@@ -1,0 +1,712 @@
+{
+  "geradoEm": "2026-11-25T15:40:42.872Z",
+  "chunkModoQuarto": "/_astro/modo-quarto.CtBFcflm.js",
+  "errosConsole": [],
+  "p1Diff1230Pct": 0,
+  "climas": {
+    "1440x900": {
+      "1230": {
+        "hora": "12:30",
+        "azimuteGraus": 51,
+        "elevacaoGraus": 41,
+        "paredes": {
+          "n": 247,
+          "r": 224.9,
+          "g": 225.9,
+          "b": 225.6,
+          "lum": 225.7,
+          "bMenosR": 0.7,
+          "p10": 195.7,
+          "p50": 231.8,
+          "p90": 241.7
+        },
+        "paredeEsquerda": {
+          "n": 121,
+          "r": 218.9,
+          "g": 220.1,
+          "b": 220.3,
+          "lum": 219.9,
+          "bMenosR": 1.4,
+          "p10": 193.4,
+          "p50": 229.8,
+          "p90": 233.9
+        },
+        "paredeDireita": {
+          "n": 126,
+          "r": 230.7,
+          "g": 231.4,
+          "b": 230.8,
+          "lum": 231.2,
+          "bMenosR": 0.1,
+          "p10": 198.5,
+          "p50": 239.8,
+          "p90": 243.8
+        },
+        "piso": {
+          "n": 140,
+          "r": 205,
+          "g": 207.6,
+          "b": 209,
+          "lum": 207.2,
+          "bMenosR": 3.9,
+          "p10": 175.4,
+          "p50": 205.3,
+          "p90": 245.9
+        },
+        "contrasteSombraPiso": 70.5,
+        "vitrines": {
+          "tracefarm": {
+            "lum": 193.2,
+            "r": 192.5,
+            "g": 193.7,
+            "b": 190.8,
+            "n": 232
+          },
+          "clipes": {
+            "lum": 182.9,
+            "r": 181.3,
+            "g": 183.4,
+            "b": 183.1,
+            "n": 243
+          },
+          "pde": {
+            "lum": 178.1,
+            "r": 175,
+            "g": 178.8,
+            "b": 181.1,
+            "n": 262
+          },
+          "setac2": {
+            "lum": 189.9,
+            "r": 189.9,
+            "g": 190.2,
+            "b": 186.9,
+            "n": 277
+          }
+        },
+        "spreadVitrinesPct": 8.1
+      },
+      "1745": {
+        "hora": "17:45",
+        "azimuteGraus": 59,
+        "elevacaoGraus": 33,
+        "paredes": {
+          "n": 247,
+          "r": 217,
+          "g": 215.9,
+          "b": 210.3,
+          "lum": 215.7,
+          "bMenosR": -6.6,
+          "p10": 182.7,
+          "p50": 218,
+          "p90": 237.8
+        },
+        "paredeEsquerda": {
+          "n": 121,
+          "r": 205.5,
+          "g": 205.6,
+          "b": 202.9,
+          "lum": 205.4,
+          "bMenosR": -2.6,
+          "p10": 180.6,
+          "p50": 214.8,
+          "p90": 219.8
+        },
+        "paredeDireita": {
+          "n": 126,
+          "r": 228,
+          "g": 225.9,
+          "b": 217.5,
+          "lum": 225.7,
+          "bMenosR": -10.5,
+          "p10": 184.8,
+          "p50": 235.8,
+          "p90": 239
+        },
+        "piso": {
+          "n": 140,
+          "r": 191.2,
+          "g": 192.9,
+          "b": 194.4,
+          "lum": 192.7,
+          "bMenosR": 3.2,
+          "p10": 165.9,
+          "p50": 190.7,
+          "p90": 224.9
+        },
+        "contrasteSombraPiso": 59,
+        "vitrines": {
+          "tracefarm": {
+            "lum": 187.5,
+            "r": 187.8,
+            "g": 187.8,
+            "b": 183.7,
+            "n": 232
+          },
+          "clipes": {
+            "lum": 169.3,
+            "r": 167.6,
+            "g": 169.6,
+            "b": 171.5,
+            "n": 243
+          },
+          "pde": {
+            "lum": 179.2,
+            "r": 177.8,
+            "g": 179.6,
+            "b": 180.2,
+            "n": 262
+          },
+          "setac2": {
+            "lum": 189.1,
+            "r": 190.9,
+            "g": 189.4,
+            "b": 181,
+            "n": 277
+          }
+        },
+        "spreadVitrinesPct": 10.9
+      },
+      "2300": {
+        "hora": "23:00",
+        "azimuteGraus": 49,
+        "elevacaoGraus": 39,
+        "paredes": {
+          "n": 247,
+          "r": 154.9,
+          "g": 162.2,
+          "b": 174.4,
+          "lum": 161.5,
+          "bMenosR": 19.4,
+          "p10": 137.2,
+          "p50": 162.3,
+          "p90": 168.4
+        },
+        "paredeEsquerda": {
+          "n": 121,
+          "r": 155,
+          "g": 162.3,
+          "b": 174.2,
+          "lum": 161.6,
+          "bMenosR": 19.2,
+          "p10": 138.5,
+          "p50": 160.5,
+          "p90": 167.2
+        },
+        "paredeDireita": {
+          "n": 126,
+          "r": 154.9,
+          "g": 162.1,
+          "b": 174.6,
+          "lum": 161.5,
+          "bMenosR": 19.7,
+          "p10": 136.5,
+          "p50": 164.3,
+          "p90": 169.1
+        },
+        "piso": {
+          "n": 140,
+          "r": 157.1,
+          "g": 162.2,
+          "b": 169.3,
+          "lum": 161.6,
+          "bMenosR": 12.2,
+          "p10": 139.5,
+          "p50": 158.3,
+          "p90": 192.7
+        },
+        "contrasteSombraPiso": 53.2,
+        "vitrines": {
+          "tracefarm": {
+            "lum": 183,
+            "r": 184,
+            "g": 183.3,
+            "b": 177.1,
+            "n": 232
+          },
+          "clipes": {
+            "lum": 178.6,
+            "r": 178,
+            "g": 178.9,
+            "b": 178,
+            "n": 243
+          },
+          "pde": {
+            "lum": 171,
+            "r": 167.5,
+            "g": 171.6,
+            "b": 175.8,
+            "n": 262
+          },
+          "setac2": {
+            "lum": 177.4,
+            "r": 173,
+            "g": 178.2,
+            "b": 182.5,
+            "n": 277
+          }
+        },
+        "spreadVitrinesPct": 6.8
+      },
+      "0800": {
+        "hora": "08:00",
+        "azimuteGraus": 41,
+        "elevacaoGraus": 36,
+        "paredes": {
+          "n": 247,
+          "r": 219.3,
+          "g": 224.2,
+          "b": 229.1,
+          "lum": 223.5,
+          "bMenosR": 9.7,
+          "p10": 193.4,
+          "p50": 233.2,
+          "p90": 239.3
+        },
+        "paredeEsquerda": {
+          "n": 121,
+          "r": 221.3,
+          "g": 225.8,
+          "b": 229.9,
+          "lum": 225.2,
+          "bMenosR": 8.7,
+          "p10": 192.2,
+          "p50": 234.2,
+          "p90": 239.4
+        },
+        "paredeDireita": {
+          "n": 126,
+          "r": 217.5,
+          "g": 222.6,
+          "b": 228.2,
+          "lum": 221.9,
+          "bMenosR": 10.8,
+          "p10": 195.1,
+          "p50": 231.3,
+          "p90": 238.2
+        },
+        "piso": {
+          "n": 140,
+          "r": 194.4,
+          "g": 199.9,
+          "b": 205.7,
+          "lum": 199.1,
+          "bMenosR": 11.3,
+          "p10": 167.3,
+          "p50": 199.6,
+          "p90": 238.3
+        },
+        "contrasteSombraPiso": 71,
+        "vitrines": {
+          "tracefarm": {
+            "lum": 187.6,
+            "r": 185.5,
+            "g": 188.1,
+            "b": 188.1,
+            "n": 232
+          },
+          "clipes": {
+            "lum": 175.3,
+            "r": 171.5,
+            "g": 176,
+            "b": 179.6,
+            "n": 243
+          },
+          "pde": {
+            "lum": 176.9,
+            "r": 172.7,
+            "g": 177.6,
+            "b": 182,
+            "n": 262
+          },
+          "setac2": {
+            "lum": 173.3,
+            "r": 169.6,
+            "g": 174,
+            "b": 177.4,
+            "n": 277
+          }
+        },
+        "spreadVitrinesPct": 8
+      }
+    },
+    "390x844": {
+      "1230": {
+        "hora": "12:30",
+        "paredes": {
+          "n": 129,
+          "r": 228.6,
+          "g": 228.9,
+          "b": 227.5,
+          "lum": 228.7,
+          "bMenosR": -1,
+          "p10": 219.9,
+          "p50": 233.6,
+          "p90": 241.7
+        },
+        "piso": {
+          "n": 77,
+          "r": 211,
+          "g": 212.6,
+          "b": 212.1,
+          "lum": 212.2,
+          "bMenosR": 1.1,
+          "p10": 182.8,
+          "p50": 212.1,
+          "p90": 247.6
+        },
+        "contrasteSombraPiso": 64.8,
+        "vitrines": {
+          "tracefarm": {
+            "lum": 192.8,
+            "n": 232
+          },
+          "clipes": {
+            "lum": 0,
+            "n": 0
+          },
+          "pde": {
+            "lum": 0,
+            "n": 0
+          },
+          "setac2": {
+            "lum": 189.8,
+            "n": 274
+          }
+        }
+      },
+      "1745": {
+        "hora": "17:45",
+        "paredes": {
+          "n": 129,
+          "r": 223.4,
+          "g": 221.4,
+          "b": 212.9,
+          "lum": 221.2,
+          "bMenosR": -10.4,
+          "p10": 206.4,
+          "p50": 220.8,
+          "p90": 237
+        },
+        "piso": {
+          "n": 77,
+          "r": 196.8,
+          "g": 197.6,
+          "b": 196.4,
+          "lum": 197.3,
+          "bMenosR": -0.3,
+          "p10": 164.6,
+          "p50": 193.8,
+          "p90": 227.1
+        },
+        "contrasteSombraPiso": 62.5,
+        "vitrines": {
+          "tracefarm": {
+            "lum": 187.1,
+            "n": 232
+          },
+          "clipes": {
+            "lum": 0,
+            "n": 0
+          },
+          "pde": {
+            "lum": 0,
+            "n": 0
+          },
+          "setac2": {
+            "lum": 189.1,
+            "n": 274
+          }
+        }
+      },
+      "2300": {
+        "hora": "23:00",
+        "paredes": {
+          "n": 129,
+          "r": 159.1,
+          "g": 166.3,
+          "b": 178.1,
+          "lum": 165.6,
+          "bMenosR": 19,
+          "p10": 154.5,
+          "p50": 163.2,
+          "p90": 170.1
+        },
+        "piso": {
+          "n": 77,
+          "r": 164.5,
+          "g": 168.8,
+          "b": 174,
+          "lum": 168.3,
+          "bMenosR": 9.4,
+          "p10": 140.7,
+          "p50": 169.2,
+          "p90": 200.9
+        },
+        "contrasteSombraPiso": 60.2,
+        "vitrines": {
+          "tracefarm": {
+            "lum": 182.6,
+            "n": 232
+          },
+          "clipes": {
+            "lum": 0,
+            "n": 0
+          },
+          "pde": {
+            "lum": 0,
+            "n": 0
+          },
+          "setac2": {
+            "lum": 178,
+            "n": 274
+          }
+        }
+      },
+      "0800": {
+        "hora": "08:00",
+        "paredes": {
+          "n": 129,
+          "r": 223.5,
+          "g": 227.9,
+          "b": 231.8,
+          "lum": 227.2,
+          "bMenosR": 8.3,
+          "p10": 220.1,
+          "p50": 232.4,
+          "p90": 239.3
+        },
+        "piso": {
+          "n": 77,
+          "r": 195.8,
+          "g": 200.8,
+          "b": 205.4,
+          "lum": 200.1,
+          "bMenosR": 9.6,
+          "p10": 165.4,
+          "p50": 203,
+          "p90": 240.1
+        },
+        "contrasteSombraPiso": 74.7,
+        "vitrines": {
+          "tracefarm": {
+            "lum": 187.2,
+            "n": 232
+          },
+          "clipes": {
+            "lum": 0,
+            "n": 0
+          },
+          "pde": {
+            "lum": 0,
+            "n": 0
+          },
+          "setac2": {
+            "lum": 173.2,
+            "n": 274
+          }
+        }
+      }
+    }
+  },
+  "ciclo24h": {
+    "amostras": [
+      {
+        "hora": "00:00",
+        "paredeLum": 161.6,
+        "paredeR": 154.9,
+        "paredeG": 162.2,
+        "paredeB": 174.4,
+        "quadroLum": 159.7
+      },
+      {
+        "hora": "01:00",
+        "paredeLum": 161.5,
+        "paredeR": 155,
+        "paredeG": 162.2,
+        "paredeB": 174.4,
+        "quadroLum": 159.71
+      },
+      {
+        "hora": "02:00",
+        "paredeLum": 161.5,
+        "paredeR": 155,
+        "paredeG": 162.2,
+        "paredeB": 174.4,
+        "quadroLum": 159.73
+      },
+      {
+        "hora": "03:00",
+        "paredeLum": 166.4,
+        "paredeR": 159.8,
+        "paredeG": 167.1,
+        "paredeB": 179,
+        "quadroLum": 163.99
+      },
+      {
+        "hora": "04:00",
+        "paredeLum": 177.7,
+        "paredeR": 171.2,
+        "paredeG": 178.4,
+        "paredeB": 189.2,
+        "quadroLum": 173.58
+      },
+      {
+        "hora": "05:00",
+        "paredeLum": 190.2,
+        "paredeR": 184,
+        "paredeG": 191,
+        "paredeB": 200.4,
+        "quadroLum": 184.23
+      },
+      {
+        "hora": "06:00",
+        "paredeLum": 201.9,
+        "paredeR": 196.2,
+        "paredeG": 202.6,
+        "paredeB": 210.8,
+        "quadroLum": 193.99
+      },
+      {
+        "hora": "07:00",
+        "paredeLum": 215.7,
+        "paredeR": 210.7,
+        "paredeG": 216.5,
+        "paredeB": 223,
+        "quadroLum": 205.37
+      },
+      {
+        "hora": "08:00",
+        "paredeLum": 223.5,
+        "paredeR": 219.3,
+        "paredeG": 224.2,
+        "paredeB": 229.1,
+        "quadroLum": 211.63
+      },
+      {
+        "hora": "09:00",
+        "paredeLum": 224.6,
+        "paredeR": 221.4,
+        "paredeG": 225.2,
+        "paredeB": 228.8,
+        "quadroLum": 212.51
+      },
+      {
+        "hora": "10:00",
+        "paredeLum": 225.7,
+        "paredeR": 223.4,
+        "paredeG": 226.1,
+        "paredeB": 228.5,
+        "quadroLum": 212.95
+      },
+      {
+        "hora": "11:00",
+        "paredeLum": 226.2,
+        "paredeR": 224.7,
+        "paredeG": 226.5,
+        "paredeB": 227.6,
+        "quadroLum": 213.05
+      },
+      {
+        "hora": "12:00",
+        "paredeLum": 226,
+        "paredeR": 225.1,
+        "paredeG": 226.2,
+        "paredeB": 226.3,
+        "quadroLum": 212.91
+      },
+      {
+        "hora": "13:00",
+        "paredeLum": 225.3,
+        "paredeR": 224.7,
+        "paredeG": 225.5,
+        "paredeB": 225,
+        "quadroLum": 212.56
+      },
+      {
+        "hora": "14:00",
+        "paredeLum": 224.6,
+        "paredeR": 224.4,
+        "paredeG": 224.8,
+        "paredeB": 223.7,
+        "quadroLum": 211.68
+      },
+      {
+        "hora": "15:00",
+        "paredeLum": 223.6,
+        "paredeR": 223.7,
+        "paredeG": 223.7,
+        "paredeB": 221.8,
+        "quadroLum": 210.29
+      },
+      {
+        "hora": "16:00",
+        "paredeLum": 222.1,
+        "paredeR": 222.6,
+        "paredeG": 222.3,
+        "paredeB": 219.2,
+        "quadroLum": 208.52
+      },
+      {
+        "hora": "17:00",
+        "paredeLum": 219.1,
+        "paredeR": 220.1,
+        "paredeG": 219.3,
+        "paredeB": 214.2,
+        "quadroLum": 205.27
+      },
+      {
+        "hora": "18:00",
+        "paredeLum": 214,
+        "paredeR": 215.1,
+        "paredeG": 214.2,
+        "paredeB": 209.2,
+        "quadroLum": 200.44
+      },
+      {
+        "hora": "19:00",
+        "paredeLum": 201.1,
+        "paredeR": 199.5,
+        "paredeG": 201.3,
+        "paredeB": 203.3,
+        "quadroLum": 190.49
+      },
+      {
+        "hora": "20:00",
+        "paredeLum": 186.6,
+        "paredeR": 182.3,
+        "paredeG": 187.1,
+        "paredeB": 195,
+        "quadroLum": 179.9
+      },
+      {
+        "hora": "21:00",
+        "paredeLum": 175.8,
+        "paredeR": 170.2,
+        "paredeG": 176.4,
+        "paredeB": 186.5,
+        "quadroLum": 171.31
+      },
+      {
+        "hora": "22:00",
+        "paredeLum": 165.9,
+        "paredeR": 159.6,
+        "paredeG": 166.5,
+        "paredeB": 178.2,
+        "quadroLum": 163.29
+      },
+      {
+        "hora": "23:00",
+        "paredeLum": 161.5,
+        "paredeR": 154.9,
+        "paredeG": 162.2,
+        "paredeB": 174.4,
+        "quadroLum": 159.68
+      }
+    ],
+    "maxDeltaParedeHora": 14.5,
+    "maxDeltaQuadroHora": 11.38,
+    "deltaMeiaNoiteParede": 0,
+    "deltaMeiaNoiteQuadro": 0
+  }
+}
