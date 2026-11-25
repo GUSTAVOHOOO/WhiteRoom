@@ -79,6 +79,85 @@ function percentil(valores, p) {
   return ord[base];
 }
 
+/** Envoltória convexa 2D (CCW, algoritmo Monotone Chain). */
+export function envoltoriaConvexa2D(pontos) {
+  if (pontos.length <= 2) return pontos.slice();
+  const ord = [...pontos].sort((a, b) => (a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]));
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const inf = [];
+  for (const p of ord) {
+    while (inf.length >= 2 && cross(inf[inf.length - 2], inf[inf.length - 1], p) <= 0) inf.pop();
+    inf.push(p);
+  }
+  const sup = [];
+  for (let i = ord.length - 1; i >= 0; i--) {
+    const p = ord[i];
+    while (sup.length >= 2 && cross(sup[sup.length - 2], sup[sup.length - 1], p) <= 0) sup.pop();
+    sup.push(p);
+  }
+  inf.pop();
+  sup.pop();
+  return inf.concat(sup);
+}
+
+/**
+ * Menor altura (largura mínima 3D) e maior extensão da faceta no seu próprio plano.
+ */
+function medirPlanoFaceta(vertices, normal) {
+  if (!vertices || vertices.length < 3) return { larguraMin3D: 0, comprimentoMax3D: 0 };
+  const up = Math.abs(normal[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  let ux = up[1] * normal[2] - up[2] * normal[1];
+  let uy = up[2] * normal[0] - up[0] * normal[2];
+  let uz = up[0] * normal[1] - up[1] * normal[0];
+  const ul = Math.hypot(ux, uy, uz) || 1;
+  ux /= ul; uy /= ul; uz /= ul;
+  const vx = normal[1] * uz - normal[2] * uy;
+  const vy = normal[2] * ux - normal[0] * uz;
+  const vz = normal[0] * uy - normal[1] * ux;
+
+  const pts2 = vertices.map((p) => [
+    p[0] * ux + p[1] * uy + p[2] * uz,
+    p[0] * vx + p[1] * vy + p[2] * vz,
+  ]);
+  const hull = envoltoriaConvexa2D(pts2);
+  if (hull.length < 3) return { larguraMin3D: 0, comprimentoMax3D: 0 };
+
+  let minW = Infinity;
+  let maxL = 0;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i];
+    const b = hull[(i + 1) % hull.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-9) continue;
+    const nx = -dy / len;
+    const ny = dx / len;
+    let lo = Infinity;
+    let hi = -Infinity;
+    let loT = Infinity;
+    let hiT = -Infinity;
+    const tx = dx / len;
+    const ty = dy / len;
+    for (const q of hull) {
+      const pn = q[0] * nx + q[1] * ny;
+      if (pn < lo) lo = pn;
+      if (pn > hi) hi = pn;
+      const pt = q[0] * tx + q[1] * ty;
+      if (pt < loT) loT = pt;
+      if (pt > hiT) hiT = pt;
+    }
+    const w = hi - lo;
+    const l = hiT - loT;
+    if (w < minW) minW = w;
+    if (l > maxL) maxL = l;
+  }
+  return {
+    larguraMin3D: Number.isFinite(minW) ? minW : 0,
+    comprimentoMax3D: maxL,
+  };
+}
+
 function corMaterialLinear(material) {
   if (material && material.color && material.color.isColor) {
     return [material.color.r, material.color.g, material.color.b];
@@ -459,14 +538,20 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
     if (corDividida) facetasComCorDividida++;
 
     const nLen = Math.hypot(nx, ny, nz) || 1;
+    const normalFac = [nx / nLen, ny / nLen, nz / nLen];
+    const vertsFac = [...vertsUnicosMap.values()];
+    const { larguraMin3D, comprimentoMax3D } = medirPlanoFaceta(vertsFac, normalFac);
     facetasLocais.push({
       malhaId,
       area: areaTotal,
-      normal: [nx / nLen, ny / nLen, nz / nLen],
+      raizArea3D: Math.sqrt(Math.max(0, areaTotal)),
+      larguraMin3D,
+      comprimentoMax3D,
+      normal: normalFac,
       centro: areaTotal > 0 ? [cx / areaTotal, cy / areaTotal, cz / areaTotal] : seed.centro,
       corLinear: areaTotal > 0 ? [cr / areaTotal, cg / areaTotal, cb / areaTotal] : seed.corLinear,
       triangulos: membros,
-      vertices: [...vertsUnicosMap.values()],
+      vertices: vertsFac,
       vizinhos: new Set(),
       corDividida,
     });
@@ -602,6 +687,9 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
         indice: facetas.length,
         malhaId: f.malhaId,
         area: f.area,
+        raizArea3D: f.raizArea3D,
+        larguraMin3D: f.larguraMin3D,
+        comprimentoMax3D: f.comprimentoMax3D,
         normal: f.normal,
         centro: f.centro,
         corLinear: f.corLinear,
@@ -708,6 +796,36 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     box.getCenter(centroMundo);
   }
 
+  // Cascas conexas de facetas (por malha) — usadas no grupo tipográfico (R6) e em organico-esculpido (R4)
+  const cascas = [];
+  const visCasca = new Uint8Array(facetas.length);
+  for (let i = 0; i < facetas.length; i++) {
+    if (visCasca[i]) continue;
+    visCasca[i] = 1;
+    const fila = [i];
+    const indicesFacetas = [i];
+    const mId = facetas[i].malhaId;
+    while (fila.length > 0) {
+      const atual = fila.shift();
+      for (const viz of facetas[atual].vizinhos) {
+        if (!visCasca[viz] && facetas[viz].malhaId === mId) {
+          visCasca[viz] = 1;
+          indicesFacetas.push(viz);
+          fila.push(viz);
+        }
+      }
+    }
+    const areaCasca = indicesFacetas.reduce((acc, fi) => acc + facetas[fi].area, 0);
+    cascas.push({
+      cascaId: cascas.length,
+      malhaId: mId,
+      nomeMalha: subMalhas[mId]?.nome ?? `malha-${mId}`,
+      facetas: indicesFacetas,
+      totalFacetas: indicesFacetas.length,
+      area: areaCasca,
+    });
+  }
+
   return {
     triangulos: totalTriangulos,
     triangulosDegenerados,
@@ -725,6 +843,7 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     arestasEntreFacetas,
     triangulosMundo: todosTriangulosMundo,
     subMalhas,
+    cascas,
     angulos,
     tamanhos,
     caixaMundo: {

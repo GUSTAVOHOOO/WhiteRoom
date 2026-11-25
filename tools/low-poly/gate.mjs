@@ -91,6 +91,8 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     limites,
     alturaH,
     gerarPngs: opcoes.gerarPngs ?? true,
+    ehObjetoSimboloVetorial,
+    malhaTipografica: ficha.malhaTipografica,
     detalheMinimoFacetaFracaoH: ehObjetoSimboloVetorial ? cfgSimboloVet?.detalheMinimoFacetaFracaoH : undefined,
   });
   const matCod = verificarMaterialECodigo(objeto3d, geom, ficha, codigoFonte);
@@ -104,7 +106,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     : limites.miniMundo.maxChamadasDesenho;
   const regras = [regraContrato];
 
-  // a. Triângulos, chamadas de desenho e degenerados
+  // a. Triângulos, chamadas de desenho, degenerados e LOD simplificado (quando texto-vetorial)
   const probTri = [];
   if (geom.triangulos < faixaTri.min || geom.triangulos > faixaTri.max) {
     probTri.push(
@@ -117,17 +119,47 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
   if (geom.triangulosDegenerados > 0) {
     probTri.push(`${geom.triangulosDegenerados} triângulo(s) degenerado(s)`);
   }
+  let lodSimplificadaInfo = null;
+  if (ehObjetoSimboloVetorial) {
+    if (typeof modulo.criarPecaSimplificada !== 'function') {
+      probTri.push(
+        `objeto-simbolo com texto-vetorial deve exportar criarPecaSimplificada(semente) com ≤ ${cfgSimboloVet.triangulosSimplificadaMax} tris`,
+      );
+    } else {
+      const objSimp = modulo.criarPecaSimplificada(semente);
+      const geomSimp = analisarGeometria(objSimp, { alturaH, limites });
+      lodSimplificadaInfo = {
+        triangulos: geomSimp.triangulos,
+        chamadasDesenho: geomSimp.chamadasDesenho,
+        triangulosDegenerados: geomSimp.triangulosDegenerados,
+      };
+      if (geomSimp.triangulos <= 0 || geomSimp.triangulos > cfgSimboloVet.triangulosSimplificadaMax) {
+        probTri.push(
+          `LOD simplificada (${geomSimp.triangulos} tris) excede teto de ${cfgSimboloVet.triangulosSimplificadaMax} tris`,
+        );
+      }
+      if (geomSimp.chamadasDesenho > maxChamadasPeca) {
+        probTri.push(
+          `LOD simplificada (${geomSimp.chamadasDesenho} draw calls) excede teto de ${maxChamadasPeca}`,
+        );
+      }
+      if (geomSimp.triangulosDegenerados > 0) {
+        probTri.push(`LOD simplificada tem ${geomSimp.triangulosDegenerados} triângulo(s) degenerado(s)`);
+      }
+    }
+  }
   regras.push({
     id: 'triangulos-e-desenho',
     regra: 'Orçamento de triângulos, chamadas de desenho e degenerados (6.2)',
     status: probTri.length > 0 ? 'FAIL' : 'PASS',
-    medido: `${geom.triangulos} tris, ${geom.chamadasDesenho} draw call(s), ${geom.triangulosDegenerados} degenerado(s)`,
-    limite: `${faixaTri.min}–${faixaTri.max} tris (${ficha.tipo}${ehObjetoSimboloVetorial ? '+texto-vetorial' : ''}); ≤ ${maxChamadasPeca} draw calls; 0 degenerados`,
+    medido: `${geom.triangulos} tris, ${geom.chamadasDesenho} draw call(s), ${geom.triangulosDegenerados} degenerado(s)${lodSimplificadaInfo ? `; LOD simplificada: ${lodSimplificadaInfo.triangulos} tris` : ''}`,
+    limite: `${faixaTri.min}–${faixaTri.max} tris (${ficha.tipo}${ehObjetoSimboloVetorial ? `+texto-vetorial; LOD ≤ ${cfgSimboloVet.triangulosSimplificadaMax}` : ''}); ≤ ${maxChamadasPeca} draw calls; 0 degenerados`,
     detalhes: {
       triangulos: geom.triangulos,
       chamadasDesenho: geom.chamadasDesenho,
       triangulosDegenerados: geom.triangulosDegenerados,
       ehObjetoSimboloVetorial,
+      lodSimplificada: lodSimplificadaInfo,
       problemas: probTri,
     },
   });

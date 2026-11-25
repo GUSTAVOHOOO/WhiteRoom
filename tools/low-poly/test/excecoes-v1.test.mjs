@@ -287,21 +287,74 @@ test('v1 exceção 5 (colmeia teto 280 tris): passa em 264 tris e reprova logo a
   assert.deepEqual(regrasFalhas(relFail), ['triangulos-e-desenho']);
 });
 
-// 6. Exceção 6: classe objeto-simbolo + texto-vetorial (<= 6.000 tris, <= 3 calls, <= 8% em 3-12°, faceta >= 0,08% H)
-test('v1 exceção 6 (objeto-simbolo + texto-vetorial): sabotagens logo acima de 6.000 tris, 3 calls, 8% em 3-12° e < 0,08% H reprovam', async () => {
-  // 6a. Triângulos logo acima de 6.000 (502 cubos * 12 = 6.024 tris) -> FAIL
-  const relTri = await avaliarFonteTmp(
-    'simbolo-6024-tris',
-    codigoCaixas(502, 'objeto-simbolo', "excecoesMaterial: ['texto-vetorial'],", { usarCubos: true }),
-  );
+// 6. Exceção 6: classe objeto-simbolo + texto-vetorial (<= 6.000 tris, LOD <= 1.200, <= 3 calls, <= 6% em 3-12°, grupo tipográfico >= 0,08% H)
+test('v1 exceção 6 (objeto-simbolo + texto-vetorial): sabotagens logo acima de 6.000 tris, 3 calls, 6% em 3-12° e < 0,08% H reprovam', async () => {
+  const codigoSimboloComCapa = (nCaixasExtra, callsExtra = 1) => `import * as THREE from ${JSON.stringify(THREE_URL)};
+import { PALETA_TESTE, criarGeometriaCaixaChanfrada } from ${JSON.stringify(HELPERS_URL)};
+function juntar(geos) {
+  let n = 0; for (const g of geos) n += g.attributes.position.count;
+  const p = new Float32Array(n * 3); let o = 0;
+  for (const g of geos) { p.set(g.attributes.position.array, o); o += g.attributes.position.array.length; }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(p, 3)); out.computeVertexNormals(); return out;
+}
+export const ficha = {
+  id: 'sabotagem/v1/objeto-simbolo',
+  nome: 'Sabotagem v1 objeto-simbolo',
+  tipo: 'objeto-simbolo',
+  categoria: 'fabricado',
+  fechada: true,
+  alturaH: 1.0,
+  fraseMinima: 'peça de teste de limite v1 = volumes fechados de controle com capa tipográfica',
+  decisaoManual: 'blocos chanfrados + capa com relevo tipográfico para isolar o limite testado',
+  excecoesMaterial: ['texto-vetorial'],
+  malhaTipografica: 'capa-typo',
+};
+export const paleta = PALETA_TESTE;
+function criarCapa() {
+  const placa = criarGeometriaCaixaChanfrada(0.22, 0.30, 0.020, 0.006);
+  const letra = new THREE.BoxGeometry(0.010, 0.014, 0.002).toNonIndexed();
+  letra.translate(0, 0, 0.0115);
+  const mat = new THREE.MeshStandardMaterial({ color: PALETA_TESTE.familias[0].degraus[1], flatShading: true });
+  mat.userData.excecaoRegra1 = 'texto-vetorial';
+  const m = new THREE.Mesh(juntar([placa, letra]), mat);
+  m.name = 'capa-typo';
+  return m;
+}
+export function criarPeca() {
+  const grupo = new THREE.Group();
+  grupo.add(criarCapa());
+  const cExtra = ${callsExtra};
+  const buckets = Array.from({ length: cExtra }, () => []);
+  for (let i = 0; i < ${nCaixasExtra}; i++) {
+    const g = new THREE.BoxGeometry(0.06, 0.06, 0.06).toNonIndexed();
+    g.translate((i % 20) * 0.08 - 0.7, Math.floor(i / 20) * 0.08 - 0.6, -0.06);
+    buckets[i % cExtra].push(g);
+  }
+  for (let m = 0; m < cExtra; m++) {
+    const mesh = new THREE.Mesh(juntar(buckets[m]), new THREE.MeshStandardMaterial({ color: PALETA_TESTE.familias[3].degraus[1], flatShading: true }));
+    mesh.name = 'bloco-' + m;
+    grupo.add(mesh);
+  }
+  return grupo;
+}
+export function criarPecaSimplificada() {
+  const grupo = new THREE.Group();
+  grupo.add(criarCapa());
+  const corpo = new THREE.Mesh(criarGeometriaCaixaChanfrada(0.22, 0.30, 0.03, 0.006), new THREE.MeshStandardMaterial({ color: PALETA_TESTE.familias[3].degraus[1], flatShading: true }));
+  corpo.name = 'corpo-lod';
+  corpo.position.z = -0.03;
+  grupo.add(corpo);
+  return grupo;
+}
+`;
+
+  // 6a. Triângulos logo acima de 6.000 (56 capa + 500*12 = 6.056 tris) -> FAIL exclusivo em triangulos-e-desenho
+  const relTri = await avaliarFonteTmp('simbolo-6056-tris', codigoSimboloComCapa(500, 1));
   assert.equal(relTri.veredito, 'FAIL');
   assert.deepEqual(regrasFalhas(relTri), ['triangulos-e-desenho']);
 
-  // 6b. 4 chamadas de desenho (> 3) -> FAIL
-  const relCalls = await avaliarFonteTmp(
-    'simbolo-4-calls',
-    codigoCaixas(20, 'objeto-simbolo', "excecoesMaterial: ['texto-vetorial'],", { usarCubos: true, chamadasSeparadas: 4 }),
-  );
+  // 6b. 4 chamadas de desenho (1 capa + 3 blocos = 4 > 3) -> FAIL exclusivo em triangulos-e-desenho
+  const relCalls = await avaliarFonteTmp('simbolo-4-calls', codigoSimboloComCapa(18, 3));
   assert.equal(relCalls.veredito, 'FAIL');
   assert.deepEqual(regrasFalhas(relCalls), ['triangulos-e-desenho']);
 

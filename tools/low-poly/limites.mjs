@@ -41,8 +41,12 @@ export const LIMITES = {
     triangulosMax: 6000, // completa (Passaporte = 5.260 tris); LOD simplificada no Quarto segue <= 1.200
     triangulosSimplificadaMax: 1200,
     maxChamadasDesenhoPeca: 3, // Passaporte = 3 calls (corpo + capa com 2 grupos de material)
-    maxPorcentagemFaixaProibida: 8, // 3°–12° em curvas tipográficas/selo circular (Passaporte = 5,01%)
-    detalheMinimoFacetaFracaoH: 0.0008, // 0,08% H em glifos/selo (Passaporte = 0,103% H; sub-malha segue >= 0,5% H)
+    maxPorcentagemFaixaProibida: 6, // 3°–12° em curvas tipográficas/selo circular (Passaporte = 5,01%)
+    detalheMinimoFacetaFracaoH: 0.0008, // 0,08% H em sqrt(area3D) nas cascas tipográficas (Passaporte = 0,0997% H)
+    detalheMinimoLargura3DFacetaFracaoH: 0.00036, // 0,036% H (80% da menor real 0,0452% H no Passaporte)
+    relevoMaxFracaoH: 0.005, // 0,50% H medido a partir do plano da placa-base (Passaporte = 0,275% H)
+    areaTipograficaMaxFracaoMalha: 0.15, // <= 15% da área da malha tipográfica (Passaporte = 10,50%)
+    areaTipograficaMaxFracaoPeca: 0.05, // <= 5% da área total da peça (Passaporte = 2,16%)
   },
 
   miniMundo: {
@@ -170,7 +174,9 @@ export const LIMITES = {
     ],
     detalheIdentidadeMinFracaoH: 0.02, // 2% H (15 px desktop, 6 px celular)
     detalheTexturaMinFracaoH: 0.008, // 0,8% H (6 px desktop, 2,5 px celular)
-    detalheMinimoAbsolutoFracaoH: 0.005, // 0,5% H (3,75 px desktop, 1,55 px celular)
+    detalheMinimoAbsolutoFracaoH: 0.005, // 0,50% H em max(w,h) 2D frontal e sub-malha (3,75 px desktop, 1,55 px celular)
+    detalheMinimoRaizArea3DFracaoH: 0.0028, // 0,28% H em sqrt(area3D) por faceta (calibrado nas 5 peças: pior Colmeia = 0,301% H)
+    detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H em largura mínima 3D no plano da faceta (calibrado: Passaporte-corpo/Abrigo = 0,160% H)
     normalFrontalMinDot: 0.25, // ignora facetas vistas de perfil (foreshortening)
     preenchimentoMin: 0.005,
     preenchimentoMax: 0.92,

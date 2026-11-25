@@ -43,6 +43,7 @@ export const ficha = {
 	decisaoManual:
 		'Capa em canto reto como na capa real (quatro cantos iguais com o mesmo chanfro fino de 0,50% H), costura interna fechada na raiz da lombada em todos os azimutes, folha interna #FFE100 dobrada a 7,8° lida como fita limpa pela abertura de 13° sobre o miolo creme recuado e contracapa reta; capa frontal no grupo dobradica-capa (13°) pronta para a Passagem; assinatura vetorial em relevo real (0,0022 H, selo 0,00187 H) legível em 1440×900 aproximacao-cinza, material padrão dedicado para o texto creme #FFF4D2 (L>=0,92 idêntico nos dois LODs, sem injeção por shader e fosco puro em argila cinza) e LOD alinhado ao plano frontal sem estalo em 78, 84 e 90 px.',
 	excecoesMaterial: ['texto-vetorial'],
+	malhaTipografica: 'passaporte-capa-frontal',
 	excecoesLuminosidade: [{ hex: PALETA_V0.luz, motivo: 'nucleo-luz' }],
 } as const;
 
@@ -1526,7 +1527,6 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 	// C) MONTAGEM FINAL (corpo + 1 capa visível com grupos [matCapa, matTextoCreme] idênticos nos 2 LODs)
 	// ------------------------------------------------------------------------
 	const matCorpo = criarMaterialFabricado({ modoCor: opcoes.modoCor, vertexColors: true });
-	matCorpo.userData.excecaoRegra1 = 'texto-vetorial';
 	const matCapa = criarMaterialCapaFrontal(opcoes.modoCor);
 	const matTextoCreme = criarMaterialTextoCreme(opcoes.modoCor);
 	const matsCapa: THREE.Material | THREE.Material[] =
@@ -1598,4 +1598,8 @@ export function definirDetalhePassaporte(
 
 export function criarPeca(_semente: string | number = semente): THREE.Object3D {
 	return criarPassaporte({ modoCor: 'v0', detalhe: 'completa' });
+}
+
+export function criarPecaSimplificada(_semente: string | number = semente): THREE.Object3D {
+	return criarPassaporte({ modoCor: 'v0', detalhe: 'simplificada' });
 }
