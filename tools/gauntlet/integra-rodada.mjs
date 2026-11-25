@@ -2108,7 +2108,11 @@ async function testarItemI(browser, bucket) {
 					await page.goBack();
 					await aguardarRotaPronta(page, '/');
 					await aguardarAssentarNav(page, 'obra', slug);
-					await page.click('[data-nav-voltar]');
+					await page.evaluate(() => {
+						const btn = document.querySelector('[data-nav-voltar]');
+						if (btn instanceof HTMLElement) btn.focus();
+					});
+					await page.keyboard.press('Enter');
 					await aguardarAssentarNav(page, 'quarto', null);
 					const voltouBtnOk = await page.evaluate((s) => {
 						const st = window.__wrNavegacao?.obterEstado();

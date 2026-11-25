@@ -1747,7 +1747,9 @@ try {
 				const coletar = () => {
 					const root = document.documentElement;
 					const h = document.querySelector('header');
-					const logo = document.querySelector('[data-splash-alvo]');
+					const logo = document.querySelector('header > div > a [data-splash-alvo]') ?? document.querySelector('[data-splash-alvo]');
+					const nav = document.querySelector('header > div > nav');
+					const menuAberto = Boolean(document.querySelector('[data-menu-obras][open]'));
 					const main = document.querySelector('main');
 					if (!h || !logo) return;
 					const cs = getComputedStyle(h);
@@ -1763,6 +1765,8 @@ try {
 						hStyle: h.getAttribute('style'),
 						logoLeft: Number(r.left.toFixed(2)),
 						logoTop: Number(r.top.toFixed(2)),
+						temNav: Boolean(nav),
+						menuAberto,
 						mainPagina: main?.dataset.wrPagina ?? null,
 					});
 				};

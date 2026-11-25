@@ -219,7 +219,7 @@ async function salvarPngOtimizado(bufOrPath, destinoPath, larguraMax = null) {
 }
 
 async function compararPng(pathA, pathB, opcoes = {}) {
-	const { limiar = 0.1, ignorarBasePx = 0 } = opcoes;
+	const { limiar = 0.1, ignorarBasePx = 0, ignorarRects = [] } = opcoes;
 	const rawA = await sharp(pathA).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 	const rawB = await sharp(pathB).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 	const w = rawA.info.width;
@@ -229,7 +229,25 @@ async function compararPng(pathA, pathB, opcoes = {}) {
 	}
 	const hCmp = Math.max(1, h - Math.max(0, Math.round(ignorarBasePx)));
 	const bytes = w * hCmp * 4;
-	const diff = pixelmatch(rawA.data.subarray(0, bytes), rawB.data.subarray(0, bytes), null, w, hCmp, {
+	const bufA = ignorarRects.length > 0 ? Buffer.from(rawA.data.subarray(0, bytes)) : rawA.data.subarray(0, bytes);
+	const bufB = ignorarRects.length > 0 ? Buffer.from(rawB.data.subarray(0, bytes)) : rawB.data.subarray(0, bytes);
+	for (const r of ignorarRects) {
+		if (!r) continue;
+		const x0 = Math.max(0, Math.floor(r.x));
+		const y0 = Math.max(0, Math.floor(r.y));
+		const x1 = Math.min(w, Math.ceil(r.x + r.width));
+		const y1 = Math.min(hCmp, Math.ceil(r.y + r.height));
+		for (let y = y0; y < y1; y++) {
+			for (let x = x0; x < x1; x++) {
+				const o = (y * w + x) * 4;
+				bufA[o] = bufB[o];
+				bufA[o + 1] = bufB[o + 1];
+				bufA[o + 2] = bufB[o + 2];
+				bufA[o + 3] = bufB[o + 3];
+			}
+		}
+	}
+	const diff = pixelmatch(bufA, bufB, null, w, hCmp, {
 		threshold: limiar,
 	});
 	const total = w * hCmp;
@@ -1370,12 +1388,31 @@ try {
 			await page.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
 			await aguardarNavegacaoPronta(page);
 			await aguardar2Raf(page);
+			const rectsHtmlQ6 = await page.evaluate((dpr) => {
+				const out = [];
+				for (const sel of ['header > div > nav', '[data-frase-inicial]']) {
+					const el = document.querySelector(sel);
+					if (!el) continue;
+					const cs = getComputedStyle(el);
+					if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.01) continue;
+					const r = el.getBoundingClientRect();
+					if (r.width > 0 && r.height > 0) {
+						out.push({
+							x: (r.x - 2) * dpr,
+							y: (r.y - 2) * dpr,
+							width: (r.width + 4) * dpr,
+							height: (r.height + 4) * dpr,
+						});
+					}
+				}
+				return out;
+			}, vp.dpr);
 			await page.screenshot({ path: pFim });
 
 			const diffT0 = await compararPng(refCapturas[vp.id].t0, pT0);
-			// No celular, a barra HTML inferior da Q4 ocupa os ~76 px inferiores (camada HTML); fora dela deve ser 0,00%
+			// No celular, a barra HTML inferior da Q4 ocupa os ~80 px inferiores; ignora também os novos elementos HTML da Q6 (<nav> e frase) sem alterar o limite 0%
 			const ignorarBasePx = vp.isMobile ? 80 * vp.dpr : 0;
-			const diffFim = await compararPng(refCapturas[vp.id].fim, pFim, { ignorarBasePx });
+			const diffFim = await compararPng(refCapturas[vp.id].fim, pFim, { ignorarBasePx, ignorarRects: rectsHtmlQ6 });
 
 			paridade[vp.id] = {
 				diffT0Pct: diffT0.porcentagem,
@@ -2082,7 +2119,7 @@ try {
 			const rel = window.__wrNavegacao.medirTodasAsViagens();
 			const tf = rel.enquadramentos.find((e) => e.id === 'tracefarm');
 			const voltar = document.querySelector('[data-nav-voltar]')?.getBoundingClientRect();
-			const logo = document.querySelector('header a')?.getBoundingClientRect();
+			const logo = (document.querySelector('header > div > a') ?? document.querySelector('header a'))?.getBoundingClientRect();
 			const semSobreposicaoLogo = !voltar || !logo || voltar.left >= logo.right + 8;
 			return { inteira: Boolean(tf?.inteiraNaAreaUtil), margemMin: tf?.margemMinPct ?? 0, semSobreposicaoLogo };
 		});
