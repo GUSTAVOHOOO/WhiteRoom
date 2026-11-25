@@ -103,7 +103,7 @@ async function ativar3d(btn: HTMLButtonElement): Promise<void> {
 			avisar(MSG_REDE);
 			return focar(btn);
 		}
-		if (!obterPalcoAtivo()) {
+		if (!obterPalcoAtivo()?.estaContextoPerdido()) {
 			r.dataset.wrSemWebgl = '1';
 			webglOk = false;
 		}

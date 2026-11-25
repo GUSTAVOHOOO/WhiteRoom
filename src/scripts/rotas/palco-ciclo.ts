@@ -139,9 +139,9 @@ export async function garantirERetomarQuarto(
 	cancelarPreloadOciosoPendente();
 	if (semWebGL || window.__wrSplashEstado?.motivoFallback === 'sem-webgl') return ((semWebGL = true), false);
 	let palco = obterPalcoAtivo();
-	if (!palco) {
+	if (!palco?.obterCenaAtiva()) {
 		if (promOcioso && !(await promOcioso) && (signal?.aborted || semWebGL)) return false;
-		if (!signal?.aborted && !obterPalcoAtivo()) {
+		if (!signal?.aborted && !obterPalcoAtivo()?.obterCenaAtiva()) {
 			try {
 				const mod = await carregarMod();
 				if (signal?.aborted || !garantirControlavelOcioso(mod)) return (!signal?.aborted && (semWebGL = true), false);

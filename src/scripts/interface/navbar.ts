@@ -24,13 +24,7 @@ const parar = (ev: Event): void => {
 function atualizarEstadoRotaAtual(headerEl: HTMLElement, pathname: string): void {
 	const atual = normalizarCaminho(pathname);
 	for (const link of headerEl.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-		let destino = '/';
-		try {
-			destino = normalizarCaminho(new URL(link.href, location.origin).pathname);
-		} catch {
-			continue;
-		}
-		const ativa = destino === atual;
+		const ativa = normalizarCaminho(link.pathname) === atual;
 		if (ativa) link.setAttribute('aria-current', 'page');
 		else link.removeAttribute('aria-current');
 		const ind = link.querySelector<HTMLElement>('.wr-menu-ind');
@@ -152,15 +146,13 @@ export function iniciarNavbar(): void {
 
 	if (detailsEl && summaryEl && painelEl) {
 		const linksObra = painelEl.querySelectorAll<HTMLAnchorElement>('a[data-menu-obra]');
+		const pre = (id?: string): void => {
+			if (id) window.__wrRotas?.prebuscarObra?.(id as IdObra);
+		};
 		syncExp();
 		detailsEl.addEventListener('toggle', () => {
 			syncExp();
-			if (detailsEl.open) {
-				for (const link of linksObra) {
-					const id = link.dataset.menuObra as IdObra | undefined;
-					if (id) window.__wrRotas?.prebuscarObra?.(id);
-				}
-			}
+			if (detailsEl.open) for (const link of linksObra) pre(link.dataset.menuObra);
 		});
 
 		summaryEl.addEventListener('keydown', (ev) => {
@@ -199,13 +191,9 @@ export function iniciarNavbar(): void {
 			const idx = links.indexOf(document.activeElement as HTMLElement);
 			const alvo =
 				k === 'ArrowDown'
-					? idx < 0
-						? 0
-						: (idx + 1) % links.length
+					? (idx + 1) % links.length
 					: k === 'ArrowUp'
-						? idx <= 0
-							? links.length - 1
-							: idx - 1
+						? (idx <= 0 ? links.length : idx) - 1
 						: k === 'Home'
 							? 0
 							: k === 'End'
@@ -233,7 +221,7 @@ export function iniciarNavbar(): void {
 		for (const link of linksObra) {
 			const id = link.dataset.menuObra as IdObra | undefined;
 			if (!id) continue;
-			const prebuscar = (): void => window.__wrRotas?.prebuscarObra?.(id);
+			const prebuscar = (): void => pre(id);
 			link.addEventListener('pointerenter', prebuscar);
 			link.addEventListener('focus', prebuscar);
 			link.addEventListener('click', (ev) => {
