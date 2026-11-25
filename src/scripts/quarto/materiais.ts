@@ -321,7 +321,7 @@ float wrResolverMsm4(vec4 b, float zEval) {
 	return clamp( 1.0 - num / den, 0.0, 1.0 );
 }
 
-float wrAmostrarSombraQuarto(vec3 N, vec3 L, vec3 shadowParams) {
+float wrAmostrarSombraQuartoComMaciez(vec3 N, vec3 L, vec3 shadowParams, float maciez) {
 	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
 		if ( !receiveShadow ) return 0.0;
 		vec4 sc = vDirectionalShadowCoord[ 0 ];
@@ -337,13 +337,19 @@ float wrAmostrarSombraQuarto(vec3 N, vec3 L, vec3 shadowParams) {
 		vec2 texel = vec2( 1.0 ) / smSize;
 		float frustumW = max( shadowParams.x, 0.5 );
 		float depthRange = max( shadowParams.y, 0.5 );
-		float tanSun = shadowParams.z;
+		float tanSun = shadowParams.z * clamp( maciez, 0.0, 1.0 );
 
-		float bias = 0.00020 + 0.00048 * ( 1.0 - ndotl );
+		float biasQuarto = 0.00020 + 0.00048 * ( 1.0 - ndotl );
+		float biasSplash = max( -directionalLightShadows[ 0 ].shadowBias, 0.0001 );
+		float bias = mix( biasSplash, biasQuarto, clamp( maciez, 0.0, 1.0 ) );
 		float zRef = proj.z - bias;
 
+		if ( tanSun < 1.0e-5 ) {
+			return wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
+		}
+
 		// Early-out instantâneo (1 fetch) para ~80% da tela (sol pleno ou sombra profunda)
-		if ( uUsarMomentos > 0.5 ) {
+		if ( uUsarMomentos > 0.5 && maciez > 0.95 ) {
 			vec4 mFar = wrLerMomentosLod( uMapaMomentos, proj.xy, 2.5 );
 			if ( mFar.x >= 0.9985 ) return 0.0;
 			float varFar = max( 0.0, mFar.y - mFar.x * mFar.x );
@@ -360,7 +366,7 @@ float wrAmostrarSombraQuarto(vec3 N, vec3 L, vec3 shadowParams) {
 			: vec2( 0.0 );
 
 		// 1. Busca de oclusores em 12 amostras de Vogel (determinística, sem ruído e rápida)
-		float maxPenumbraUv = clamp( ( 1.35 * tanSun ) / frustumW, 2.0 * texel.x, 0.0088 );
+		float maxPenumbraUv = clamp( ( 1.35 * tanSun ) / frustumW, 1.0 * texel.x, 0.0088 );
 		float searchR = maxPenumbraUv * 1.45;
 		float blockerSum = 0.0;
 		float blockerCount = 0.0;
@@ -431,6 +437,10 @@ float wrAmostrarSombraQuarto(vec3 N, vec3 L, vec3 shadowParams) {
 	#else
 		return 0.0;
 	#endif
+}
+
+float wrAmostrarSombraQuarto(vec3 N, vec3 L, vec3 shadowParams) {
+	return wrAmostrarSombraQuartoComMaciez( N, L, shadowParams, 1.0 );
 }
 
 float wrBordaIntegral(vec3 a, vec3 b, vec3 N) {
@@ -702,97 +712,134 @@ export function criarMaterialParedeQuarto(
 					discard;
 				}
 
-				vec3 wrCorQuarto = uCorInterna;
-				if ( uModoQuarto > 0.001 ) {
-					if ( uTemFaceExterna > 0.5 && dot( wrNLocal, uNormalExterna ) > 0.85 ) {
-						wrCorQuarto = uCorExterna;
+				if ( uTemFaceExterna > 0.5 && dot( wrNLocal, uNormalExterna ) > 0.85 ) {
+					outgoingLight = uCorExterna;
+				} else if ( wrNLocal.y > 0.85 && vWrLocalPos.y > 0.495 ) {
+					vec3 wrCorTopoQuarto = uCorTopo;
+					if ( uModoQuarto > 0.001 ) {
+						float wrSombraTopo = wrAmostrarSombraQuartoComMaciez( wrNWorld, uDirLuz, uShadowParams, uModoQuarto );
+						wrCorTopoQuarto = wrCalcularLuzQuarto(
+							vWrWorldPos,
+							wrNWorld,
+							uDirLuz,
+							wrSombraTopo,
+							uQuartoLimites,
+							uPortaZ,
+							uJanelaX,
+							vec3( 0.99, 0.985, 0.975 )
+						);
+					}
+					outgoingLight = mix( uCorTopo, wrCorTopoQuarto, uModoQuarto );
+				} else {
+					// Um sol, uma sombra: calcula um único fator de sombra com maciez contínua
+					// (dura 8x em t = 0 → PCSS/4-MSM do Quarto em uModoQuarto = 1), garantindo
+					// que nenhum oclusor projete duas bordas cruzadas sobre a mesma parede.
+					float wrSombraUnica = 0.0;
+					if ( uModoQuarto <= 0.001 ) {
+						float wrSombraMap = wrAmostrarSombraSplash8x();
+						float wrContraLuz = max(
+							smoothstep( -0.08, -0.18, wrNWorld.y ),
+							smoothstep( 0.02, -0.08, dot( wrNWorld, uDirLuz ) )
+						);
+						wrSombraUnica = max( wrSombraMap, wrContraLuz );
+					} else if ( uModoQuarto >= 0.999 ) {
+						wrSombraUnica = wrAmostrarSombraQuartoComMaciez( wrNWorld, uDirLuz, uShadowParams, 1.0 );
 					} else {
-						float wrSombraQ = wrAmostrarSombraQuarto( wrNWorld, uDirLuz, uShadowParams );
-						vec3 wrAlbedo = ( wrNLocal.y > 0.85 && vWrWorldPos.y > 0.494 )
-							? vec3( 0.99, 0.985, 0.975 )
-							: vec3( 0.955, 0.948, 0.930 );
+						float wrSombraMacia = wrAmostrarSombraQuartoComMaciez( wrNWorld, uDirLuz, uShadowParams, uModoQuarto );
+						if ( uModoQuarto < 0.25 ) {
+							float wrSombraMap = wrAmostrarSombraSplash8x();
+							float wrContraLuz = max(
+								smoothstep( -0.08, -0.18, wrNWorld.y ),
+								smoothstep( 0.02, -0.08, dot( wrNWorld, uDirLuz ) )
+							);
+							float wrSombraDura = max( wrSombraMap, wrContraLuz );
+							wrSombraUnica = mix( wrSombraDura, wrSombraMacia, smoothstep( 0.0, 0.25, uModoQuarto ) );
+						} else {
+							wrSombraUnica = wrSombraMacia;
+						}
+					}
+
+					// Dissolução suave dos ajustes pintados da splash no mesmo escalar de sombra
+					float wrSombraFinal = wrSombraUnica;
+					vec3 wrCorSplash = mix( uCorInterna, uCorSombra, wrSombraFinal );
+					float wrPesoSplashCor = 1.0 - uModoQuarto;
+
+					if ( uModoQuarto < 0.999 ) {
+						if (
+							uMascaraOmbroR > 0.5 &&
+							vWrLocalPos.x < 0.499 &&
+							vWrLocalPos.z > -0.295 &&
+							vWrLocalPos.z < 0.295 &&
+							vWrLocalPos.y > 0.042 &&
+							vWrLocalPos.y < 0.320
+						) {
+							float wrXmm = ( vWrLocalPos.x + 0.5 ) * 1000.0;
+							float wrYmm = ( vWrLocalPos.y + 0.5 ) * 1000.0;
+							float wrYCorte = 610.0 - 0.15 * ( 1000.0 - wrXmm );
+							float wrDistFuro = wrYmm - wrYCorte;
+							float wrAaFuro = max( fwidth( wrDistFuro ), 0.001 );
+							float wrSombraFuro = ( wrNLocal.y < 0.72 )
+								? smoothstep( -0.5 * wrAaFuro, 0.5 * wrAaFuro, wrDistFuro )
+								: 0.0;
+							wrSombraFinal = mix( wrSombraFuro, wrSombraUnica, uModoQuarto );
+							wrCorSplash = mix( uCorInterna, uCorSombra, wrSombraFinal );
+						} else if (
+							uMascaraOmbroR > 0.5 &&
+							vWrLocalPos.y < -0.120 &&
+							wrNLocal.y < -0.2 &&
+							wrNLocal.z > 0.5
+						) {
+							wrCorSplash = uCorSombraPernaR;
+						} else if (
+							uIgnoraSombraInternaX > 0.5 &&
+							wrNLocal.z > 0.85 &&
+							vWrLocalPos.z < 0.0 &&
+							vWrLocalPos.y < 0.180
+						) {
+							wrCorSplash = uCorBatentePorta;
+						} else if (
+							uIgnoraSombraInternaX > 0.5 &&
+							wrNLocal.x > 0.85 &&
+							vWrLocalPos.z < -0.105 &&
+							vWrLocalPos.y < -0.310
+						) {
+							wrCorSplash = uCorTopo;
+							wrPesoSplashCor = 1.0 - smoothstep( 0.0, 0.45, uModoQuarto );
+						} else if (
+							uMascaraDireitaR > 0.5 &&
+							vWrLocalPos.x > -0.165 &&
+							vWrLocalPos.y < -0.200
+						) {
+							float wrXmm = ( vWrLocalPos.x + 0.5 ) * 1000.0;
+							float wrYmm = ( vWrLocalPos.y + 0.5 ) * 1000.0;
+							float wrYDiag = 196.0 - 0.212 * ( wrXmm - 363.0 );
+							float wrDistVao = wrYDiag - wrYmm;
+							float wrAaVao = max( fwidth( wrDistVao ), 0.001 );
+							float wrSombraVao = smoothstep( -0.5 * wrAaVao, 0.5 * wrAaVao, wrDistVao );
+							wrSombraFinal = mix( wrSombraVao, wrSombraUnica, smoothstep( 0.0, 0.55, uModoQuarto ) );
+							wrCorSplash = mix( uCorInterna, uCorSombra, wrSombraFinal );
+						} else if ( uIgnoraSombraInternaX > 0.5 && wrNLocal.x > 0.85 ) {
+							wrSombraFinal = mix( 0.0, wrSombraUnica, uModoQuarto );
+							wrCorSplash = uCorInterna;
+						}
+					}
+
+					vec3 wrCorQuarto = wrCorSplash;
+					if ( uModoQuarto > 0.001 ) {
 						wrCorQuarto = wrCalcularLuzQuarto(
 							vWrWorldPos,
 							wrNWorld,
 							uDirLuz,
-							wrSombraQ,
+							wrSombraFinal,
 							uQuartoLimites,
 							uPortaZ,
 							uJanelaX,
-							wrAlbedo
+							vec3( 0.955, 0.948, 0.930 )
 						);
 					}
-				}
 
-				vec3 wrCorSplash = wrCorQuarto;
-				if ( uModoQuarto < 0.999 ) {
-					float wrSombraMap = wrAmostrarSombraSplash8x();
-					float wrContraLuz = max(
-						smoothstep( -0.08, -0.18, wrNWorld.y ),
-						smoothstep( 0.02, -0.08, dot( wrNWorld, uDirLuz ) )
-					);
-					float wrSombraSplash = max( wrSombraMap, wrContraLuz );
-					if ( uTemFaceExterna > 0.5 && dot( wrNLocal, uNormalExterna ) > 0.85 ) {
-						wrCorSplash = uCorExterna;
-					} else if ( wrNLocal.y > 0.85 && vWrLocalPos.y > 0.495 ) {
-						wrCorSplash = uCorTopo;
-					} else if (
-						uMascaraOmbroR > 0.5 &&
-						vWrLocalPos.x < 0.499 &&
-						vWrLocalPos.z > -0.295 &&
-						vWrLocalPos.z < 0.295 &&
-						vWrLocalPos.y > 0.042 &&
-						vWrLocalPos.y < 0.320
-					) {
-						float wrXmm = ( vWrLocalPos.x + 0.5 ) * 1000.0;
-						float wrYmm = ( vWrLocalPos.y + 0.5 ) * 1000.0;
-						float wrYCorte = 610.0 - 0.15 * ( 1000.0 - wrXmm );
-						float wrDistFuro = wrYmm - wrYCorte;
-						float wrAaFuro = max( fwidth( wrDistFuro ), 0.001 );
-						float wrSombraFuro = ( wrNLocal.y < 0.72 )
-							? smoothstep( -0.5 * wrAaFuro, 0.5 * wrAaFuro, wrDistFuro )
-							: 0.0;
-						wrCorSplash = mix( uCorInterna, uCorSombra, wrSombraFuro );
-					} else if (
-						uMascaraOmbroR > 0.5 &&
-						vWrLocalPos.y < -0.120 &&
-						wrNLocal.y < -0.2 &&
-						wrNLocal.z > 0.5
-					) {
-						wrCorSplash = uCorSombraPernaR;
-					} else if (
-						uIgnoraSombraInternaX > 0.5 &&
-						wrNLocal.z > 0.85 &&
-						vWrLocalPos.z < 0.0 &&
-						vWrLocalPos.y < 0.180
-					) {
-						wrCorSplash = uCorBatentePorta;
-					} else if (
-						uIgnoraSombraInternaX > 0.5 &&
-						wrNLocal.x > 0.85 &&
-						vWrLocalPos.z < -0.105 &&
-						vWrLocalPos.y < -0.310
-					) {
-						wrCorSplash = uCorTopo;
-					} else if (
-						uMascaraDireitaR > 0.5 &&
-						vWrLocalPos.x > -0.165 &&
-						vWrLocalPos.y < -0.200
-					) {
-						float wrXmm = ( vWrLocalPos.x + 0.5 ) * 1000.0;
-						float wrYmm = ( vWrLocalPos.y + 0.5 ) * 1000.0;
-						float wrYDiag = 196.0 - 0.212 * ( wrXmm - 363.0 );
-						float wrDistVao = wrYDiag - wrYmm;
-						float wrAaVao = max( fwidth( wrDistVao ), 0.001 );
-						float wrSombraVao = smoothstep( -0.5 * wrAaVao, 0.5 * wrAaVao, wrDistVao );
-						wrCorSplash = mix( uCorInterna, uCorSombra, wrSombraVao );
-					} else {
-						bool wrIgnorar = ( uIgnoraSombraInternaX > 0.5 && wrNLocal.x > 0.85 );
-						wrCorSplash = wrIgnorar ? uCorInterna : mix( uCorInterna, uCorSombra, wrSombraSplash );
-					}
+					outgoingLight = mix( wrCorQuarto, wrCorSplash, wrPesoSplashCor );
 				}
-
-				outgoingLight = mix( wrCorSplash, wrCorQuarto, uModoQuarto );
 
 				#include <opaque_fragment>
 				`,
