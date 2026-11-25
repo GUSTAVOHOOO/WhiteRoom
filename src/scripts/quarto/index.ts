@@ -24,6 +24,13 @@ export {
 	PORTA_LARGURA,
 } from './parametros';
 export {
+	acionarDestinoPortaContato,
+	criarPortaContato,
+	registrarGanchoPortaContato,
+	type GanchoPortaContato,
+	type PortaInterativa,
+} from './porta';
+export {
 	criarQuarto,
 	type InstanciaQuarto,
 	type LinhasHlrReaproveitadas,

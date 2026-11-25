@@ -13,6 +13,9 @@ const obraDe = (el: EventTarget | null): IdObra | null => {
 	return (g?.dataset.obraBotao || g?.dataset.obraId || null) as IdObra | null;
 };
 
+const ehLinkPorta = (el: EventTarget | null): boolean =>
+	el instanceof Element && Boolean(el.closest('[data-porta-contato-link]'));
+
 const resolver = (c?: HTMLElement | null): HTMLElement | null =>
 	c?.isConnected
 		? c.matches('[data-quarto-obras]')
@@ -26,8 +29,11 @@ export function criarControladorTeclado(
 	act: (id: IdObra) => void,
 	vol: () => void,
 	set: (d: 1 | -1) => void,
+	onFocoPorta?: (ativo: boolean) => void,
+	onAtivarPorta?: () => void,
 ): ControladorTecladoQuarto {
 	let focada: IdObra | null = null;
+	let focoPorta = false;
 	let lista: HTMLElement | null = null;
 
 	const focar = (id: IdObra | null): void => {
@@ -38,8 +44,9 @@ export function criarControladorTeclado(
 			?.focus({ preventScroll: true });
 	};
 
+	const menuAberto = (): boolean => Boolean(document.querySelector('[data-menu-obras][open]'));
 	const onKey = (ev: Event): void => {
-		if (emPassagem()) return;
+		if (emPassagem() || menuAberto()) return;
 		const e = ev as KeyboardEvent;
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
 		const t = e.target;
@@ -72,6 +79,9 @@ export function criarControladorTeclado(
 		focar,
 		ligar(s, novaLista) {
 			lista = resolver(novaLista);
+			const linkPorta =
+				lista?.closest('main')?.querySelector<HTMLElement>('[data-porta-contato-link]') ??
+				document.querySelector<HTMLElement>('main [data-porta-contato-link]');
 			ouvir(
 				lista,
 				[
@@ -92,11 +102,40 @@ export function criarControladorTeclado(
 				],
 				s,
 			);
+			// Foco e acionamento por teclado da porta "Contato" pelo mesmo controlador da Q4
+			ouvir(
+				linkPorta,
+				[
+					['focusin', (ev) => {
+						if (!ehLinkPorta(ev.target)) return;
+						focoPorta = true;
+						onFocoPorta?.(true);
+					}],
+					['focusout', () => {
+						if (!focoPorta) return;
+						focoPorta = false;
+						onFocoPorta?.(false);
+					}],
+					['click', (ev) => {
+						if (emPassagem() || !onAtivarPorta) return;
+						ev.preventDefault();
+						ev.stopPropagation();
+						focoPorta = false;
+						onFocoPorta?.(false);
+						onAtivarPorta();
+					}],
+				],
+				s,
+			);
 			ouvir(window, [['keydown', onKey]], s);
 		},
 		limpar() {
 			lista = null;
 			focada = null;
+			if (focoPorta) {
+				focoPorta = false;
+				onFocoPorta?.(false);
+			}
 		},
 	};
 }

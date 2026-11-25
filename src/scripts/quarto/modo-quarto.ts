@@ -1,7 +1,11 @@
 import { ErroSemWebGL, obterPalco } from '../palco';
 import {
 	criarQuarto,
+	JANELA_ALTURA,
+	JANELA_LARGURA,
 	PARAMETROS_QUARTO,
+	PORTA_ALTURA,
+	PORTA_LARGURA,
 	type InstanciaQuarto,
 	type LinhasHlrReaproveitadas,
 	type OpcoesSombraQuarto,
@@ -273,7 +277,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		);
 		on('keydown', (ev) => {
 			const e = ev as KeyboardEvent;
-			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('[data-menu-obras][open]')) return;
 			const d = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as const)[e.key] ?? 0;
 			const oid = !d && e.key === 'Enter' ? obraDe(e.target) : null;
 			if (d || oid) {
@@ -672,30 +676,38 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	modoQuartoAtivo = ctrl;
 
 	if (params.has('quarto') || params.has('gate')) {
-		void import('./telemetria').then(({ anexarTelemetriaQuarto }) => {
-			anexarTelemetriaQuarto(
-				() => quartoAtual,
-				(novo) => {
-					nav?.destruir();
-					nav = null;
-					pendente = null;
-					desarmarPre();
-					quartoAtual?.definirAoDestruir(null);
-					quartoAtual = novo;
-					vincularDest(novo);
-					if (concluida && tempoUrl === null && !pausado && !destruido) iniciarNav();
-				},
-				() => svgHlr,
-				() => [concluida, movimentoReduzido, false],
-				() => {
-					removerListenersEntrada();
-					cancelarAnimacao();
-				},
-				(tSeg) => logoHeader.aplicarTempo(tSeg),
-				pularAnimacao,
-			);
-			root.dataset.quartoPronto = '1';
-		});
+		void Promise.all([import('./telemetria'), import('./porta-telemetria')]).then(
+			([{ anexarTelemetriaQuarto }, { anexarTelemetriaPorta }]) => {
+				anexarTelemetriaQuarto(
+					() => quartoAtual,
+					(novo) => {
+						nav?.destruir();
+						nav = null;
+						pendente = null;
+						desarmarPre();
+						quartoAtual?.definirAoDestruir(null);
+						quartoAtual = novo;
+						vincularDest(novo);
+						if (concluida && tempoUrl === null && !pausado && !destruido) iniciarNav();
+					},
+					() => svgHlr,
+					() => [concluida, movimentoReduzido, false],
+					() => {
+						removerListenersEntrada();
+						cancelarAnimacao();
+					},
+					(tSeg) => logoHeader.aplicarTempo(tSeg),
+					pularAnimacao,
+				);
+				anexarTelemetriaPorta(() => quartoAtual, {
+					portaLargura: PORTA_LARGURA,
+					portaAltura: PORTA_ALTURA,
+					janelaLargura: JANELA_LARGURA,
+					janelaAltura: JANELA_ALTURA,
+				});
+				root.dataset.quartoPronto = '1';
+			},
+		);
 		if (tempoUrl === null) {
 			void import('./navegacao/telemetria')
 				.then(({ anexarTelemetriaNavegacao }) => {
