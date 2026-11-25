@@ -154,3 +154,6 @@ O dono aprovou ("sim, header transparente"): com o Quarto na tela, só a logo e 
 - O dono andou na P2 pelo iPhone e gostou: "tá perfeito, muito bom mesmo". A navegação da P2 continua sendo a base da Q4.
 - "Só que ainda tem um detalhe na transição da logo para a sala, quando a câmera vai começar a entrar": mandado à Q24, com atenção aos trechos 2,55 a 3,00 s e 3,30 a 3,70 s.
 - Qualidade adaptativa em movimento (dpr até 2, descendo a 1,5 se os quadros passarem de 20 ms; parado, um quadro em dpr cheio): proposta do orquestrador, a confirmar com ele.
+
+## "O detalhe" no começo da entrada (2026-11-25)
+O dono explicou: "é que quando o R encosta no W, quando eles estão começando a virar a sala, buga um em cima do outro; ache esse problema, faça um debug dessa animação". Depurado pelo orquestrador com relógio travado: no topo branco, em 3 quadros depois da troca, a emenda entre o W e o R vira uma linha preta e o contorno é mordido, então o R parece pousar em cima do W. Causa: a malha das linhas 3D tem arestas internas que o HLR da splash esconde, mais os selos do topo. A Q24 (`60411c6`) já tira essa linha, mas abriu outra no fim da barra do R e afina metade do contorno de uma vez: os cinco achados (A a E) foram mandados a ela. Nenhum merge antes de o dono ver a folha do encontro W|R.
