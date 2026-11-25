@@ -140,9 +140,8 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	const numT = rawT ? Number(rawT.replace(',', '.')) : NaN;
 	const tempoUrl = Number.isFinite(numT) ? Math.max(0, Math.min(DURACAO_TOTAL_CHEGADA_QUARTO_S + 0.1, numT)) : null;
 
-	const movimentoReduzido =
-		Boolean(opcoes.reduzido) ||
-		(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+	const mqlReduzido = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+	let movimentoReduzido = Boolean(opcoes.reduzido) || Boolean(mqlReduzido?.matches);
 
 	const iniciarPausado = Boolean(opcoes.iniciarPausado);
 	if (iniciarPausado) {
@@ -616,10 +615,47 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		if (!document.hidden) rafEntrada = requestAnimationFrame(tickEntrada);
 	}
 
+	// Q8: movimento reduzido em tempo real e pausa dos Mini-mundos (Regra 16)
+	const envolverMiniMundos = (q: InstanciaQuarto | null): void => {
+		const v = q?.vitrines;
+		if (!v) return;
+		const orig = v.atualizarQuadroMiniMundos;
+		v.atualizarQuadroMiniMundos = (tempoSeg, obraEmFoco) => {
+			if (movimentoReduzido) return;
+			orig(tempoSeg, obraEmFoco);
+		};
+	};
+	envolverMiniMundos(quartoAtual);
+	root.dataset.wrMovimentoReduzido = movimentoReduzido ? '1' : '0';
+	const aoMudarMovimentoReduzido = (): void => {
+		const novo = Boolean(mqlReduzido?.matches);
+		if (novo === movimentoReduzido) return;
+		movimentoReduzido = novo;
+		root.dataset.wrMovimentoReduzido = novo ? '1' : '0';
+		if (destruido) return;
+		if (novo && !concluida && tempoUrl === null && !iniciarPausado) {
+			cancelarAnimacao();
+			quartoAtual?.aplicarPoseFinal(true);
+			cameraPousou = true;
+			finalizarEntrada();
+		}
+		if (nav && modNav && !pausado) {
+			const [, , nivelAnt, obraAnt] = nav._t[0]();
+			nav.destruir();
+			nav = null;
+			ativarNav();
+			const novaNav = nav as ControladorNavegacaoQuarto | null;
+			if (nivelAnt === 'obra' && obraAnt && novaNav) void novaNav._t[1](obraAnt, true);
+		}
+	};
+	mqlReduzido?.addEventListener('change', aoMudarMovimentoReduzido);
+
 	const limparModo = (destQuarto: boolean): void => {
 		if (destruido) return;
 		destruido = true;
 		pausado = false;
+		mqlReduzido?.removeEventListener('change', aoMudarMovimentoReduzido);
+		delete root.dataset.wrMovimentoReduzido;
 		quartoAtual?.definirAoDestruir(null);
 		desregistrarPausa();
 		removerListenersEntrada();
