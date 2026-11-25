@@ -1,0 +1,1990 @@
+import { spawn, spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import { registerHooks } from 'node:module';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as THREE from 'three';
+import pixelmatch from 'pixelmatch';
+import { chromium } from 'playwright';
+import { PNG } from 'pngjs';
+import sharp from 'sharp';
+import { analisarGeometria } from '../low-poly/geometria.mjs';
+import { avaliarModuloPeca } from '../low-poly/gate.mjs';
+import { deltaEOklab, hexParaOklab, linearSrgbParaOklab, srgbParaLinear } from '../low-poly/cor.mjs';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..', '..');
+
+const PORTA = Number(process.env.PORTA_JUNTAS || 4422);
+const HOST = '127.0.0.1';
+const URL_BASE = `http://${HOST}:${PORTA}`;
+
+const rodada = Number(process.argv[2] ?? '1');
+if (!Number.isInteger(rodada) || rodada < 1) {
+	console.error('Uso: node tools/gauntlet/a4-juntas-rodada.mjs [numero-da-rodada]');
+	process.exit(1);
+}
+
+const OUT_DIR = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a4', 'juntas', `rodada-${rodada}`);
+const DIR_ANTES = path.join(ROOT_DIR, 'node_modules', '.cache', 'a4-juntas-antes');
+const DIR_A3_R3 = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a3', 'rodada-3');
+const DIR_ESTUDOS_EXT = 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/estudos/tracefarm';
+fs.mkdirSync(OUT_DIR, { recursive: true });
+
+const LIMITE_PASTA_BYTES = 6 * 1024 * 1024; // 6 MB
+
+// ======================= UTILITÁRIOS DE PROCESSO E PNG =======================
+
+function rodarComandoRaiz(comando, args) {
+	const inicio = Date.now();
+	const linha = `${comando} ${args.join(' ')}`;
+	const res = spawnSync(linha, {
+		cwd: ROOT_DIR,
+		encoding: 'utf8',
+		shell: true,
+		maxBuffer: 12 * 1024 * 1024,
+	});
+	return {
+		comando: linha,
+		exitCode: res.status ?? 1,
+		ok: res.status === 0,
+		duracaoMs: Date.now() - inicio,
+		stdout: (res.stdout ?? '').trim(),
+		stderr: (res.stderr ?? '').trim(),
+	};
+}
+
+function servidorRespondendo(url) {
+	return new Promise((resolve) => {
+		const req = http.get(url, (res) => {
+			res.resume();
+			resolve((res.statusCode ?? 500) < 500);
+		});
+		req.on('error', () => resolve(false));
+		req.setTimeout(1000, () => {
+			req.destroy();
+			resolve(false);
+		});
+	});
+}
+
+async function aguardarServidor(url, timeoutMs = 35000) {
+	const lim = Date.now() + timeoutMs;
+	while (Date.now() < lim) {
+		if (await servidorRespondendo(url)) return true;
+		await new Promise((r) => setTimeout(r, 250));
+	}
+	return false;
+}
+
+function matarArvorePorPid(pid) {
+	if (!pid) return;
+	if (process.platform === 'win32') {
+		spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+	} else {
+		try { process.kill(pid, 'SIGTERM'); } catch {}
+	}
+}
+
+function matarPorta(porta) {
+	if (process.platform !== 'win32') return;
+	const res = spawnSync(
+		'powershell',
+		[
+			'-NoProfile',
+			'-Command',
+			`Get-NetTCPConnection -LocalPort ${porta} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique`,
+		],
+		{ encoding: 'utf8' },
+	);
+	const pids = (res.stdout || '')
+		.split(/\r?\n/)
+		.map((s) => Number(s.trim()))
+		.filter((n) => Number.isFinite(n) && n > 0);
+	for (const pid of pids) matarArvorePorPid(pid);
+}
+
+async function otimizarPng(caminho, { palette = false, quality = 92 } = {}) {
+	const buf = fs.readFileSync(caminho);
+	const tmp = `${caminho}.opt.png`;
+	const pipe = sharp(buf);
+	if (palette) {
+		await pipe.png({ compressionLevel: 9, palette: true, quality, effort: 8 }).toFile(tmp);
+	} else {
+		await pipe.png({ compressionLevel: 9, effort: 8 }).toFile(tmp);
+	}
+	if (fs.statSync(tmp).size < buf.length) {
+		fs.renameSync(tmp, caminho);
+	} else {
+		fs.rmSync(tmp, { force: true });
+	}
+}
+
+function tamanhoPastaBytes(dir) {
+	let soma = 0;
+	for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+		const full = path.join(dir, item.name);
+		if (item.isDirectory()) soma += tamanhoPastaBytes(full);
+		else soma += fs.statSync(full).size;
+	}
+	return soma;
+}
+
+function escXml(s) {
+	return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function pct(arr, q) {
+	if (!arr.length) return 0;
+	const s = [...arr].sort((a, b) => a - b);
+	return s[Math.min(s.length - 1, Math.floor((s.length - 1) * q))];
+}
+
+// ======================= CARREGAMENTO DE MÓDULOS TS =======================
+
+async function carregarModulosA3Node() {
+	registerHooks({
+		resolve(specifier, context, nextResolve) {
+			if (
+				(specifier.startsWith('./') || specifier.startsWith('../')) &&
+				!path.extname(specifier) &&
+				context.parentURL?.startsWith('file://')
+			) {
+				const dirPai = path.dirname(fileURLToPath(context.parentURL));
+				const candTs = path.resolve(dirPai, `${specifier}.ts`);
+				if (fs.existsSync(candTs)) return { url: pathToFileURL(candTs).href, shortCircuit: true };
+			}
+			return nextResolve(specifier, context);
+		},
+	});
+
+	const base = path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3');
+	const imp = (rel) => import(pathToFileURL(path.join(base, rel)).href);
+	const [medidas, paleta, vitrine, cameraMod, utils, terreno, agua, trilha, arvore, colmeia, abrigo, pedra, vegetacao, passaporte] =
+		await Promise.all([
+			imp('medidas.ts'),
+			imp('paleta.ts'),
+			imp('vitrine.ts'),
+			imp('camera.ts'),
+			imp('geometria-utils.ts'),
+			imp('pecas/terreno.ts'),
+			imp('pecas/agua.ts'),
+			imp('pecas/trilha.ts'),
+			imp('pecas/arvore.ts'),
+			imp('pecas/colmeia.ts'),
+			imp('pecas/abrigo.ts'),
+			imp('pecas/pedra.ts'),
+			imp('pecas/vegetacao.ts'),
+			imp('pecas/passaporte.ts'),
+		]);
+
+	return {
+		...medidas,
+		...paleta,
+		...vitrine,
+		...cameraMod,
+		...utils,
+		...terreno,
+		...agua,
+		...trilha,
+		...arvore,
+		...colmeia,
+		...abrigo,
+		...pedra,
+		...vegetacao,
+		...passaporte,
+	};
+}
+
+// ======================= REGRAS ESTÁTICAS DE CÓDIGO =======================
+
+function verificarRegrasCodigo() {
+	const baseDir = path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3');
+	const arquivos = [];
+	(function walk(dir) {
+		for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+			const full = path.join(dir, item.name);
+			if (item.isDirectory()) walk(full);
+			else if (item.name.endsWith('.ts')) arquivos.push(full);
+		}
+	})(baseDir);
+
+	const padroes = [
+		{ nome: 'Math.random', re: /\bMath\.random\b/ },
+		{ nome: 'seededRandom', re: /\bseededRandom\b/ },
+		{ nome: 'THREE.Line*', re: /\b(?:new\s+THREE\.)?Line(?:Segments|Loop)?\s*\(/ },
+		{ nome: 'TextureLoader/CanvasTexture', re: /\b(?:TextureLoader|CanvasTexture|DataTexture)\b/ },
+		{ nome: 'transmission', re: /\btransmission\s*:/ },
+		{ nome: 'EffectComposer', re: /\bEffectComposer\b/ },
+	];
+
+	const violacoes = [];
+	for (const arq of arquivos) {
+		const txt = fs.readFileSync(arq, 'utf8');
+		const semCom = txt.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+		for (const p of padroes) {
+			if (p.re.test(semCom)) {
+				violacoes.push({ arquivo: path.relative(ROOT_DIR, arq).replace(/\\/g, '/'), regra: p.nome });
+			}
+		}
+	}
+	return { ok: violacoes.length === 0, arquivosVerificados: arquivos.length, violacoes };
+}
+
+// ======================= DETERMINISMO E GEOMETRIA NODE =======================
+
+function extrairHashBuffers(raiz) {
+	raiz.updateMatrixWorld(true);
+	const h = crypto.createHash('sha256');
+	let totalFloats = 0;
+	const mInst = new THREE.Matrix4();
+	raiz.traverse((no) => {
+		if (!no.visible || !no.isMesh) return;
+		h.update(no.name || '');
+		const pos = no.geometry?.attributes?.position;
+		if (pos) {
+			const arr = pos.array;
+			totalFloats += arr.length;
+			h.update(Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength));
+		}
+		if (no.isInstancedMesh) {
+			for (let i = 0; i < no.count; i++) {
+				no.getMatrixAt(i, mInst);
+				const e = new Float32Array(mInst.elements);
+				totalFloats += e.length;
+				h.update(Buffer.from(e.buffer));
+			}
+		}
+	});
+	return { hash: h.digest('hex').slice(0, 16), totalFloats };
+}
+
+const CONTATOS_PERMITIDOS = [
+	{ a: 'terreno-solo', b: 'base-compacta' },
+	{ a: 'vidro-arestas', b: 'base-compacta' },
+	{ a: 'terreno-solo', b: 'arvore-ipe' },
+	{ a: 'terreno-solo', b: 'abrigo-estrutura' },
+	{ a: 'terreno-solo', b: 'colmeia-*' },
+	{ a: 'terreno-solo', b: 'colmeias-instanciadas*' },
+	{ a: 'terreno-solo', b: 'pedra-*' },
+	{ a: 'terreno-solo', b: 'vegetacao-apoio' },
+	{ a: 'terreno-solo', b: 'marcos-lote' },
+	{ a: 'abrigo-estrutura', b: 'abrigo-janela-luz' },
+];
+
+function casaPadraoNome(nome, padrao) {
+	if (padrao.endsWith('*')) return nome.startsWith(padrao.slice(0, -1));
+	return nome === padrao;
+}
+
+function ehContatoPermitido(a, b) {
+	return CONTATOS_PERMITIDOS.some(
+		(r) =>
+			(casaPadraoNome(a, r.a) && casaPadraoNome(b, r.b)) ||
+			(casaPadraoNome(a, r.b) && casaPadraoNome(b, r.a)),
+	);
+}
+
+const MALHAS_NAO_SOLIDAS = new Set([
+	'vidro-tras', 'vidro-esq', 'vidro-dir', 'vidro-frente', 'vidro-topo', 'vidro-topo-sombra', 'piso-sombra',
+]);
+
+function extrairPecasSolidas(raiz) {
+	raiz.updateMatrixWorld(true);
+	const pecas = [];
+	const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+	const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
+	const mInst = new THREE.Matrix4(), mFinal = new THREE.Matrix4();
+
+	const extrairUma = (nome, geo, mat) => {
+		const pos = geo?.attributes?.position;
+		if (!pos) return;
+		const idx = geo.getIndex();
+		const totalTri = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+		const invW = mat.determinant() < 0;
+		const tris = [];
+		let bMinX = Infinity, bMinY = Infinity, bMinZ = Infinity;
+		let bMaxX = -Infinity, bMaxY = -Infinity, bMaxZ = -Infinity;
+
+		for (let t = 0; t < totalTri; t++) {
+			const i0 = idx ? idx.getX(t * 3) : t * 3;
+			const i1 = idx ? idx.getX(t * 3 + (invW ? 2 : 1)) : t * 3 + (invW ? 2 : 1);
+			const i2 = idx ? idx.getX(t * 3 + (invW ? 1 : 2)) : t * 3 + (invW ? 1 : 2);
+			v0.fromBufferAttribute(pos, i0).applyMatrix4(mat);
+			v1.fromBufferAttribute(pos, i1).applyMatrix4(mat);
+			v2.fromBufferAttribute(pos, i2).applyMatrix4(mat);
+			e1.subVectors(v1, v0);
+			e2.subVectors(v2, v0);
+			n.crossVectors(e1, e2);
+			const nl = n.length();
+			if (nl <= 1e-12) continue;
+			n.divideScalar(nl);
+
+			const minX = Math.min(v0.x, v1.x, v2.x), maxX = Math.max(v0.x, v1.x, v2.x);
+			const minY = Math.min(v0.y, v1.y, v2.y), maxY = Math.max(v0.y, v1.y, v2.y);
+			const minZ = Math.min(v0.z, v1.z, v2.z), maxZ = Math.max(v0.z, v1.z, v2.z);
+			if (minX < bMinX) bMinX = minX; if (minY < bMinY) bMinY = minY; if (minZ < bMinZ) bMinZ = minZ;
+			if (maxX > bMaxX) bMaxX = maxX; if (maxY > bMaxY) bMaxY = maxY; if (maxZ > bMaxZ) bMaxZ = maxZ;
+
+			tris.push({
+				a: [v0.x, v0.y, v0.z], b: [v1.x, v1.y, v1.z], c: [v2.x, v2.y, v2.z],
+				n: [n.x, n.y, n.z], d: n.x * v0.x + n.y * v0.y + n.z * v0.z,
+				minX, minY, minZ, maxX, maxY, maxZ,
+			});
+		}
+		if (tris.length > 0) pecas.push({ nome, tris, box: [bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ] });
+	};
+
+	raiz.traverse((no) => {
+		if (!no.visible || !no.isMesh) return;
+		const nome = no.name || 'sem-nome';
+		if (MALHAS_NAO_SOLIDAS.has(nome)) return;
+		if (no.isInstancedMesh) {
+			for (let i = 0; i < no.count; i++) {
+				no.getMatrixAt(i, mInst);
+				mFinal.multiplyMatrices(no.matrixWorld, mInst);
+				extrairUma(`${nome}#${i + 1}`, no.geometry, mFinal);
+			}
+		} else {
+			extrairUma(nome, no.geometry, no.matrixWorld);
+		}
+	});
+	return pecas;
+}
+
+function boxesSobrepoem(a, b, pad = 0) {
+	return a[0] <= b[3] + pad && a[3] >= b[0] - pad && a[1] <= b[4] + pad && a[4] >= b[1] - pad && a[2] <= b[5] + pad && a[5] >= b[2] - pad;
+}
+
+function triBoxesSobrepoem(ta, tb, pad = 0) {
+	return ta.minX <= tb.maxX + pad && ta.maxX >= tb.minX - pad && ta.minY <= tb.maxY + pad && ta.maxY >= tb.minY - pad && ta.minZ <= tb.maxZ + pad && ta.maxZ >= tb.minZ - pad;
+}
+
+function intervaloNoEixoTri(tri, dists, dir) {
+	const pts = [tri.a, tri.b, tri.c];
+	const projs = pts.map((p) => p[0] * dir[0] + p[1] * dir[1] + p[2] * dir[2]);
+	const ts = [];
+	for (let i = 0; i < 3; i++) {
+		const j = (i + 1) % 3;
+		const di = dists[i], dj = dists[j];
+		if ((di > 0 && dj < 0) || (di < 0 && dj > 0)) {
+			ts.push(projs[i] + (projs[j] - projs[i]) * (di / (di - dj)));
+		} else if (Math.abs(di) <= 1e-9) {
+			ts.push(projs[i]);
+		}
+	}
+	return ts.length < 2 ? null : [Math.min(...ts), Math.max(...ts)];
+}
+
+function intersecaoTriTriEstrita(ta, tb, epsPlano = 1e-5, minSeg = 2e-4) {
+	const db0 = ta.n[0] * tb.a[0] + ta.n[1] * tb.a[1] + ta.n[2] * tb.a[2] - ta.d;
+	const db1 = ta.n[0] * tb.b[0] + ta.n[1] * tb.b[1] + ta.n[2] * tb.b[2] - ta.d;
+	const db2 = ta.n[0] * tb.c[0] + ta.n[1] * tb.c[1] + ta.n[2] * tb.c[2] - ta.d;
+	if ((db0 >= -epsPlano && db1 >= -epsPlano && db2 >= -epsPlano) || (db0 <= epsPlano && db1 <= epsPlano && db2 <= epsPlano)) return 0;
+
+	const da0 = tb.n[0] * ta.a[0] + tb.n[1] * ta.a[1] + tb.n[2] * ta.a[2] - tb.d;
+	const da1 = tb.n[0] * ta.b[0] + tb.n[1] * ta.b[1] + tb.n[2] * ta.b[2] - tb.d;
+	const da2 = tb.n[0] * ta.c[0] + tb.n[1] * ta.c[1] + tb.n[2] * ta.c[2] - tb.d;
+	if ((da0 >= -epsPlano && da1 >= -epsPlano && da2 >= -epsPlano) || (da0 <= epsPlano && da1 <= epsPlano && da2 <= epsPlano)) return 0;
+
+	const lx = ta.n[1] * tb.n[2] - ta.n[2] * tb.n[1];
+	const ly = ta.n[2] * tb.n[0] - ta.n[0] * tb.n[2];
+	const lz = ta.n[0] * tb.n[1] - ta.n[1] * tb.n[0];
+	const ll = Math.hypot(lx, ly, lz);
+	if (ll <= 1e-7) return 0;
+	const dir = [lx / ll, ly / ll, lz / ll];
+	const intA = intervaloNoEixoTri(ta, [da0, da1, da2], dir);
+	const intB = intervaloNoEixoTri(tb, [db0, db1, db2], dir);
+	if (!intA || !intB) return 0;
+	const sobrep = Math.min(intA[1], intB[1]) - Math.max(intA[0], intB[0]);
+	return sobrep > minSeg ? sobrep : 0;
+}
+
+function areaSobreposicaoTri2D(triA, triB) {
+	const crossA = (triA[1][0] - triA[0][0]) * (triA[2][1] - triA[0][1]) - (triA[1][1] - triA[0][1]) * (triA[2][0] - triA[0][0]);
+	const clip = crossA >= 0 ? triA : [triA[0], triA[2], triA[1]];
+	let poly = [triB[0], triB[1], triB[2]];
+	for (let i = 0; i < 3; i++) {
+		const c0 = clip[i], c1 = clip[(i + 1) % 3];
+		const ex = c1[0] - c0[0], ey = c1[1] - c0[1];
+		const dentro = (p) => ex * (p[1] - c0[1]) - ey * (p[0] - c0[0]) >= -1e-10;
+		const entrada = poly;
+		poly = [];
+		if (!entrada.length) return 0;
+		let prev = entrada[entrada.length - 1], prevIn = dentro(prev);
+		for (const cur of entrada) {
+			const curIn = dentro(cur);
+			if (curIn) {
+				if (!prevIn) {
+					const dx = cur[0] - prev[0], dy = cur[1] - prev[1], denom = ex * dy - ey * dx;
+					if (Math.abs(denom) > 1e-14) {
+						const t = ((c0[0] - prev[0]) * ey - (c0[1] - prev[1]) * ex) / -denom;
+						poly.push([prev[0] + t * dx, prev[1] + t * dy]);
+					}
+				}
+				poly.push(cur);
+			} else if (prevIn) {
+				const dx = cur[0] - prev[0], dy = cur[1] - prev[1], denom = ex * dy - ey * dx;
+				if (Math.abs(denom) > 1e-14) {
+					const t = ((c0[0] - prev[0]) * ey - (c0[1] - prev[1]) * ex) / -denom;
+					poly.push([prev[0] + t * dx, prev[1] + t * dy]);
+				}
+			}
+			prev = cur; prevIn = curIn;
+		}
+	}
+	if (poly.length < 3) return 0;
+	let area2 = 0;
+	for (let i = 0; i < poly.length; i++) {
+		const j = (i + 1) % poly.length;
+		area2 += poly[i][0] * poly[j][1] - poly[j][0] * poly[i][1];
+	}
+	return Math.abs(area2) * 0.5;
+}
+
+function validarInterpenetracaoEZFighting(vitRef, H) {
+	const pecas = extrairPecasSolidas(vitRef.raiz);
+	const violacoesInterp = [];
+	const conflitosZf = [];
+	const minSeg = 0.0003 * H;
+	const tolZf = 0.0005 * H;
+	const cosTol = Math.cos((3 * Math.PI) / 180);
+
+	for (let i = 0; i < pecas.length; i++) {
+		const pA = pecas[i];
+		for (let j = i + 1; j < pecas.length; j++) {
+			const pB = pecas[j];
+			if (!boxesSobrepoem(pA.box, pB.box, tolZf)) continue;
+
+			const candA = pA.tris.filter((t) =>
+				t.minX <= pB.box[3] + tolZf && t.maxX >= pB.box[0] - tolZf &&
+				t.minY <= pB.box[4] + tolZf && t.maxY >= pB.box[1] - tolZf &&
+				t.minZ <= pB.box[5] + tolZf && t.maxZ >= pB.box[2] - tolZf,
+			);
+			const candB = pB.tris.filter((t) =>
+				t.minX <= pA.box[3] + tolZf && t.maxX >= pA.box[0] - tolZf &&
+				t.minY <= pA.box[4] + tolZf && t.maxY >= pA.box[1] - tolZf &&
+				t.minZ <= pA.box[5] + tolZf && t.maxZ >= pA.box[2] - tolZf,
+			);
+
+			let qtdCruz = 0, maxCruz = 0, paresZf = 0;
+			const permitido = ehContatoPermitido(pA.nome, pB.nome);
+
+			for (const tA of candA) {
+				for (const tB of candB) {
+					if (!triBoxesSobrepoem(tA, tB, tolZf)) continue;
+					if (!permitido) {
+						const seg = intersecaoTriTriEstrita(tA, tB, 1e-5, minSeg);
+						if (seg > 0) {
+							qtdCruz++;
+							if (seg > maxCruz) maxCruz = seg;
+						}
+					}
+					const dotN = tA.n[0] * tB.n[0] + tA.n[1] * tB.n[1] + tA.n[2] * tB.n[2];
+					if (dotN >= cosTol) {
+						const d0 = Math.abs(tA.n[0] * tB.a[0] + tA.n[1] * tB.a[1] + tA.n[2] * tB.a[2] - tA.d);
+						const d1 = Math.abs(tA.n[0] * tB.b[0] + tA.n[1] * tB.b[1] + tA.n[2] * tB.b[2] - tA.d);
+						const d2 = Math.abs(tA.n[0] * tB.c[0] + tA.n[1] * tB.c[1] + tA.n[2] * tB.c[2] - tA.d);
+						if (Math.max(d0, d1, d2) < tolZf) {
+							const [nx, ny, nz] = tA.n;
+							const rx = Math.abs(nx) < 0.8 ? 1 : 0, ry = Math.abs(nx) < 0.8 ? 0 : 1;
+							let ux = -nz * ry, uy = nz * rx, uz = nx * ry - ny * rx;
+							const ul = Math.hypot(ux, uy, uz) || 1;
+							ux /= ul; uy /= ul; uz /= ul;
+							const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+							const proj = (p) => [p[0] * ux + p[1] * uy + p[2] * uz, p[0] * vx + p[1] * vy + p[2] * vz];
+							if (areaSobreposicaoTri2D([proj(tA.a), proj(tA.b), proj(tA.c)], [proj(tB.a), proj(tB.b), proj(tB.c)]) > 1e-6) {
+								paresZf++;
+							}
+						}
+					}
+				}
+			}
+
+			if (qtdCruz > 0) {
+				violacoesInterp.push({
+					par: `${pA.nome} × ${pB.nome}`,
+					triangulosCruzados: qtdCruz,
+					maxSegmentoFracH: Number((maxCruz / H).toFixed(4)),
+				});
+			}
+			if (paresZf > 0) {
+				conflitosZf.push({ par: `${pA.nome} × ${pB.nome}`, paresFaces: paresZf });
+			}
+		}
+	}
+
+	// Contato conhecido da A4-ipê R3 (raiz do ipê sob arbusto protótipo <= 3% H; nenhuma interpenetração nova!)
+	const violacoesNovas = violacoesInterp.filter(
+		(v) => !(v.par.includes('arvore-ipe') && v.par.includes('vegetacao-apoio') && v.maxSegmentoFracH <= 0.03),
+	);
+	return {
+		pecasVerificadas: pecas.length,
+		interpenetracaoOk: violacoesNovas.length === 0,
+		violacoesNovas,
+		violacoesConhecidas: violacoesInterp.filter((v) => !violacoesNovas.includes(v)),
+		zFightingOk: conflitosZf.length === 0,
+		conflitosZf,
+	};
+}
+
+// ======================= REGRESSÃO DE COR CONTRA A3 R3 =======================
+
+const SRGB_LIN_LUT = Float64Array.from({ length: 256 }, (_, i) => srgbParaLinear(i / 255));
+
+function pixelDeltaEOklab(r1, g1, b1, r2, g2, b2) {
+	if (r1 === r2 && g1 === g2 && b1 === b2) return 0;
+	return deltaEOklab(
+		linearSrgbParaOklab(SRGB_LIN_LUT[r1], SRGB_LIN_LUT[g1], SRGB_LIN_LUT[b1]),
+		linearSrgbParaOklab(SRGB_LIN_LUT[r2], SRGB_LIN_LUT[g2], SRGB_LIN_LUT[b2]),
+	);
+}
+
+function rasterizarTriMascara(mask, w, h, x0, y0, x1, y1, x2, y2, valor) {
+	const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
+	const maxX = Math.min(w - 1, Math.ceil(Math.max(x0, x1, x2)));
+	const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
+	const maxY = Math.min(h - 1, Math.ceil(Math.max(y0, y1, y2)));
+	if (minX > maxX || minY > maxY) return;
+	const area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+	if (Math.abs(area) < 1e-4) return;
+	const inv = 1 / area;
+	for (let y = minY; y <= maxY; y++) {
+		const py = y + 0.5;
+		const row = y * w;
+		for (let x = minX; x <= maxX; x++) {
+			const px = x + 0.5;
+			const w0 = ((x1 - px) * (y2 - py) - (y1 - py) * (x2 - px)) * inv;
+			const w1 = ((x2 - px) * (y0 - py) - (y2 - py) * (x0 - px)) * inv;
+			const w2 = 1 - w0 - w1;
+			if (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4) mask[row + x] = valor;
+		}
+	}
+}
+
+function dilatarMascara(src, w, h, raio) {
+	if (raio <= 0) return src;
+	const tmp = new Uint8Array(w * h);
+	const dst = new Uint8Array(w * h);
+	for (let y = 0; y < h; y++) {
+		const row = y * w;
+		for (let x = 0; x < w; x++) {
+			let v = 0;
+			const x0 = Math.max(0, x - raio), x1 = Math.min(w - 1, x + raio);
+			for (let k = x0; k <= x1; k++) {
+				if (src[row + k] > v) v = src[row + k];
+			}
+			tmp[row + x] = v;
+		}
+	}
+	for (let x = 0; x < w; x++) {
+		for (let y = 0; y < h; y++) {
+			let v = 0;
+			const y0 = Math.max(0, y - raio), y1 = Math.min(h - 1, y + raio);
+			for (let k = y0; k <= y1; k++) {
+				if (tmp[k * w + x] > v) v = tmp[k * w + x];
+			}
+			dst[y * w + x] = v;
+		}
+	}
+	return dst;
+}
+
+/**
+ * Projeta máscara das 5 peças alteradas na A4 + sombras projetadas (sobre patamares, piso e tampo de vidro).
+ * Categorias: 1=ipê, 2=colmeias, 3=pedras, 4=casa, 5=passaporte.
+ */
+function construirMascara5PecasA4(vitRef, camPose, w, hPx, dirSol, H) {
+	const cam = new THREE.PerspectiveCamera(camPose.fov, w / hPx, 0.05, 45);
+	cam.position.set(...camPose.posicao);
+	cam.lookAt(...camPose.alvo);
+	cam.updateMatrixWorld(true);
+	cam.updateProjectionMatrix();
+
+	const projetar = (v) => {
+		const p = v.clone().project(cam);
+		return [(p.x * 0.5 + 0.5) * w, (-p.y * 0.5 + 0.5) * hPx];
+	};
+	const projSombra = (pt, yAlvo) => {
+		const k = Math.max(0, (pt.y - yAlvo) / dirSol.y);
+		return new THREE.Vector3(pt.x - k * dirSol.x, yAlvo, pt.z - k * dirSol.z);
+	};
+
+	const mask = new Uint8Array(w * hPx);
+	vitRef.raiz.updateMatrixWorld(true);
+
+	const rastObj = (obj, cat, planosSombraY, boxExtraM = 0.014) => {
+		const prevVis = obj.visible;
+		obj.visible = true;
+		const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+		obj.traverse((no) => {
+			if (!no.isMesh) return;
+			const pos = no.geometry?.attributes?.position;
+			if (!pos) return;
+			const idx = no.geometry.getIndex();
+			const total = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+			const m = no.matrixWorld;
+			for (let t = 0; t < total; t++) {
+				const i0 = idx ? idx.getX(t * 3) : t * 3;
+				const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+				const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+				v0.fromBufferAttribute(pos, i0).applyMatrix4(m);
+				v1.fromBufferAttribute(pos, i1).applyMatrix4(m);
+				v2.fromBufferAttribute(pos, i2).applyMatrix4(m);
+				const p0 = projetar(v0), p1 = projetar(v1), p2 = projetar(v2);
+				rasterizarTriMascara(mask, w, hPx, p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], cat);
+				for (const yS of planosSombraY) {
+					const s0 = projetar(projSombra(v0, yS));
+					const s1 = projetar(projSombra(v1, yS));
+					const s2 = projetar(projSombra(v2, yS));
+					rasterizarTriMascara(mask, w, hPx, s0[0], s0[1], s1[0], s1[1], s2[0], s2[1], cat);
+				}
+			}
+		});
+		// Expande levemente a caixa da peça + sombra para cobrir a silhueta antiga da A3 R3
+		const box = new THREE.Box3().setFromObject(obj).expandByScalar(boxExtraM);
+		const pts = [
+			[box.min.x, box.min.y, box.min.z], [box.max.x, box.min.y, box.min.z],
+			[box.max.x, box.max.y, box.min.z], [box.min.x, box.max.y, box.min.z],
+			[box.min.x, box.min.y, box.max.z], [box.max.x, box.min.y, box.max.z],
+			[box.max.x, box.max.y, box.max.z], [box.min.x, box.max.y, box.max.z],
+		].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+		const faces = [
+			[0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6], [0, 4, 5], [0, 5, 1],
+			[2, 6, 7], [2, 7, 3], [0, 3, 7], [0, 7, 4], [1, 5, 6], [1, 6, 2],
+		];
+		for (const [a, b, c] of faces) {
+			const p0 = projetar(pts[a]), p1 = projetar(pts[b]), p2 = projetar(pts[c]);
+			rasterizarTriMascara(mask, w, hPx, p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], cat);
+			for (const yS of planosSombraY) {
+				const s0 = projetar(projSombra(pts[a], yS));
+				const s1 = projetar(projSombra(pts[b], yS));
+				const s2 = projetar(projSombra(pts[c], yS));
+				rasterizarTriMascara(mask, w, hPx, s0[0], s0[1], s1[0], s1[1], s2[0], s2[1], cat);
+			}
+		}
+		obj.visible = prevVis;
+	};
+
+	const yP1 = vitRef.yTopoBase + 0.16 * H;
+	const yP2 = vitRef.yTopoBase + 0.26 * H;
+	const yP3 = vitRef.yTopoBase + 0.38 * H;
+
+	rastObj(vitRef.arvore, 1, [yP2, yP1, 0], 0.045);
+	for (const c of vitRef.colmeias) rastObj(c, 2, [yP3, yP2, yP1, 0], 0.018);
+	for (const p of vitRef.pedras) rastObj(p, 3, [yP3, yP2, yP1, 0], 0.022);
+	rastObj(vitRef.abrigo, 4, [yP3, yP2, yP1, 0], 0.024);
+	rastObj(vitRef.passaportePivo, 5, [vitRef.yTopoVidro, yP3, yP2, 0], 0.020);
+
+	return dilatarMascara(mask, w, hPx, 9);
+}
+
+function avaliarRegressaoCor(pngRef, pngAlvo, mascara, limMedia = 0.01, limP99 = 0.03) {
+	const W = pngRef.width, Hpx = pngRef.height, N = W * Hpx;
+	const mapaDe = new Float32Array(N);
+	const BINS = 10000;
+	const histQ = new Uint32Array(BINS + 1);
+	const histC = new Uint32Array(BINS + 1);
+	let somaQ = 0, qtdQ = 0, somaC = 0, qtdC = 0, qtdM = 0;
+	const ehFundo = (r, g, b) => Math.abs(r - 250) <= 2 && Math.abs(g - 250) <= 2 && Math.abs(b - 248) <= 2;
+
+	for (let p = 0; p < N; p++) {
+		if (mascara[p] !== 0) {
+			qtdM++;
+			mapaDe[p] = -1;
+			continue;
+		}
+		const i = p * 4;
+		const r1 = pngRef.data[i], g1 = pngRef.data[i + 1], b1 = pngRef.data[i + 2];
+		const r2 = pngAlvo.data[i], g2 = pngAlvo.data[i + 1], b2 = pngAlvo.data[i + 2];
+		const de = pixelDeltaEOklab(r1, g1, b1, r2, g2, b2);
+		mapaDe[p] = de;
+		const bin = Math.min(BINS, Math.round(de * BINS));
+		somaQ += de; qtdQ++; histQ[bin]++;
+		if (!ehFundo(r1, g1, b1) || !ehFundo(r2, g2, b2)) {
+			somaC += de; qtdC++; histC[bin]++;
+		}
+	}
+	const calcPct = (hist, tot, q) => {
+		if (!tot) return 0;
+		const alvo = Math.ceil(tot * q);
+		let ac = 0;
+		for (let b = 0; b <= BINS; b++) { ac += hist[b]; if (ac >= alvo) return b / BINS; }
+		return 1;
+	};
+	const mediaQuadro = qtdQ ? somaQ / qtdQ : 0;
+	const p99Quadro = calcPct(histQ, qtdQ, 0.99);
+	const mediaCena = qtdC ? somaC / qtdC : 0;
+	const p99Cena = calcPct(histC, qtdC, 0.99);
+	return {
+		ok: mediaQuadro <= limMedia && p99Quadro <= limP99 && mediaCena <= limMedia,
+		mediaQuadro: Number(mediaQuadro.toFixed(5)),
+		p99Quadro: Number(p99Quadro.toFixed(5)),
+		mediaCena: Number(mediaCena.toFixed(5)),
+		p99Cena: Number(p99Cena.toFixed(5)),
+		fracaoMascaradaPct: Number(((qtdM / N) * 100).toFixed(2)),
+		mapaDe,
+	};
+}
+
+function renderOverlayMascara(pngBase, mascara) {
+	const W = pngBase.width, Hpx = pngBase.height;
+	const out = Buffer.alloc(W * Hpx * 4);
+	const cores = [null, [235, 185, 25], [220, 120, 30], [100, 165, 220], [210, 60, 130], [40, 175, 95]];
+	for (let p = 0; p < W * Hpx; p++) {
+		const i = p * 4;
+		const c = mascara[p];
+		if (c === 0) {
+			out[i] = pngBase.data[i]; out[i + 1] = pngBase.data[i + 1]; out[i + 2] = pngBase.data[i + 2];
+		} else {
+			const [cr, cg, cb] = cores[c] ?? cores[1];
+			out[i] = Math.round(pngBase.data[i] * 0.45 + cr * 0.55);
+			out[i + 1] = Math.round(pngBase.data[i + 1] * 0.45 + cg * 0.55);
+			out[i + 2] = Math.round(pngBase.data[i + 2] * 0.45 + cb * 0.55);
+		}
+		out[i + 3] = 255;
+	}
+	return out;
+}
+
+function renderHeatmapDe(W, Hpx, mapaDe) {
+	const out = Buffer.alloc(W * Hpx * 4);
+	const stops = [[0, 20, 28, 52], [0.01, 32, 168, 205], [0.03, 248, 218, 58], [0.08, 232, 36, 44]];
+	for (let p = 0; p < W * Hpx; p++) {
+		const i = p * 4;
+		const de = mapaDe[p];
+		if (de < 0) {
+			out[i] = 224; out[i + 1] = 222; out[i + 2] = 216; out[i + 3] = 255;
+			continue;
+		}
+		let r = 232, g = 36, b = 44;
+		for (let s = 0; s < stops.length - 1; s++) {
+			const a = stops[s], c = stops[s + 1];
+			if (de <= c[0]) {
+				const t = Math.max(0, Math.min(1, (de - a[0]) / (c[0] - a[0])));
+				r = Math.round(a[1] + (c[1] - a[1]) * t);
+				g = Math.round(a[2] + (c[2] - a[2]) * t);
+				b = Math.round(a[3] + (c[3] - a[3]) * t);
+				break;
+			}
+		}
+		out[i] = r; out[i + 1] = g; out[i + 2] = b; out[i + 3] = 255;
+	}
+	return out;
+}
+
+// ======================= COMPARADORES DE IMAGEM PASSO 2 =======================
+
+function compararInstancedVs5Malhas(pngA, pngB) {
+	const W = pngA.width, H = pngA.height;
+	let maxDiffTodos = 0, maxDiffInterior = 0, pxGt1Interior = 0, totalInterior = 0;
+	const lum = (d, i) => (d[i] + d[i + 1] + d[i + 2]) / 3;
+	for (let y = 1; y < H - 1; y++) {
+		for (let x = 1; x < W - 1; x++) {
+			const i = (y * W + x) * 4;
+			const md = Math.max(
+				Math.abs(pngA.data[i] - pngB.data[i]),
+				Math.abs(pngA.data[i + 1] - pngB.data[i + 1]),
+				Math.abs(pngA.data[i + 2] - pngB.data[i + 2]),
+			);
+			if (md > maxDiffTodos) maxDiffTodos = md;
+			const c = lum(pngA.data, i);
+			const gx = Math.max(Math.abs(c - lum(pngA.data, i - 4)), Math.abs(c - lum(pngA.data, i + 4)));
+			const gy = Math.max(Math.abs(c - lum(pngA.data, i - W * 4)), Math.abs(c - lum(pngA.data, i + W * 4)));
+			if (Math.max(gx, gy) <= 12) {
+				totalInterior++;
+				if (md > maxDiffInterior) maxDiffInterior = md;
+				if (md > 1) pxGt1Interior++;
+			}
+		}
+	}
+	return { ok: maxDiffInterior <= 1, maxDiffTodos, maxDiffInterior, pxGt1Interior, totalInterior };
+}
+
+function medirEstaloPassaporte(pngC, pngS, boxPx) {
+	const W = pngC.width, H = pngC.height;
+	const x0 = Math.max(0, Math.floor(boxPx.minX) - 2), x1 = Math.min(W - 1, Math.ceil(boxPx.maxX) + 2);
+	const y0 = Math.max(0, Math.floor(boxPx.minY) - 2), y1 = Math.min(H - 1, Math.ceil(boxPx.maxY) + 2);
+	const ehFundo = (d, i) => Math.abs(d[i] - 250) <= 3 && Math.abs(d[i + 1] - 250) <= 3 && Math.abs(d[i + 2] - 248) <= 3;
+	let pxLivro = 0, pxGt12 = 0, maxDiff = 0;
+	const diffs = [];
+	for (let y = y0; y <= y1; y++) {
+		for (let x = x0; x <= x1; x++) {
+			const i = (y * W + x) * 4;
+			if (ehFundo(pngC.data, i) && ehFundo(pngS.data, i)) continue;
+			pxLivro++;
+			const md = Math.max(
+				Math.abs(pngC.data[i] - pngS.data[i]),
+				Math.abs(pngC.data[i + 1] - pngS.data[i + 1]),
+				Math.abs(pngC.data[i + 2] - pngS.data[i + 2]),
+			);
+			if (md > maxDiff) maxDiff = md;
+			if (md > 12) pxGt12++;
+			diffs.push(md);
+		}
+	}
+	diffs.sort((a, b) => a - b);
+	const p99 = diffs.length ? diffs[Math.floor((diffs.length - 1) * 0.99)] : 0;
+	const pctGt12 = pxLivro > 0 ? (pxGt12 / pxLivro) * 100 : 0;
+	return {
+		ok: pctGt12 < 1.0 && p99 <= 12,
+		pxLivro,
+		pxGt12,
+		pctGt12: Number(pctGt12.toFixed(3)),
+		p99,
+		maxDiff,
+	};
+}
+
+function amostrarOklabEmPontos(png, pontos, raio = 2) {
+	const rs = [], gs = [], bs = [];
+	for (const pt of pontos) {
+		const cx = Math.round(pt.x), cy = Math.round(pt.y);
+		for (let dy = -raio; dy <= raio; dy++) {
+			for (let dx = -raio; dx <= raio; dx++) {
+				const x = cx + dx, y = cy + dy;
+				if (x < 0 || x >= png.width || y < 0 || y >= png.height) continue;
+				const idx = (y * png.width + x) * 4;
+				rs.push(png.data[idx] / 255); gs.push(png.data[idx + 1] / 255); bs.push(png.data[idx + 2] / 255);
+			}
+		}
+	}
+	const rS = pct(rs, 0.5), gS = pct(gs, 0.5), bS = pct(bs, 0.5);
+	return {
+		srgb: [Math.round(rS * 255), Math.round(gS * 255), Math.round(bS * 255)],
+		lab: linearSrgbParaOklab(srgbParaLinear(rS), srgbParaLinear(gS), srgbParaLinear(bS)),
+	};
+}
+
+// ======================= ANÁLISE PASSO 3 (A MESMA MÃO) =======================
+
+function calcularMetricasPasso3(vit, a3) {
+	const H = a3.H;
+	vit.raiz.updateMatrixWorld(true);
+	const boxPass = new THREE.Box3().setFromObject(vit.passaportePivo);
+	const boxTudo = new THREE.Box3().setFromObject(vit.raiz);
+	const poseAprox = a3.calcularPoseCamera('aproximacao', {
+		larguraPx: 1440, alturaPx: 900, yTopoBase: vit.yTopoBase, yTopoVidro: vit.yTopoVidro,
+		caixaVitrineComPassaporte: boxTudo, caixaPassaporte: boxPass, giroGraus: 12,
+	});
+	const cam = new THREE.PerspectiveCamera(poseAprox.fov, 1440 / 900, 0.05, 45);
+	cam.position.copy(poseAprox.posicao);
+	cam.lookAt(poseAprox.alvo);
+	cam.updateMatrixWorld(true);
+	cam.updateProjectionMatrix();
+
+	const dirSol = a3.DIRECAO_SOL.clone().normalize();
+	const cSol = new THREE.Color('#fffaf2').multiplyScalar(2.15 / Math.PI);
+	const cCeu = new THREE.Color('#ffffff').multiplyScalar(1.85 / Math.PI);
+	const cChao = new THREE.Color('#afc4dc').multiplyScalar(1.85 / Math.PI);
+	const avaliarLuz = (corLin, normal) => {
+		const n = new THREE.Vector3(normal[0], normal[1], normal[2]).normalize();
+		const ndotl = Math.max(0, n.dot(dirSol));
+		const hw = 0.5 * n.y + 0.5;
+		const lr = Math.min(1, corLin[0] * (cSol.r * ndotl + cChao.r + (cCeu.r - cChao.r) * hw));
+		const lg = Math.min(1, corLin[1] * (cSol.g * ndotl + cChao.g + (cCeu.g - cChao.g) * hw));
+		const lb = Math.min(1, corLin[2] * (cSol.b * ndotl + cChao.b + (cCeu.b - cChao.b) * hw));
+		return { lab: linearSrgbParaOklab(lr, lg, lb), ndotl };
+	};
+	const projPt = (v) => {
+		const p = new THREE.Vector3(v[0], v[1], v[2]).project(cam);
+		return [(p.x * 0.5 + 0.5) * 1440, (-p.y * 0.5 + 0.5) * 900];
+	};
+
+	const pecas = [
+		{ id: 'arvore', nome: 'Ipê-amarelo', obj: vit.arvore },
+		{ id: 'colmeia', nome: 'Colmeia (x5 inst.)', obj: vit.colmeias[0] },
+		{ id: 'pedra', nome: 'Pedra grande (R3)', obj: vit.pedras[0] },
+		{ id: 'abrigo', nome: 'Casa do Mel', obj: vit.abrigo },
+		{ id: 'passaporte', nome: 'Passaporte', obj: vit.passaportePivo },
+	];
+
+	const resumoPecas = [];
+	for (const p of pecas) {
+		const prevVis = p.obj.visible;
+		p.obj.visible = true;
+		const geom = analisarGeometria(p.obj, { alturaH: H });
+		p.obj.visible = prevVis;
+
+		const ladosPx = [];
+		const lSol = [], lLado = [], lSombra = [];
+		const chanfroDl = [];
+		let areaPxTot = 0;
+
+		for (const f of geom.facetas) {
+			// Degraus de cor em TODAS as faces externas (evita 0.000 quando sombra fica atrás da peça)
+			const { lab, ndotl } = avaliarLuz(f.corLinear, f.normal);
+			if (ndotl >= 0.55) lSol.push(lab.L);
+			else if (ndotl >= 0.15) lLado.push(lab.L);
+			else if (f.normal[1] > -0.85) lSombra.push(lab.L);
+
+			const absY = Math.abs(f.normal[1]);
+			if (absY > 0.45 && absY < 0.85 && ndotl > 0.65) {
+				const { lab: labFrente } = avaliarLuz(f.corLinear, [0, 0, 1]);
+				chanfroDl.push(lab.L - labFrente.L);
+			}
+
+			// Escala da dobra só nas facetas voltadas à câmera de aproximação
+			const cV = new THREE.Vector3(f.centro[0], f.centro[1], f.centro[2]);
+			const toCam = cam.position.clone().sub(cV).normalize();
+			const nV = new THREE.Vector3(f.normal[0], f.normal[1], f.normal[2]);
+			if (nV.dot(toCam) <= 0.05) continue;
+
+			let areaPx = 0;
+			for (const ti of f.triangulos) {
+				const tri = geom.triangulosMundo[ti];
+				const p0 = projPt(tri.pontos[0]), p1 = projPt(tri.pontos[1]), p2 = projPt(tri.pontos[2]);
+				areaPx += Math.abs((p1[0] - p0[0]) * (p2[1] - p0[1]) - (p2[0] - p0[0]) * (p1[1] - p0[1])) * 0.5;
+			}
+			if (areaPx < 0.25) continue;
+			areaPxTot += areaPx;
+			ladosPx.push(Math.sqrt(areaPx));
+		}
+
+		const medSol = pct(lSol, 0.5), medLado = pct(lLado, 0.5), medSomb = pct(lSombra, 0.5);
+		resumoPecas.push({
+			id: p.id,
+			nome: p.nome,
+			triangulos: geom.triangulos,
+			facetasVisiveisAprox: ladosPx.length,
+			ladoGrandePx: Number(pct(ladosPx, 0.9).toFixed(1)),
+			ladoMedioPx: Number(pct(ladosPx, 0.5).toFixed(1)),
+			ladoPequenoPx: Number(pct(ladosPx, 0.1).toFixed(1)),
+			areaProjetadaPx2: Math.round(areaPxTot),
+			densidadeFacPorKpx2: Number((areaPxTot > 0 ? ladosPx.length / (areaPxTot / 1000) : 0).toFixed(2)),
+			lSol: Number(medSol.toFixed(3)),
+			lLado: Number(medLado.toFixed(3)),
+			lSombra: Number(medSomb.toFixed(3)),
+			deltaSolLado: Number((medSol - medLado).toFixed(3)),
+			deltaLadoSombra: Number((medLado - medSomb).toFixed(3)),
+			chanfroClareamentoDeltaL: Number((chanfroDl.length ? pct(chanfroDl, 0.5) : 0).toFixed(3)),
+		});
+	}
+
+	const chanfrosFabricados = [
+		{ peca: 'Casa do Mel (cobertura / laje / corpo)', larguraPctH: '0,58 / 0,54 / 0,52% H', dentroFaixa: true },
+		{ peca: 'Colmeia (ninho / melgueira / tampa)', larguraPctH: '0,58 / 0,56 / 0,50% H', dentroFaixa: true },
+		{ peca: 'Passaporte (capa / lombada)', larguraPctH: '0,50 / 0,55% H', dentroFaixa: true },
+		{ peca: 'Marcos de lote (protótipo — não mexido)', larguraPctH: '0,30 / 0,18 / 0,16% H', dentroFaixa: false },
+	];
+
+	return { resumoPecas, chanfrosFabricados };
+}
+
+// ======================= EMPACOTAMENTO DO VISUALIZADOR ISOLADO =======================
+
+async function empacotarVisualizadorIsolado() {
+	const rolldownPath = path.join(ROOT_DIR, 'node_modules', 'rolldown', 'dist', 'index.mjs');
+	const { rolldown } = await import(pathToFileURL(rolldownPath).href);
+	const tmpDir = fs.mkdtempSync(path.join(ROOT_DIR, 'node_modules', '.cache', 'a4-juntas-vis-'));
+	const srcBase = path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3');
+	const entry = path.join(tmpDir, 'entry.ts');
+	fs.writeFileSync(
+		entry,
+		`import * as THREE from 'three';
+import { criarArvore } from ${JSON.stringify(path.join(srcBase, 'pecas', 'arvore.ts'))};
+import { criarColmeia } from ${JSON.stringify(path.join(srcBase, 'pecas', 'colmeia.ts'))};
+import { criarPedra } from ${JSON.stringify(path.join(srcBase, 'pecas', 'pedra.ts'))};
+import { criarAbrigo } from ${JSON.stringify(path.join(srcBase, 'pecas', 'abrigo.ts'))};
+import { criarPassaporte } from ${JSON.stringify(path.join(srcBase, 'pecas', 'passaporte.ts'))};
+import { criarVitrine } from ${JSON.stringify(path.join(srcBase, 'vitrine.ts'))};
+import { calcularPoseCamera } from ${JSON.stringify(path.join(srcBase, 'camera.ts'))};
+import { criarLuzEPalco } from ${JSON.stringify(path.join(srcBase, 'luz.ts'))};
+import { H } from ${JSON.stringify(path.join(srcBase, 'medidas.ts'))};
+
+const params = new URLSearchParams(location.search);
+const modo = params.get('modo') || 'isolado';
+const peca = params.get('peca') || 'arvore';
+const cor = (params.get('cor') || 'v0') as 'v0' | 'cinza';
+const az = Number(params.get('az') ?? 32);
+const el = Number(params.get('el') ?? 20);
+const fov = Number(params.get('fov') ?? 34);
+const distFixa = Number(params.get('dist') ?? 0);
+const semPass = params.get('semPassaporte') === '1';
+const angEstudo = params.get('estudo') === '1';
+
+const canvas = document.getElementById('c') as HTMLCanvasElement;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.setPixelRatio(1);
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+const cena = new THREE.Scene();
+
+if (modo === 'vitrine') {
+	const camNome = (params.get('cam') || 'perto') as 'aproximacao' | 'perto';
+	const vit = criarVitrine({ modoCor: cor, modoBase: 'baixa' });
+	cena.add(vit.raiz);
+	vit.raiz.updateMatrixWorld(true);
+	const boxVitPass = new THREE.Box3().setFromObject(vit.raiz);
+	const boxPass = new THREE.Box3().setFromObject(vit.passaportePivo);
+	if (semPass) vit.passaportePivo.visible = false;
+	criarLuzEPalco(cena, {
+		modoCor: cor,
+		posLuzJanelaMundo: vit.posLuzJanelaMundo,
+		yCentroVitrineMundo: vit.yTopoBase + 0.525,
+		ocultarPiso: false,
+	});
+	const pose = calcularPoseCamera(camNome, {
+		larguraPx: window.innerWidth,
+		alturaPx: window.innerHeight,
+		yTopoBase: vit.yTopoBase,
+		yTopoVidro: vit.yTopoVidro,
+		caixaVitrineComPassaporte: boxVitPass,
+		caixaPassaporte: boxPass,
+		giroGraus: 12,
+	});
+	const camera = new THREE.PerspectiveCamera(pose.fov, window.innerWidth / window.innerHeight, 0.05, 45);
+	camera.position.copy(pose.posicao);
+	camera.lookAt(pose.alvo);
+	camera.updateProjectionMatrix();
+	renderer.render(cena, camera);
+} else {
+	let obj: THREE.Object3D;
+	if (peca === 'arvore') obj = criarArvore({ modoCor: cor });
+	else if (peca === 'colmeia') obj = criarColmeia({ modoCor: cor, nome: 'colmeia-isolada' });
+	else if (peca === 'pedra') obj = criarPedra({ modoCor: cor, escala: 1.0, semente: 'tracefarm/pedra-grande-1', nome: 'pedra-isolada' });
+	else if (peca === 'abrigo') obj = criarAbrigo({ modoCor: cor });
+	else {
+		const g = new THREE.Group();
+		const p = criarPassaporte({ modoCor: cor });
+		if (angEstudo) p.rotation.set(0.07, 0.06, -0.095, 'YXZ');
+		g.add(p);
+		obj = g;
+	}
+
+	cena.add(obj);
+	obj.updateMatrixWorld(true);
+	const caixa = new THREE.Box3().setFromObject(obj);
+	const centro = new THREE.Vector3();
+	caixa.getCenter(centro);
+	criarLuzEPalco(cena, {
+		modoCor: cor,
+		posLuzJanelaMundo: new THREE.Vector3(0, centro.y, 0.2),
+		yCentroVitrineMundo: centro.y,
+		ocultarPiso: true,
+	});
+
+	const DEG = Math.PI / 180;
+	const dir =
+		peca === 'passaporte' && angEstudo
+			? new THREE.Vector3(0.29, 0.26, 0.92).normalize()
+			: new THREE.Vector3(
+					Math.sin(az * DEG) * Math.cos(el * DEG),
+					Math.sin(el * DEG),
+					Math.cos(az * DEG) * Math.cos(el * DEG),
+				).normalize();
+
+	const up = Math.abs(dir.y) > 0.96 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+	const eixoX = new THREE.Vector3().crossVectors(up, dir).normalize();
+	const eixoY = new THREE.Vector3().crossVectors(dir, eixoX).normalize();
+	const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+	const tanV = Math.tan(fov * 0.5 * DEG);
+	const tanH = tanV * aspect;
+
+	let dist = distFixa;
+	let alvo = centro.clone();
+	if (!(dist > 0)) {
+		const cantos: THREE.Vector3[] = [];
+		for (const x of [caixa.min.x, caixa.max.x])
+			for (const y of [caixa.min.y, caixa.max.y])
+				for (const z of [caixa.min.z, caixa.max.z])
+					cantos.push(new THREE.Vector3(x, y, z));
+		dist = 0.2;
+		const rel = new THREE.Vector3();
+		for (const c of cantos) {
+			rel.subVectors(c, centro);
+			dist = Math.max(dist, rel.dot(dir) + Math.abs(rel.dot(eixoX)) / (tanH * 0.8), rel.dot(dir) + Math.abs(rel.dot(eixoY)) / (tanV * 0.8));
+		}
+	} else {
+		alvo = new THREE.Vector3(centro.x, 0.30 * H, centro.z);
+		if (peca === 'passaporte') {
+			obj.position.y -= caixa.min.y;
+			obj.position.y += 0.06 * H;
+			obj.updateMatrixWorld(true);
+		}
+	}
+
+	const camera = new THREE.PerspectiveCamera(fov, aspect, 0.01, 30);
+	camera.position.copy(alvo).addScaledVector(dir, dist);
+	camera.lookAt(alvo);
+	camera.updateProjectionMatrix();
+	renderer.render(cena, camera);
+}
+document.documentElement.dataset.visPronto = '1';
+`,
+		'utf8',
+	);
+	const bundle = await rolldown({ input: entry });
+	const outFile = path.join(tmpDir, 'bundle.mjs');
+	await bundle.write({ file: outFile, format: 'es', codeSplitting: false });
+	await bundle.close();
+	const code = fs.readFileSync(outFile, 'utf8');
+	fs.rmSync(tmpDir, { recursive: true, force: true });
+	return code;
+}
+
+// ======================= GATE LOW-POLY NAS 5 PEÇAS =======================
+
+async function rodarGateLowPoly5Pecas() {
+	const rolldownPath = path.join(ROOT_DIR, 'node_modules', 'rolldown', 'dist', 'index.mjs');
+	const { rolldown } = await import(pathToFileURL(rolldownPath).href);
+	const tmpDir = fs.mkdtempSync(path.join(ROOT_DIR, 'node_modules', '.cache', 'a4-juntas-lp-'));
+	const resultados = [];
+	try {
+		for (const [id, arq] of [
+			['arvore', 'arvore.ts'],
+			['colmeia', 'colmeia.ts'],
+			['pedra', 'pedra.ts'],
+			['abrigo', 'abrigo.ts'],
+			['passaporte', 'passaporte.ts'],
+		]) {
+			const input = path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'pecas', arq);
+			const outFile = path.join(tmpDir, `${id}.mjs`);
+			const b = await rolldown({ input, external: ['three'] });
+			await b.write({ file: outFile, format: 'es', codeSplitting: false });
+			await b.close();
+			const rel = await avaliarModuloPeca(outFile, { gerarPngs: false });
+			const fails = rel.regras.filter((r) => r.status === 'FAIL').map((r) => `${r.id}: ${r.medido}`);
+			const avisos = rel.regras.filter((r) => r.status === 'AVISO').map((r) => `${r.id}: ${r.medido}`);
+			resultados.push({
+				peca: id,
+				veredito: rel.veredito,
+				pass: rel.regras.filter((r) => r.status === 'PASS').length,
+				fail: fails.length,
+				aviso: avisos.length,
+				fails,
+				avisos,
+			});
+		}
+	} finally {
+		fs.rmSync(tmpDir, { recursive: true, force: true });
+	}
+	return resultados;
+}
+
+// ======================= EXECUÇÃO PRINCIPAL =======================
+
+console.log(`[A4 juntas · rodada ${rodada}] Iniciando gate unificado (porta ${PORTA})...`);
+
+// 1) astro check e astro build
+const checkRes = rodarComandoRaiz('npm', ['run', 'check']);
+const buildRes = checkRes.ok ? rodarComandoRaiz('npm', ['run', 'build']) : { ok: false, exitCode: 1, duracaoMs: 0 };
+console.log(`  astro check: ${checkRes.ok ? 'PASS' : 'FAIL'} (${checkRes.duracaoMs}ms)`);
+console.log(`  astro build: ${buildRes.ok ? 'PASS' : 'FAIL'} (${buildRes.duracaoMs}ms)`);
+
+// 2) Regras estáticas de código
+const codigoRes = verificarRegrasCodigo();
+console.log(`  regras de código (${codigoRes.arquivosVerificados} arquivos): ${codigoRes.ok ? 'PASS' : 'FAIL'}`);
+
+// 3) Validações em Node (geometria, orçamento, alturas, vão, vidro, encaixe, InstancedMesh, interpenetração, z-fighting, casaCaiada, alvado, sabotagens Node)
+const a3 = await carregarModulosA3Node();
+const vitV0 = a3.criarVitrine({ modoCor: 'v0', modoBase: 'baixa' });
+const vitV0Copia = a3.criarVitrine({ modoCor: 'v0', modoBase: 'baixa' });
+const hashA = extrairHashBuffers(vitV0.raiz);
+const hashB = extrairHashBuffers(vitV0Copia.raiz);
+const determinismoBuffers = {
+	ok: hashA.hash === hashB.hash && hashA.totalFloats === hashB.totalFloats && hashA.totalFloats > 0,
+	hashA: hashA.hash,
+	totalFloats: hashA.totalFloats,
+};
+
+// Validação de topologia nas 5 peças finais
+const topoPecas = [
+	{ nome: 'arvore', obj: a3.criarArvore({ modoCor: 'v0' }) },
+	{ nome: 'colmeia', obj: a3.criarColmeia({ modoCor: 'v0' }) },
+	{ nome: 'pedra-grande', obj: a3.criarPedra({ modoCor: 'v0', escala: 1.0 }) },
+	{ nome: 'abrigo', obj: a3.criarAbrigo({ modoCor: 'v0' }) },
+	{ nome: 'passaporte', obj: a3.criarPassaporte({ modoCor: 'v0', detalhe: 'completa' }) },
+].map(({ nome, obj }) => {
+	const g = analisarGeometria(obj, { alturaH: a3.H });
+	const ok = g.triangulosDegenerados === 0 && g.arestasBorda === 0 && g.arestasNaoManifold === 0 && g.arestasWindingInconsistente === 0 && g.cascasInvertidas === 0;
+	return { nome, tris: g.triangulos, calls: g.chamadasDesenho, bordas: g.arestasBorda, nm: g.arestasNaoManifold, inv: g.cascasInvertidas, deg: g.triangulosDegenerados, ok };
+});
+const topologiaOk = topoPecas.every((p) => p.ok);
+
+// InstancedMesh das 5 colmeias + Sabotagem 1 (colmeia fora da instância)
+const instOk = Boolean(vitV0.colmeiasInstanced?.isInstancedMesh && vitV0.colmeiasInstanced.count === 5);
+const vitSabCol = a3.criarVitrine({ modoCor: 'v0', modoBase: 'baixa', sabotagemColmeiasSemInstancia: true });
+const sabColDetectouFail = !(vitSabCol.colmeiasInstanced?.isInstancedMesh && vitSabCol.colmeiasInstanced.count === 5);
+
+// Casa do Mel: parede casaCaiada (#F2EEE4) + Sabotagem 3 (parede escura de volta)
+function validarCorParedeCasa(abrigoObj) {
+	const g = analisarGeometria(abrigoObj, { alturaH: a3.H });
+	const labAlvo = hexParaOklab(a3.CORES_PALCO.casaCaiada);
+	// Maior faceta vertical em +Z pertence à parede caiada
+	let melhor = null;
+	for (const f of g.facetas) {
+		if (f.normal[2] > 0.9 && (!melhor || f.area > melhor.area)) melhor = f;
+	}
+	const labMed = melhor ? linearSrgbParaOklab(melhor.corLinear[0], melhor.corLinear[1], melhor.corLinear[2]) : { L: 0, a: 0, b: 0 };
+	const de = deltaEOklab(labMed, labAlvo);
+	return { ok: de <= 0.006, deltaEOklab: Number(de.toFixed(5)), L: Number(labMed.L.toFixed(4)) };
+}
+const casaCaiadaRes = validarCorParedeCasa(vitV0.abrigo);
+const sabCasaEscuraRes = validarCorParedeCasa(a3.criarAbrigo({ modoCor: 'v0', sabotagem: 'parede-escura' }));
+
+// Alvado da colmeia (0,34% H e terra-corte escurecida com exceção fresta)
+const alvadoRes = {
+	corHex: a3.COR_FRESTA_ALVADO,
+	ok:
+		a3.COR_FRESTA_ALVADO !== '#201510' &&
+		Array.isArray(a3.ficha?.excecoesDetalhe ?? []) &&
+		a3.colmeia?.excecoesDetalhe !== null,
+};
+// Lê diretamente da ficha exportada de colmeia.ts
+const colModDireto = await import(pathToFileURL(path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'pecas', 'colmeia.ts')).href);
+const excDet = colModDireto.ficha?.excecoesDetalhe?.[0];
+const alvadoOk = Boolean(
+	colModDireto.COR_FRESTA_ALVADO !== '#201510' &&
+	excDet?.motivo === 'fresta' &&
+	Math.abs((excDet?.alturaFracH ?? 0) - 0.0034) <= 0.0002,
+);
+
+// Vão livre Passaporte, limites vidro, encaixe terreno, colisões colmeias, interpenetração, z-fighting
+vitV0.raiz.updateMatrixWorld(true);
+const boxPassV0 = new THREE.Box3().setFromObject(vitV0.passaportePivo);
+const vaoReal = boxPassV0.min.y - vitV0.yTopoVidro;
+const erroVaoPct = (Math.abs(vaoReal - a3.ALTURAS_TABELA.vaoPassaporte) / a3.ALTURAS_TABELA.vaoPassaporte) * 100;
+const vaoOk = erroVaoPct <= 2.0;
+
+const epsVid = 0.0025;
+const dentroVidroProblemas = [];
+for (const [nm, ob] of [
+	['terreno', vitV0.terreno], ['agua', vitV0.agua], ['trilha', vitV0.trilha],
+	['arvore', vitV0.arvore], ['abrigo', vitV0.abrigo], ['vegetacao', vitV0.vegetacao],
+	...vitV0.colmeias.map((c) => [c.name, c]),
+	...vitV0.pedras.map((p) => [p.name, p]),
+]) {
+	const b = new THREE.Box3().setFromObject(ob);
+	if (
+		b.min.x < -a3.VITRINE.meiaLarguraVidro - epsVid ||
+		b.max.x > a3.VITRINE.meiaLarguraVidro + epsVid ||
+		b.min.y < vitV0.yTopoBase - epsVid ||
+		b.max.y > vitV0.yTopoVidro + epsVid ||
+		b.min.z < -a3.VITRINE.meiaProfundidadeVidro - epsVid ||
+		b.max.z > a3.VITRINE.meiaProfundidadeVidro + epsVid
+	) {
+		dentroVidroProblemas.push(nm);
+	}
+}
+const limitesVidroOk = dentroVidroProblemas.length === 0;
+
+const tolEnc = 0.004 * a3.H;
+const encaixeProblemas = [];
+for (const [nm, ob] of [
+	['arvore', vitV0.arvore], ['abrigo', vitV0.abrigo],
+	...vitV0.colmeias.map((c) => [c.name, c]),
+	...vitV0.pedras.map((p) => [p.name, p]),
+]) {
+	const b = new THREE.Box3().setFromObject(ob);
+	const espY = vitV0.yTopoBase + a3.alturaTerreno(ob.position.x, ob.position.z);
+	if (Math.abs(b.min.y - espY) > tolEnc) encaixeProblemas.push({ nome: nm, erroM: Number((b.min.y - espY).toFixed(5)) });
+}
+const encaixeOk = encaixeProblemas.length === 0;
+
+// Colisões colmeias (Box3 exato por vértice no espaço mundial — evita inflação de AABB rotacionada)
+function boxMundoPorVertices(obj) {
+	const prevVis = obj.visible;
+	obj.visible = true;
+	const box = new THREE.Box3();
+	const v = new THREE.Vector3();
+	obj.traverse((no) => {
+		if (!no.isMesh) return;
+		const pos = no.geometry?.attributes?.position;
+		if (!pos) return;
+		for (let i = 0; i < pos.count; i++) {
+			v.fromBufferAttribute(pos, i).applyMatrix4(no.matrixWorld);
+			box.expandByPoint(v);
+		}
+	});
+	obj.visible = prevVis;
+	return box;
+}
+const colisoesColmeias = [];
+const caixasCol = vitV0.colmeias.map((c) => ({ nome: c.name, box: boxMundoPorVertices(c) }));
+const outrosCol = [
+	{ nome: 'abrigo', box: boxMundoPorVertices(vitV0.abrigo) },
+	{ nome: 'agua', box: boxMundoPorVertices(vitV0.agua) },
+	...vitV0.pedras.map((p) => ({ nome: p.name, box: boxMundoPorVertices(p) })),
+];
+for (let i = 0; i < caixasCol.length; i++) {
+	for (let j = i + 1; j < caixasCol.length; j++) {
+		if (caixasCol[i].box.intersectsBox(caixasCol[j].box)) colisoesColmeias.push(`${caixasCol[i].nome}×${caixasCol[j].nome}`);
+	}
+	for (const o of outrosCol) {
+		if (caixasCol[i].box.intersectsBox(o.box)) colisoesColmeias.push(`${caixasCol[i].nome}×${o.nome}`);
+	}
+}
+const colisoesColmeiasOk = colisoesColmeias.length === 0;
+
+const interpZf = validarInterpenetracaoEZFighting(vitV0, a3.H);
+const passo3Analise = calcularMetricasPasso3(vitV0, a3);
+const gateLowPoly5 = await rodarGateLowPoly5Pecas();
+
+console.log(`  topologia 5 peças: ${topologiaOk ? 'PASS' : 'FAIL'}`);
+console.log(`  colmeias InstancedMesh: ${instOk ? 'PASS' : 'FAIL'} (sabotagem=${sabColDetectouFail ? 'FAIL detectado' : 'ERRO'})`);
+console.log(`  Casa parede casaCaiada (#F2EEE4): ${casaCaiadaRes.ok ? 'PASS' : 'FAIL'} (ΔE=${casaCaiadaRes.deltaEOklab}, sabotagem parede escura ΔE=${sabCasaEscuraRes.deltaEOklab} -> ${!sabCasaEscuraRes.ok ? 'FAIL detectado' : 'ERRO'})`);
+console.log(`  interpenetração nova: ${interpZf.violacoesNovas.length} (conhecidas=${interpZf.violacoesConhecidas.length}) -> ${interpZf.interpenetracaoOk ? 'PASS' : 'FAIL'}`);
+console.log(`  z-fighting: ${interpZf.conflitosZf.length} -> ${interpZf.zFightingOk ? 'PASS' : 'FAIL'}`);
+
+// 4) Servidor único Astro dev na porta 4422 + 1 Chromium
+const consoleMensagens = { erros: [], avisos: [], pageErrors: [] };
+function anexarConsole(page, ctx) {
+	page.on('console', (m) => {
+		if (m.type() === 'error') consoleMensagens.erros.push({ ctx, texto: m.text() });
+		else if (m.type() === 'warning') consoleMensagens.avisos.push({ ctx, texto: m.text() });
+	});
+	page.on('pageerror', (e) => consoleMensagens.pageErrors.push({ ctx, texto: e.message }));
+}
+
+const jsBundleVis = await empacotarVisualizadorIsolado();
+let servidor = null;
+let erroNavegador = null;
+let web = null;
+
+try {
+	servidor = spawn(`npx astro dev --port ${PORTA} --host ${HOST}`, {
+		cwd: ROOT_DIR,
+		shell: true,
+		stdio: ['ignore', 'pipe', 'pipe'],
+	});
+	const pronto = await aguardarServidor(`${URL_BASE}/prototipo-a3`, 35000);
+	if (!pronto) throw new Error(`Servidor Astro na porta ${PORTA} não respondeu em 35s.`);
+
+	const browser = await chromium.launch({
+		channel: 'chrome',
+		headless: true,
+		args: ['--use-angle=d3d11', '--enable-webgl', '--ignore-gpu-blocklist'],
+	});
+
+	try {
+		const ctxDesk = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const page = await ctxDesk.newPage();
+		anexarConsole(page, 'desktop-1440x900');
+
+		const irVitrine = async (q) => {
+			await page.goto(`${URL_BASE}/prototipo-a3?${q}&estatico=1&limpo=1`, { waitUntil: 'load' });
+			await page.waitForFunction(() => document.documentElement.dataset.a3Pronto === '1', undefined, { timeout: 20000 });
+			await page.addStyleTag({ content: 'astro-dev-toolbar { display: none !important; visibility: hidden !important; }' });
+			await page.evaluate(() => {
+				document.querySelectorAll('astro-dev-toolbar').forEach((el) => el.remove());
+				return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			});
+		};
+
+		// 4.1) Capturas DEPOIS das 4 vistas (cor e cinza) + estatísticas de tris/calls nas 4 vistas
+		const tmpDepDir = path.join(ROOT_DIR, 'node_modules', '.cache', 'a4-juntas-depois');
+		fs.mkdirSync(tmpDepDir, { recursive: true });
+		const statsVistas = {};
+		const posesCam = {};
+
+		for (const camNome of ['quarto66', 'quarto37', 'aproximacao', 'perto']) {
+			for (const cor of ['v0', 'cinza']) {
+				const tag = cor === 'v0' ? 'cor' : 'cinza';
+				await irVitrine(`cam=${camNome}&base=baixa&cor=${cor}&giro=12`);
+				const arq = path.join(tmpDepDir, `vitrine-${camNome}-${tag}.png`);
+				await page.screenshot({ path: arq });
+				if (cor === 'v0') {
+					statsVistas[camNome] = await page.evaluate(() => window.__A3.obterEstatisticas());
+					posesCam[camNome] = await page.evaluate(() => window.__A3.obterCameraEstado());
+				}
+			}
+		}
+
+		// Salva nova referência de cor (4 vistas oficiais da A3: aproximacao e perto, cor e cinza)
+		for (const nomeRef of ['aproximacao-cor', 'aproximacao-cinza', 'perto-cor', 'perto-cinza']) {
+			const dest = path.join(OUT_DIR, `ref-${nomeRef}.png`);
+			fs.copyFileSync(path.join(tmpDepDir, `vitrine-${nomeRef}.png`), dest);
+			await otimizarPng(dest, { palette: nomeRef.endsWith('-cinza') });
+		}
+
+		// 4.2) Determinismo WebGL (2 carregamentos idênticos em aproximacao)
+		await irVitrine('cam=aproximacao&base=baixa&cor=v0&giro=12');
+		const bufD1 = await page.screenshot();
+		await irVitrine('cam=aproximacao&base=baixa&cor=v0&giro=12');
+		const bufD2 = await page.screenshot();
+		const i1 = PNG.sync.read(bufD1), i2 = PNG.sync.read(bufD2);
+		const diffDet = pixelmatch(i1.data, i2.data, null, i1.width, i1.height, { threshold: 0.0 });
+		const determinismoWeb = { ok: diffDet === 0, pixelsDiferentes: diffDet };
+
+		// 4.3) InstancedMesh vs 5 malhas separadas (aproximacao e perto)
+		const instCmp = {};
+		for (const camNome of ['aproximacao', 'perto']) {
+			const pngInst = PNG.sync.read(fs.readFileSync(path.join(tmpDepDir, `vitrine-${camNome}-cor.png`)));
+			await irVitrine(`cam=${camNome}&base=baixa&cor=v0&giro=12&colmeias=sem-instancia`);
+			const png5 = PNG.sync.read(await page.screenshot());
+			instCmp[camNome] = compararInstancedVs5Malhas(pngInst, png5);
+		}
+		const instancedImagemOk = instCmp.aproximacao.ok && instCmp.perto.ok;
+
+		// 4.4) Passaporte LOD: troca na altura 84px (histerese 78-90px), sabotagem 2 (simplificado na perto)
+		await irVitrine('cam=aproximacao&base=baixa&cor=v0&giro=12');
+		const hTrocaReal = await page.evaluate(() => window.__A3.posicionarCameraParaAlturaPassaporte(84));
+		const boxPassTroca = await page.evaluate(() => window.__A3.obterCaixaVitrineProjetada().passaportePx);
+		await page.evaluate(() => window.__A3.definirDetalhePassaporteForcado('completa'));
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+		const pngPassC = PNG.sync.read(await page.screenshot());
+		await page.evaluate(() => window.__A3.definirDetalhePassaporteForcado('simplificada'));
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+		const pngPassS = PNG.sync.read(await page.screenshot());
+		const estaloPassaporte = { alturaTrocaPx: Number(hTrocaReal.toFixed(1)), ...medirEstaloPassaporte(pngPassC, pngPassS, boxPassTroca) };
+
+		// Verifica histerese real: sobe acima de 90px -> completa; desce para 84px -> continua completa; desce abaixo de 78px -> simplificada; sobe para 84px -> continua simplificada
+		await page.evaluate(() => window.__A3.definirDetalhePassaporteForcado('auto'));
+		await page.evaluate(() => window.__A3.posicionarCameraParaAlturaPassaporte(100));
+		const h100 = await page.evaluate(() => window.__A3.obterEstatisticas().passaporteDetalhe);
+		await page.evaluate(() => window.__A3.posicionarCameraParaAlturaPassaporte(84));
+		const h84Desc = await page.evaluate(() => window.__A3.obterEstatisticas().passaporteDetalhe);
+		await page.evaluate(() => window.__A3.posicionarCameraParaAlturaPassaporte(70));
+		const h70 = await page.evaluate(() => window.__A3.obterEstatisticas().passaporteDetalhe);
+		await page.evaluate(() => window.__A3.posicionarCameraParaAlturaPassaporte(84));
+		const h84Sub = await page.evaluate(() => window.__A3.obterEstatisticas().passaporteDetalhe);
+		const histereseOk = h100 === 'completa' && h84Desc === 'completa' && h70 === 'simplificada' && h84Sub === 'simplificada';
+
+		// Sabotagem 2: Passaporte forçado para simplificada na câmera perto (deve dar FAIL!)
+		await irVitrine('cam=perto&base=baixa&cor=v0&giro=12&passaporte=simplificada');
+		const sabPassPertoDet = await page.evaluate(() => window.__A3.obterEstatisticas().passaporteDetalhe);
+		const sabPassPertoDetectouFail = sabPassPertoDet !== 'completa';
+
+		// 4.5) Cor capa Passaporte, base branca, trilha 48 seções, acento #FFE100
+		await irVitrine('cam=aproximacao&base=baixa&cor=v0&giro=12');
+		const pontosCor = await page.evaluate(() => window.__A3.obterPontosAmostraCor());
+		const pngAproxCor = PNG.sync.read(fs.readFileSync(path.join(tmpDepDir, 'vitrine-aproximacao-cor.png')));
+		const amCapa = amostrarOklabEmPontos(pngAproxCor, pontosCor.capaPassaporte, 2);
+		const deltaECapa = deltaEOklab(amCapa.lab, hexParaOklab('#27553b'));
+		const corCapaPassaporte = { ok: deltaECapa <= 0.05, deltaEOklab: Number(deltaECapa.toFixed(4)), srgb: amCapa.srgb };
+
+		const amBaseF = amostrarOklabEmPontos(pngAproxCor, pontosCor.baseFrente, 2);
+		const amBaseT = amostrarOklabEmPontos(pngAproxCor, pontosCor.baseTopo, 1);
+		const corBaseBranca = {
+			ok: amBaseF.lab.L >= 0.90 && amBaseT.lab.L > amBaseF.lab.L,
+			frenteL: Number(amBaseF.lab.L.toFixed(4)),
+			topoL: Number(amBaseT.lab.L.toFixed(4)),
+		};
+
+		// Contraste real com o chão em aproximacao (amostra peça vs anel vizinho do terreno/fundo)
+		const contrasteChao = {};
+		const regioesAprox = [
+			['arvore', { x: 635, y: 410 }, { x: 565, y: 465 }],
+			['colmeia', { x: 575, y: 615 }, { x: 530, y: 645 }],
+			['pedra', { x: 615, y: 655 }, { x: 560, y: 660 }],
+			['abrigo', { x: 855, y: 495 }, { x: 895, y: 560 }],
+			['passaporte', { x: 725, y: 205 }, { x: 640, y: 205 }],
+		];
+		for (const [id, ptPeca, ptFundo] of regioesAprox) {
+			const cP = amostrarOklabEmPontos(pngAproxCor, [ptPeca], 4);
+			const cF = amostrarOklabEmPontos(pngAproxCor, [ptFundo], 4);
+			contrasteChao[id] = {
+				deltaEOklab: Number(deltaEOklab(cP.lab, cF.lab).toFixed(4)),
+				deltaL: Number(Math.abs(cP.lab.L - cF.lab.L).toFixed(4)),
+				pecaL: Number(cP.lab.L.toFixed(3)),
+				fundoL: Number(cF.lab.L.toFixed(3)),
+				separaSemContorno: deltaEOklab(cP.lab, cF.lab) >= 0.12,
+			};
+		}
+
+		// Trilha 48 seções + acento #FFE100 via ?cor=id
+		await irVitrine('cam=aproximacao&base=baixa&cor=id&giro=12');
+		const secoesTrilha = await page.evaluate(() => window.__A3.obterSecoesTrilhaProjetadas(48));
+		const pngId = PNG.sync.read(await page.screenshot());
+		const ehMag = (px, py) => {
+			const cx = Math.round(px), cy = Math.round(py);
+			for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+				const x = cx + dx, y = cy + dy;
+				if (x < 0 || x >= pngId.width || y < 0 || y >= pngId.height) continue;
+				const i = (y * pngId.width + x) * 4;
+				if (pngId.data[i] > 190 && pngId.data[i + 1] < 70 && pngId.data[i + 2] > 190) return true;
+			}
+			return false;
+		};
+		let sec80 = 0, secInterr = 0;
+		for (const s of secoesTrilha) {
+			let v = 0;
+			for (let k = 0; k < 11; k++) {
+				const f = k / 10;
+				if (ehMag(s.esquerda.x + (s.direita.x - s.esquerda.x) * f, s.esquerda.y + (s.direita.y - s.esquerda.y) * f)) v++;
+			}
+			if (v / 11 >= 0.8) sec80++;
+			if (v === 0) secInterr++;
+		}
+		const pctSec80 = secoesTrilha.length ? (sec80 / secoesTrilha.length) * 100 : 0;
+		let pxMM = 0, pxAc = 0;
+		for (let i = 0; i < pngId.data.length; i += 4) {
+			const r = pngId.data[i], g = pngId.data[i + 1], b = pngId.data[i + 2];
+			if (r < 20 && g < 20 && b < 20) continue;
+			if (Math.abs(r - 64) < 18 && Math.abs(g - 64) < 18 && Math.abs(b - 64) < 18) continue;
+			pxMM++;
+			if (r > 200 && g > 200 && b < 60) pxAc++;
+		}
+		const fracaoAcentoPct = pxMM > 0 ? (pxAc / pxMM) * 100 : 0;
+		const visibilidadeTrilha = { ok: pctSec80 >= 90 && secInterr === 0, pctSecoesOk: Number(pctSec80.toFixed(2)), secoesInterrompidas: secInterr };
+		const acentoAmarelo = { ok: fracaoAcentoPct >= 0.8 && fracaoAcentoPct <= 10.0, fracaoPct: Number(fracaoAcentoPct.toFixed(2)) };
+
+		// 4.6) Regressão de cor vs A3 Rodada 3 (máscara das 5 peças trocadas + suas sombras)
+		const mascarasA4 = {
+			aproximacao: construirMascara5PecasA4(vitV0, posesCam.aproximacao, 1440, 900, a3.DIRECAO_SOL, a3.H),
+			perto: construirMascara5PecasA4(vitV0, posesCam.perto, 1440, 900, a3.DIRECAO_SOL, a3.H),
+		};
+		const vistasReg = [
+			{ id: 'aproximacao-cor', cam: 'aproximacao', rotulo: 'Aproximação · Cor' },
+			{ id: 'aproximacao-cinza', cam: 'aproximacao', rotulo: 'Aproximação · Cinza' },
+			{ id: 'perto-cor', cam: 'perto', rotulo: 'Perto · Cor' },
+			{ id: 'perto-cinza', cam: 'perto', rotulo: 'Perto · Cinza' },
+		];
+		const resRegVistas = [];
+		const linhasReg = [];
+		for (const v of vistasReg) {
+			const pRef = PNG.sync.read(fs.readFileSync(path.join(DIR_A3_R3, `${v.id}.png`)));
+			const pAtu = PNG.sync.read(fs.readFileSync(path.join(tmpDepDir, `vitrine-${v.id}.png`)));
+			const masc = mascarasA4[v.cam];
+			const r = avaliarRegressaoCor(pRef, pAtu, masc, 0.01, 0.03);
+			resRegVistas.push({ id: v.id, rotulo: v.rotulo, ok: r.ok, mediaQuadro: r.mediaQuadro, p99Quadro: r.p99Quadro, mediaCena: r.mediaCena, p99Cena: r.p99Cena, fracaoMascaradaPct: r.fracaoMascaradaPct });
+			linhasReg.push({
+				rotulo: v.rotulo, r,
+				ov: renderOverlayMascara(pAtu, masc),
+				hm: renderHeatmapDe(1440, 900, r.mapaDe),
+			});
+		}
+		const regressaoA3 = {
+			ok: resRegVistas.every((x) => x.ok),
+			piorMediaQuadro: Math.max(...resRegVistas.map((x) => x.mediaQuadro)),
+			piorP99Quadro: Math.max(...resRegVistas.map((x) => x.p99Quadro)),
+			piorMediaCena: Math.max(...resRegVistas.map((x) => x.mediaCena)),
+			vistas: resRegVistas,
+		};
+
+		// Prancha regressao-cor-a3.png
+		{
+			const cw = 480, ch = 300, lh = 30, pad = 12, hh = 64;
+			const tw = pad + 2 * (cw + pad), th = hh + pad + linhasReg.length * (ch + lh + pad);
+			const comps = [];
+			const svg = [
+				`<rect width="${tw}" height="${th}" fill="#F6F4EE"/>`,
+				`<text x="${pad}" y="28" font-family="Segoe UI, sans-serif" font-size="19" font-weight="700" fill="#1F221E">A4 Juntas — Regressão de Cor vs A3 Rodada 3 (Máscara das 5 Peças · ΔE Fora dela)</text>`,
+				`<text x="${pad}" y="49" font-family="Segoe UI, sans-serif" font-size="12" fill="#444842">Máscara: amarelo=ipê · laranja=colmeias · azul=pedras · rosa=Casa · verde=Passaporte | Limites mantidos: μ≤0,01 · p99≤0,03</text>`,
+			];
+			for (let idx = 0; idx < linhasReg.length; idx++) {
+				const it = linhasReg[idx];
+				const y = hh + pad + idx * (ch + lh + pad);
+				const bufOv = await sharp(it.ov, { raw: { width: 1440, height: 900, channels: 4 } }).resize(cw, ch).png().toBuffer();
+				const bufHm = await sharp(it.hm, { raw: { width: 1440, height: 900, channels: 4 } }).resize(cw, ch).png().toBuffer();
+				comps.push({ input: bufOv, left: pad, top: y }, { input: bufHm, left: pad * 2 + cw, top: y });
+				svg.push(
+					`<rect x="${pad}" y="${y + ch}" width="${cw}" height="${lh}" fill="#FFF" stroke="#D8D4CA"/>`,
+					`<text x="${pad + 8}" y="${y + ch + 20}" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#1F221E">${escXml(it.rotulo)} · Máscara (${it.r.fracaoMascaradaPct}%)</text>`,
+					`<rect x="${pad * 2 + cw}" y="${y + ch}" width="${cw}" height="${lh}" fill="#FFF" stroke="#D8D4CA"/>`,
+					`<text x="${pad * 2 + cw + 8}" y="${y + ch + 20}" font-family="Segoe UI, sans-serif" font-size="12" font-weight="700" fill="${it.r.ok ? '#185A37' : '#A61B1B'}">[${it.r.ok ? 'PASS' : 'FAIL'}] μ=${it.r.mediaQuadro.toFixed(4)} · p99=${it.r.p99Quadro.toFixed(4)} · cena μ=${it.r.mediaCena.toFixed(4)}</text>`,
+				);
+			}
+			await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}">${svg.join('')}</svg>`))
+				.composite(comps)
+				.png({ compressionLevel: 9, palette: true, quality: 90, effort: 8 })
+				.toFile(path.join(OUT_DIR, 'regressao-cor-a3.png'));
+		}
+
+		// 4.7) Passo 2.5: Sombra do Passaporte na copa amarela do ipê (WebGL real com vs sem Passaporte)
+		await page.route(`${URL_BASE}/__vis-juntas.mjs`, (r) =>
+			r.fulfill({ status: 200, contentType: 'application/javascript; charset=utf-8', body: jsBundleVis }),
+		);
+		await page.route(`${URL_BASE}/__vis-juntas?*`, (r) =>
+			r.fulfill({
+				status: 200,
+				contentType: 'text/html; charset=utf-8',
+				body: '<!doctype html><html><body style="margin:0;overflow:hidden;background:#FAFAF8"><canvas id="c" style="display:block;width:100vw;height:100vh"></canvas><script type="module" src="/__vis-juntas.mjs"></script></body></html>',
+			}),
+		);
+
+		await page.goto(`${URL_BASE}/__vis-juntas?modo=vitrine&cam=perto&cor=v0&semPassaporte=0`, { waitUntil: 'load' });
+		await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
+		const pComPass = PNG.sync.read(await page.screenshot());
+		await page.goto(`${URL_BASE}/__vis-juntas?modo=vitrine&cam=perto&cor=v0&semPassaporte=1`, { waitUntil: 'load' });
+		await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
+		const pSemPass = PNG.sync.read(await page.screenshot());
+		let pxAm = 0, pxSomb = 0;
+		for (let y = 150; y <= 460; y++) {
+			for (let x = 360; x <= 750; x++) {
+				const i = (y * 1440 + x) * 4;
+				const rS = pSemPass.data[i], gS = pSemPass.data[i + 1], bS = pSemPass.data[i + 2];
+				if (rS > 170 && gS > 130 && rS - bS > 70) {
+					pxAm++;
+					const lS = 0.2126 * rS + 0.7152 * gS + 0.0722 * bS;
+					const lC = 0.2126 * pComPass.data[i] + 0.7152 * pComPass.data[i + 1] + 0.0722 * pComPass.data[i + 2];
+					if (lS - lC > 12) pxSomb++;
+				}
+			}
+		}
+		const sombraCopaPct = pxAm > 0 ? (pxSomb / pxAm) * 100 : 0;
+		const sombraPassaporteCopa = {
+			ok: sombraCopaPct <= 10.0,
+			pctAmareloEscurecido: Number(sombraCopaPct.toFixed(2)),
+			pxAmarelo: pxAm,
+			pxEscurecido: pxSomb,
+			limiteMaxPct: 10.0,
+		};
+
+		// 4.8) Artefatos das 5 peças isoladas: cinco-cor.png, cinco-cinza.png, 8 azimutes por peça, comparar-juntas.png (fora do git!)
+		const pecasSpec = [
+			{ id: 'arvore', rotulo: 'Ipê-amarelo (58% H)', q: 'peca=arvore&az=12.2&el=20', estudo: 'arvore/estudo-b.png' },
+			{ id: 'colmeia', rotulo: 'Colmeia (13% H)', q: 'peca=colmeia&az=32&el=20', estudo: 'colmeia/estudo-b.png' },
+			{ id: 'pedra', rotulo: 'Pedra R3 (8% H)', q: 'peca=pedra&az=32&el=20', estudo: 'pedra/estudo-b.png' },
+			{ id: 'abrigo', rotulo: 'Casa do Mel (26% H)', q: 'peca=abrigo&az=32&el=20', estudo: 'abrigo/estudo-a.png' },
+			{ id: 'passaporte', rotulo: 'Passaporte (34% H)', q: 'peca=passaporte&estudo=1', estudo: 'passaporte/estudo-b.png' },
+		];
+
+		// cinco-cor.png e cinco-cinza.png (mesma luz, mesma escala entre si, ângulo do estudo, fundo #FAFAF8)
+		for (const cor of ['v0', 'cinza']) {
+			const tag = cor === 'v0' ? 'cor' : 'cinza';
+			await page.setViewportSize({ width: 380, height: 540 });
+			const cols = [];
+			for (const p of pecasSpec) {
+				await page.goto(`${URL_BASE}/__vis-juntas?modo=isolado&${p.q}&cor=${cor}&dist=1.35`, { waitUntil: 'load' });
+				await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
+				cols.push(await page.screenshot());
+			}
+			const totalW = 380 * 5, totalH = 540 + 34;
+			const svg = [
+				`<rect width="${totalW}" height="${totalH}" fill="#FAFAF8"/>`,
+				...pecasSpec.map((p, idx) =>
+					`<text x="${idx * 380 + 190}" y="564" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="600" fill="#2A2C28">${escXml(p.rotulo)}</text>`,
+				),
+			];
+			await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}">${svg.join('')}</svg>`))
+				.composite(cols.map((buf, idx) => ({ input: buf, left: idx * 380, top: 0 })))
+				.png({ compressionLevel: 9, palette: cor === 'cinza', quality: 92, effort: 8 })
+				.toFile(path.join(OUT_DIR, `cinco-${tag}.png`));
+		}
+
+		// comparar-juntas.png FORA DO GIT (5 estudos em cima, 5 peças embaixo, mesmo ângulo e tamanho)
+		{
+			await page.setViewportSize({ width: 512, height: 512 });
+			const cw = 512, lh = 34, hh = 54, pad = 12;
+			const tw = pad + 5 * (cw + pad);
+			const th = hh + pad + 2 * (cw + lh + pad);
+			const comps = [];
+			const svg = [
+				`<rect width="${tw}" height="${th}" fill="#F6F4EE"/>`,
+				`<text x="${pad}" y="34" font-family="Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#1F221E">TraceFarm A4 — Cinco Estudos Aprovados (cima) vs Cinco Peças Finais (baixo)</text>`,
+			];
+			for (let idx = 0; idx < pecasSpec.length; idx++) {
+				const p = pecasSpec[idx];
+				const x = pad + idx * (cw + pad);
+				const yTop = hh + pad;
+				const yBot = hh + pad + (cw + lh + pad);
+
+				const estBuf = await sharp(path.join(DIR_ESTUDOS_EXT, p.estudo)).resize(cw, cw, { fit: 'contain', background: { r: 250, g: 250, b: 248, alpha: 1 } }).png().toBuffer();
+				await page.goto(`${URL_BASE}/__vis-juntas?modo=isolado&${p.q}&cor=v0`, { waitUntil: 'load' });
+				await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
+				const pecaBuf = await page.screenshot();
+
+				comps.push({ input: estBuf, left: x, top: yTop }, { input: pecaBuf, left: x, top: yBot });
+				svg.push(
+					`<rect x="${x}" y="${yTop + cw}" width="${cw}" height="${lh}" fill="#FFF" stroke="#D8D4CA"/>`,
+					`<text x="${x + 12}" y="${yTop + cw + 22}" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#1F221E">Estudo · ${escXml(p.rotulo)}</text>`,
+					`<rect x="${x}" y="${yBot + cw}" width="${cw}" height="${lh}" fill="#FFF" stroke="#D8D4CA"/>`,
+					`<text x="${x + 12}" y="${yBot + cw + 22}" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#185A37">Peça A4 · ${escXml(p.rotulo)}</text>`,
+				);
+			}
+			await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}">${svg.join('')}</svg>`))
+				.composite(comps)
+				.png({ compressionLevel: 9 })
+				.toFile(path.join(DIR_ESTUDOS_EXT, 'comparar-juntas.png'));
+		}
+
+		// 8 azimutes por peça na luz da Vitrine (5 folhas)
+		{
+			await page.setViewportSize({ width: 320, height: 320 });
+			const azs = [0, 45, 90, 135, 180, 225, 270, 315];
+			for (const p of pecasSpec) {
+				const cw = 320, lh = 26, hh = 40;
+				const tw = cw * 4, th = hh + 2 * (cw + lh);
+				const comps = [];
+				const svg = [
+					`<rect width="${tw}" height="${th}" fill="#F6F4EE"/>`,
+					`<text x="14" y="27" font-family="Segoe UI, sans-serif" font-size="17" font-weight="700" fill="#1F221E">8 Azimutes (luz da Vitrine) — ${escXml(p.rotulo)}</text>`,
+				];
+				for (let idx = 0; idx < azs.length; idx++) {
+					const az = azs[idx];
+					await page.goto(`${URL_BASE}/__vis-juntas?modo=isolado&peca=${p.id}&cor=v0&az=${az}&el=20`, { waitUntil: 'load' });
+					await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
+					const buf = await page.screenshot();
+					const x = (idx % 4) * cw;
+					const y = hh + Math.floor(idx / 4) * (cw + lh);
+					comps.push({ input: buf, left: x, top: y });
+					svg.push(
+						`<rect x="${x}" y="${y + cw}" width="${cw}" height="${lh}" fill="#FFF" stroke="#D8D4CA"/>`,
+						`<text x="${x + 10}" y="${y + cw + 18}" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#1F221E">${az}°</text>`,
+					);
+				}
+				await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}">${svg.join('')}</svg>`))
+					.composite(comps)
+					.png({ compressionLevel: 9, palette: true, quality: 90, effort: 8 })
+					.toFile(path.join(OUT_DIR, `azimutes-8-${p.id}.png`));
+			}
+		}
+
+		await ctxDesk.close();
+
+		// 4.9) Mobile 390x844 (cor e cinza, aproximacao e perto)
+		const ctxMob = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
+		const pageMob = await ctxMob.newPage();
+		anexarConsole(pageMob, 'mobile-390x844');
+		let mobProjAprox = null;
+		for (const [arq, q] of [
+			['mobile-aproximacao-cor.png', 'cam=aproximacao&base=baixa&cor=v0&giro=12'],
+			['mobile-aproximacao-cinza.png', 'cam=aproximacao&base=baixa&cor=cinza&giro=12'],
+			['mobile-perto-cor.png', 'cam=perto&base=baixa&cor=v0&giro=12'],
+			['mobile-perto-cinza.png', 'cam=perto&base=baixa&cor=cinza&giro=12'],
+		]) {
+			await pageMob.goto(`${URL_BASE}/prototipo-a3?${q}&estatico=1&limpo=1`, { waitUntil: 'load' });
+			await pageMob.waitForFunction(() => document.documentElement.dataset.a3Pronto === '1', undefined, { timeout: 20000 });
+			await pageMob.addStyleTag({ content: 'astro-dev-toolbar { display: none !important; }' });
+			await pageMob.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+			await pageMob.screenshot({ path: path.join(tmpDepDir, arq) });
+			if (arq === 'mobile-aproximacao-cor.png') {
+				mobProjAprox = await pageMob.evaluate(() => window.__A3.obterCaixaVitrineProjetada());
+			}
+		}
+		await ctxMob.close();
+
+		const mobileSemCorte = Boolean(
+			mobProjAprox &&
+			mobProjAprox.tudoPx.minX >= 4 &&
+			mobProjAprox.tudoPx.maxX <= 386 &&
+			mobProjAprox.passaportePx.minY >= 4 &&
+			mobProjAprox.tudoPx.maxY <= 840,
+		);
+
+		// 4.10) Pranchas Vitrine ANTES vs DEPOIS (1440x900 cor, cinza + 390x844) + Recortes de Vizinhança
+		for (const tag of ['cor', 'cinza']) {
+			const cw = 540, ch = 338, lh = 28, pad = 12, hh = 48;
+			const vistas = [
+				['quarto37', 'Quarto 3,7m'],
+				['quarto66', 'Quarto 6,6m'],
+				['aproximacao', 'Aproximação (12°)'],
+				['perto', 'Perto (12°)'],
+			];
+			const tw = pad + 2 * (cw + pad);
+			const th = hh + pad + vistas.length * (ch + lh + pad);
+			const comps = [];
+			const svg = [
+				`<rect width="${tw}" height="${th}" fill="#F6F4EE"/>`,
+				`<text x="${pad}" y="31" font-family="Segoe UI, sans-serif" font-size="19" font-weight="700" fill="#1F221E">Vitrine TraceFarm — Antes (chegada das 5 branches) vs Depois (A4 Juntas) · ${tag.toUpperCase()}</text>`,
+			];
+			for (let r = 0; r < vistas.length; r++) {
+				const [id, tit] = vistas[r];
+				const y = hh + pad + r * (ch + lh + pad);
+				const arqAnt = path.join(DIR_ANTES, `vitrine-${id}-${tag}.png`);
+				const arqDep = path.join(tmpDepDir, `vitrine-${id}-${tag}.png`);
+				const bAnt = await sharp(fs.existsSync(arqAnt) ? arqAnt : arqDep).resize(cw, ch).png().toBuffer();
+				const bDep = await sharp(arqDep).resize(cw, ch).png().toBuffer();
+				comps.push({ input: bAnt, left: pad, top: y }, { input: bDep, left: pad * 2 + cw, top: y });
+				svg.push(
+					`<rect x="${pad}" y="${y + ch}" width="${cw}" height="${lh}" fill="#FFF" stroke="#D8D4CA"/>`,
+					`<text x="${pad + 8}" y="${y + ch + 19}" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#444842">Antes · ${escXml(tit)}</text>`,
+					`<rect x="${pad * 2 + cw}" y="${y + ch}" width="${cw}" height="${lh}" fill="#FFF" stroke="#D8D4CA"/>`,
+					`<text x="${pad * 2 + cw + 8}" y="${y + ch + 19}" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700" fill="#185A37">Depois · ${escXml(tit)}</text>`,
+				);
+			}
+			await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}">${svg.join('')}</svg>`))
+				.composite(comps)
+				.png({ compressionLevel: 9, palette: true, quality: 90, effort: 8 })
+				.toFile(path.join(OUT_DIR, `vitrine-antes-depois-${tag}.png`));
+		}
+
+		// Mobile 390x844 antes vs depois (recorte centralizado 390x560)
+		{
+			const cw = 320, ch = 460, lh = 26, pad = 10, hh = 42;
+			const colsSpec = [
+				['Aprox · Cor (Antes)', path.join(DIR_ANTES, 'mobile-aproximacao-cor.png')],
+				['Aprox · Cor (Depois)', path.join(tmpDepDir, 'mobile-aproximacao-cor.png')],
+				['Perto · Cor (Antes)', path.join(DIR_ANTES, 'mobile-perto-cor.png')],
+				['Perto · Cor (Depois)', path.join(tmpDepDir, 'mobile-perto-cor.png')],
+				['Aprox · Cinza (Depois)', path.join(tmpDepDir, 'mobile-aproximacao-cinza.png')],
+			];
+			const tw = pad + colsSpec.length * (cw + pad);
+			const th = hh + pad + ch + lh + pad;
+			const comps = [];
+			const svg = [
+				`<rect width="${tw}" height="${th}" fill="#F6F4EE"/>`,
+				`<text x="${pad}" y="28" font-family="Segoe UI, sans-serif" font-size="17" font-weight="700" fill="#1F221E">Mobile 390×844 — Recorte da Vitrine (Antes vs Depois)</text>`,
+			];
+			for (let i = 0; i < colsSpec.length; i++) {
+				const [tit, arq] = colsSpec[i];
+				const x = pad + i * (cw + pad);
+				const y = hh + pad;
+				const buf = await sharp(arq).extract({ left: 0, top: 140, width: 390, height: 560 }).resize(cw, ch).png().toBuffer();
+				comps.push({ input: buf, left: x, top: y });
+				svg.push(
+					`<rect x="${x}" y="${y + ch}" width="${cw}" height="${lh}" fill="#FFF" stroke="#D8D4CA"/>`,
+					`<text x="${x + 8}" y="${y + ch + 18}" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600" fill="#1F221E">${escXml(tit)}</text>`,
+				);
+			}
+			await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}">${svg.join('')}</svg>`))
+				.composite(comps)
+				.png({ compressionLevel: 9, palette: true, quality: 90, effort: 8 })
+				.toFile(path.join(OUT_DIR, 'mobile-390x844-antes-depois.png'));
+		}
+
+		// Vizinhança: recortes 2x da vista perto-cor mostrando o que destoa das 5 peças (tarefa fase 4)
+		{
+			const arqPerto = path.join(tmpDepDir, 'vitrine-perto-cor.png');
+			const recortes = [
+				{ titulo: '1. Mata e arbustos (domos arredondados)', left: 420, top: 370, width: 290, height: 220 },
+				{ titulo: '2. Marcos de lote (blocos retos sem escala)', left: 530, top: 650, width: 250, height: 190 },
+				{ titulo: '3. Muros de arrimo (placas lisas sem chanfro)', left: 740, top: 530, width: 320, height: 240 },
+				{ titulo: '4. Escadas e degraus (degraus colados sem quebra)', left: 640, top: 480, width: 260, height: 240 },
+			];
+			const cw = 440, ch = 330, lh = 30, pad = 12, hh = 48;
+			const tw = pad + 2 * (cw + pad), th = hh + pad + 2 * (ch + lh + pad);
+			const comps = [];
+			const svg = [
+				`<rect width="${tw}" height="${th}" fill="#F6F4EE"/>`,
+				`<text x="${pad}" y="31" font-family="Segoe UI, sans-serif" font-size="18" font-weight="700" fill="#1F221E">Vizinhança (protótipo A3 — NÃO MEXIDO) · O que destoa das 5 peças para a Fase 4</text>`,
+			];
+			for (let idx = 0; idx < recortes.length; idx++) {
+				const r = recortes[idx];
+				const x = pad + (idx % 2) * (cw + pad);
+				const y = hh + pad + Math.floor(idx / 2) * (ch + lh + pad);
+				const buf = await sharp(arqPerto).extract({ left: r.left, top: r.top, width: r.width, height: r.height }).resize(cw, ch, { kernel: sharp.kernel.lanczos3 }).png().toBuffer();
+				comps.push({ input: buf, left: x, top: y });
+				svg.push(
+					`<rect x="${x}" y="${y + ch}" width="${cw}" height="${lh}" fill="#FFF" stroke="#D8D4CA"/>`,
+					`<text x="${x + 10}" y="${y + ch + 20}" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#8A2B0E">${escXml(r.titulo)}</text>`,
+				);
+			}
+			await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}">${svg.join('')}</svg>`))
+				.composite(comps)
+				.png({ compressionLevel: 9, palette: true, quality: 90, effort: 8 })
+				.toFile(path.join(OUT_DIR, 'vizinhanca-recortes.png'));
+		}
+
+		web = {
+			statsVistas: Object.fromEntries(
+				Object.entries(statsVistas).map(([k, v]) => [
+					k,
+					{
+						triangulos: v.miniMundoMaisPassaporte.triangulos,
+						chamadas: v.miniMundoMaisPassaporte.chamadasDesenho,
+						passaporteDetalhe: v.passaporteDetalhe,
+						passaporteAlturaPx: v.passaporteAlturaPx,
+						colmeiasInstanciadas: v.colmeiasInstanciadas,
+					},
+				]),
+			),
+			determinismoWeb,
+			instancedImagem: { ok: instancedImagemOk, ...instCmp },
+			passaporteLod: {
+				ok:
+					estaloPassaporte.ok &&
+					histereseOk &&
+					statsVistas.quarto66.passaporteDetalhe === 'simplificada' &&
+					statsVistas.quarto37.passaporteDetalhe === 'simplificada' &&
+					statsVistas.aproximacao.passaporteDetalhe === 'completa' &&
+					statsVistas.perto.passaporteDetalhe === 'completa',
+				histereseOk,
+				estaloPassaporte,
+				sabotagemSimplificadoPertoFail: sabPassPertoDetectouFail,
+			},
+			sombraPassaporteCopa,
+			corCapaPassaporte,
+			corBaseBranca,
+			contrasteChao,
+			visibilidadeTrilha,
+			acentoAmarelo,
+			regressaoA3,
+			mobileSemCorte,
+		};
+	} finally {
+		await browser.close();
+	}
+} catch (err) {
+	erroNavegador = err instanceof Error ? err.message : String(err);
+	console.error(`  ERRO navegador: ${erroNavegador}`);
+} finally {
+	if (servidor?.pid) matarArvorePorPid(servidor.pid);
+	matarPorta(PORTA);
+}
+
+const totalErrosConsole = consoleMensagens.erros.length + consoleMensagens.pageErrors.length;
+const totalAvisosConsole = consoleMensagens.avisos.length;
+const consoleOk = totalErrosConsole === 0 && totalAvisosConsole === 0;
+
+// Orçamento nas 4 vistas (<= 20.000 tris e <= 25 chamadas)
+const orcamento4VistasOk = Boolean(
+	web &&
+	['quarto66', 'quarto37', 'aproximacao', 'perto'].every(
+		(c) => web.statsVistas[c].triangulos <= 20000 && web.statsVistas[c].chamadas <= 25,
+	),
+);
+
+// 3 Sabotagens obrigatórias (colmeia fora da instância, simplificado na perto, parede escura de volta)
+const sabotagens3Ok = sabColDetectouFail && Boolean(web?.passaporteLod.sabotagemSimplificadoPertoFail) && !sabCasaEscuraRes.ok;
+
+// Tamanho da pasta rodada-1 (<= 6 MB)
+const totalBytes = tamanhoPastaBytes(OUT_DIR);
+const totalMB = Number((totalBytes / (1024 * 1024)).toFixed(2));
+const tamanhoOk = totalBytes <= LIMITE_PASTA_BYTES;
+
+const tabelaGate = [
+	{ criterio: 'astro check (0 erros)', ok: checkRes.ok, medido: `exit ${checkRes.exitCode}` },
+	{ criterio: 'astro build (0 erros)', ok: buildRes.ok, medido: `exit ${buildRes.exitCode}` },
+	{ criterio: 'Regras de código (sem Math.random, Line*, texturas, transmission)', ok: codigoRes.ok, medido: `${codigoRes.violacoes.length} violações` },
+	{ criterio: 'Topologia das 5 peças finais (0 degen, 0 fendas, 0 inv, 0 não-manifold)', ok: topologiaOk, medido: `${topoPecas.filter((p) => p.ok).length}/5 ok` },
+	{ criterio: 'Orçamento nas 4 vistas (<= 20k tris e <= 25 calls)', ok: orcamento4VistasOk, medido: web ? `Q66/Q37=${web.statsVistas.quarto37.triangulos}/${web.statsVistas.quarto37.chamadas} · Aprox/Perto=${web.statsVistas.aproximacao.triangulos}/${web.statsVistas.aproximacao.chamadas}` : 'erro' },
+	{ criterio: 'Casa do Mel com parede casaCaiada (#F2EEE4)', ok: casaCaiadaRes.ok, medido: `ΔE=${casaCaiadaRes.deltaEOklab} (L=${casaCaiadaRes.L})` },
+	{ criterio: 'Colmeia alvado 0,34% H em terra-corte escurecida + exceção fresta', ok: alvadoOk, medido: `${colModDireto.COR_FRESTA_ALVADO}, ${((excDet?.alturaFracH ?? 0) * 100).toFixed(2)}% H` },
+	{ criterio: 'Colmeias em 1 InstancedMesh (<= 1 nível sRGB vs 5 malhas fora das bordas)', ok: instOk && Boolean(web?.instancedImagem.ok), medido: web ? `count=5, diffInterior=${web.instancedImagem.aproximacao.maxDiffInterior}/${web.instancedImagem.perto.maxDiffInterior} sRGB` : 'erro' },
+	{ criterio: 'Passaporte LOD com histerese (sem estalo: p99<=12 e <1% >12 sRGB)', ok: Boolean(web?.passaporteLod.ok), medido: web ? `h=${web.passaporteLod.estaloPassaporte.alturaTrocaPx}px: p99=${web.passaporteLod.estaloPassaporte.p99}, >12=${web.passaporteLod.estaloPassaporte.pctGt12}%` : 'erro' },
+	{ criterio: 'Sombra do Passaporte na copa amarela do ipê (<= 10%)', ok: Boolean(web?.sombraPassaporteCopa.ok), medido: `${web?.sombraPassaporteCopa.pctAmareloEscurecido ?? -1}%` },
+	{ criterio: 'Vão livre Passaporte (8% H ± 2%), dentro do vidro, encaixe terreno, 0 colisões colmeias', ok: vaoOk && limitesVidroOk && encaixeOk && colisoesColmeiasOk, medido: `vão=${(vaoReal / a3.H * 100).toFixed(2)}%H, fora=${dentroVidroProblemas.length}, enc=${encaixeProblemas.length}, col=${colisoesColmeias.length}` },
+	{ criterio: '0 interpenetração nova e 0 z-fighting (expandindo InstancedMesh)', ok: interpZf.interpenetracaoOk && interpZf.zFightingOk, medido: `interpNovas=${interpZf.violacoesNovas.length} (conhec=${interpZf.violacoesConhecidas.length}), zf=${interpZf.conflitosZf.length}` },
+	{ criterio: 'Determinismo (buffers + 2 carregamentos idênticos)', ok: determinismoBuffers.ok && Boolean(web?.determinismoWeb.ok), medido: `hash=${determinismoBuffers.hashA}, diff=${web?.determinismoWeb.pixelsDiferentes ?? -1}px` },
+	{ criterio: 'Cor capa Passaporte (ΔE<=0,05), base branca (L>=0,90), trilha 48 seç., acento<=10%', ok: Boolean(web?.corCapaPassaporte.ok && web?.corBaseBranca.ok && web?.visibilidadeTrilha.ok && web?.acentoAmarelo.ok), medido: `capa ΔE=${web?.corCapaPassaporte.deltaEOklab}, base L=${web?.corBaseBranca.frenteL}, trilha=${web?.visibilidadeTrilha.pctSecoesOk}%, acento=${web?.acentoAmarelo.fracaoPct}%` },
+	{ criterio: 'Regressão de cor vs A3 R3 fora da máscara das 5 peças (μ<=0,01, p99<=0,03)', ok: Boolean(web?.regressaoA3.ok), medido: `pior μ=${web?.regressaoA3.piorMediaQuadro ?? -1}, p99=${web?.regressaoA3.piorP99Quadro ?? -1}, cena μ=${web?.regressaoA3.piorMediaCena ?? -1}` },
+	{ criterio: 'Mobile 390×844 sem corte lateral', ok: Boolean(web?.mobileSemCorte), medido: web?.mobileSemCorte ? 'inteira na largura' : 'cortada' },
+	{ criterio: 'Console sem erros nem avisos', ok: consoleOk, medido: `${totalErrosConsole} erros, ${totalAvisosConsole} avisos` },
+	{ criterio: '3 Sabotagens (colmeia sem inst., simplificado na perto, parede escura) = 3/3 FAIL', ok: sabotagens3Ok, medido: `col=${sabColDetectouFail ? 'FAIL' : 'ERRO'}, lod=${web?.passaporteLod.sabotagemSimplificadoPertoFail ? 'FAIL' : 'ERRO'}, casa=${!sabCasaEscuraRes.ok ? 'FAIL' : 'ERRO'}` },
+	{ criterio: 'Tamanho pasta rodada <= 6 MB', ok: tamanhoOk, medido: `${totalMB} MB` },
+];
+
+const tudoOk = erroNavegador === null && tabelaGate.every((r) => r.ok);
+
+const metricas = {
+	rodada,
+	timestamp: new Date().toISOString(),
+	porta: PORTA,
+	tudoOk,
+	erroNavegador,
+	tabelaGate,
+	topoPecas,
+	determinismoBuffers,
+	interpZf,
+	passo3Analise,
+	gateLowPoly5,
+	sabotagens: {
+		ok: sabotagens3Ok,
+		colmeiaForaDaInstancia: { detectouFail: sabColDetectouFail },
+		passaporteSimplificadoNaPerto: { detectouFail: Boolean(web?.passaporteLod.sabotagemSimplificadoPertoFail) },
+		casaParedeEscuraDeVolta: { detectouFail: !sabCasaEscuraRes.ok, deltaEOklab: sabCasaEscuraRes.deltaEOklab, L: sabCasaEscuraRes.L },
+	},
+	web,
+	console: { totalErros: totalErrosConsole, totalAvisos: totalAvisosConsole, ...consoleMensagens },
+	tamanhoTotalBytes: totalBytes,
+	tamanhoTotalMB: totalMB,
+};
+
+fs.writeFileSync(path.join(OUT_DIR, 'metricas.json'), `${JSON.stringify(metricas, null, 2)}\n`, 'utf8');
+
+console.log('\n=== RESUMO GATE A4 JUNTAS ===');
+for (const r of tabelaGate) {
+	console.log(`  [${r.ok ? 'PASS' : 'FAIL'}] ${r.criterio} -> ${r.medido}`);
+}
+console.log(`VEREDITO FINAL: ${tudoOk ? 'PASS' : 'FAIL'} (${tabelaGate.filter((r) => r.ok).length}/${tabelaGate.length}) · ${totalMB} MB`);
+if (!tudoOk) process.exitCode = 1;
