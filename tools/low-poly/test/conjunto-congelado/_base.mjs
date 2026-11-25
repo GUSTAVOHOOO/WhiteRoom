@@ -294,6 +294,266 @@ export function criarPoligonoExtrudado(pontosXY, relevo, zInicio) {
 }
 
 /**
+ * Prisma retangular seco, fechado e manifold (12 tris, 0 chanfro — estilo papel dobrado nas peças secundárias).
+ */
+export function criarCaixaSeca(lx, ly, lz, opcoes = {}) {
+  const hx = lx / 2;
+  const hy = ly / 2;
+  const hz = lz / 2;
+  const incX = opcoes.inclinacaoTopoX ?? 0;
+  const incZ = opcoes.inclinacaoTopoZ ?? 0;
+
+  const verts = [
+    [-hx, -hy, hz],
+    [hx, -hy, hz],
+    [hx, -hy, -hz],
+    [-hx, -hy, -hz],
+    [-hx, hy + incX * -hx + incZ * hz, hz],
+    [hx, hy + incX * hx + incZ * hz, hz],
+    [hx, hy + incX * hx + incZ * -hz, -hz],
+    [-hx, hy + incX * -hx + incZ * -hz, -hz],
+  ];
+  const quads = [
+    { idx: [0, 3, 2, 1], n: [0, -1, 0] },
+    { idx: [4, 5, 6, 7], n: [-incX, 1, -incZ] },
+    { idx: [0, 1, 5, 4], n: [0, 0, 1] },
+    { idx: [1, 2, 6, 5], n: [1, 0, 0] },
+    { idx: [2, 3, 7, 6], n: [0, 0, -1] },
+    { idx: [3, 0, 4, 7], n: [-1, 0, 0] },
+  ];
+  return montarQuadsOrientados(verts, quads);
+}
+
+function montarQuadsOrientados(verts, quads) {
+  const posFlat = [];
+  for (const v of verts) posFlat.push(v[0], v[1], v[2]);
+  const indices = [];
+  const aV = new THREE.Vector3();
+  const bV = new THREE.Vector3();
+  const cV = new THREE.Vector3();
+  const e1 = new THREE.Vector3();
+  const e2 = new THREE.Vector3();
+  const nCalc = new THREE.Vector3();
+  const nEsp = new THREE.Vector3();
+  const addTri = (i0, i1, i2, n) => {
+    aV.set(verts[i0][0], verts[i0][1], verts[i0][2]);
+    bV.set(verts[i1][0], verts[i1][1], verts[i1][2]);
+    cV.set(verts[i2][0], verts[i2][1], verts[i2][2]);
+    e1.subVectors(bV, aV);
+    e2.subVectors(cV, aV);
+    nCalc.crossVectors(e1, e2);
+    nEsp.set(n[0], n[1], n[2]);
+    if (nCalc.dot(nEsp) >= 0) indices.push(i0, i1, i2);
+    else indices.push(i0, i2, i1);
+  };
+  for (const q of quads) {
+    const [i0, i1, i2, i3] = q.idx;
+    addTri(i0, i1, i2, q.n);
+    addTri(i0, i2, i3, q.n);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(posFlat, 3));
+  geo.setIndex(indices);
+  const out = geo.toNonIndexed();
+  out.computeVertexNormals();
+  return out;
+}
+
+/**
+ * Prisma fechado com base plana a prumo, quinas verticais vivas (90°) e chanfro seletivo de 45°
+ * apenas no perímetro superior que pega a luz (20 tris — mesma receita da Casa do Mel e Colmeia).
+ */
+export function criarPrismaChanfroTopo(lx, ly, lz, chanfro, opcoes = {}) {
+  const hx = lx / 2;
+  const hy = ly / 2;
+  const hz = lz / 2;
+  const minMeiaFace = opcoes.minMeiaFacePlana ?? 0.0025;
+  const maxSeguro = Math.min(hx - minMeiaFace, hz - minMeiaFace, ly - 0.005);
+  if (chanfro > maxSeguro + 1e-9) {
+    throw new Error(
+      `criarPrismaChanfroTopo: chanfro ${chanfro} seria pinçado (máximo=${Math.max(0, maxSeguro).toFixed(5)}) em (${lx}×${ly}×${lz})`,
+    );
+  }
+  const c = chanfro;
+  const incX = opcoes.inclinacaoTopoX ?? 0;
+  const incZ = opcoes.inclinacaoTopoZ ?? 0;
+  const tx = hx - c;
+  const tz = hz - c;
+  const yM = hy - c;
+  const yInc = (y, x, z) => y + incX * x + incZ * z;
+
+  const verts = [
+    [-hx, -hy, hz],
+    [hx, -hy, hz],
+    [hx, -hy, -hz],
+    [-hx, -hy, -hz],
+    [-hx, yInc(yM, -hx, hz), hz],
+    [hx, yInc(yM, hx, hz), hz],
+    [hx, yInc(yM, hx, -hz), -hz],
+    [-hx, yInc(yM, -hx, -hz), -hz],
+    [-tx, yInc(hy, -tx, tz), tz],
+    [tx, yInc(hy, tx, tz), tz],
+    [tx, yInc(hy, tx, -tz), -tz],
+    [-tx, yInc(hy, -tx, -tz), -tz],
+  ];
+
+  return montarQuadsOrientados(verts, [
+    { idx: [0, 3, 2, 1], n: [0, -1, 0] },
+    { idx: [8, 9, 10, 11], n: [-incX, 1, -incZ] },
+    { idx: [0, 1, 5, 4], n: [0, 0, 1] },
+    { idx: [1, 2, 6, 5], n: [1, 0, 0] },
+    { idx: [2, 3, 7, 6], n: [0, 0, -1] },
+    { idx: [3, 0, 4, 7], n: [-1, 0, 0] },
+    { idx: [4, 5, 9, 8], n: [0, 1, 1] },
+    { idx: [5, 6, 10, 9], n: [1, 1, 0] },
+    { idx: [6, 7, 11, 10], n: [0, 1, -1] },
+    { idx: [7, 4, 8, 11], n: [-1, 1, 0] },
+  ]);
+}
+
+/**
+ * Prisma fechado com verso plano (em -Z) e chanfro seletivo de 45° apenas no perímetro frontal (+Z) (20 tris).
+ */
+export function criarPrismaChanfroFrente(lx, ly, lz, chanfro, opcoes = {}) {
+  const hx = lx / 2;
+  const hy = ly / 2;
+  const hz = lz / 2;
+  const minMeiaFace = opcoes.minMeiaFacePlana ?? 0.0025;
+  const maxSeguro = Math.min(hx - minMeiaFace, hy - minMeiaFace, lz - 0.005);
+  if (chanfro > maxSeguro + 1e-9) {
+    throw new Error(
+      `criarPrismaChanfroFrente: chanfro ${chanfro} seria pinçado (máximo=${Math.max(0, maxSeguro).toFixed(5)}) em (${lx}×${ly}×${lz})`,
+    );
+  }
+  const c = chanfro;
+  const tx = hx - c;
+  const ty = hy - c;
+  const zM = hz - c;
+
+  const verts = [
+    [-hx, -hy, -hz],
+    [hx, -hy, -hz],
+    [hx, hy, -hz],
+    [-hx, hy, -hz],
+    [-hx, -hy, zM],
+    [hx, -hy, zM],
+    [hx, hy, zM],
+    [-hx, hy, zM],
+    [-tx, -ty, hz],
+    [tx, -ty, hz],
+    [tx, ty, hz],
+    [-tx, ty, hz],
+  ];
+
+  return montarQuadsOrientados(verts, [
+    { idx: [0, 3, 2, 1], n: [0, 0, -1] },
+    { idx: [8, 9, 10, 11], n: [0, 0, 1] },
+    { idx: [0, 1, 5, 4], n: [0, -1, 0] },
+    { idx: [1, 2, 6, 5], n: [1, 0, 0] },
+    { idx: [2, 3, 7, 6], n: [0, 1, 0] },
+    { idx: [3, 0, 4, 7], n: [-1, 0, 0] },
+    { idx: [4, 5, 9, 8], n: [0, -1, 1] },
+    { idx: [5, 6, 10, 9], n: [1, 0, 1] },
+    { idx: [6, 7, 11, 10], n: [0, 1, 1] },
+    { idx: [7, 4, 8, 11], n: [-1, 0, 1] },
+  ]);
+}
+
+/**
+ * Tambor poligonal seco (eixo Y) fechado e manifold sem chanfros.
+ */
+export function criarTamborSeco(raio, altura, lados) {
+  return criarTroncoCone(raio, raio, altura, lados);
+}
+
+/**
+ * Tambor poligonal (eixo Y) com base plana viva e chanfro seletivo de 45° apenas na borda superior.
+ */
+export function criarTamborChanfroTopo(raio, altura, lados, chanfro) {
+  const hy = altura / 2;
+  const maxSeguro = Math.min(raio * 0.40, altura - 0.005);
+  if (chanfro > maxSeguro + 1e-9) {
+    throw new Error(
+      `criarTamborChanfroTopo: chanfro ${chanfro} seria pinçado (máximo=${Math.max(0, maxSeguro).toFixed(5)}) por raio=${raio}, altura=${altura}`,
+    );
+  }
+  const c = chanfro;
+  const aneis = [
+    { r: raio, y: -hy },
+    { r: raio, y: hy - c },
+    { r: raio - c, y: hy },
+  ];
+  const verts = [];
+  for (const anel of aneis) {
+    for (let i = 0; i < lados; i++) {
+      const a = (i / lados) * Math.PI * 2 + Math.PI / lados;
+      verts.push(Math.cos(a) * anel.r, anel.y, Math.sin(a) * anel.r);
+    }
+  }
+  const indices = [];
+  for (let i = 1; i < lados - 1; i++) indices.push(0, i, i + 1);
+  for (let r = 0; r < 2; r++) {
+    const b0 = r * lados;
+    const b1 = (r + 1) * lados;
+    for (let i = 0; i < lados; i++) {
+      const prox = (i + 1) % lados;
+      indices.push(b0 + i, b1 + i, b1 + prox);
+      indices.push(b0 + i, b1 + prox, b0 + prox);
+    }
+  }
+  const topBase = 2 * lados;
+  for (let i = 1; i < lados - 1; i++) indices.push(topBase, topBase + i + 1, topBase + i);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setIndex(indices);
+  const out = geo.toNonIndexed();
+  out.computeVertexNormals();
+  return out;
+}
+
+/**
+ * Escora diagonal fechada (12 tris) com corte horizontal na base (assenta plana no calço)
+ * e corte vertical no topo (encosta plana no mourão), sem interpenetração nem folga.
+ */
+export function criarEscoraCortada(xBaseInt, xBaseExt, yBase, xPoste, yTopoInf, yTopoSup, espZ) {
+  const hz = espZ / 2;
+  const dirX = xPoste >= xBaseInt ? 1 : -1;
+  // 4 cantos 2D no plano XY em ordem consistente
+  const p = [
+    [xBaseInt, yBase],
+    [xBaseExt, yBase],
+    [xPoste, yTopoInf],
+    [xPoste, yTopoSup],
+  ];
+  const verts = [
+    [p[0][0], p[0][1], hz],
+    [p[1][0], p[1][1], hz],
+    [p[2][0], p[2][1], hz],
+    [p[3][0], p[3][1], hz],
+    [p[0][0], p[0][1], -hz],
+    [p[1][0], p[1][1], -hz],
+    [p[2][0], p[2][1], -hz],
+    [p[3][0], p[3][1], -hz],
+  ];
+  const dxInf = p[2][0] - p[1][0];
+  const dyInf = p[2][1] - p[1][1];
+  const dxSup = p[3][0] - p[0][0];
+  const dySup = p[3][1] - p[0][1];
+  // Normais externas no plano XY
+  const nInf = [dirX > 0 ? dyInf : -dyInf, dirX > 0 ? -dxInf : dxInf, 0];
+  const nSup = [dirX > 0 ? -dySup : dySup, dirX > 0 ? dxSup : -dxSup, 0];
+  return montarQuadsOrientados(verts, [
+    { idx: [0, 1, 2, 3], n: [0, 0, 1] },
+    { idx: [4, 7, 6, 5], n: [0, 0, -1] },
+    { idx: [0, 4, 5, 1], n: [0, -1, 0] },
+    { idx: [1, 5, 6, 2], n: nInf },
+    { idx: [2, 6, 7, 3], n: [dirX, 0, 0] },
+    { idx: [3, 7, 4, 0], n: nSup },
+  ]);
+}
+
+/**
  * Reúne geometrias não-indexadas aplicando 1 cor sólida por parte em `vertexColors`.
  */
 export function juntarPartesColoridas(partes) {

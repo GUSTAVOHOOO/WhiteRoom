@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import {
   PALETA_FASE4,
-  criarPrismaChanfrado,
+  criarCaixaSeca,
+  criarEscoraCortada,
+  criarPrismaChanfroTopo,
   juntarPartesColoridas,
 } from './_base.mjs';
 
@@ -15,7 +17,7 @@ export const ficha = {
   fraseMinima:
     'cerca = 3 mourões chanfrados de topo cortado + 4 travessas encaixadas entre mourões + 2 escoras apoiadas no chão',
   decisaoManual:
-    'Trecho assimétrico de 2 vãos (0,56 H) com 3 mourões em terra-escuro de alturas levemente distintas (0,218 / 0,226 / 0,212 H) e topo cortado em 18°, 4 travessas em madeira clara/média (espessura 2,4% H com chanfro 0,58% H sem pinçar) terminando limpas dentro dos mourões sem se cruzar no mourão central, e 2 mãos-francesas diagonais ancoradas em sapatas chanfradas assentadas em y=0.',
+    'Trecho assimétrico de 2 vãos (0,56 H) com chanfro seletivo só nos topos cortados dos 3 mourões e nas bordas superiores das 2 travessas altas (onde a luz incide), mantendo travessas inferiores, calços de pedra em y=0 e escoras diagonais em corte de meia-esquadria com quinas vivas de papel dobrado e contato limpo de 0,1% H (zero interpenetração).',
   familiasCor: ['terra-corte', 'mel-madeira', 'pedra-abrigo'],
 };
 
@@ -26,43 +28,51 @@ export function criarPeca(semente = ficha.id) {
   const ch = 0.0058;
   const partes = [];
 
-  // 1. Três mourões verticais apoiados em y = 0, com leve variação manual de altura e topo inclinado
+  // 1. Três mourões verticais apoiados planos em y = 0, com chanfro seletivo apenas no topo inclinado
   const mouroes = [
     { x: -0.24, alt: 0.218, incX: -0.18 },
     { x: 0.00, alt: 0.226, incX: 0.14 },
     { x: 0.24, alt: 0.212, incX: 0.18 },
   ];
   for (const m of mouroes) {
-    const g = criarPrismaChanfrado(0.038, m.alt, 0.038, 0.006, { inclinacaoTopoX: m.incX });
+    const g = criarPrismaChanfroTopo(0.038, m.alt, 0.038, 0.006, { inclinacaoTopoX: m.incX });
     g.translate(m.x, m.alt / 2, 0);
     partes.push({ geo: g, cor: paleta.familias[3].degraus[2] });
   }
 
-  // 2. Quatro travessas horizontais encaixadas entre os mourões (vão esq: -0,229..-0,011; vão dir: +0,011..+0,229)
-  // Folga de 2,2% H entre travessa esquerda e direita dentro do mourão central -> zero interpenetração
+  // 2. Quatro travessas horizontais encostadas rente nas faces verticais dos mourões (contato 0,1% H)
+  // Mourões ocupam [-0,259..-0,221], [-0,019..+0,019], [+0,221..+0,259]
+  // Vão esquerdo: x = [-0,222, -0,018] (lx = 0,204); Vão direito: x = [+0,018, +0,222] (lx = 0,204)
   const travessas = [
-    { x: -0.120, y: 0.158, cor: paleta.familias[3].degraus[0] },
-    { x: -0.120, y: 0.084, cor: paleta.familias[3].degraus[1] },
-    { x: 0.120, y: 0.154, cor: paleta.familias[3].degraus[0] },
-    { x: 0.120, y: 0.080, cor: paleta.familias[3].degraus[1] },
+    { x: -0.120, y: 0.160, h: 0.026, cor: paleta.familias[3].degraus[0], chanfroTopo: true },
+    { x: -0.120, y: 0.092, h: 0.032, cor: paleta.familias[3].degraus[1], chanfroTopo: false },
+    { x: 0.120, y: 0.156, h: 0.026, cor: paleta.familias[3].degraus[0], chanfroTopo: true },
+    { x: 0.120, y: 0.088, h: 0.032, cor: paleta.familias[3].degraus[1], chanfroTopo: false },
   ];
   for (const t of travessas) {
-    const g = criarPrismaChanfrado(0.218, 0.028, 0.024, ch);
+    const g = t.chanfroTopo
+      ? criarPrismaChanfroTopo(0.204, t.h, 0.024, ch)
+      : criarCaixaSeca(0.204, t.h, 0.024);
     g.translate(t.x, t.y, 0);
     partes.push({ geo: g, cor: t.cor });
   }
 
-  // 3. Duas mãos-francesas diagonais nos extremos apoiadas em sapatas chanfradas firmemente assentadas em y = 0
+  // 3. Duas mãos-francesas diagonais cortadas rente no calço (y = 0,025) e na face interna do mourão extremo (x = ±0,222)
+  // Ficam estritamente abaixo da travessa inferior (yTopoSup = 0,070 < base travessa 0,072) -> zero cruzamento!
   for (const lado of [-1, 1]) {
-    // Sapata/calço de apoio no chão em y = 0..0,024
-    const calco = criarPrismaChanfrado(0.038, 0.024, 0.034, 0.0056);
-    calco.translate(lado * 0.156, 0.012, 0);
+    const calco = criarCaixaSeca(0.052, 0.026, 0.044);
+    calco.translate(lado * 0.156, 0.013, 0);
     partes.push({ geo: calco, cor: paleta.familias[4].degraus[2] });
 
-    // Escora diagonal saindo de dentro do calço (y >= 0,004) até o mourão extremo (x = ±0,226, y = 0,084)
-    const escora = criarPrismaChanfrado(0.098, 0.024, 0.024, 0.0056);
-    escora.rotateZ(lado * 0.72);
-    escora.translate(lado * 0.194, 0.048, 0);
+    const escora = criarEscoraCortada(
+      lado * 0.144,
+      lado * 0.172,
+      0.025,
+      lado * 0.222,
+      0.048,
+      0.070,
+      0.022,
+    );
     partes.push({ geo: escora, cor: paleta.familias[2].degraus[2] });
   }
 
