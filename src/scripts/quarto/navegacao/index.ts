@@ -512,6 +512,10 @@ export function criarNavegacaoQuarto(
 	};
 
 	const ativarObra = (id: IdObra): void => {
+		if (id === 'tracefarm') {
+			entrar(id);
+			return;
+		}
 		if (st.n === 'obra' && st.o === id && !st.v) entrar(id);
 		else void aproximar(id, false, true);
 	};

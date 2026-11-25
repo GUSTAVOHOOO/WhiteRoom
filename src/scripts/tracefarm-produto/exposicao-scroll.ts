@@ -1,0 +1,381 @@
+/**
+ * Controlador de rolagem da Obra TraceFarm (Atos 3, 4 e 5).
+ * - ZERO bytes de Three.js (roda limpo no link direto!).
+ * - 0 quadros/s e 0 rAFs quando a página está parada.
+ * - Movimento reduzido: cenas paradas limpas sem sticky.
+ */
+
+const clamp = (v: number, lo = 0, hi = 1): number => (v < lo ? lo : v > hi ? hi : v);
+const sub = (t: number, a: number, b: number): number => clamp((t - a) / (b - a));
+const smooth = (x: number): number => {
+	const t = clamp(x);
+	return t * t * (3 - 2 * t);
+};
+const easeOut = (x: number): number => 1 - Math.pow(1 - clamp(x), 3);
+
+export const URL_CSS_TRACEFARM = '/assets/tracefarm/tracefarm-produto.css';
+
+export function garantirCssTraceFarm(): Promise<void> {
+	const existente = document.querySelector<HTMLLinkElement>('link[data-tf-css="1"]');
+	if (existente) {
+		if (existente.sheet) return Promise.resolve();
+		return new Promise<void>((resolve) => {
+			existente.addEventListener('load', () => resolve(), { once: true });
+			existente.addEventListener('error', () => resolve(), { once: true });
+			setTimeout(resolve, 600);
+		});
+	}
+	return new Promise<void>((resolve) => {
+		const link = document.createElement('link');
+		link.rel = 'stylesheet';
+		link.href = URL_CSS_TRACEFARM;
+		link.dataset.tfCss = '1';
+		link.addEventListener('load', () => resolve(), { once: true });
+		link.addEventListener('error', () => resolve(), { once: true });
+		document.head.appendChild(link);
+		setTimeout(resolve, 800);
+	});
+}
+
+export interface ApiDebugTraceFarm {
+	scrollToFraction: (frac: number) => void;
+	getState: () => {
+		scrollY: number;
+		maxScroll: number;
+		globalP: number;
+		heroP: number;
+		journeyP: number;
+		seoP: number;
+		panelP: number;
+		footerP: number;
+		passportDeg: number;
+		rafPending: boolean;
+		morphProgress: number | null;
+	};
+	setMorphProgress?: (t: number) => void;
+}
+
+declare global {
+	interface Window {
+		__tfProduto?: ApiDebugTraceFarm;
+	}
+}
+
+export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
+	const root = document.documentElement;
+	const reduzido = Boolean(matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+	void garantirCssTraceFarm();
+	root.classList.add('tf-exposicao-ativa');
+	if (!reduzido) {
+		root.classList.add('tf-scroll-ativo');
+	}
+
+	const heroSec = mainEl.querySelector<HTMLElement>('[data-tf-chapter="hero"]');
+	const journeySec = mainEl.querySelector<HTMLElement>('[data-tf-chapter="journey"]');
+	const seoSec = mainEl.querySelector<HTMLElement>('[data-tf-chapter="seo"]');
+	const panelSec = mainEl.querySelector<HTMLElement>('[data-tf-chapter="panel"]');
+	const footerSec = mainEl.querySelector<HTMLElement>('[data-tf-chapter="footer"]');
+
+	const progressBar = mainEl.querySelector<HTMLElement>('#tf-scroll-progress-bar');
+	const passportBook = mainEl.querySelector<HTMLElement>('#tf-hero-passport');
+	const passportCaption = mainEl.querySelector<HTMLElement>('#tf-passport-caption');
+	const navLinks = Array.from(mainEl.querySelectorAll<HTMLAnchorElement>('.tf-header-nav a'));
+
+	const stageCards = Array.from(mainEl.querySelectorAll<HTMLElement>('.tf-stage-card'));
+	const faqItems = Array.from(mainEl.querySelectorAll<HTMLDetailsElement>('.tf-faq-item'));
+	const topicItems = Array.from(mainEl.querySelectorAll<HTMLElement>('.tf-topic-list li'));
+	const normItems = Array.from(mainEl.querySelectorAll<HTMLElement>('.tf-norms li'));
+	const discRails = {
+		design: mainEl.querySelector<HTMLElement>('[data-tf-discipline="design"]'),
+		marketing: mainEl.querySelector<HTMLElement>('[data-tf-discipline="marketing"]'),
+		seo: mainEl.querySelector<HTMLElement>('[data-tf-discipline="seo"]'),
+		dev: mainEl.querySelector<HTMLElement>('[data-tf-discipline="dev"]'),
+	};
+
+	const userToggledFaq = new Set<number>();
+	const ac = new AbortController();
+	const { signal } = ac;
+
+	faqItems.forEach((det, idx) => {
+		det.querySelector('summary')?.addEventListener(
+			'click',
+			() => {
+				userToggledFaq.add(idx);
+			},
+			{ signal },
+		);
+	});
+
+	interface FlipSlotDelta {
+		dx: number;
+		dy: number;
+	}
+	let flipDeltas: FlipSlotDelta[] = stageCards.map(() => ({ dx: 0, dy: 0 }));
+
+	const medirFlipEtapas = (): void => {
+		if (!stageCards.length) return;
+		for (const c of stageCards) {
+			c.style.setProperty('--flip-x', '0px');
+			c.style.setProperty('--flip-y', '0px');
+		}
+		const rects = stageCards.map((c) => c.getBoundingClientRect());
+		flipDeltas = stageCards.map((c, idx) => {
+			const egoSlot = Number(c.dataset.egoSlot ?? idx);
+			const targetRect = rects[egoSlot] ?? rects[idx];
+			const curRect = rects[idx];
+			return {
+				dx: targetRect.left - curRect.left,
+				dy: targetRect.top - curRect.top,
+			};
+		});
+	};
+
+	const progressoSecao = (sec: HTMLElement | null): number => {
+		if (!sec) return 0;
+		const rect = sec.getBoundingClientRect();
+		const vh = window.innerHeight || 900;
+		const span = Math.max(1, rect.height - vh);
+		return clamp(-rect.top / span, 0, 1);
+	};
+
+	const progressoEntrada = (sec: HTMLElement | null): number => {
+		if (!sec) return 0;
+		const rect = sec.getBoundingClientRect();
+		const vh = window.innerHeight || 900;
+		return clamp((vh - rect.top) / Math.max(1, vh * 0.85), 0, 1);
+	};
+
+	let ultimoEstado = {
+		globalP: 0,
+		heroP: 0,
+		journeyP: 0,
+		seoP: 0,
+		panelP: 0,
+		footerP: 0,
+		passportDeg: 0,
+	};
+
+	const aplicarCenaParadaReduzida = (): void => {
+		heroSec?.style.setProperty('--pp-deg', '148deg');
+		heroSec?.style.setProperty('--pp-shift', '1');
+		heroSec?.style.setProperty('--hero-design', '0');
+		journeySec?.style.setProperty('--rail-p', '1');
+		journeySec?.style.setProperty('--mkt-p', '0');
+		journeySec?.style.setProperty('--s07-o', '1');
+		for (const c of stageCards) {
+			c.dataset.reached = '1';
+			c.style.setProperty('--st-o', '1');
+		}
+		seoSec?.style.setProperty('--seo-p', '1');
+		seoSec?.style.setProperty('--seo-serp', '1');
+		panelSec?.style.setProperty('--dev-p', '0');
+		panelSec?.style.setProperty('--sig-x', '1');
+		footerSec?.style.setProperty('--horizon-p', '1');
+	};
+
+	const atualizarQuadrosRolagem = (): void => {
+		if (reduzido) {
+			aplicarCenaParadaReduzida();
+			return;
+		}
+
+		const vh = window.innerHeight || 900;
+		const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+		const globalP = clamp(window.scrollY / maxScroll, 0, 1);
+		if (progressBar) {
+			mainEl.style.setProperty('--tf-global-p', globalP.toFixed(4));
+		}
+
+		// --- CAPÍTULO 1: ABERTURA + PASSAPORTE + DESIGN ---
+		const heroP = progressoSecao(heroSec);
+		const openIn = easeOut(sub(heroP, 0.02, 0.40));
+		const designIn = smooth(sub(heroP, 0.44, 0.58));
+		const designOut = smooth(sub(heroP, 0.86, 0.97));
+		const designP = clamp(designIn * (1 - designOut), 0, 1);
+
+		const degBase = openIn * 158;
+		const degDesign = degBase * (1 - designP) + 32 * designP;
+		const ppShift = clamp(Math.sin((degDesign * Math.PI) / 180) * 0.5 + (degDesign / 158) * 0.65, 0, 1);
+
+		if (heroSec) {
+			heroSec.style.setProperty('--pp-deg', `${degDesign.toFixed(1)}deg`);
+			heroSec.style.setProperty('--pp-shift', ppShift.toFixed(3));
+			heroSec.style.setProperty('--hero-design', designP.toFixed(4));
+		}
+		if (passportBook) {
+			passportBook.dataset.open = degDesign >= 65 ? 'true' : 'false';
+		}
+		if (passportCaption) {
+			passportCaption.textContent =
+				designP > 0.35
+					? 'Construção em camadas · 0 px · 5 cores fixas'
+					: degDesign >= 65
+						? 'Passaporte aberto · Lote fictício TF-0426'
+						: 'Passaporte de demonstração · Lote TF-0426';
+		}
+		if (discRails.design) {
+			discRails.design.style.setProperty('--disc-o', designP.toFixed(3));
+		}
+
+		// --- CAPÍTULO 2: CAMINHO + MARKETING (FLIP REORDER REAL!) ---
+		const journeyP = progressoSecao(journeySec);
+		const railP = easeOut(sub(journeyP, 0.0, 0.38));
+		const s07O = smooth(sub(journeyP, 0.28, 0.42));
+
+		const mktEnter = smooth(sub(journeyP, 0.39, 0.44));
+		const mktExit = smooth(sub(journeyP, 0.94, 1.0));
+		const mktP = clamp(mktEnter * (1 - mktExit), 0, 1);
+
+		// Transições nítidas e mutuamente exclusivas: título original apaga antes de ego entrar; ego apaga antes de cliente entrar!
+		const egoPhase = smooth(sub(journeyP, 0.44, 0.49)) * (1 - smooth(sub(journeyP, 0.65, 0.70)));
+		const clientPhase = smooth(sub(journeyP, 0.70, 0.75)) * (1 - mktExit);
+
+		if (journeySec) {
+			journeySec.style.setProperty('--rail-p', Math.max(0.06, railP).toFixed(4));
+			journeySec.style.setProperty('--s07-o', s07O.toFixed(3));
+			journeySec.style.setProperty('--mkt-p', mktP.toFixed(4));
+			journeySec.style.setProperty('--mkt-ego', egoPhase.toFixed(4));
+			journeySec.style.setProperty('--mkt-client', clientPhase.toFixed(4));
+			journeySec.dataset.mktActive = mktP > 0.15 ? '1' : '0';
+		}
+		const flipMid = Math.sin(egoPhase * Math.PI);
+		const isSingleCol = window.innerWidth < 928;
+		stageCards.forEach((card, idx) => {
+			const threshold = idx / 6;
+			const stO = smooth(sub(railP, Math.max(0, threshold - 0.08), Math.min(1, threshold + 0.12)));
+			const transitFade = isSingleCol ? 1 - flipMid * 0.55 : 1;
+			card.style.setProperty('--st-o', (Math.max(0.3, stO) * transitFade).toFixed(3));
+			card.dataset.reached = railP >= threshold - 0.02 ? '1' : '0';
+
+			const d = flipDeltas[idx] ?? { dx: 0, dy: 0 };
+			const arcY = d.dx !== 0 ? flipMid * (idx % 2 === 0 ? -14 : 14) : 0;
+			const arcX = isSingleCol && d.dy !== 0 ? flipMid * (idx % 2 === 0 ? -8 : 8) : 0;
+			card.style.setProperty('--flip-x', `${(d.dx * egoPhase + arcX).toFixed(1)}px`);
+			card.style.setProperty('--flip-y', `${(d.dy * egoPhase + arcY).toFixed(1)}px`);
+		});
+		if (discRails.marketing) {
+			discRails.marketing.style.setProperty('--disc-o', mktP.toFixed(3));
+		}
+
+		// --- CAPÍTULO 3: PÁGINAS & PERGUNTAS + SEO ---
+		const seoP = progressoSecao(seoSec);
+		if (!userToggledFaq.has(1) && faqItems[1]) {
+			faqItems[1].open = seoP >= 0.16 && seoP < 0.88;
+		}
+		const seoBranch = easeOut(sub(seoP, 0.26, 0.56));
+		const seoSerp = smooth(sub(seoP, 0.50, 0.72));
+		if (seoSec) {
+			seoSec.style.setProperty('--seo-p', seoBranch.toFixed(4));
+			seoSec.style.setProperty('--seo-serp', seoSerp.toFixed(4));
+		}
+		topicItems.forEach((item, idx) => {
+			const tp = smooth(sub(seoP, 0.28 + idx * 0.06, 0.42 + idx * 0.06));
+			item.style.setProperty('--tp-o', tp.toFixed(3));
+		});
+		if (discRails.seo) {
+			discRails.seo.style.setProperty('--disc-o', smooth(sub(seoP, 0.38, 0.54)).toFixed(3));
+		}
+
+		// --- CAPÍTULO 4: PAINEL CLARO/ESCURO + DEV ---
+		const panelP = progressoSecao(panelSec);
+		const sigX = easeOut(sub(panelP, 0.0, 0.26));
+		const devIn = smooth(sub(panelP, 0.40, 0.56));
+		const devOut = smooth(sub(panelP, 0.90, 0.99));
+		const devP = clamp(devIn * (1 - devOut), 0, 1);
+
+		if (panelSec) {
+			panelSec.style.setProperty('--sig-x', sigX.toFixed(4));
+			panelSec.style.setProperty('--dev-p', devP.toFixed(4));
+			panelSec.dataset.devActive = devP > 0.35 ? '1' : '0';
+		}
+		normItems.forEach((li, idx) => {
+			const nm = smooth(sub(panelP, 0.01 + idx * 0.07, 0.14 + idx * 0.07));
+			li.style.setProperty('--nm-o', Math.max(0.28, nm).toFixed(3));
+		});
+		if (discRails.dev) {
+			discRails.dev.style.setProperty('--disc-o', devP.toFixed(3));
+		}
+
+		// --- ATO 5: PAISAGEM DO FIM ---
+		const footerP = progressoEntrada(footerSec);
+		footerSec?.style.setProperty('--horizon-p', easeOut(footerP).toFixed(4));
+
+		const activeId =
+			panelP > 0.05
+				? '#tf-painel'
+				: seoP > 0.05
+					? '#tf-paginas'
+					: journeyP > 0.05
+						? '#tf-caminho'
+						: '#tf-abertura';
+		for (const a of navLinks) {
+			a.dataset.active = a.getAttribute('href') === activeId ? '1' : '0';
+		}
+
+		ultimoEstado = {
+			globalP,
+			heroP,
+			journeyP,
+			seoP,
+			panelP,
+			footerP,
+			passportDeg: degDesign,
+		};
+	};
+
+	let rafId = 0;
+	const agendarAtualizacao = (): void => {
+		if (rafId) return;
+		rafId = requestAnimationFrame(() => {
+			rafId = 0;
+			atualizarQuadrosRolagem();
+		});
+	};
+
+	const onResize = (): void => {
+		medirFlipEtapas();
+		agendarAtualizacao();
+	};
+
+	window.addEventListener('scroll', agendarAtualizacao, { passive: true, signal });
+	window.addEventListener('resize', onResize, { passive: true, signal });
+
+	medirFlipEtapas();
+	atualizarQuadrosRolagem();
+
+	const prevMorph = window.__tfProduto?.setMorphProgress;
+	window.__tfProduto = {
+		scrollToFraction(frac: number) {
+			const vh = window.innerHeight || 900;
+			const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+			const y = Math.round(clamp(frac, 0, 1) * maxScroll);
+			window.scrollTo({ top: y, behavior: 'auto' });
+			atualizarQuadrosRolagem();
+		},
+		getState() {
+			const vh = window.innerHeight || 900;
+			const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+			return {
+				scrollY: window.scrollY,
+				maxScroll,
+				...ultimoEstado,
+				rafPending: rafId !== 0,
+				morphProgress: null,
+			};
+		},
+		setMorphProgress: prevMorph,
+	};
+
+	return () => {
+		ac.abort();
+		if (rafId) {
+			cancelAnimationFrame(rafId);
+			rafId = 0;
+		}
+		root.classList.remove('tf-exposicao-ativa', 'tf-scroll-ativo');
+		if (window.__tfProduto) {
+			delete window.__tfProduto;
+		}
+	};
+}

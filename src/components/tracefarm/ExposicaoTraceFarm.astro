@@ -1,0 +1,716 @@
+---
+import type { ObraPublicada } from '../../data/obras';
+
+interface Props {
+	obra: ObraPublicada;
+}
+
+const { obra } = Astro.props;
+---
+
+<main
+	id="wr-conteudo"
+	data-wr-pagina="exposicao"
+	data-obra-id="tracefarm"
+	data-tf-produto="1"
+	class="tf-produto"
+>
+	<a class="tf-skip" href="#tf-abertura">Ir direto para a exposição TraceFarm</a>
+
+	<!-- Cabeçalho vivo da TraceFarm (nasce do cabeçalho da WhiteRoom no Ato 2) -->
+	<header class="tf-header" id="tf-header" aria-label="Navegação da Obra TraceFarm">
+		<div class="tf-header-inner">
+			<div class="tf-header-left">
+				<a
+					href="/"
+					data-voltar-quarto="1"
+					data-tf-voltar="1"
+					class="tf-back-pill"
+					aria-label="Voltar ao Quarto da WhiteRoom (Esc)"
+				>
+					<svg class="tf-wr-micro" viewBox="0 0 24 24" aria-hidden="true">
+						<polygon points="12,2 21,7 12,12 3,7" fill="none" stroke="currentColor" stroke-width="1.6" />
+						<polyline points="3,7 3,17 12,22 21,17 21,7" fill="none" stroke="currentColor" stroke-width="1.6" />
+						<line x1="12" y1="12" x2="12" y2="22" stroke="currentColor" stroke-width="1.6" />
+					</svg>
+					<span>Quarto</span>
+				</a>
+
+				<a class="tf-brand" id="tf-header-logo" href="#tf-abertura" aria-label="TraceFarm — início">
+					<svg class="tf-logo-svg" viewBox="0 0 320 92" aria-hidden="true">
+						<path
+							d="M10 6H54L74 26V48M54 6V26H74M10 6V86H46M74 74V86H310V75"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="5"
+							stroke-linecap="square"
+							stroke-linejoin="miter"
+						/>
+						<path
+							d="M21 20H37M21 31H40M21 43H61M21 54H61M21 65H37M21 76H37"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="4.5"
+							stroke-linecap="round"
+						/>
+						<path
+							d="M47 64L59 76L86 46"
+							fill="none"
+							stroke="currentColor"
+							stroke-width="6.5"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+						<text
+							x="93"
+							y="71"
+							font-family="Archivo, Arial, sans-serif"
+							font-size="52"
+							font-weight="500"
+							letter-spacing="-1.5"
+							fill="currentColor"
+						>
+							traceFarm
+						</text>
+					</svg>
+				</a>
+			</div>
+
+			<nav class="tf-header-nav" aria-label="Seções do site TraceFarm">
+				<a href="#tf-abertura">Abertura</a>
+				<a href="#tf-caminho">Caminho</a>
+				<a href="#tf-paginas">Páginas</a>
+				<a href="#tf-painel">Mercado</a>
+			</nav>
+		</div>
+		<div class="tf-scroll-progress" aria-hidden="true">
+			<span id="tf-scroll-progress-bar"></span>
+		</div>
+	</header>
+
+	<!-- =========================================================================
+	     CAPÍTULO 1: ABERTURA · PASSAPORTE EM ROLAGEM · METAMORFOSE DESIGN
+	     ========================================================================= -->
+	<section
+		id="tf-abertura"
+		class="tf-chapter tf-chapter-hero"
+		data-tf-chapter="hero"
+		aria-labelledby="tf-hero-h1"
+	>
+		<div class="tf-sticky tf-hero-sticky">
+			<!-- Grade de construção (acende durante a metamorfose de Design) -->
+			<div class="tf-design-grid" aria-hidden="true">
+				<span></span><span></span><span></span><span></span>
+				<span></span><span></span><span></span><span></span>
+				<span></span><span></span><span></span><span></span>
+			</div>
+
+			<div class="tf-container tf-hero-grid" id="tf-hero-grid">
+				<!-- Fio de coluna vertical nascido da quina do Quarto -->
+				<div class="tf-hero-divider" id="tf-hero-divider" aria-hidden="true"></div>
+
+				<div class="tf-hero-copy">
+					<div class="tf-stage-wrap" data-tf-beat="1">
+						<p class="tf-stage">Site institucional · Lote fictício TF-0426</p>
+						<span class="tf-spec-tag" aria-hidden="true">fio 2 px · #ffe100</span>
+					</div>
+
+					<div class="tf-h1-wrap" data-tf-beat="2">
+						<span class="tf-typo-ruler tf-ruler-cap" aria-hidden="true"><span>Bitter 500 · altura 1,05 · 16 ch</span></span>
+						<span class="tf-typo-ruler tf-ruler-x" aria-hidden="true"></span>
+						<span class="tf-typo-ruler tf-ruler-base" aria-hidden="true"></span>
+						<h1 id="tf-hero-h1" tabindex="-1" class="tf-h1">
+							<span class="tf-h1-fill">Do produtor local ao produto global.</span>
+						</h1>
+						<span class="tf-h1 tf-h1-wire" aria-hidden="true">Do produtor local ao produto global.</span>
+					</div>
+
+					<p class="tf-hero-desc" data-tf-beat="3">
+						A TraceFarm organiza origem, lotes e evidências do mel de cooperativas no oeste do Paraná — nascida de um hackathon e construída para comprovar cada etapa.
+					</p>
+
+					<div class="tf-hero-actions" data-tf-beat="4">
+						<a href="#tf-caminho" class="tf-cta" id="tf-hero-cta">
+							<span>Percorrer as 6 etapas</span>
+							<span class="tf-cta-arrow" aria-hidden="true">↓</span>
+						</a>
+						<span class="tf-scroll-cue" aria-hidden="true">Role para abrir o passaporte</span>
+					</div>
+
+					<!-- Faixa de construção embutida na grade (Design · ≤ 30 palavras) -->
+					<div class="tf-discipline-rail tf-rail-design" data-tf-discipline="design">
+						<span class="tf-disc-index">01 · Design</span>
+						<p>
+							Bitter nos títulos, Archivo no texto, cantos de 0 px e cinco cores fixas: cada forma nasce da grade, como documento oficial.
+						</p>
+					</div>
+				</div>
+
+				<!-- Passaporte 3D HTML/CSS (recebe a malha 3D do Quarto em 0 px na troca) -->
+				<div class="tf-hero-visual">
+					<div class="tf-passport-frame" id="tf-passport-frame">
+						<div class="tf-passport-dims" aria-hidden="true">
+							<span class="tf-dim-corner">0 px</span>
+							<span class="tf-dim-size">242 × 340 · capa #27553b</span>
+						</div>
+
+						<div class="tf-passport-book" id="tf-hero-passport" data-open="false">
+							<!-- Página interna direita (dossiê TF-0426) -->
+							<div class="tf-pp-page">
+								<div class="tf-pp-head">
+									<span class="tf-pp-kicker">Dossiê ilustrativo</span>
+									<span class="tf-pp-lot">TF-0426</span>
+								</div>
+								<p class="tf-pp-title">Passaporte de origem</p>
+								<p class="tf-pp-sub">Lote fictício de demonstração · Oeste do Paraná</p>
+								<dl class="tf-pp-fields">
+									<div>
+										<dt>Território</dt>
+										<dd>Oeste do Paraná</dd>
+									</div>
+									<div>
+										<dt>Florada</dt>
+										<dd>Exemplo: nativas da região</dd>
+									</div>
+									<div>
+										<dt>Cadeia</dt>
+										<dd>6 eventos registrados</dd>
+									</div>
+									<div>
+										<dt>Situação</dt>
+										<dd>Demonstração rotulada</dd>
+									</div>
+								</dl>
+								<div class="tf-pp-foot">
+									<svg class="tf-qr-svg" viewBox="0 0 36 36" aria-hidden="true">
+										<rect width="36" height="36" fill="#ffffff" />
+										<rect x="2" y="2" width="10" height="10" fill="none" stroke="#243535" stroke-width="2" />
+										<rect x="5" y="5" width="4" height="4" fill="#243535" />
+										<rect x="24" y="2" width="10" height="10" fill="none" stroke="#243535" stroke-width="2" />
+										<rect x="27" y="5" width="4" height="4" fill="#243535" />
+										<rect x="2" y="24" width="10" height="10" fill="none" stroke="#243535" stroke-width="2" />
+										<rect x="5" y="27" width="4" height="4" fill="#243535" />
+										<rect x="15" y="4" width="3" height="3" fill="#243535" />
+										<rect x="19" y="8" width="3" height="3" fill="#243535" />
+										<rect x="15" y="15" width="6" height="6" fill="#ffe100" stroke="#243535" stroke-width="1.5" />
+										<rect x="24" y="16" width="4" height="3" fill="#243535" />
+										<rect x="30" y="19" width="4" height="5" fill="#243535" />
+										<rect x="15" y="25" width="5" height="3" fill="#243535" />
+										<rect x="23" y="24" width="4" height="4" fill="#243535" />
+										<rect x="29" y="28" width="5" height="5" fill="#243535" />
+										<rect x="15" y="31" width="6" height="3" fill="#243535" />
+									</svg>
+									<p>Amostra demonstrativa. Dados reais entram só após autorização.</p>
+								</div>
+							</div>
+
+							<!-- Folha interna amarela (#ffe100) — explode em camada no Design -->
+							<div class="tf-pp-gold-leaf" aria-hidden="true"></div>
+
+							<!-- Capa dobrável 3D (frente + verso) -->
+							<div class="tf-pp-cover">
+								<div class="tf-pp-cover-front">
+									<span class="tf-pp-spine" aria-hidden="true"></span>
+									<div class="tf-pp-cover-body">
+										<div class="tf-pp-cover-top">
+											<span class="tf-pp-brand">traceFarm</span>
+											<span class="tf-pp-demo">Exemplo</span>
+										</div>
+										<div class="tf-pp-rule" aria-hidden="true"></div>
+										<p class="tf-pp-heading">Passaporte<br />de origem</p>
+										<p class="tf-pp-tagline">RASTREABILIDADE<br />COMPROVADA</p>
+
+										<!-- Selo botânico circular + hexágono de topo plano (sem selo proibido) -->
+										<svg class="tf-pp-emblem" viewBox="0 0 120 120" aria-hidden="true">
+											<circle cx="60" cy="60" r="50" fill="none" stroke="#dbe3e1" stroke-opacity="0.38" stroke-width="1.3" stroke-dasharray="4 4" />
+											<circle cx="60" cy="60" r="39" fill="none" stroke="#dbe3e1" stroke-opacity="0.62" stroke-width="1" />
+											<path
+												d="M60,78 V42 M60,63 C48,58 46,48 52,44 C57,47 60,54 60,63 Z M60,56 C72,51 74,41 68,37 C63,40 60,47 60,56 Z"
+												fill="none"
+												stroke="#dbe3e1"
+												stroke-width="1.6"
+												stroke-linecap="round"
+												stroke-linejoin="round"
+											/>
+										</svg>
+
+										<div class="tf-pp-cover-bottom">
+											<svg class="tf-pp-hex" viewBox="0 0 28 24" aria-hidden="true">
+												<polygon points="7,2 21,2 26,12 21,22 7,22 2,12" fill="none" stroke="#ffe100" stroke-width="2" />
+											</svg>
+											<span>Lote TF-0426 · Oeste do Paraná</span>
+										</div>
+									</div>
+								</div>
+
+								<div class="tf-pp-cover-back">
+									<div class="tf-pp-back-inner">
+										<span class="tf-pp-back-kicker">Registro territorial</span>
+										<p class="tf-pp-back-quote">“Cada lote ganha endereço, percurso e provas reunidas em um só lugar.”</p>
+										<div class="tf-pp-back-stamp">
+											<span>TF-0426</span>
+											<span>Demonstração</span>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+
+						<!-- Barra de 5 tokens de cor que nasce da lateral do Passaporte no Design -->
+						<div class="tf-palette-strip" aria-hidden="true">
+							<span style="--sw:#243535"><i>#243535</i></span>
+							<span style="--sw:#324646"><i>#324646</i></span>
+							<span style="--sw:#27553b"><i>#27553b</i></span>
+							<span style="--sw:#f4f4f4" data-light="1"><i>#f4f4f4</i></span>
+							<span style="--sw:#ffe100" data-light="1"><i>#ffe100</i></span>
+						</div>
+
+						<p class="tf-passport-caption" id="tf-passport-caption">
+							Passaporte de demonstração · Lote TF-0426
+						</p>
+					</div>
+				</div>
+			</div>
+
+			<!-- Faixa de prévia das 6 etapas (ancorada na base do Hero para receber as placas no Ato 2) -->
+			<div class="tf-hero-rail-anchor" id="tf-hero-rail-anchor" aria-hidden="true">
+				<span>01</span><span>02</span><span>03</span><span>04</span><span>05</span><span>06</span>
+			</div>
+		</div>
+	</section>
+
+	<!-- =========================================================================
+	     CAPÍTULO 2: O CAMINHO (6 ETAPAS + 07) · METAMORFOSE MARKETING
+	     ========================================================================= -->
+	<section
+		id="tf-caminho"
+		class="tf-chapter tf-chapter-journey"
+		data-tf-chapter="journey"
+		aria-labelledby="tf-caminho-h2"
+	>
+		<div class="tf-sticky tf-journey-sticky">
+			<div class="tf-container">
+				<div class="tf-journey-head">
+					<p class="tf-eyebrow">
+						<span class="tf-eyebrow-site">Rastreabilidade em construção</span>
+						<span class="tf-eyebrow-mkt" aria-hidden="true">Ordem da mensagem · o que a empresa diz → o que o cliente precisa ouvir</span>
+					</p>
+
+					<div class="tf-journey-title-morph">
+						<h2 id="tf-caminho-h2" class="tf-h2 tf-h2-site">
+							Seis etapas conectadas, do apiário ao dossiê.
+						</h2>
+						<p class="tf-h2 tf-h2-ego" aria-hidden="true">
+							<s>Plataforma com tecnologia de ponta e blockchain.</s>
+						</p>
+						<p class="tf-h2 tf-h2-client" aria-hidden="true">
+							Do produtor local ao produto global.
+						</p>
+					</div>
+
+					<div class="tf-mkt-cuts" aria-hidden="true">
+						<span><s>Blockchain</s> fora da operação</span>
+						<span><s>Venda direta de mel</s> foco em cooperativas</span>
+						<span><s>Prazo sem garantia</s> cortado</span>
+					</div>
+				</div>
+
+				<div class="tf-chain" id="tf-chain">
+					<div class="tf-chain-track" aria-hidden="true">
+						<span class="tf-rail-bg"></span>
+						<span class="tf-rail-fill" id="tf-rail-fill"></span>
+					</div>
+
+					<ol class="tf-stages" id="tf-stages">
+						<li class="tf-stage-card" data-stage="1" data-ego-slot="4" data-client-slot="0">
+							<span class="tf-stage-num">01</span>
+							<div class="tf-stage-text">
+								<span class="tf-stage-ego-tag" aria-hidden="true">Antes: falar do sistema</span>
+								<h3>Origem e produtor</h3>
+								<p>A propriedade e quem responde pelo mel entram identificados desde o primeiro registro.</p>
+							</div>
+						</li>
+						<li class="tf-stage-card" data-stage="2" data-ego-slot="2" data-client-slot="1">
+							<span class="tf-stage-num">02</span>
+							<div class="tf-stage-text">
+								<span class="tf-stage-ego-tag" aria-hidden="true">Antes: abrir com prêmio</span>
+								<h3>Cadastro do apiário</h3>
+								<p>O lugar exato onde as abelhas trabalham entra no mapa como dado verificável.</p>
+							</div>
+						</li>
+						<li class="tf-stage-card" data-stage="3" data-ego-slot="5" data-client-slot="2">
+							<span class="tf-stage-num">03</span>
+							<div class="tf-stage-text">
+								<span class="tf-stage-ego-tag" aria-hidden="true">Antes: vender escala</span>
+								<h3>Lote de produção</h3>
+								<p>Cada colheita ganha identidade própria. Não existe mel genérico: existe este lote.</p>
+							</div>
+						</li>
+						<li class="tf-stage-card" data-stage="4" data-ego-slot="1" data-client-slot="3">
+							<span class="tf-stage-num">04</span>
+							<div class="tf-stage-text">
+								<span class="tf-stage-ego-tag" aria-hidden="true">Antes: citar blockchain</span>
+								<h3>Processamento e envase</h3>
+								<p>Cada passagem do favo ao pote fica registrada na mesma linha do tempo.</p>
+							</div>
+						</li>
+						<li class="tf-stage-card" data-stage="5" data-ego-slot="3" data-client-slot="4">
+							<span class="tf-stage-num">05</span>
+							<div class="tf-stage-text">
+								<span class="tf-stage-ego-tag" aria-hidden="true">Antes: prometer exportação</span>
+								<h3>Evidências do lote</h3>
+								<p>Documentos e registros reunidos juntos para comprovar o que o rótulo afirma.</p>
+							</div>
+						</li>
+						<li class="tf-stage-card" data-stage="6" data-ego-slot="0" data-client-slot="5">
+							<span class="tf-stage-num">06</span>
+							<div class="tf-stage-text">
+								<span class="tf-stage-ego-tag" aria-hidden="true">Antes: pedir reunião cedo</span>
+								<h3>Dossiê digital</h3>
+								<p>A história completa do lote, clara para quem consome e auditável para quem compra.</p>
+							</div>
+						</li>
+					</ol>
+				</div>
+
+				<!-- Passo 07 separado em verde profundo -->
+				<article class="tf-step-07" id="tf-step-07" aria-labelledby="tf-step07-h3">
+					<span class="tf-step-07-num" aria-hidden="true">07</span>
+					<div class="tf-step-07-copy">
+						<span class="tf-step-07-eyebrow">Evolução planejada · separado do que já existe hoje</span>
+						<h3 id="tf-step07-h3">Conformidade documental para exportação</h3>
+						<p>Organizar o pacote documental para mercados internacionais aparece como próximo passo, nunca como promessa já pronta.</p>
+					</div>
+					<span class="tf-step-07-badge">Capacidade futura</span>
+				</article>
+
+				<div class="tf-discipline-rail tf-rail-mkt" data-tf-discipline="marketing">
+					<span class="tf-disc-index">02 · Marketing</span>
+					<p>
+						Reordenamos a página pela confiança da cooperativa: provar o lote primeiro, isolar o passo 07 futuro e cortar promessas vazias.
+					</p>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- =========================================================================
+	     CAPÍTULO 3: PÁGINAS & PERGUNTAS · METAMORFOSE SEO (SÓ O SITE NO AR)
+	     ========================================================================= -->
+	<section
+		id="tf-paginas"
+		class="tf-chapter tf-chapter-seo"
+		data-tf-chapter="seo"
+		aria-labelledby="tf-faq-h2"
+	>
+		<div class="tf-sticky tf-seo-sticky">
+			<div class="tf-container tf-seo-layout">
+				<!-- Coluna esquerda: Perguntas nativas (<details>) que se desmancham na anatomia SEO -->
+				<div class="tf-faq-col">
+					<p class="tf-eyebrow">Perguntas frequentes · HTML nativo</p>
+					<h2 id="tf-faq-h2" class="tf-h2">Respostas diretas antes de conversar.</h2>
+
+					<div class="tf-seo-atoms" aria-hidden="true">
+						<span>&lt;html lang="pt-BR"&gt;</span>
+						<span>308 → www.tracefarm.com.br</span>
+						<span>FAQPage · JSON-LD</span>
+						<span>sitemap.xml</span>
+						<span>/llms.txt</span>
+					</div>
+
+					<div class="tf-faq-list" id="tf-faq-list">
+						<details class="tf-faq-item" data-faq-idx="0" open>
+							<summary>O que é a TraceFarm?</summary>
+							<div class="tf-faq-ans">
+								<p>Plataforma de rastreabilidade para cooperativas que reúne origem, documentos e qualidade de cada lote em um registro verificável, aplicada hoje à cadeia do mel no oeste do Paraná.</p>
+							</div>
+						</details>
+						<details class="tf-faq-item" data-faq-idx="1">
+							<summary>Em que estágio o projeto está hoje?</summary>
+							<div class="tf-faq-ans">
+								<p>Em piloto com cooperativa de apicultores no oeste do Paraná. O projeto venceu um hackathon regional de inovação em 2025 — reconhecimento público que não substitui validação em escala.</p>
+							</div>
+						</details>
+						<details class="tf-faq-item" data-faq-idx="2">
+							<summary>O lote TF-0426 é um produto à venda?</summary>
+							<div class="tf-faq-ans">
+								<p>Não. O passaporte TF-0426 é demonstração ilustrativa e não há venda direta de mel no site. Dados reais entram apenas após autorização.</p>
+							</div>
+						</details>
+						<details class="tf-faq-item" data-faq-idx="3">
+							<summary>A TraceFarm substitui auditorias ou certificadoras?</summary>
+							<div class="tf-faq-ans">
+								<p>Não. A plataforma organiza e conecta a base documental do lote para apoiar conferências, sem substituir organismos certificadores.</p>
+							</div>
+						</details>
+					</div>
+				</div>
+
+				<!-- Coluna direita: árvore das 4 páginas no ar + resultado de busca real -->
+				<div class="tf-seo-tree-col">
+					<!-- Conector vetorial que cresce das perguntas para as 4 páginas -->
+					<svg class="tf-seo-branches" viewBox="0 0 60 320" preserveAspectRatio="none" aria-hidden="true">
+						<path class="tf-branch-path" d="M0,160 C28,160 28,36 60,36" />
+						<path class="tf-branch-path" d="M0,160 C28,160 28,118 60,118" />
+						<path class="tf-branch-path" d="M0,160 C28,160 28,202 60,202" />
+						<path class="tf-branch-path" d="M0,160 C28,160 28,284 60,284" />
+					</svg>
+
+					<div class="tf-seo-right-stack">
+						<!-- 4 páginas temáticas reais no ar -->
+						<div class="tf-topic-pages" aria-label="Quatro páginas temáticas publicadas no site">
+							<p class="tf-sub-kicker">4 páginas publicadas por pergunta real</p>
+							<ul class="tf-topic-list">
+								<li data-topic="0">
+									<code>/rastreabilidade-mel</code>
+									<span>O que é rastreabilidade na cadeia do mel?</span>
+								</li>
+								<li data-topic="1">
+									<code>/passaporte-digital-qr-code</code>
+									<span>Como funciona o passaporte com QR code?</span>
+								</li>
+								<li data-topic="2">
+									<code>/rastreabilidade-para-cooperativas</code>
+									<span>Por que cooperativas precisam comprovar lote?</span>
+								</li>
+								<li data-topic="3">
+									<code>/hackathon-fruit-cultura-2025</code>
+									<span>O que o prêmio significa e o que não substitui.</span>
+								</li>
+							</ul>
+						</div>
+
+						<!-- Resultado de busca real que nasce da estrutura -->
+						<div class="tf-serp-card" id="tf-serp-card" aria-label="Como a página aparece na busca">
+							<div class="tf-serp-url-row">
+								<span class="tf-serp-badge">Resultado na busca</span>
+								<span class="tf-serp-url">https://www.tracefarm.com.br/</span>
+							</div>
+							<p class="tf-serp-title">TraceFarm — Rastreabilidade para Cooperativas</p>
+							<p class="tf-serp-desc">
+								Plataforma de rastreabilidade para cooperativas: origem, lotes e evidências em passaporte digital com QR code — hoje aplicada ao mel.
+							</p>
+							<div class="tf-serp-sitelinks">
+								<span>Rastreabilidade do mel</span>
+								<span>Passaporte QR code</span>
+								<span>Para cooperativas</span>
+								<span>Perguntas frequentes</span>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<div class="tf-container">
+				<div class="tf-discipline-rail tf-rail-seo" data-tf-discipline="seo">
+					<span class="tf-disc-index">03 · SEO</span>
+					<p>
+						Endereço único em www, quatro páginas para perguntas reais, dados estruturados e /llms.txt: o próprio conteúdo vira a resposta na busca.
+					</p>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- =========================================================================
+	     CAPÍTULO 4: PAINEL CLARO/ESCURO · CURVAS TOPOGRÁFICAS · METAMORFOSE DEV
+	     ========================================================================= -->
+	<section
+		id="tf-painel"
+		class="tf-chapter tf-chapter-panel"
+		data-tf-chapter="panel"
+		aria-labelledby="tf-painel-h2"
+	>
+		<div class="tf-sticky tf-panel-sticky">
+			<div class="tf-container">
+				<div class="tf-split-panel" id="tf-split-panel">
+					<!-- Metade escura (#243535 + curvas topográficas reais cta-underlay.svg) -->
+					<div class="tf-panel-dark">
+						<div class="tf-panel-dark-site">
+							<p class="tf-eyebrow-dark">02 / Mudança de mercado</p>
+							<div class="tf-signal-bar" aria-hidden="true"></div>
+							<h2 id="tf-painel-h2" class="tf-h2 tf-h2-dark">
+								A confiança passou a exigir evidência.
+								<span>E o mercado deixou de esperar.</span>
+							</h2>
+							<p class="tf-dark-copy">
+								Origem, lote, eventos e documentos precisam estar conectados antes que uma auditoria transforme informação solta em urgência.
+							</p>
+							<p class="tf-dark-disclaimer">
+								A TraceFarm organiza a base documental. Não substitui auditorias nem organismos certificadores.
+							</p>
+						</div>
+
+						<!-- Camada DEV sobre a metade escura: o que chega primeiro e quanto demora -->
+						<div class="tf-panel-dark-dev" aria-label="Desempenho e carregamento medidos">
+							<p class="tf-eyebrow-dark">04 / O que sustenta tudo · medido no ar</p>
+							<h3 class="tf-h2 tf-h2-dark">
+								Chega primeiro o que importa.
+								<span>Sem peso escondido.</span>
+							</h3>
+
+							<div class="tf-waterfall">
+								<div class="tf-wf-row">
+									<span class="tf-wf-label">HTML pré-renderizado</span>
+									<span class="tf-wf-bar"><i style="--w:16%"></i></span>
+									<strong>26 ms</strong>
+								</div>
+								<div class="tf-wf-row">
+									<span class="tf-wf-label">Primeira pintura (desktop)</span>
+									<span class="tf-wf-bar"><i style="--w:42%"></i></span>
+									<strong>356 ms</strong>
+								</div>
+								<div class="tf-wf-row">
+									<span class="tf-wf-label">Primeira pintura (celular)</span>
+									<span class="tf-wf-bar"><i style="--w:50%"></i></span>
+									<strong>412 ms</strong>
+								</div>
+								<div class="tf-wf-row">
+									<span class="tf-wf-label">Passaporte aqui (CSS 3D) vs 57 quadros</span>
+									<span class="tf-wf-bar"><i style="--w:8%; --c:#ffe100"></i></span>
+									<strong>~3 KB / 1,53 MB</strong>
+								</div>
+							</div>
+						</div>
+					</div>
+
+					<!-- Metade clara (#f4f4f4: 4 normas -> vira arquitetura & segurança no Dev) -->
+					<div class="tf-panel-light">
+						<div class="tf-panel-light-site">
+							<p class="tf-sub-kicker">Quatro sinais de que declarar origem não basta</p>
+							<ol class="tf-norms">
+								<li data-norm="0">
+									<span class="tf-norm-num">01</span>
+									<div>
+										<h3>Identificar</h3>
+										<p>Fornecedor e destinatário recuperáveis ao longo da cadeia alimentar. <em>CE 178/2002</em></p>
+									</div>
+								</li>
+								<li data-norm="1">
+									<span class="tf-norm-num">02</span>
+									<div>
+										<h3>Registrar</h3>
+										<p>Recebimento, envase e expedição como eventos críticos. <em>GS1 2.0</em></p>
+									</div>
+								</li>
+								<li data-norm="2">
+									<span class="tf-norm-num">03</span>
+									<div>
+										<h3>Reconstruir</h3>
+										<p>Determinar histórico e localização de cada lote. <em>ISO 22005</em></p>
+									</div>
+								</li>
+								<li data-norm="3">
+									<span class="tf-norm-num">04</span>
+									<div>
+										<h3>Comprovar</h3>
+										<p>Segregação e evidências auditáveis dentro do escopo. <em>GLOBALG.A.P. v6.1</em></p>
+									</div>
+								</li>
+							</ol>
+
+							<div class="tf-ficha-strip">
+								<span class="tf-ficha-badge">Ficha TF-0426 · Exemplo</span>
+								<span>Oeste do Paraná · Florada nativa · 6 eventos registrados</span>
+							</div>
+						</div>
+
+						<!-- Camada DEV sobre a metade clara: sem JS + proteção + 0 draws -->
+						<div class="tf-panel-light-dev" aria-label="Engenharia, acessibilidade e segurança">
+							<p class="tf-sub-kicker">Sem JavaScript · Segurança ativa · Zero desperdício</p>
+							<ul class="tf-dev-pillars">
+								<li>
+									<strong>Funciona sem JavaScript</strong>
+									<span>HTML na ordem, acordeão &lt;details&gt; nativo e leitura completa para leitores de tela.</span>
+								</li>
+								<li>
+									<strong>Cabeçalhos rígidos no ar</strong>
+									<span>CSP restrita, HSTS, bloqueio de embutimento e câmera/microfone/GPS negados por padrão.</span>
+								</li>
+								<li>
+									<strong>Privacidade antes da escolha</strong>
+									<span>Zero requisições de medição antes do aceite de cookies; revogação limpa tudo.</span>
+								</li>
+								<li>
+									<strong>Link direto sem peso 3D</strong>
+									<span>0 byte de Three.js ao abrir direto; parado, 0 desenhos e 0 quadros por segundo.</span>
+								</li>
+							</ul>
+						</div>
+					</div>
+				</div>
+
+				<div class="tf-discipline-rail tf-rail-dev" data-tf-discipline="dev">
+					<span class="tf-disc-index">04 · Dev</span>
+					<p>
+						Páginas estáticas rápidas, leitura inteira sem JavaScript, cabeçalhos rígidos de segurança e zero rastreamento antes da escolha do visitante.
+					</p>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- =========================================================================
+	     ATO 5: REMONTAGEM + PAISAGEM DO FIM + FECHAMENTO
+	     ========================================================================= -->
+	<footer id="tf-fechamento" class="tf-footer" data-tf-chapter="footer" aria-label="Fechamento da Obra TraceFarm">
+		<!-- Remontagem: as 4 disciplinas se encaixam num único fio contínuo -->
+		<div class="tf-reassembly">
+			<div class="tf-container tf-reassembly-inner">
+				<span class="tf-re-node">Design</span>
+				<span class="tf-re-wire" aria-hidden="true"></span>
+				<span class="tf-re-node">Marketing</span>
+				<span class="tf-re-wire" aria-hidden="true"></span>
+				<span class="tf-re-node">SEO</span>
+				<span class="tf-re-wire" aria-hidden="true"></span>
+				<span class="tf-re-node">Dev</span>
+				<span class="tf-re-wire tf-re-wire-gold" aria-hidden="true"></span>
+				<strong class="tf-re-sum">Uma entrega só.</strong>
+			</div>
+		</div>
+
+		<!-- Paisagem vetorial da TraceFarm subindo com a rolagem -->
+		<div class="tf-horizon-wrap" aria-hidden="true">
+			<div class="tf-horizon" id="tf-horizon"></div>
+		</div>
+
+		<div class="tf-footer-body">
+			<div class="tf-container tf-closing-inner">
+				<p class="tf-eyebrow-dark">Obra 01 · TraceFarm por WhiteRoom</p>
+				<h2 class="tf-closing-phrase">Do produtor local ao produto global.</h2>
+				<p class="tf-closing-lead">
+					Desenhamos o sistema visual, organizamos a mensagem, estruturamos o SEO no ar e programamos cada detalhe — tudo no mesmo produto.
+				</p>
+
+				<nav class="tf-closing-actions" aria-label="Próximos passos">
+					<a
+						class="tf-cta"
+						href="https://www.tracefarm.com.br"
+						target="_blank"
+						rel="noopener noreferrer"
+					>
+						<span>Visitar tracefarm.com.br</span>
+						<span class="tf-cta-arrow" aria-hidden="true">↗</span>
+					</a>
+					<a class="tf-btn-outline tf-btn-light" href="/contato/">
+						<span>Falar com a WhiteRoom</span>
+						<span aria-hidden="true">→</span>
+					</a>
+					<a class="tf-btn-outline" href={obra.proximaUrl} data-proxima-obra={obra.proximaId}>
+						<span>Próxima Obra: {obra.proximaNome}</span>
+						<span aria-hidden="true">→</span>
+					</a>
+					<a class="tf-btn-ghost" href="/" data-voltar-quarto="1" data-tf-voltar="1">
+						<span aria-hidden="true">←</span>
+						<span>Voltar ao Quarto</span>
+					</a>
+				</nav>
+
+				<div class="tf-colophon">
+					<span>WhiteRoom Software House · Obra TraceFarm</span>
+					<span>Lote fictício TF-0426 rotulado · Zero fotos, zero prints</span>
+				</div>
+			</div>
+		</div>
+	</footer>
+</main>

@@ -137,7 +137,60 @@ export const passagemNeutra: ProvedorPassagem = {
 	},
 };
 
-let provedorAtivo: ProvedorPassagem = passagemNeutra;
+const provedorComTraceFarm: ProvedorPassagem = {
+	iniciar(ctx: ContextoPassagem): ControlePassagem {
+		const ehTraceQuarto =
+			(ehRotaQuarto(ctx.origem) && ctx.obraDestino === 'tracefarm') ||
+			(ctx.obraOrigem === 'tracefarm' && ehRotaQuarto(ctx.destino));
+		if (!ehTraceQuarto || ctx.reduzido || ctx.transicaoSistema) {
+			return passagemNeutra.iniciar(ctx);
+		}
+		let cancelado = false;
+		let subControle: ControlePassagem | null = null;
+		let resolverTroca!: () => void;
+		let resolverFim!: () => void;
+		const promessaTroca = new Promise<void>((r) => (resolverTroca = r));
+		const promessaFim = new Promise<void>((r) => (resolverFim = r));
+
+		void import('../tracefarm-produto/passagem-tracefarm')
+			.then(({ iniciarPassagemTraceFarm }) => {
+				if (cancelado) {
+					resolverTroca();
+					resolverFim();
+					return;
+				}
+				const ctrl = iniciarPassagemTraceFarm(ctx);
+				subControle = ctrl;
+				void ctrl.promessaTroca.then(resolverTroca);
+				void ctrl.promessaFim.then(resolverFim);
+			})
+			.catch(() => {
+				if (cancelado) {
+					resolverTroca();
+					resolverFim();
+					return;
+				}
+				const fb = passagemNeutra.iniciar(ctx);
+				subControle = fb;
+				void fb.promessaTroca.then(resolverTroca);
+				void fb.promessaFim.then(resolverFim);
+			});
+
+		return {
+			promessaTroca,
+			promessaFim,
+			gerenciaPalco: true,
+			cancelar: () => {
+				cancelado = true;
+				subControle?.cancelar();
+				resolverTroca();
+				resolverFim();
+			},
+		};
+	},
+};
+
+let provedorAtivo: ProvedorPassagem = provedorComTraceFarm;
 export const obterProvedorPassagem = (): ProvedorPassagem => provedorAtivo;
 export const definirProvedorPassagem = (provedor: ProvedorPassagem): void => {
 	provedorAtivo = provedor;
