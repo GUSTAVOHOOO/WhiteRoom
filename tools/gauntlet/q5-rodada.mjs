@@ -353,7 +353,7 @@ function medirBytesDist() {
 	const preloadGz = preload ? gz9(fs.readFileSync(path.join(DIST_DIR, '_astro', preload))) : 0;
 
 	let totalHome3dGz = home.totalCriticoGz + preloadGz;
-	for (const prefix of ['animacao.', 'pecas.', 'modo-quarto.', 'vitrines.']) {
+	for (const prefix of ['animacao.', 'pecas.', 'modo-quarto.', 'vitrines.', 'navegacao.', 'navbar.', 'porta.']) {
 		const f = astroFiles.find((n) => n.startsWith(prefix));
 		if (f) totalHome3dGz += gz9(fs.readFileSync(path.join(DIST_DIR, '_astro', f)));
 	}

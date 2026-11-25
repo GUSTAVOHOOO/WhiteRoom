@@ -2503,7 +2503,8 @@ try {
 			bytesAtual.homeCriticoGz <= META_CRITICO_DIRETO_MAX_GZ &&
 			deltaCriticoGz <= LIMITE_BYTES_EXTRAS_GZ &&
 			deltaTotal3dGz <= LIMITE_BYTES_EXTRAS_GZ &&
-			economiaCriticoVsR1Gz >= META_ECONOMIA_CRITICO_GZ,
+			economiaCriticoVsR1Gz >= META_ECONOMIA_CRITICO_GZ &&
+			economiaCriticoTransitivoVsR1Gz >= META_ECONOMIA_CRITICO_GZ,
 		bytesBase,
 		bytesR1,
 		bytesAtual,
