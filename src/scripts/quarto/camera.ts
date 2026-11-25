@@ -253,7 +253,7 @@ export function avaliar(
 		(t - PARAMETROS_QUARTO.materiaisInicioS) /
 			(PARAMETROS_QUARTO.materiaisFimS - PARAMETROS_QUARTO.materiaisInicioS),
 	);
-	const mascaraDireitaRAtiva = t < PARAMETROS_QUARTO.desmascaraDireitaRS;
+	const mascaraDireitaRAtiva = posicao.x > 0.501;
 
 	const sol = avaliarDirecaoSol(t);
 

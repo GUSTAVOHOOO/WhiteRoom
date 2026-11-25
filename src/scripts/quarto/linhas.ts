@@ -6,12 +6,14 @@ import {
 	CORES,
 	ESPESSURA_CONTORNO_1024_PX,
 	LIMIAR_ARESTAS_GRAUS,
+	RAZAO_PROJECAO_Y_SOBRE_X,
 	REFERENCIA_PX,
 } from '../splash/cena/constantes';
 import type { MetadadosMalhaHlr } from '../splash/cena/linhas';
-import { faceNoOmbroDescartadoR, pontoEstaADireitaDoR } from '../splash/cena/linhas/mascaras';
+import { faceNoOmbroDescartadoR } from '../splash/cena/linhas/mascaras';
 import type { PecasCubo } from '../splash/cena/pecas';
 import { mapearPontoFundoDireita, mapearPontoFundoEsquerda } from './geometria';
+import { GLSL_MASCARA_DIREITA_R } from './materiais';
 import {
 	BORDA_INTERNA,
 	PARAMETROS_QUARTO,
@@ -213,21 +215,18 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 	segR: number[];
 	segFE: number[];
 	segFD: number[];
-	posMascaraFD: number[];
 	segPortaSplash: number[];
 } {
 	const segW: number[] = [];
 	const segR: number[] = [];
 	const segFE: number[] = [];
 	const segFD: number[] = [];
-	const posMascaraFD: number[] = [];
 	const segPortaSplash: number[] = [];
 
 	const vistosW = new Set<string>();
 	const vistosR = new Set<string>();
 	const vistosFE = new Set<string>();
 	const vistosFD = new Set<string>();
-	const vistosPos = new Set<string>();
 	const vistosPortaSplash = new Set<string>();
 
 	const emitir = (
@@ -308,49 +307,9 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 				if (perto(ax, -B) && perto(bx, -B) && !(perto(az, -B) && perto(bz, -B))) continue;
 				if (ax >= 0.494 && bx >= 0.494) continue;
 				if (ax > B + EPS && bx > B + EPS && my < 0.495) continue;
-
-				// Funde trechos contíguos da mesma classificação (sem fatiar arestas retas em 12 emendas)
-				const passos = 12;
-				let modoAtual: 'nenhum' | 'fd' | 'pos' = 'nenhum';
-				let inicioT = 0;
-
-				const descarregarTrecho = (fimT: number): void => {
-					if (modoAtual === 'nenhum' || fimT <= inicioT) return;
-					const p0x = ax + (bx - ax) * inicioT;
-					const p0y = ay + (by - ay) * inicioT;
-					const p0z = az + (bz - az) * inicioT;
-					const p1x = ax + (bx - ax) * fimT;
-					const p1y = ay + (by - ay) * fimT;
-					const p1z = az + (bz - az) * fimT;
-					if (modoAtual === 'fd') {
-						emitir(segFD, vistosFD, p0x, p0y, p0z, p1x, p1y, p1z);
-					} else {
-						emitir(posMascaraFD, vistosPos, p0x, p0y, p0z, p1x, p1y, p1z);
-					}
-				};
-
-				for (let s = 0; s < passos; s++) {
-					const t0 = s / passos;
-					const t1 = (s + 1) / passos;
-					const tm = (t0 + t1) * 0.5;
-					const pmx = ax + (bx - ax) * tm;
-					const pmy = ay + (by - ay) * tm;
-					const pmz = az + (bz - az) * tm;
-
-					const mascarado = pontoEstaADireitaDoR(pmx, pmy, pmz);
-					const proximoModo: 'nenhum' | 'fd' | 'pos' = !mascarado
-						? 'fd'
-						: pmx <= B + EPS && pmz >= -B - EPS && pmy < 0.495
-							? 'pos'
-							: 'nenhum';
-
-					if (proximoModo !== modoAtual) {
-						descarregarTrecho(t0);
-						modoAtual = proximoModo;
-						inicioT = t0;
-					}
-				}
-				descarregarTrecho(1);
+				// Emite todas as arestas inteiras de FD: o descarte dinâmico pela silhueta real do R
+				// no shader de `camFD` mantém 1:1 com `matFD` sem estouro em t = 0,84 s.
+				emitir(segFD, vistosFD, ax, ay, az, bx, by, bz);
 			}
 		}
 
@@ -379,17 +338,20 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 	processarMalha(pecas.quarto.getObjectByName('malha-fundo-esquerda') as THREE.Mesh | null, 'fe');
 	processarMalha(pecas.quarto.getObjectByName('malha-fundo-direita') as THREE.Mesh | null, 'fd');
 
-	// Bordas do aro superior contínuo acima do ombro curvo do R
+	// Bordas do aro superior contínuo acima do ombro curvo do R e quina interna direita de FD
 	emitir(segR, vistosR, 0.5, 0.5, 0.16, 0.5, 0.5, -0.5);
 	emitir(segR, vistosR, B, 0.5, 0.16, B, 0.5, -B);
-	emitir(posMascaraFD, vistosPos, B, -0.5, -B, B, 0.5, -B);
+	emitir(segFD, vistosFD, B, -0.5, -B, B, 0.5, -B);
 
-	return { segW, segR, segFE, segFD, posMascaraFD, segPortaSplash };
+	return { segW, segR, segFE, segFD, segPortaSplash };
 }
 
 interface UniformesLinhaAA {
 	uAaPadPx: { value: number };
 	uDpr: { value: number };
+	uMascaraDireitaR: { value: number };
+	uEscalaR: { value: number };
+	uRazaoProjYX: { value: number };
 }
 
 interface CamadaLine2 {
@@ -404,12 +366,16 @@ function criarCamadaLine2(
 	posicoes: number[],
 	cor: string,
 	renderOrder: number,
+	comMascaraDireitaR = false,
 ): CamadaLine2 {
 	const geom = new LineSegmentsGeometry();
 	geom.setPositions(posicoes.length >= 6 ? posicoes : [0, 0, 0, 0, 0, 0]);
 	const uniformesAA: UniformesLinhaAA = {
 		uAaPadPx: { value: 0 },
 		uDpr: { value: 1 },
+		uMascaraDireitaR: { value: comMascaraDireitaR ? 1 : 0 },
+		uEscalaR: { value: 1 },
+		uRazaoProjYX: { value: RAZAO_PROJECAO_Y_SOBRE_X },
 	};
 	const mat = new LineMaterial({
 		color: new THREE.Color(cor).getHex(),
@@ -429,22 +395,35 @@ function criarCamadaLine2(
 		stencilZPass: THREE.ReplaceStencilOp,
 	});
 	mat.resolution.set(1440, 900);
-	mat.customProgramCacheKey = () => 'wr-line2-aa-v1';
+	mat.customProgramCacheKey = () => (comMascaraDireitaR ? 'wr-line2-aa-fd-v1' : 'wr-line2-aa-v1');
 	mat.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, uniformesAA);
 		shader.vertexShader = shader.vertexShader
 			.replace(
 				'uniform float linewidth;',
-				'uniform float linewidth;\nuniform float uAaPadPx;',
+				comMascaraDireitaR
+					? 'uniform float linewidth;\nuniform float uAaPadPx;\nvarying vec3 vWrWorldPos;'
+					: 'uniform float linewidth;\nuniform float uAaPadPx;',
 			)
 			.replace(
 				'offset *= linewidth;',
 				'offset *= ( linewidth + 2.0 * uAaPadPx );',
 			);
+		if (comMascaraDireitaR) {
+			shader.vertexShader = shader.vertexShader.replace(
+				'gl_Position = clip;',
+				/* glsl */ `vec3 wrWStart = ( modelMatrix * vec4( instanceStart, 1.0 ) ).xyz;
+				vec3 wrWEnd = ( modelMatrix * vec4( instanceEnd, 1.0 ) ).xyz;
+				vWrWorldPos = ( position.y < 0.5 ) ? wrWStart : wrWEnd;
+				gl_Position = clip;`,
+			);
+		}
 		shader.fragmentShader = shader.fragmentShader
 			.replace(
 				'uniform float linewidth;',
-				'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uDpr;',
+				comMascaraDireitaR
+					? `uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uDpr;\nuniform float uMascaraDireitaR;\nuniform float uEscalaR;\nuniform float uRazaoProjYX;\nvarying vec3 vWrWorldPos;\n${GLSL_MASCARA_DIREITA_R}`
+					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uDpr;',
 			)
 			.replace(
 				/* glsl */ `				#ifdef USE_ALPHA_TO_COVERAGE
@@ -474,7 +453,7 @@ function criarCamadaLine2(
 					}
 
 				#endif`,
-				/* glsl */ `				if ( uAaPadPx > 0.001 ) {
+				/* glsl */ `				${comMascaraDireitaR ? 'if ( uMascaraDireitaR > 0.5 && wrEstaADireitaDoRNaTela( vWrWorldPos, cameraPosition, uEscalaR, uRazaoProjYX ) ) discard;\n\t\t\t\t' : ''}if ( uAaPadPx > 0.001 ) {
 					float wrHalfW = linewidth * 0.5;
 					float wrRaioQuad = wrHalfW + uAaPadPx;
 					float wrAx = abs( vUv.x ) * wrRaioQuad;
@@ -762,14 +741,12 @@ function calcularRodape(expansao: number): number[] {
 }
 
 export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
-	const { segW, segR, segFE, segFD, posMascaraFD, segPortaSplash } = extrairSegmentosPorPeca(pecas);
+	const { segW, segR, segFE, segFD, segPortaSplash } = extrairSegmentosPorPeca(pecas);
 	const origFE = new Float32Array(segFE);
 	const origFD = new Float32Array(segFD);
-	const origPosFD = new Float32Array(posMascaraFD);
 	const origPortaSplash = new Float32Array(segPortaSplash);
 	const bufFE = new Float32Array(origFE.length);
 	const bufFD = new Float32Array(origFD.length);
-	const bufPosFD = new Float32Array(origPosFD.length);
 	const bufPortaSplash = new Float32Array(origPortaSplash.length);
 
 	const grupo = new THREE.Group();
@@ -778,17 +755,11 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 	const camW = criarCamadaLine2('quarto-linhas-w', segW, CORES.contorno, 2);
 	const camR = criarCamadaLine2('quarto-linhas-r', segR, CORES.contorno, 2);
 	const camFE = criarCamadaLine2('quarto-linhas-fe', segFE, CORES.contorno, 2);
-	const camFD = criarCamadaLine2('quarto-linhas-fd', segFD, CORES.contorno, 2);
+	const camFD = criarCamadaLine2('quarto-linhas-fd', segFD, CORES.contorno, 2, true);
 	const camPortaSplash = criarCamadaLine2(
 		'quarto-linhas-porta-splash',
 		segPortaSplash,
 		CORES.contorno,
-		2,
-	);
-	const camPos = criarCamadaLine2(
-		'quarto-linhas-pos-mascara',
-		posMascaraFD,
-		PARAMETROS_QUARTO.corLinhaInterna,
 		2,
 	);
 	const camRodape = criarCamadaLine2(
@@ -817,7 +788,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 	const mitersTopo = criarCamadaMiters('quarto-miters-topo', quinasTopo, CORES.contorno, 2);
 
 	const todasPrincipais = [camW, camR, camFE, camFD];
-	const todasCamadas = [...todasPrincipais, camPortaSplash, camPos, camRodape];
+	const todasCamadas = [...todasPrincipais, camPortaSplash, camRodape];
 	for (const c of todasCamadas) grupo.add(c.obj);
 	grupo.add(mitersW.mesh);
 	grupo.add(mitersR.mesh);
@@ -884,19 +855,6 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			bufFD[i + 2] = nz;
 		}
 		camFD.geom.setPositions(bufFD);
-
-		for (let i = 0; i < origPosFD.length; i += 3) {
-			const [nx, ny, nz] = mapearPontoFundoDireita(
-				origPosFD[i],
-				origPosFD[i + 1],
-				origPosFD[i + 2],
-				expansao,
-			);
-			bufPosFD[i] = nx;
-			bufPosFD[i + 1] = ny;
-			bufPosFD[i + 2] = nz;
-		}
-		camPos.geom.setPositions(bufPosFD);
 
 		camRodape.geom.setPositions(calcularRodape(expansao));
 	};
@@ -976,14 +934,8 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			m.mesh.visible = mostrarMiter;
 		}
 
-		const opPos = mostrarPosMascara ? opacidadeContorno : 0;
-		camPos.mat.linewidth = espQuarto;
-		camPos.mat.color.copy(corQuarto);
-		camPos.mat.opacity = opPos;
-		camPos.mat.stencilWrite = true;
-		camPos.mat.stencilFunc = THREE.NotEqualStencilFunc;
-		camPos.uniformesAA.uAaPadPx.value = 0;
-		camPos.obj.visible = opPos > 0.004;
+		camFD.uniformesAA.uMascaraDireitaR.value = mostrarPosMascara ? 0 : 1;
+		camFD.uniformesAA.uEscalaR.value = 1 + expansaoQuarto;
 
 		camRodape.mat.linewidth = espQuarto;
 		camRodape.mat.color.copy(corQuarto);

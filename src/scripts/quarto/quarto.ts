@@ -336,6 +336,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		const invS2 = 1 / (sWR * sWR);
 		for (const u of uniformesParedes) {
 			u.uModoQuarto.value = estado.misturaMateriais;
+			u.uEscalaR.value = sWR;
 			u.uInvEscala2.value.set(1, 1, 1);
 		}
 		(matW.userData.uniformesQuarto as UniformesMaterialParedeQuarto).uInvEscala2.value.set(

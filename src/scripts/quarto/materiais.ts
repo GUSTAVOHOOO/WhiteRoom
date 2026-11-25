@@ -57,6 +57,7 @@ export interface UniformesMaterialParedeQuarto extends UniformesLuzQuarto {
 	uModoQuarto: { value: number };
 	uDiscardDireitaR: { value: number };
 	uDiscardOmbroR: { value: number };
+	uEscalaR: { value: number };
 	// Correção de normal sob escala não-uniforme: (1/sx^2, 1/sy^2, 1/sz^2)
 	uInvEscala2: { value: THREE.Vector3 };
 }
@@ -130,7 +131,7 @@ export function aplicarUniformesLuz(
 	}
 }
 
-const GLSL_MASCARA_DIREITA_R = /* glsl */ `
+export const GLSL_MASCARA_DIREITA_R = /* glsl */ `
 float wrBezierX(float t) {
 	float u = 1.0 - t;
 	return u*u*u*1000.0 + 3.0*u*u*t*1000.0 + 3.0*u*t*t*845.0 + t*t*t*735.0;
@@ -155,14 +156,7 @@ float wrBordaDireitaBojoR(float yAlvo) {
 	return wrBezierX(0.5 * (lo + hi));
 }
 
-bool wrEstaADireitaDoR(vec3 localPos, float razaoProjYX) {
-	float X = (localPos.x + 0.5) * 1000.0;
-	float Y = (localPos.y + 0.5) * 1000.0;
-	float Z = (localPos.z + 0.5) * 1000.0;
-
-	float xR = X - Z;
-	float yR = 1000.0 - (Y + razaoProjYX * (1000.0 - X));
-
+bool wrTestarSilhuetaR(float xR, float yR) {
 	if (yR <= 0.5) return false;
 	if (yR <= 336.0) {
 		if (xR <= 660.0) return false;
@@ -175,6 +169,33 @@ bool wrEstaADireitaDoR(vec3 localPos, float razaoProjYX) {
 	}
 	float xPerna = 735.0 + ((yR - 635.0) / 365.0) * 265.0;
 	return xR > xPerna;
+}
+
+bool wrEstaADireitaDoR(vec3 localPos, float razaoProjYX) {
+	float X = (localPos.x + 0.5) * 1000.0;
+	float Y = (localPos.y + 0.5) * 1000.0;
+	float Z = (localPos.z + 0.5) * 1000.0;
+	float xR = X - Z;
+	float yR = 1000.0 - (Y + razaoProjYX * (1000.0 - X));
+	return wrTestarSilhuetaR(xR, yR);
+}
+
+// Interseção dinâmica do raio da câmera com o plano X = +0,5 (face externa do R):
+// coincide exatamente com a projeção ortográfica em t = 0 e mascara apenas o que
+// de fato se projeta fora à direita do R na tela, revelando a parede interna atrás do R
+// de forma 100% contínua (zero buraco no quarto e zero estouro em t = 0,84 s).
+bool wrEstaADireitaDoRNaTela(vec3 worldPos, vec3 camPos, float escalaR, float razaoProjYX) {
+	if ( isOrthographic ) {
+		return wrEstaADireitaDoR( worldPos, razaoProjYX );
+	}
+	if ( camPos.x <= 0.501 || worldPos.x >= 0.499 ) return false;
+	vec3 ray = camPos - worldPos;
+	if ( ray.x <= 1.0e-5 ) return false;
+	float frac = ( 0.5 - worldPos.x ) / ray.x;
+	vec3 pR = worldPos + ray * frac;
+	float xR = ( ( 0.5 - pR.z ) / max( escalaR, 1.0 ) ) * 1000.0;
+	float yR = ( 0.5 - pR.y ) * 1000.0;
+	return wrTestarSilhuetaR( xR, yR );
 }
 `;
 
@@ -623,6 +644,7 @@ export function criarMaterialParedeQuarto(
 		uModoQuarto: { value: 0.0 },
 		uDiscardDireitaR: { value: opcoes.mascaraDireitaR ? 1.0 : 0.0 },
 		uDiscardOmbroR: { value: opcoes.mascaraOmbroR ? 1.0 : 0.0 },
+		uEscalaR: { value: 1.0 },
 		uInvEscala2: { value: new THREE.Vector3(1, 1, 1) },
 	};
 
@@ -683,6 +705,7 @@ export function criarMaterialParedeQuarto(
 				uniform float uModoQuarto;
 				uniform float uDiscardDireitaR;
 				uniform float uDiscardOmbroR;
+				uniform float uEscalaR;
 				varying vec3 vWrLocalPos;
 				varying vec3 vWrLocalNormal;
 				varying vec3 vWrWorldPos;
@@ -697,7 +720,7 @@ export function criarMaterialParedeQuarto(
 			.replace(
 				'#include <opaque_fragment>',
 				/* glsl */ `
-				if ( uDiscardDireitaR > 0.5 && wrEstaADireitaDoR( vWrLocalPos, uRazaoProjYX ) ) {
+				if ( uDiscardDireitaR > 0.5 && wrEstaADireitaDoRNaTela( vWrWorldPos, cameraPosition, uEscalaR, uRazaoProjYX ) ) {
 					discard;
 				}
 
