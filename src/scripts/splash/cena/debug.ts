@@ -105,7 +105,7 @@ function iniciarModoHlr(overlayEl: HTMLElement, cena: CenaCubo): void {
 	painel.style.position = 'fixed';
 	painel.style.top = '16px';
 	painel.style.right = '16px';
-	painel.style.zIndex = '50';
+	painel.style.zIndex = '9997';
 	painel.style.width = '276px';
 	painel.style.padding = '12px 14px';
 	painel.style.borderRadius = '10px';
@@ -288,6 +288,7 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 
 	logoEl.style.display = 'none';
 	fundoEl.style.opacity = '1';
+	canvasEl.style.visibility = 'visible';
 	canvasEl.style.opacity = '1';
 	canvasEl.style.display = 'block';
 	linhasEl.classList.remove('hidden');
@@ -308,7 +309,7 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 			window.innerWidth === REFERENCIA_PX && window.innerHeight === REFERENCIA_PX;
 
 		if (ehReferencia1024) {
-			overlayEl.style.position = 'fixed';
+			overlayEl.style.position = 'absolute';
 			overlayEl.style.top = '0';
 			overlayEl.style.left = '0';
 			overlayEl.style.right = 'auto';
@@ -316,8 +317,14 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 			overlayEl.style.width = `${REFERENCIA_PX}px`;
 			overlayEl.style.height = `${REFERENCIA_PX}px`;
 			overlayEl.style.display = 'block';
+			fundoEl.style.width = `${REFERENCIA_PX}px`;
+			fundoEl.style.height = `${REFERENCIA_PX}px`;
+			canvasEl.style.right = 'auto';
+			canvasEl.style.bottom = 'auto';
 			canvasEl.style.width = `${REFERENCIA_PX}px`;
 			canvasEl.style.height = `${REFERENCIA_PX}px`;
+			linhasEl.style.right = 'auto';
+			linhasEl.style.bottom = 'auto';
 			linhasEl.style.width = `${REFERENCIA_PX}px`;
 			linhasEl.style.height = `${REFERENCIA_PX}px`;
 		}
@@ -359,7 +366,7 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 	painel.style.position = 'fixed';
 	painel.style.right = '16px';
 	painel.style.bottom = '16px';
-	painel.style.zIndex = '50';
+	painel.style.zIndex = '9997';
 	painel.style.width = '286px';
 	painel.style.padding = '12px 14px';
 	painel.style.borderRadius = '10px';
@@ -521,7 +528,7 @@ function iniciarModoExportSvg(elementos: ElementosDebugSplash): void {
 	logoEl.style.display = 'none';
 	if (svgFinalEl) svgFinalEl.style.display = 'none';
 	fundoEl.style.display = 'none';
-	overlayEl.style.position = 'fixed';
+	overlayEl.style.position = 'absolute';
 	overlayEl.style.top = '0';
 	overlayEl.style.left = '0';
 	overlayEl.style.right = 'auto';
@@ -530,12 +537,17 @@ function iniciarModoExportSvg(elementos: ElementosDebugSplash): void {
 	overlayEl.style.height = `${REFERENCIA_PX}px`;
 	overlayEl.style.display = 'block';
 
+	canvasEl.style.visibility = 'visible';
 	canvasEl.style.opacity = '1';
 	canvasEl.style.display = 'block';
+	canvasEl.style.right = 'auto';
+	canvasEl.style.bottom = 'auto';
 	canvasEl.style.width = `${REFERENCIA_PX}px`;
 	canvasEl.style.height = `${REFERENCIA_PX}px`;
 	linhasEl.classList.remove('hidden');
 	linhasEl.style.display = 'block';
+	linhasEl.style.right = 'auto';
+	linhasEl.style.bottom = 'auto';
 	linhasEl.style.width = `${REFERENCIA_PX}px`;
 	linhasEl.style.height = `${REFERENCIA_PX}px`;
 
@@ -653,6 +665,7 @@ export function iniciarModoDebug(
 	logoEl.style.display = 'none';
 	if (svgFinalEl) svgFinalEl.style.display = 'none';
 	fundoEl.style.opacity = '1';
+	canvasEl.style.visibility = 'visible';
 	canvasEl.style.opacity = '1';
 	canvasEl.style.display = 'block';
 	linhasEl.style.display = 'block';
@@ -665,7 +678,7 @@ export function iniciarModoDebug(
 	}
 
 	if (modoDebug === 'captura') {
-		overlayEl.style.position = 'fixed';
+		overlayEl.style.position = 'absolute';
 		overlayEl.style.top = '0';
 		overlayEl.style.left = '0';
 		overlayEl.style.right = 'auto';
@@ -674,11 +687,18 @@ export function iniciarModoDebug(
 		overlayEl.style.height = `${REFERENCIA_PX}px`;
 		overlayEl.style.display = 'block';
 
+		fundoEl.style.width = `${REFERENCIA_PX}px`;
+		fundoEl.style.height = `${REFERENCIA_PX}px`;
+		canvasEl.style.right = 'auto';
+		canvasEl.style.bottom = 'auto';
 		canvasEl.style.width = `${REFERENCIA_PX}px`;
 		canvasEl.style.height = `${REFERENCIA_PX}px`;
+		linhasEl.style.right = 'auto';
+		linhasEl.style.bottom = 'auto';
 		linhasEl.style.width = `${REFERENCIA_PX}px`;
 		linhasEl.style.height = `${REFERENCIA_PX}px`;
 
+		cena.palco.fixarDimensoes(REFERENCIA_PX, REFERENCIA_PX, 1);
 		cena.redimensionar(REFERENCIA_PX, REFERENCIA_PX, 1);
 
 		window.requestAnimationFrame(() => {
@@ -702,7 +722,7 @@ export function iniciarModoDebug(
 	imgRef.style.left = '50%';
 	imgRef.style.transform = 'translate(-50%, -50%)';
 	imgRef.style.pointerEvents = 'none';
-	imgRef.style.zIndex = '40';
+	imgRef.style.zIndex = '9996';
 	imgRef.style.opacity = '0';
 	overlayEl.appendChild(imgRef);
 
@@ -711,7 +731,7 @@ export function iniciarModoDebug(
 	painel.style.position = 'fixed';
 	painel.style.top = '16px';
 	painel.style.right = '16px';
-	painel.style.zIndex = '50';
+	painel.style.zIndex = '9997';
 	painel.style.width = '248px';
 	painel.style.padding = '12px 14px';
 	painel.style.borderRadius = '10px';

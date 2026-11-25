@@ -12,12 +12,12 @@ const ASTERISCO_BARRA_D = gerarPathAsterisco2D(6.5);
 	data-splash-overlay
 	data-splash-ref-jpg={refJpg.src}
 	aria-hidden="true"
-	class="fixed inset-0 z-9999 overflow-hidden overscroll-none touch-none select-none"
+	class="absolute top-0 left-0 h-dvh w-full overflow-hidden overscroll-none touch-none select-none"
 >
-	<div data-splash-fundo class="absolute inset-0 bg-papel"></div>
+	<div data-splash-fundo class="fixed inset-0 z-[9990] bg-papel"></div>
 	<div
 		data-splash-logo
-		class="pointer-events-none relative z-10 block aspect-square w-full max-w-[100dvh] [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+		class="pointer-events-none relative z-[9991] block aspect-square w-full max-w-[100dvh] [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
 	>
 		<Fragment set:html={LOGO_SVG} />
 	</div>
@@ -32,7 +32,7 @@ const ASTERISCO_BARRA_D = gerarPathAsterisco2D(6.5);
 		aria-valuemin="0"
 		aria-valuemax="100"
 		aria-valuenow="0"
-		class="pointer-events-none absolute inset-0 z-25 flex flex-col items-center justify-center"
+		class="pointer-events-none fixed inset-0 z-[9993] flex flex-col items-center justify-center"
 	>
 		<div class="relative h-[18px] w-[min(240px,50vw)]">
 			<div
@@ -85,17 +85,13 @@ const ASTERISCO_BARRA_D = gerarPathAsterisco2D(6.5);
 			<span data-barra-porcentagem class="tabular-nums">0%</span>
 		</div>
 	</div>
-	<canvas
-		data-splash-canvas
-		class="pointer-events-none absolute inset-0 z-20 block h-full w-full opacity-0"
-	></canvas>
 	<svg
 		data-splash-linhas
-		class="pointer-events-none absolute inset-0 z-30 hidden h-full w-full"
+		class="pointer-events-none fixed inset-0 z-[9994] hidden h-full w-full"
 	></svg>
 	<div
 		data-splash-svg-final
-		class="pointer-events-none absolute top-0 left-0 z-35 hidden [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+		class="pointer-events-none fixed top-0 left-0 z-[9995] hidden [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
 	>
 		<Fragment set:html={LOGO_SVG} />
 	</div>
