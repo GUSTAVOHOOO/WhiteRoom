@@ -29,7 +29,8 @@ Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id ru
 | A1, A2, **Q1** | Mergeadas (Q1 em `546cce6`) |
 | P1, P2, A3 | Aprovadas, não mergear. A3 rodada 3b em `972fc67`, revisada por mim; o dono aprovou a composição antes dela |
 | **Q3, Vitrines no Quarto** | Rodada 2 (`551cbad`) **revisada pelo quinto orquestrador**; o dono escolheu **A, sobem** e apontou erros na passagem da splash para a sala. Analista Hydrogen rodando (`ctx_71505110f4d5`, só laudo, em `docs/gauntlet/q3/analise-quadros/`); o servidor 4414 é meu e fica no ar |
-| **Q2, a chegada** | Rodando (`ctx_8c4168cb74d3`, porta 4413), nos gates finais às 22:36 |
+| **Q2, a chegada** | Pronta (`c6857de`, 11/11) e revisada: na troca e na descida não há mais quadro acima de 25 ms; a parada ficou toda antes da montagem. O dono ainda vai ver em `127.0.0.1:4413` (meu). Questão dele: header com faixa branca ou transparente |
+| **Q2+Q3, a home com Vitrines** | Integração em `galeria-q23-home` (`ctx_5f1a946d26dd`, 4419, `docs/gauntlet/q23/briefing.md`): só a entrada A, contato, passaporte calmo, pré-aquecimento. A rodada seguinte recebe o laudo do analista |
 | **A4 pedra**, rodada 3 | Rodada 2 (`6c2a78b`) revisada: boa em três quartos, ruim de perfil e nas pequenas, gate afrouxado. Rodada 3 com construtor novo (`ctx_d62a634a57b5`, 4416, `briefing-r3.md`) |
 | **A4 ipê**, rodada 3 | Rodada 2 (`8e7157f`) revisada: copas ótimas na vista do estudo (32°), mas a Vitrine vê a 12° e lá elas se separam; tronco fraco, barriga quase preta, sombra do passaporte na crista. Rodada 3 com construtor novo (`ctx_bafd28a7c46b`, 4411, `briefing-r3.md`) |
 | **A4 passaporte** | Rodada 2 pronta e aceita pelo quinto orquestrador (1d59e09): assinatura e selo fiéis à capa. Dono escolheu **canto reto**: rodada 3 (`briefing-r3.md`, 4418) |
