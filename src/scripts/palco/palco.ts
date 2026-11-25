@@ -301,7 +301,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		if (quadroParadoPendente) {
 			quadroParadoPendente = quadroPendente = false;
 			if (qualidadeAdaptativaAtiva && !dimensoesFixas) {
-				trocarDprCena(resolverDpr(larguraAtual, alturaAtual));
+				trocarDprCena(resolverDpr());
 				notificarQualidade();
 			}
 			executarQuadro(tempoMs, true);
@@ -337,7 +337,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			cancelarPulso();
 			qualDefinirMov(true, Boolean(opcoes?.travarDegrau), retomouJitter);
 			if (cenaAtiva && !pausado && !contextoPerdido) {
-				const mudouDpr = trocarDprCena(resolverDpr(larguraAtual, alturaAtual));
+				const mudouDpr = trocarDprCena(resolverDpr());
 				const qual = obterQualidade();
 				if (qual.sombraLeve) cenaAtiva.aoMudarQualidade?.(qual);
 				if ((mudouDpr || qual.sombraLeve) && !opcoes?.semDesenhoInicial) {
@@ -352,7 +352,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		qualDefinirMov(false);
 		if (opcoes?.aoAssentarParado) callbacksParado.push(opcoes.aoAssentarParado);
 		if (
-			(!dprDiferente(resolverDpr(larguraAtual, alturaAtual), dprAtual) && !estavaSombraLeve) ||
+			(!dprDiferente(resolverDpr(), dprAtual) && !estavaSombraLeve) ||
 			!cenaAtiva ||
 			pausado ||
 			contextoPerdido ||
@@ -362,13 +362,15 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			return;
 		}
 
-		if (timerAssentarParado !== null) clearTimeout(timerAssentarParado);
+		cancelarAssentarParado();
+		if (opcoes?.imediato) {
+			quadroParadoPendente = true;
+			agendarRaf();
+			return;
+		}
 		timerAssentarParado = setTimeout(() => {
 			timerAssentarParado = null;
-			if (!cenaAtiva || !podeDesenhar() || dimensoesFixas) {
-				descarregarCallbacksParado();
-				return;
-			}
+			if (!cenaAtiva || !podeDesenhar() || dimensoesFixas) return descarregarCallbacksParado();
 			quadroParadoPendente = true;
 			agendarRaf();
 		}, 50);

@@ -62,43 +62,14 @@ export interface ControladorLuzQuarto {
 
 const TAMANHO_MAPA_MOMENTOS = 512;
 
-const VERTEX_QUAD = /* glsl */ `
-varying vec2 vUv;
-void main() {
-	vUv = position.xy * 0.5 + 0.5;
-	gl_Position = vec4( position.xy, 0.0, 1.0 );
-}
-`;
+const VERTEX_QUAD = 'varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
 
-// Passe único 4096 → 512: 9 amostras gaussianas 3×3 sobre o depth map 4096 geram
+// Passe único 4096 → 512: 9 amostras gaussianas 3×3 sobre o depth map geram
 // os 4 momentos centrados z' = 2*d - 1 ∈ [-1, 1] e a cadeia de mipmaps em hardware.
-const FRAG_EXTRAIR_MOMENTOS = /* glsl */ `
-precision highp float;
-uniform sampler2D tProfundidade;
-uniform vec2 uPassoSombra;
-varying vec2 vUv;
-
-vec4 momentosDe(vec2 uv) {
-	float d = texture2D( tProfundidade, clamp( uv, vec2( 0.0002 ), vec2( 0.9998 ) ) ).r;
-	float z = 2.0 * d - 1.0;
-	float z2 = z * z;
-	return vec4( z, z2, z2 * z, z2 * z2 );
-}
-
-void main() {
-	vec2 o = uPassoSombra;
-	vec4 soma = momentosDe( vUv ) * 0.25;
-	soma += ( momentosDe( vUv + vec2(  o.x, 0.0 ) )
-			+ momentosDe( vUv + vec2( -o.x, 0.0 ) )
-			+ momentosDe( vUv + vec2( 0.0,  o.y ) )
-			+ momentosDe( vUv + vec2( 0.0, -o.y ) ) ) * 0.125;
-	soma += ( momentosDe( vUv + vec2(  o.x,  o.y ) )
-			+ momentosDe( vUv + vec2( -o.x,  o.y ) )
-			+ momentosDe( vUv + vec2(  o.x, -o.y ) )
-			+ momentosDe( vUv + vec2( -o.x, -o.y ) ) ) * 0.0625;
-	gl_FragColor = soma;
-}
-`;
+const FRAG_EXTRAIR_MOMENTOS =
+	'precision highp float;uniform sampler2D tProfundidade;uniform vec2 uPassoSombra;varying vec2 vUv;' +
+	'vec4 m(vec2 u){float d=texture2D(tProfundidade,clamp(u,vec2(2e-4),vec2(.9998))).r,z=2.*d-1.,z2=z*z;return vec4(z,z2,z2*z,z2*z2);}' +
+	'void main(){vec2 o=uPassoSombra;gl_FragColor=m(vUv)*.25+(m(vUv+vec2(o.x,0.))+m(vUv-vec2(o.x,0.))+m(vUv+vec2(0.,o.y))+m(vUv-vec2(0.,o.y)))*.125+(m(vUv+o)+m(vUv+vec2(-o.x,o.y))+m(vUv+vec2(o.x,-o.y))+m(vUv-o))*.0625;}';
 
 interface MapaMomentosSombra {
 	readonly suportado: boolean;
@@ -312,14 +283,9 @@ export function criarControladorLuzQuarto(
 		}
 		if (novoDesativar !== desativarMomentos) {
 			desativarMomentos = novoDesativar;
-			if (desativarMomentos) {
-				mapaMomentos?.limpar(true);
-				momentosPendentes = false;
-			} else {
-				if (mapaMomentos) mapaMomentos.tam(tamanhoMapaSombra);
-				else mapaMomentos = criarMapaMomentosSombra(tamanhoMapaSombra);
-				momentosPendentes = true;
-			}
+			if (desativarMomentos) mapaMomentos?.limpar(true);
+			else if (mapaMomentos) mapaMomentos.tam(tamanhoMapaSombra);
+			else mapaMomentos = criarMapaMomentosSombra(tamanhoMapaSombra);
 		}
 		marcarSombraSuja();
 		return true;

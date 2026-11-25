@@ -187,9 +187,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 				rQuina: pecas.r.getObjectByName('malha-r-quina')?.visible,
 			};
 		}
-		pecas.quarto.removeFromParent();
-		pecas.w.removeFromParent();
-		pecas.r.removeFromParent();
+		for (const o of [pecas.quarto, pecas.w, pecas.r]) o.removeFromParent();
 	} else {
 		const construcao = criarPecasCubo(luz.direcaoNormalizada);
 		pecas = construcao.pecas;
@@ -197,9 +195,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		materiaisSplashDescartar = construcao.descartaveis.materiais;
 	}
 
-	scene.add(pecas.quarto);
-	scene.add(pecas.w);
-	scene.add(pecas.r);
+	const objsPecas = [pecas.quarto, pecas.w, pecas.r] as const;
+	scene.add(...objsPecas);
 
 	// Materiais do Quarto (substituem os da splash sobre a mesma geometria das peças)
 	const matW = criarMaterialParedeQuarto({
@@ -250,10 +247,9 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	};
 	const aplicarMateriaisQuarto = (salvarOriginal = false): void => {
 		aplicarMat(pecas.w, 'malha-w', matW, salvarOriginal);
-		aplicarMat(pecas.r, 'malha-r-corpo', matR, salvarOriginal);
-		aplicarMat(pecas.r, 'malha-r-solido', matR, salvarOriginal);
-		aplicarMat(pecas.r, 'malha-r-quina', matR, salvarOriginal);
-		aplicarMat(pecas.r, 'malha-r-topo-continuo', matR, salvarOriginal);
+		for (const n of ['malha-r-corpo', 'malha-r-solido', 'malha-r-quina', 'malha-r-topo-continuo']) {
+			aplicarMat(pecas.r, n, matR, salvarOriginal);
+		}
 		aplicarMat(pecas.quarto, 'malha-fundo-esquerda', matFE, salvarOriginal);
 		aplicarMat(pecas.quarto, 'malha-fundo-direita', matFD, salvarOriginal);
 	};
@@ -300,15 +296,20 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	let linhasHlr: LinhasHLR | null = opcoes?.linhasHlrReaproveitadas?.linhas ?? null;
 	let hlrSujo = !opcoes?.linhasHlrReaproveitadas;
 
+	const ajustarHlr = (w: number, h: number): void => {
+		if (!cameraOrthoHlr || !linhasHlr) return;
+		const escala = calcularEscalaEnquadramento(w, h);
+		atualizarEnquadramentoCamera(cameraOrthoHlr, w, h, escala);
+		linhasHlr.definirDimensoes(w, h);
+		linhasHlr.definirEstadoAnimacao({ escalaCubo: escala });
+	};
+
 	const garantirHlr = (): LinhasHLR | null => {
 		if (!svgLinhasHlr) return null;
 		if (!linhasHlr) {
 			cameraOrthoHlr = criarCameraCubo();
 			linhasHlr = criarLinhasHLR(pecas, cameraOrthoHlr, svgLinhasHlr);
-			const escala = calcularEscalaEnquadramento(larguraAtual, alturaAtual);
-			atualizarEnquadramentoCamera(cameraOrthoHlr, larguraAtual, alturaAtual, escala);
-			linhasHlr.definirDimensoes(larguraAtual, alturaAtual);
-			linhasHlr.definirEstadoAnimacao({ escalaCubo: escala });
+			ajustarHlr(larguraAtual, alturaAtual);
 			hlrSujo = true;
 		}
 		return linhasHlr;
@@ -397,21 +398,11 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			u.uEscalaR.value = sWR;
 			u.uInvEscala2.value.set(1, 1, 1);
 		}
-		(matW.userData.uniformesQuarto as UniformesMaterialParedeQuarto).uInvEscala2.value.set(
-			invS2,
-			1,
-			1,
-		);
-		(matR.userData.uniformesQuarto as UniformesMaterialParedeQuarto).uInvEscala2.value.set(
-			1,
-			1,
-			invS2,
-		);
-
-		const uFD = matFD.userData.uniformesQuarto as UniformesMaterialParedeQuarto;
-		uFD.uDiscardDireitaR.value = estado.mascaraDireitaRAtiva ? 1.0 : 0.0;
-		const uR = matR.userData.uniformesQuarto as UniformesMaterialParedeQuarto;
-		uR.uDiscardOmbroR.value = estado.mascaraDireitaRAtiva ? 1.0 : 0.0;
+		uniformesParedes[0].uInvEscala2.value.set(invS2, 1, 1);
+		uniformesParedes[1].uInvEscala2.value.set(1, 1, invS2);
+		const mDir = estado.mascaraDireitaRAtiva ? 1.0 : 0.0;
+		uniformesParedes[3].uDiscardDireitaR.value = mDir;
+		uniformesParedes[1].uDiscardOmbroR.value = mDir;
 
 		uniformesPiso.uOpacidade.value = estado.opacidadePiso;
 		uniformesPiso.uTomSalaPiso.value = estado.tomSalaPiso;
@@ -464,12 +455,9 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			expansaoQuarto: ultimoEstado.expansaoQuarto,
 			progressoSol: ultimoEstado.progressoSol,
 		});
-		for (const u of uniformesBaseLuz) {
-			u.uMapaMomentos.value = sombra.mapaMomentos;
-			u.uUsarMomentos.value = sombra.usarMomentos ? 1.0 : 0.0;
-		}
-		if (vitrines) {
-			for (const u of vitrines.uniformesLuz) {
+		const listas = vitrines ? [uniformesBaseLuz, vitrines.uniformesLuz] : [uniformesBaseLuz];
+		for (const lista of listas) {
+			for (const u of lista) {
 				u.uMapaMomentos.value = sombra.mapaMomentos;
 				u.uUsarMomentos.value = sombra.usarMomentos ? 1.0 : 0.0;
 			}
@@ -509,10 +497,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			}
 
 			if (mudouCss && cameraOrthoHlr && linhasHlr) {
-				const escala = calcularEscalaEnquadramento(larguraAtual, alturaAtual);
-				atualizarEnquadramentoCamera(cameraOrthoHlr, larguraAtual, alturaAtual, escala);
-				linhasHlr.definirDimensoes(larguraAtual, alturaAtual);
-				linhasHlr.definirEstadoAnimacao({ escalaCubo: escala });
+				ajustarHlr(larguraAtual, alturaAtual);
 				hlrSujo = true;
 			}
 
@@ -540,9 +525,13 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		},
 	};
 
+	const lerDimCss = (): readonly [number, number] => [
+		Math.max(1, Math.round(palco.canvas.clientWidth || innerWidth || larguraAtual)),
+		Math.max(1, Math.round(palco.canvas.clientHeight || innerHeight || alturaAtual)),
+	];
+
 	const aplicarEntrada = (tSeg: number, renderizar = true): EstadoCameraQuarto => {
-		const cw = Math.max(1, Math.round(palco.canvas.clientWidth || window.innerWidth || larguraAtual));
-		const ch = Math.max(1, Math.round(palco.canvas.clientHeight || window.innerHeight || alturaAtual));
+		const [cw, ch] = lerDimCss();
 		if (ativada && (cw !== larguraAtual || ch !== alturaAtual)) {
 			palco.redimensionarAgora();
 		}
@@ -592,12 +581,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		geometriasPecas = pecasTransferidas.geometrias;
 		materiaisSplashDescartar = pecasTransferidas.materiaisSplash;
 
-		pecas.quarto.removeFromParent();
-		pecas.w.removeFromParent();
-		pecas.r.removeFromParent();
-		scene.add(pecas.quarto);
-		scene.add(pecas.w);
-		scene.add(pecas.r);
+		for (const o of objsPecas) o.removeFromParent();
+		scene.add(...objsPecas);
 
 		aplicarMateriaisQuarto(false);
 		matsSplashPendentes = materiaisSplashDescartar;
@@ -619,17 +604,11 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 
 		tempoAtual = opcoesAtivar?.iniciarNaPoseFinal === false ? 0 : duracaoEntradaS;
 		vincularNoPalco(opcoesAtivar?.iniciarEmMovimento);
-		const cw = Math.max(1, Math.round(palco.canvas.clientWidth || window.innerWidth || larguraAtual));
-		const ch = Math.max(1, Math.round(palco.canvas.clientHeight || window.innerHeight || alturaAtual));
+		const [cw, ch] = lerDimCss();
 		const novoDpr = palco.resolverDpr(cw, ch);
 		if (cw !== larguraAtual || ch !== alturaAtual) {
 			hlrSujo = true;
-			if (cameraOrthoHlr && linhasHlr) {
-				const escala = calcularEscalaEnquadramento(cw, ch);
-				atualizarEnquadramentoCamera(cameraOrthoHlr, cw, ch, escala);
-				linhasHlr.definirDimensoes(cw, ch);
-				linhasHlr.definirEstadoAnimacao({ escalaCubo: escala });
-			}
+			ajustarHlr(cw, ch);
 		}
 		larguraAtual = cw;
 		alturaAtual = ch;
@@ -691,9 +670,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		geomQuarto.destruir();
 		luz.destruir();
 
-		if (pecas.quarto.parent === scene) scene.remove(pecas.quarto);
-		if (pecas.w.parent === scene) scene.remove(pecas.w);
-		if (pecas.r.parent === scene) scene.remove(pecas.r);
+		for (const o of objsPecas) if (o.parent === scene) scene.remove(o);
 		scene.remove(linhas3d.grupo);
 		if (vitrines) scene.remove(vitrines.grupo);
 		scene.remove(luz.direcional);
@@ -706,34 +683,31 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		matPiso.dispose();
 	};
 
+	const aquecerVitrines = (opacidadeHlr?: number): void => {
+		if (!vitrines) return;
+		sincronizarCena(avaliar(duracaoEntradaS, larguraAtual, alturaAtual, dprAtual), duracaoEntradaS, opacidadeHlr);
+		vitrines.aquecerShaders(renderer, scene, camera, () => {
+			luz.marcarSombraSuja();
+			desenharCenaAtual();
+		});
+	};
+
 	if (modoPreaquecer) {
 		// Pré-aquece shaders (Quarto, Vitrines, matPiso transparente), texturas das plaquetas,
 		// shadow map 4096 e pirâmide de momentos durante o carregamento (canvas oculto)
 		if (!palco.estaContextoPerdido()) {
 			const autoUpdAntes = renderer.shadowMap.autoUpdate;
-			if (vitrines) {
-				const stFim = avaliar(duracaoEntradaS, larguraAtual, alturaAtual, dprAtual);
-				sincronizarCena(stFim, duracaoEntradaS, 0);
-				vitrines.aquecerShaders(renderer, scene, camera, () => {
-					luz.marcarSombraSuja();
-					desenharCenaAtual();
-				});
-			}
+			aquecerVitrines(0);
 			for (const tAquec of [0.25, 0]) {
-				const st = avaliar(tAquec, larguraAtual, alturaAtual, dprAtual);
-				sincronizarCena(st, tAquec, 0);
+				sincronizarCena(avaliar(tAquec, larguraAtual, alturaAtual, dprAtual), tAquec, 0);
 				desenharCenaAtual();
 			}
 			renderer.shadowMap.autoUpdate = autoUpdAntes;
 		}
-		for (const [mesh, matOrig] of origMateriais.entries()) {
-			mesh.material = matOrig;
-		}
+		for (const [mesh, matOrig] of origMateriais.entries()) mesh.material = matOrig;
 		origMateriais.clear();
 		geomQuarto.desanexarTemporario();
-		pecas.quarto.removeFromParent();
-		pecas.w.removeFromParent();
-		pecas.r.removeFromParent();
+		for (const o of objsPecas) o.removeFromParent();
 		origParentQuarto?.add(pecas.quarto);
 		origParentW?.add(pecas.w);
 		origParentR?.add(pecas.r);
@@ -741,26 +715,22 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			pecas.w.visible = origVisibilidade.w;
 			pecas.r.visible = origVisibilidade.r;
 			pecas.quarto.visible = origVisibilidade.quarto;
-			const ms = pecas.r.getObjectByName('malha-r-solido');
-			const mc = pecas.r.getObjectByName('malha-r-corpo');
-			const mq = pecas.r.getObjectByName('malha-r-quina');
-			if (ms && origVisibilidade.rSolido !== undefined) ms.visible = origVisibilidade.rSolido;
-			if (mc && origVisibilidade.rCorpo !== undefined) mc.visible = origVisibilidade.rCorpo;
-			if (mq && origVisibilidade.rQuina !== undefined) mq.visible = origVisibilidade.rQuina;
+			for (const [nome, vis] of [
+				['malha-r-solido', origVisibilidade.rSolido],
+				['malha-r-corpo', origVisibilidade.rCorpo],
+				['malha-r-quina', origVisibilidade.rQuina],
+			] as const) {
+				const m = pecas.r.getObjectByName(nome);
+				if (m && vis !== undefined) m.visible = vis;
+			}
 		}
 	} else {
 		vincularNoPalco(opcoes?.iniciarEmMovimento);
 		// Inicializa dimensões, aquece shaders/texturas das Vitrines (0 compilações na descida) e desenha pose inicial
 		palco.redimensionarAgora();
 		if (vitrines && !palco.estaContextoPerdido()) {
-			const estadoAquecimento = avaliar(duracaoEntradaS, larguraAtual, alturaAtual, dprAtual);
-			sincronizarCena(estadoAquecimento, duracaoEntradaS);
-			vitrines.aquecerShaders(renderer, scene, camera, () => {
-				luz.marcarSombraSuja();
-				desenharCenaAtual();
-			});
-			const estadoReal = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
-			sincronizarCena(estadoReal, tempoAtual);
+			aquecerVitrines();
+			sincronizarCena(avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual), tempoAtual);
 			luz.marcarSombraSuja();
 		}
 		palco.desenharAgora();

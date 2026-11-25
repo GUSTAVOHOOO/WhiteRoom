@@ -7,6 +7,8 @@ export interface OpcoesMovimentoPalco {
 	travarDegrau?: boolean;
 	/** Evita desenho síncrono imediato quando o chamador já vai renderizar no mesmo turno. */
 	semDesenhoInicial?: boolean;
+	/** Assenta no próximo quadro sem aguardar debounce de 50 ms (fim definitivo de entrada). */
+	imediato?: boolean;
 	/** Chamado após o quadro único em dpr cheio quando o palco entra em repouso. */
 	aoAssentarParado?: () => void;
 }
@@ -49,20 +51,9 @@ export type ControladorQualidade = readonly [
 ];
 
 const LARGURA_MAX_CELULAR = 500;
-const DPR_MAX_CHEIO = 3;
 const DPR_MOVIMENTO_INICIAL = 2;
-const DPR_MOVIMENTO_REDUZIDO = 1.5;
-
-const LIMIAR_QUEDA_DPR_MS = 20;
-const LIMIAR_QUEDA_SOMBRA_MS = 28;
-const LIMIAR_RECUPERACAO_MS = 18;
-const JANELA_CURTA = 5;
 const QUADROS_SEGUIDOS_QUEDA = 3;
-const HISTERESE_TROCA_MS = 500;
 const DURACAO_LENTO_DPR_MS = 400;
-const DURACAO_LENTO_SOMBRA_MS = 500;
-const DURACAO_ESTAVEL_RECUPERACAO_MS = 2000;
-const DT_MAX_VALIDO_MS = 500;
 
 export function ehDispositivoCelular(largura: number, altura: number): boolean {
 	if (Math.min(largura, altura) > LARGURA_MAX_CELULAR) return false;
@@ -101,10 +92,10 @@ export function criarControladorQualidade(): ControladorQualidade {
 	};
 
 	const dprMov = (d: number): number =>
-		Math.min(normDpr(d), nivel === 0 ? DPR_MOVIMENTO_INICIAL : DPR_MOVIMENTO_REDUZIDO);
+		Math.min(normDpr(d), nivel === 0 ? DPR_MOVIMENTO_INICIAL : 1.5);
 
 	const obterDprAlvo = (largura: number, altura: number, dprDispositivo: number): number => {
-		const cheio = Math.min(normDpr(dprDispositivo), DPR_MAX_CHEIO);
+		const cheio = Math.min(normDpr(dprDispositivo), 3);
 		if (!ehDispositivoCelular(largura, altura) || !emMovimento) {
 			return cheio;
 		}
@@ -145,63 +136,50 @@ export function criarControladorQualidade(): ControladorQualidade {
 		}
 		const dt = t - ultMs;
 		ultMs = t;
-		if (dt <= 0 || dt > DT_MAX_VALIDO_MS) {
+		if (dt <= 0 || dt > 500) {
 			limpar();
 			ultMs = t;
 			return [false, false, dm];
 		}
 
 		ultQ = dt;
-		jan.push(dt);
-		if (jan.length > JANELA_CURTA) jan.shift();
+		if (jan.push(dt) > 5) jan.shift();
 
 		const med = calcularMediana(jan);
-		const pode = t - ultTroca >= HISTERESE_TROCA_MS;
-		const cheia = jan.length >= JANELA_CURTA;
+		const pode = t - ultTroca >= 500;
+		const cheia = jan.length >= 5;
 
 		if (nivel < 2) {
-			const lim = nivel === 0 ? LIMIAR_QUEDA_DPR_MS : LIMIAR_QUEDA_SOMBRA_MS;
-			const dur = nivel === 0 ? DURACAO_LENTO_DPR_MS : DURACAO_LENTO_SOMBRA_MS;
+			const lim = nivel === 0 ? 20 : 28;
+			const dur = nivel === 0 ? DURACAO_LENTO_DPR_MS : 500;
 			segLentos = dt > lim ? segLentos + 1 : 0;
 			if (dt > lim || (cheia && med > lim)) {
 				if (iniLento < 0) iniLento = t;
-				if (
-					pode &&
-					(segLentos >= QUADROS_SEGUIDOS_QUEDA || (cheia && med > lim)) &&
-					t - iniLento >= dur
-				) {
+				if (pode && (segLentos >= QUADROS_SEGUIDOS_QUEDA || (cheia && med > lim)) && t - iniLento >= dur) {
 					return trocar((nivel + 1) as NivelQualidadeMovimento, t, d, nivel === 1);
 				}
-			} else {
-				iniLento = -1;
-			}
+			} else iniLento = -1;
 		}
 
-		if (nivel > 0 && !recuperacoes && med <= LIMIAR_RECUPERACAO_MS) {
+		if (nivel > 0 && !recuperacoes && med <= 18) {
 			if (iniEstavel < 0) iniEstavel = t;
-			if (pode && cheia && dt <= LIMIAR_RECUPERACAO_MS && t - iniEstavel >= DURACAO_ESTAVEL_RECUPERACAO_MS) {
+			if (pode && cheia && dt <= 18 && t - iniEstavel >= 2000) {
 				return trocar((nivel - 1) as NivelQualidadeMovimento, t, d, nivel === 2, true);
 			}
-		} else {
-			iniEstavel = -1;
-		}
+		} else iniEstavel = -1;
 
 		return [false, false, dm];
 	};
 
 	const obterEstado = (w: number, h: number, d: number): EstadoQualidade => {
 		const ativo = ehDispositivoCelular(w, h);
-		const dprCheio = Math.min(normDpr(d), DPR_MAX_CHEIO);
+		const dprCheio = Math.min(normDpr(d), 3);
 		const dprMovimento = ativo ? dprMov(d) : dprCheio;
-		const degrau: DegrauQualidade =
-			!ativo || !emMovimento
-				? 'cheio'
-				: (['movimento-2', 'movimento-1.5', 'sombra-leve'] as const)[nivel];
 		return {
 			ativo,
 			emMovimento,
 			travarDegrau,
-			degrau,
+			degrau: !ativo || !emMovimento ? 'cheio' : (['movimento-2', 'movimento-1.5', 'sombra-leve'] as const)[nivel],
 			nivelMovimento: ativo ? nivel : 0,
 			dprAlvo: ativo && emMovimento ? dprMovimento : dprCheio,
 			dprMovimento,

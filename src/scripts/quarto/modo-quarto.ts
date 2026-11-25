@@ -594,7 +594,10 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			if (!cameraPousou) {
 				const tQ = Math.min(durCenaS, tempoAcumS);
 				quartoAtual.aplicarEntrada(tQ, true);
-				if (tQ >= durCenaS - 1e-4) cameraPousou = true;
+				if (tQ >= durCenaS - 1e-4) {
+					cameraPousou = true;
+					quartoAtual.sinalizarMovimento(false, { imediato: true });
+				}
 			}
 			logoHeader.aplicarTempo(tempoAcumS);
 			if (overlayEl && tempoAcumS >= PARAMETROS_QUARTO.hlrFimS) limparOverlaySplash();
