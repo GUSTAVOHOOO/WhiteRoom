@@ -1,6 +1,6 @@
 {
   "rodada": 3,
-  "timestamp": "2026-11-24T23:36:20.185Z",
+  "timestamp": "2026-11-25T00:15:23.356Z",
   "tudoOk": true,
   "erroNavegador": null,
   "tabelaGate": [
@@ -62,7 +62,7 @@
     {
       "criterio": "Orçamento Mini-mundo (<= 20k tris, <= 25 draw calls)",
       "ok": true,
-      "medido": "9682 tris / 24 calls"
+      "medido": "9714 tris / 24 calls"
     },
     {
       "criterio": "analisarGeometria em cada peça (0 degen, 0 inv, 0 fendas)",
@@ -72,7 +72,7 @@
     {
       "criterio": "Determinismo de buffers e 2 carregamentos idênticos",
       "ok": true,
-      "medido": "hash=7e0dadec, diff=0px"
+      "medido": "hash=1dcad195, diff=0px"
     },
     {
       "criterio": "Trilha 48 seções (>=80% larg em >=90%, 0 interrup)",
@@ -90,14 +90,19 @@
       "medido": "frente L=0.9111, topo L=0.9887"
     },
     {
+      "criterio": "Regressão de cor vs Rodada 2 (4 vistas, ΔE μ<=0,01 e p99<=0,03)",
+      "ok": true,
+      "medido": "quadro μ<=0.00138, p99<=0.015 (cena μ<=0.00611)"
+    },
+    {
       "criterio": "Fração de #FFE100 (<= 10%)",
       "ok": true,
-      "medido": "1.79%"
+      "medido": "1.8%"
     },
     {
       "criterio": "Interrupção da câmera sem salto",
       "ok": true,
-      "medido": "salto=0.0001m"
+      "medido": "salto=0.0429m"
     },
     {
       "criterio": "Mobile 390×844 sem corte lateral",
@@ -110,25 +115,25 @@
       "medido": "0 erros, 0 avisos"
     },
     {
-      "criterio": "Prova de sabotagem (6/6 reprovam no gate)",
+      "criterio": "Prova de sabotagem (7/7 reprovam no gate)",
       "ok": true,
-      "medido": "altura, faceInv, flutua, interp, continuidade, zFight = 6/6 FAIL"
+      "medido": "altura, faceInv, flutua, interp, continuidade, zFight, sombraVSM = 7/7 FAIL"
     },
     {
       "criterio": "Tamanho total da rodada <= 8 MB",
       "ok": true,
-      "medido": "1.81 MB"
+      "medido": "2.01 MB"
     }
   ],
   "checkRes": {
     "ok": true,
     "exitCode": 0,
-    "duracaoMs": 15209
+    "duracaoMs": 22940
   },
   "buildRes": {
     "ok": true,
     "exitCode": 0,
-    "duracaoMs": 18278
+    "duracaoMs": 36655
   },
   "codigoRes": {
     "ok": true,
@@ -138,9 +143,9 @@
   "analiseNode": {
     "determinismoBuffers": {
       "ok": true,
-      "hashA": "7e0dadec",
-      "hashB": "7e0dadec",
-      "totalFloats": 93078
+      "hashA": "1dcad195",
+      "hashB": "1dcad195",
+      "totalFloats": 93366
     },
     "geometriaOk": true,
     "geometriaPorPeca": [
@@ -252,7 +257,7 @@
         "nome": "vegetacao",
         "categoria": "natureza",
         "ok": true,
-        "triangulos": 1012,
+        "triangulos": 1044,
         "chamadasDesenho": 1,
         "degenerados": 0,
         "windingInconsistente": 0,
@@ -316,11 +321,11 @@
     ],
     "orcamento": {
       "ok": true,
-      "triangulosMiniMundo": 8394,
+      "triangulosMiniMundo": 8426,
       "chamadasDesenhoMiniMundo": 23,
       "triangulosPassaporte": 1288,
       "chamadasDesenhoPassaporte": 1,
-      "triangulosTotal": 9682,
+      "triangulosTotal": 9714,
       "chamadasDesenhoTotal": 24,
       "limiteTriangulos": 20000,
       "limiteChamadas": 25
@@ -700,7 +705,7 @@
             "par": "terreno-solo × patamar-coplanar-sabotado",
             "paresFaces": 8,
             "minDistFracH": 0.0001,
-            "areaMaxCm2": 14.266
+            "areaMaxCm2": 16.07
           }
         ]
       }
@@ -710,11 +715,11 @@
     "statsWeb": {
       "H": 1.05,
       "miniMundoMaisPassaporte": {
-        "triangulos": 9682,
+        "triangulos": 9714,
         "chamadasDesenho": 24
       },
       "miniMundo": {
-        "triangulos": 8394,
+        "triangulos": 8426,
         "chamadasDesenho": 23
       },
       "passaporte": {
@@ -722,12 +727,12 @@
         "chamadasDesenho": 1
       },
       "cenaCompleta": {
-        "triangulos": 10346,
+        "triangulos": 10378,
         "chamadasDesenho": 32
       },
       "rendererInfo": {
-        "calls": 62,
-        "triangles": 20118
+        "calls": 57,
+        "triangles": 20128
       },
       "vaoPassaporteM": 0.08400000000000007,
       "vaoPassaporteFracH": 0.08000000000000007,
@@ -862,48 +867,207 @@
     },
     "acentoAmarelo": {
       "ok": true,
-      "pixelsAcento": 2871,
-      "pixelsMiniMundo": 159971,
-      "fracaoPct": 1.79,
+      "pixelsAcento": 2885,
+      "pixelsMiniMundo": 160404,
+      "fracaoPct": 1.8,
       "alvoPct": "até 5–10% máx (nunca > 10%)"
     },
     "interrupcaoCamera": {
       "ok": true,
       "animavaNoMeio": true,
-      "distMovidaNoMeioM": 0.1607,
-      "saltoPosM": 0.0001,
-      "saltoAlvoM": 0,
+      "distMovidaNoMeioM": 0.1824,
+      "saltoPosM": 0.0429,
+      "saltoAlvoM": 0.021,
       "erroRetornoM": 0
     },
     "mobileSemCorte": true,
     "antesDepoisRel": "docs/gauntlet/a3/rodada-3/antes-depois.png",
     "emendasRel": "docs/gauntlet/a3/rodada-3/emendas.png",
+    "regressaoCorR2": {
+      "ok": true,
+      "limiteMedia": 0.01,
+      "limiteP99": 0.03,
+      "piorMediaCena": 0.00611,
+      "piorP99Cena": 0.103,
+      "piorMediaQuadro": 0.00138,
+      "piorP99Quadro": 0.015,
+      "pranchaRel": "docs/gauntlet/a3/rodada-3/regressao-cor.png",
+      "vistas": [
+        {
+          "id": "aproximacao-cor",
+          "rotulo": "Aproximação · Cor",
+          "ok": true,
+          "okQuadro": true,
+          "okCena": true,
+          "mediaQuadro": 0.00062,
+          "p99Quadro": 0.0076,
+          "maxQuadro": 0.7103,
+          "mediaCena": 0.0059,
+          "p99Cena": 0.0749,
+          "maxCena": 0.7103,
+          "pixelsAvaliadosQuadro": 1199022,
+          "pixelsAvaliadosCena": 126037,
+          "pixelsMascarados": 96978,
+          "fracaoMascaradaPct": 7.48
+        },
+        {
+          "id": "aproximacao-cinza",
+          "rotulo": "Aproximação · Cinza",
+          "ok": true,
+          "okQuadro": true,
+          "okCena": true,
+          "mediaQuadro": 0.00054,
+          "p99Quadro": 0.0106,
+          "maxQuadro": 0.37566,
+          "mediaCena": 0.0051,
+          "p99Cena": 0.103,
+          "maxCena": 0.37566,
+          "pixelsAvaliadosQuadro": 1199022,
+          "pixelsAvaliadosCena": 125911,
+          "pixelsMascarados": 96978,
+          "fracaoMascaradaPct": 7.48
+        },
+        {
+          "id": "perto-cor",
+          "rotulo": "Perto · Cor",
+          "ok": true,
+          "okQuadro": true,
+          "okCena": true,
+          "mediaQuadro": 0.00138,
+          "p99Quadro": 0.0143,
+          "maxQuadro": 0.72168,
+          "mediaCena": 0.00611,
+          "p99Cena": 0.0556,
+          "maxCena": 0.72168,
+          "pixelsAvaliadosQuadro": 1075063,
+          "pixelsAvaliadosCena": 242260,
+          "pixelsMascarados": 220937,
+          "fracaoMascaradaPct": 17.05
+        },
+        {
+          "id": "perto-cinza",
+          "rotulo": "Perto · Cinza",
+          "ok": true,
+          "okQuadro": true,
+          "okCena": true,
+          "mediaQuadro": 0.00095,
+          "p99Quadro": 0.015,
+          "maxQuadro": 0.36588,
+          "mediaCena": 0.00422,
+          "p99Cena": 0.0364,
+          "maxCena": 0.36588,
+          "pixelsAvaliadosQuadro": 1075063,
+          "pixelsAvaliadosCena": 242354,
+          "pixelsMascarados": 220937,
+          "fracaoMascaradaPct": 17.05
+        }
+      ]
+    },
+    "sabotagemVsmRegressao": {
+      "detectouFail": true,
+      "vistasQueFalharam": 4,
+      "totalVistas": 4,
+      "piorMediaQuadro": 0.00972,
+      "piorP99Quadro": 0.1878,
+      "piorMediaCena": 0.04017,
+      "piorP99Cena": 0.1981,
+      "vistas": [
+        {
+          "id": "aproximacao-cor",
+          "rotulo": "Aproximação · Cor",
+          "ok": false,
+          "okQuadro": false,
+          "okCena": false,
+          "mediaQuadro": 0.00351,
+          "p99Quadro": 0.1325,
+          "maxQuadro": 0.7103,
+          "mediaCena": 0.03091,
+          "p99Cena": 0.1938,
+          "maxCena": 0.7103,
+          "pixelsAvaliadosQuadro": 1199022,
+          "pixelsAvaliadosCena": 135995,
+          "pixelsMascarados": 96978,
+          "fracaoMascaradaPct": 7.48
+        },
+        {
+          "id": "aproximacao-cinza",
+          "rotulo": "Aproximação · Cinza",
+          "ok": false,
+          "okQuadro": false,
+          "okCena": false,
+          "mediaQuadro": 0.00392,
+          "p99Quadro": 0.1543,
+          "maxQuadro": 0.37566,
+          "mediaCena": 0.03459,
+          "p99Cena": 0.1981,
+          "maxCena": 0.37566,
+          "pixelsAvaliadosQuadro": 1199022,
+          "pixelsAvaliadosCena": 136029,
+          "pixelsMascarados": 96978,
+          "fracaoMascaradaPct": 7.48
+        },
+        {
+          "id": "perto-cor",
+          "rotulo": "Perto · Cor",
+          "ok": false,
+          "okQuadro": false,
+          "okCena": false,
+          "mediaQuadro": 0.00872,
+          "p99Quadro": 0.1714,
+          "maxQuadro": 0.72168,
+          "mediaCena": 0.03602,
+          "p99Cena": 0.1938,
+          "maxCena": 0.72168,
+          "pixelsAvaliadosQuadro": 1075063,
+          "pixelsAvaliadosCena": 260127,
+          "pixelsMascarados": 220937,
+          "fracaoMascaradaPct": 17.05
+        },
+        {
+          "id": "perto-cinza",
+          "rotulo": "Perto · Cinza",
+          "ok": false,
+          "okQuadro": false,
+          "okCena": false,
+          "mediaQuadro": 0.00972,
+          "p99Quadro": 0.1878,
+          "maxQuadro": 0.36588,
+          "mediaCena": 0.04017,
+          "p99Cena": 0.1954,
+          "maxCena": 0.36588,
+          "pixelsAvaliadosQuadro": 1075063,
+          "pixelsAvaliadosCena": 260198,
+          "pixelsMascarados": 220937,
+          "fracaoMascaradaPct": 17.05
+        }
+      ]
+    },
     "projecoes": {
       "aproximacao1440": {
-        "alturaHPx": 381.64345696246755,
+        "alturaHPx": 382.00184721332266,
         "vitrinePx": {
-          "minX": 430.5617814311183,
-          "maxX": 965.4310071562489,
-          "minY": 262.22931020552767,
-          "maxY": 796.3128682600257,
-          "largura": 534.8692257251307,
-          "altura": 534.083558054498
+          "minX": 430.1213141407435,
+          "maxX": 965.5655244856786,
+          "minY": 262.1956080842596,
+          "maxY": 796.8535876466718,
+          "largura": 535.4442103449351,
+          "altura": 534.6579795624123
         },
         "passaportePx": {
-          "minX": 662.443549390434,
-          "maxX": 794.9282393804993,
-          "minY": 105.07994884258949,
-          "maxY": 278.40862481854066,
-          "largura": 132.48468999006536,
-          "altura": 173.32867597595117
+          "minX": 662.2692319656152,
+          "maxX": 794.8983096493321,
+          "minY": 104.87688466777979,
+          "maxY": 278.385646270869,
+          "largura": 132.6290776837169,
+          "altura": 173.50876160308923
         },
         "tudoPx": {
-          "minX": 393.6404321995902,
-          "maxX": 987.9020781771828,
-          "minY": 90.89892961085322,
-          "maxY": 856.6540595319905,
-          "largura": 594.2616459775927,
-          "altura": 765.7551299211373
+          "minX": 393.62611573978944,
+          "maxX": 988.0629969276262,
+          "minY": 90.70711588128269,
+          "maxY": 856.6470180300523,
+          "largura": 594.4368811878367,
+          "altura": 765.9399021487696
         },
         "larguraTela": 1440,
         "alturaTela": 900
@@ -927,12 +1091,12 @@
           "altura": 302.01052091109756
         },
         "tudoPx": {
-          "minX": 119.59467234650722,
-          "maxX": 1214.9568078324871,
-          "minY": -332.5700522304058,
-          "maxY": 1033.0435846016112,
-          "largura": 1095.36213548598,
-          "altura": 1365.613636832017
+          "minX": 120.89030708294544,
+          "maxX": 1214.6668241444083,
+          "minY": -332.0446640349725,
+          "maxY": 1031.7733071419188,
+          "largura": 1093.776517061463,
+          "altura": 1363.8179711768914
         },
         "larguraTela": 1440,
         "alturaTela": 900
@@ -956,12 +1120,12 @@
           "altura": 75.6995770705933
         },
         "tudoPx": {
-          "minX": 584.7872237854102,
-          "maxX": 855.2127762145898,
-          "minY": 365.121059865063,
-          "maxY": 714.6106840293957,
-          "largura": 270.42555242917956,
-          "altura": 349.48962416433267
+          "minX": 584.8936540172845,
+          "maxX": 855.1063459827155,
+          "minY": 365.1294331092626,
+          "maxY": 714.3576500919104,
+          "largura": 270.2126919654311,
+          "altura": 349.2282169826478
         },
         "larguraTela": 1440,
         "alturaTela": 900
@@ -985,12 +1149,12 @@
           "altura": 81.67381072679791
         },
         "tudoPx": {
-          "minX": 581.6042685014824,
-          "maxX": 858.3957314985176,
-          "minY": 204.91886654444943,
-          "maxY": 714.6106841478935,
-          "largura": 276.7914629970353,
-          "altura": 509.69181760344406
+          "minX": 581.7157664540217,
+          "maxX": 858.2842335459783,
+          "minY": 205.05650297782222,
+          "maxY": 714.3576502103243,
+          "largura": 276.56846709195656,
+          "altura": 509.3011472325021
         },
         "larguraTela": 1440,
         "alturaTela": 900
@@ -1014,12 +1178,12 @@
           "altura": 42.22012745623488
         },
         "tudoPx": {
-          "minX": 649.07954426511,
-          "maxX": 790.92045573489,
-          "minY": 370.1791649735097,
-          "maxY": 557.9385424371751,
-          "largura": 141.84091146977994,
-          "altura": 187.75937746366537
+          "minX": 649.1088353298784,
+          "maxX": 790.8911646701216,
+          "minY": 370.1814694055668,
+          "maxY": 557.8653764460322,
+          "largura": 141.78232934024322,
+          "altura": 187.68390704046539
         },
         "larguraTela": 1440,
         "alturaTela": 900
@@ -1043,41 +1207,41 @@
           "altura": 44.0641833540692
         },
         "tudoPx": {
-          "minX": 648.2135720185843,
-          "maxX": 791.7864279814157,
-          "minY": 287.1433985358467,
-          "maxY": 557.9385425024301,
-          "largura": 143.57285596283145,
-          "altura": 270.7951439665834
+          "minX": 648.2435826146351,
+          "maxX": 791.7564173853649,
+          "minY": 287.18044452018773,
+          "maxY": 557.8653765112617,
+          "largura": 143.5128347707298,
+          "altura": 270.684931991074
         },
         "larguraTela": 1440,
         "alturaTela": 900
       },
       "mobile390Aproximacao": {
-        "alturaHPx": 232.68754948127213,
+        "alturaHPx": 232.8626312094728,
         "vitrinePx": {
-          "minX": 27.372216380587588,
-          "maxX": 344.7940486862514,
-          "minY": 280.48150178227615,
-          "maxY": 595.6897931358659,
-          "largura": 317.4218323056638,
-          "altura": 315.20829135358974
+          "minX": 27.16261067441021,
+          "maxX": 344.84769995999284,
+          "minY": 280.46195233743003,
+          "maxY": 595.930149566599,
+          "largura": 317.68508928558265,
+          "altura": 315.46819722916894
         },
         "passaportePx": {
-          "minX": 161.30101541834475,
-          "maxX": 239.1960369264444,
-          "minY": 189.58337791110654,
-          "maxY": 292.6163870218546,
-          "largura": 77.89502150809966,
-          "altura": 103.03300911074808
+          "minX": 161.2075028182235,
+          "maxX": 239.16773470511504,
+          "minY": 189.4880603267461,
+          "maxY": 292.60421264771026,
+          "largura": 77.96023188689153,
+          "altura": 103.11615232096415
         },
         "tudoPx": {
-          "minX": 9.668019819919401,
-          "maxX": 356.96094213841474,
-          "minY": 175.3956060829508,
-          "maxY": 630.5769138555105,
-          "largura": 347.29292231849536,
-          "altura": 455.1813077725597
+          "minX": 9.668098428039311,
+          "maxX": 357.0252503595539,
+          "minY": 175.2979600038749,
+          "maxY": 630.5552040361556,
+          "largura": 347.35715193151464,
+          "altura": 455.2572440322807
         },
         "larguraTela": 390,
         "alturaTela": 844
@@ -1091,6 +1255,6 @@
     "avisos": [],
     "pageErrors": []
   },
-  "tamanhoTotalBytes": 1897672,
-  "tamanhoTotalMB": 1.81
+  "tamanhoTotalBytes": 2112173,
+  "tamanhoTotalMB": 2.01
 }

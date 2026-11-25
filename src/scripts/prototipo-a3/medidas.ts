@@ -345,7 +345,7 @@ export const CURVA_P1_P2_FRAC: readonly [number, number][] = [
 	[-0.53, 0.0], // 0: borda esquerda
 	[-0.38, 0.02], // 1: talude esquerdo
 	[-0.22, -0.01], // 2: talude sob o Ipê
-	[-0.1, 0.055], // 3: chegada ao recorte esquerdo da Escada 1
+	[-0.08, 0.05], // 3: chegada ao recorte esquerdo da Escada 1 (exato da R2)
 	RECORTE_ESCADA1_FRAC.esqBorda, // 4: bochecha esquerda da Escada 1
 	RECORTE_ESCADA1_FRAC.esqTopo, // 5: canto fundo-esquerdo da Escada 1
 	RECORTE_ESCADA1_FRAC.dirTopo, // 6: canto fundo-direito da Escada 1
@@ -357,8 +357,8 @@ export const CURVA_P1_P2_FRAC: readonly [number, number][] = [
 
 export const CURVA_P2_P3_FRAC: readonly [number, number][] = [
 	[-0.1, -0.405], // 0: borda traseira
-	[-0.1, -0.19], // 1: abraça par superior de colmeias
-	[0.03, -0.14], // 2: talude à esquerda da Escada 2
+	[-0.1, -0.2], // 1: abraça par superior de colmeias (exato da R2)
+	[0.02, -0.15], // 2: talude à esquerda da Escada 2 (exato da R2)
 	RECORTE_ESCADA2_FRAC.esqBorda, // 3: bochecha esquerda da Escada 2
 	RECORTE_ESCADA2_FRAC.esqTopo, // 4: canto fundo-esquerdo da Escada 2
 	RECORTE_ESCADA2_FRAC.dirTopo, // 5: canto fundo-direito da Escada 2
@@ -417,7 +417,7 @@ export const COLMEIAS_POS_FRAC: readonly { id: string; x: number; z: number; rot
 	{ id: 'colmeia-1', x: -0.34, z: 0.115, rotY: 0.24 },
 	{ id: 'colmeia-2', x: -0.2, z: 0.135, rotY: 0.1 },
 	// Grupo 2: 1 colmeia no meio do caminho (Patamar 2, platô direito do S)
-	{ id: 'colmeia-3', x: 0.335, z: 0.095, rotY: -0.26 },
+	{ id: 'colmeia-3', x: 0.335, z: 0.09, rotY: -0.26 },
 	// Grupo 3: 2 colmeias juntas perto da Casa do Mel (Patamar 3, à esquerda da Casa)
 	{ id: 'colmeia-4', x: -0.025, z: -0.265, rotY: 0.14 },
 	{ id: 'colmeia-5', x: 0.105, z: -0.285, rotY: -0.08 },
@@ -448,7 +448,7 @@ export const PEDRAS_POS_FRAC: readonly {
 }[] = [
 	{ id: 'pedra-grande-1', x: -0.215, z: 0.285, rotY: 0.38, escala: 1.0, grande: true }, // Margem da água, 8% H
 	{ id: 'pedra-grande-2', x: 0.442, z: -0.068, rotY: -0.45, escala: 1.0, grande: true }, // Quina direita P3, livre da laje e do muro
-	{ id: 'pedra-apoio-1', x: -0.455, z: 0.14, rotY: 1.1, escala: 0.64, grande: false }, // Margem esquerda da água, firme em P1
+	{ id: 'pedra-apoio-1', x: -0.455, z: 0.175, rotY: 1.1, escala: 0.64, grande: false }, // Borda esquerda da água (R2 exato)
 	{ id: 'pedra-apoio-2', x: 0.37, z: 0.305, rotY: -0.65, escala: 0.66, grande: false }, // Frente-direita junto ao muro P2
 	{ id: 'pedra-apoio-3', x: -0.285, z: -0.055, rotY: 0.85, escala: 0.55, grande: false }, // Talude sob o Ipê
 ];
@@ -470,37 +470,39 @@ export const VEGETACAO_POS_FRAC: readonly {
 	larguraFrac: number;
 	tom: 0 | 1 | 2 | 3;
 }[] = [
-	// === MATA ESCURA DE FUNDO-ESQUERDA (3 alturas escalonadas: 10%, 16%, 21% H) ===
-	{ tipo: 'mata', x: -0.415, z: -0.295, rotY: 0.3, alturaFrac: 0.205, larguraFrac: 0.185, tom: 3 },
-	{ tipo: 'mata', x: -0.275, z: -0.31, rotY: 1.1, alturaFrac: 0.165, larguraFrac: 0.175, tom: 3 },
-	{ tipo: 'mata', x: -0.155, z: -0.32, rotY: 2.0, alturaFrac: 0.115, larguraFrac: 0.145, tom: 2 },
-	{ tipo: 'mata', x: -0.445, z: -0.185, rotY: 0.8, alturaFrac: 0.145, larguraFrac: 0.145, tom: 3 },
-	{ tipo: 'mata', x: -0.45, z: -0.075, rotY: 1.6, alturaFrac: 0.095, larguraFrac: 0.13, tom: 2 },
+	// === MATA ESCURA DE FUNDO-ESQUERDA (índices 0..4 exatos da Rodada 2 — mesma semente e silhueta!) ===
+	{ tipo: 'mata', x: -0.405, z: -0.295, rotY: 0.3, alturaFrac: 0.205, larguraFrac: 0.195, tom: 3 },
+	{ tipo: 'mata', x: -0.27, z: -0.305, rotY: 1.1, alturaFrac: 0.165, larguraFrac: 0.185, tom: 3 },
+	{ tipo: 'mata', x: -0.155, z: -0.315, rotY: 2.0, alturaFrac: 0.115, larguraFrac: 0.16, tom: 2 },
+	{ tipo: 'mata', x: -0.435, z: -0.185, rotY: 0.8, alturaFrac: 0.145, larguraFrac: 0.16, tom: 3 },
+	{ tipo: 'mata', x: -0.445, z: -0.075, rotY: 1.6, alturaFrac: 0.095, larguraFrac: 0.135, tom: 2 },
 
-	// === MATA ESCURA DE CENTRO-FUNDO E FUNDO-DIREITA (domos arredondados estritamente fora da Casa, colmeias e vidro!) ===
-	{ tipo: 'mata', x: -0.055, z: -0.368, rotY: 0.5, alturaFrac: 0.145, larguraFrac: 0.088, tom: 3 },
+	// === MATA ESCURA DE CENTRO-FUNDO (índices 5..7 preservando sementes da R2, recuados para 0 colisão com colmeias/abrigo) ===
+	{ tipo: 'mata', x: -0.045, z: -0.366, rotY: 0.5, alturaFrac: 0.155, larguraFrac: 0.104, tom: 3 },
 	{ tipo: 'mata', x: 0.095, z: -0.386, rotY: 1.4, alturaFrac: 0.125, larguraFrac: 0.068, tom: 3 },
 	{ tipo: 'mata', x: 0.215, z: -0.386, rotY: 2.2, alturaFrac: 0.135, larguraFrac: 0.074, tom: 3 },
-	{ tipo: 'mata', x: 0.34, z: -0.386, rotY: 0.9, alturaFrac: 0.125, larguraFrac: 0.076, tom: 3 },
-	// Fechamento da direita com domos arredondados de mata escura (corredor livre X ∈ [0.470, 0.546] fora da laje 0.467 e dentro do vidro 0.550!)
-	{ tipo: 'mata', x: 0.506, z: -0.376, rotY: 0.7, alturaFrac: 0.13, larguraFrac: 0.066, tom: 3 },
-	{ tipo: 'mata', x: 0.508, z: -0.285, rotY: 1.3, alturaFrac: 0.105, larguraFrac: 0.064, tom: 3 },
+
+	// === ARBUSTOS MÉDIOS ASSENTANDO O IPÊ E O TALUDE ESQUERDO (índices 8..10 EXATOS da Rodada 2!) ===
+	{ tipo: 'arbusto', x: -0.23, z: -0.21, rotY: 0.6, alturaFrac: 0.088, larguraFrac: 0.135, tom: 1 },
+	{ tipo: 'arbusto', x: -0.16, z: -0.14, rotY: 1.5, alturaFrac: 0.062, larguraFrac: 0.105, tom: 0 },
+	{ tipo: 'arbusto', x: -0.39, z: -0.025, rotY: 2.3, alturaFrac: 0.068, larguraFrac: 0.115, tom: 1 },
+
+	// === ARBUSTOS MÉDIOS ASSENTANDO O PLATÔ DIREITO + FLANCO DIREITO (índices 11..13 preservando ordem da R2) ===
+	{ tipo: 'arbusto', x: 0.45, z: 0.095, rotY: 0.4, alturaFrac: 0.082, larguraFrac: 0.12, tom: 1 },
+	{ tipo: 'arbusto', x: 0.455, z: 0.285, rotY: 1.8, alturaFrac: 0.068, larguraFrac: 0.105, tom: 0 },
 	{ tipo: 'mata', x: 0.506, z: -0.195, rotY: 2.1, alturaFrac: 0.088, larguraFrac: 0.064, tom: 2 },
 
-	// === ARBUSTOS MÉDIOS ASSENTANDO O IPÊ E O TALUDE ESQUERDO ===
-	{ tipo: 'arbusto', x: -0.225, z: -0.215, rotY: 0.6, alturaFrac: 0.088, larguraFrac: 0.125, tom: 1 },
-	{ tipo: 'arbusto', x: -0.155, z: -0.14, rotY: 1.5, alturaFrac: 0.062, larguraFrac: 0.1, tom: 0 },
-	{ tipo: 'arbusto', x: -0.395, z: -0.035, rotY: 2.3, alturaFrac: 0.068, larguraFrac: 0.105, tom: 1 },
-
-	// === ARBUSTOS MÉDIOS ASSENTANDO O PLATÔ DIREITO ===
-	{ tipo: 'arbusto', x: 0.46, z: 0.1, rotY: 0.4, alturaFrac: 0.082, larguraFrac: 0.11, tom: 1 },
-	{ tipo: 'arbusto', x: 0.455, z: 0.285, rotY: 1.8, alturaFrac: 0.068, larguraFrac: 0.105, tom: 0 },
-
-	// === TUFOS AGRUPADOS NAS MARGENS ===
-	{ tipo: 'tufo', x: -0.18, z: 0.365, rotY: 0.3, alturaFrac: 0.036, larguraFrac: 0.052, tom: 0 },
+	// === TUFOS AGRUPADOS NAS MARGENS (índices 14..18 EXATOS da Rodada 2!) ===
+	{ tipo: 'tufo', x: -0.185, z: 0.355, rotY: 0.3, alturaFrac: 0.036, larguraFrac: 0.058, tom: 0 },
+	{ tipo: 'tufo', x: -0.272, z: 0.23, rotY: 1.2, alturaFrac: 0.034, larguraFrac: 0.044, tom: 1 },
 	{ tipo: 'tufo', x: 0.265, z: 0.295, rotY: 0.7, alturaFrac: 0.04, larguraFrac: 0.06, tom: 0 },
 	{ tipo: 'tufo', x: 0.325, z: 0.34, rotY: 2.1, alturaFrac: 0.034, larguraFrac: 0.052, tom: 1 },
 	{ tipo: 'tufo', x: 0.215, z: 0.085, rotY: 1.7, alturaFrac: 0.038, larguraFrac: 0.056, tom: 0 },
+
+	// === FECHAMENTO DA DIREITA E FUNDO-DIREITA COM MATA ESCURA (índices 19..21 ao final, substituindo a 2ª árvore) ===
+	{ tipo: 'mata', x: 0.34, z: -0.386, rotY: 0.9, alturaFrac: 0.125, larguraFrac: 0.076, tom: 3 },
+	{ tipo: 'mata', x: 0.506, z: -0.376, rotY: 0.7, alturaFrac: 0.13, larguraFrac: 0.066, tom: 3 },
+	{ tipo: 'mata', x: 0.508, z: -0.285, rotY: 1.3, alturaFrac: 0.105, larguraFrac: 0.064, tom: 3 },
 ];
 
 /**

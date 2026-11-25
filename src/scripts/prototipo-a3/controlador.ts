@@ -28,6 +28,7 @@ export interface EstadoA3 {
 	reduzido: boolean;
 	pecaIsolada: NomePecaIsolada | null;
 	soPassaporte: boolean;
+	sabotagemVsm: boolean;
 }
 
 export interface ApiJanelaA3 {
@@ -64,6 +65,11 @@ export interface ApiJanelaA3 {
 		larguraTela: number;
 		alturaTela: number;
 	};
+	obterTriangulosMascaraRegressao(): {
+		categoria: string;
+		dilatePx: number;
+		tris: [number, number, number, number, number, number][];
+	}[];
 }
 
 declare global {
@@ -118,6 +124,7 @@ function lerParametrosUrl(): EstadoA3 {
 	const estatico = params.has('estatico') && params.get('estatico') !== '0';
 	const soPassaporte =
 		cam === 'passaporte-frente' || cam === 'passaporte-34' || cam === 'passaporte-perfil';
+	const sabotagemVsm = params.get('sombra') === 'vsm';
 
 	const mqReduzido = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 	const reduzido = mqReduzido || (params.has('reduzido') && params.get('reduzido') !== '0');
@@ -136,6 +143,7 @@ function lerParametrosUrl(): EstadoA3 {
 		reduzido,
 		pecaIsolada,
 		soPassaporte,
+		sabotagemVsm,
 	};
 }
 
@@ -184,8 +192,8 @@ export function iniciarControladorA3(elementos: {
 	renderer.outputColorSpace = THREE.SRGBColorSpace;
 	renderer.toneMapping = THREE.NoToneMapping;
 	renderer.shadowMap.enabled = true;
-	// VSMShadowMap suaviza a penumbra do Passaporte no tampo de vidro (sem dentes/serrilhado na ponta!)
-	renderer.shadowMap.type = THREE.VSMShadowMap;
+	// PCFShadowMap exato da Rodada 2 (VSM faz objetos receiveShadow=true como o tampo projetarem sombra no mapa!)
+	renderer.shadowMap.type = estado.sabotagemVsm ? THREE.VSMShadowMap : THREE.PCFShadowMap;
 	renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 	renderer.setSize(window.innerWidth, window.innerHeight, false);
 
@@ -234,6 +242,7 @@ export function iniciarControladorA3(elementos: {
 				mostrarVidro: !estado.soPassaporte,
 				mostrarBase: !estado.soPassaporte,
 				mostrarMiniMundo: !estado.soPassaporte,
+				sabotagemVsm: estado.sabotagemVsm,
 			});
 			cena.add(vitrineRef.raiz);
 			vitrineRef.raiz.updateMatrixWorld(true);
@@ -255,6 +264,7 @@ export function iniciarControladorA3(elementos: {
 				posLuzJanelaMundo: vitrineRef.posLuzJanelaMundo,
 				yCentroVitrineMundo: vitrineRef.yTopoBase + H * 0.55,
 				ocultarPiso: estado.soPassaporte,
+				sabotagemVsm: estado.sabotagemVsm,
 			});
 		}
 	}
@@ -710,6 +720,119 @@ export function iniciarControladorA3(elementos: {
 				larguraTela: window.innerWidth,
 				alturaTela: window.innerHeight,
 			};
+		},
+		obterTriangulosMascaraRegressao() {
+			if (!vitrineRef) return [];
+			vitrineRef.raiz.updateMatrixWorld(true);
+			camera.updateMatrixWorld(true);
+
+			const mConj = vitrineRef.conjuntoVitrine.matrixWorld;
+			const v0 = new THREE.Vector3();
+			const v1 = new THREE.Vector3();
+			const v2 = new THREE.Vector3();
+
+			const projetarMalha = (obj: THREE.Object3D | null | undefined, filtroCentro?: (cLocal: THREE.Vector3) => boolean) => {
+				const tris: [number, number, number, number, number, number][] = [];
+				if (!obj) return tris;
+				obj.traverse((no) => {
+					if (!no.visible || !(no instanceof THREE.Mesh)) return;
+					const pos = no.geometry?.attributes?.position;
+					if (!pos) return;
+					const idx = no.geometry.getIndex();
+					const total = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+					const m = no.matrixWorld;
+					const invConj = mConj.clone().invert();
+					for (let t = 0; t < total; t++) {
+						const i0 = idx ? idx.getX(t * 3) : t * 3;
+						const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+						const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+						v0.fromBufferAttribute(pos, i0).applyMatrix4(m);
+						v1.fromBufferAttribute(pos, i1).applyMatrix4(m);
+						v2.fromBufferAttribute(pos, i2).applyMatrix4(m);
+						if (filtroCentro) {
+							const cen = v0.clone().add(v1).add(v2).multiplyScalar(1 / 3).applyMatrix4(invConj);
+							if (!filtroCentro(cen)) continue;
+						}
+						const p0 = projetarPonto(v0);
+						const p1 = projetarPonto(v1);
+						const p2 = projetarPonto(v2);
+						tris.push([p0.x, p0.y, p1.x, p1.y, p2.x, p2.y]);
+					}
+				});
+				return tris;
+			};
+
+			const projetarCaixaFrac = (
+				x0: number,
+				x1: number,
+				y0: number,
+				y1: number,
+				z0: number,
+				z1: number,
+			): [number, number, number, number, number, number][] => {
+				const cantos = [
+					[x0, y0, z0],
+					[x1, y0, z0],
+					[x1, y1, z0],
+					[x0, y1, z0],
+					[x0, y0, z1],
+					[x1, y0, z1],
+					[x1, y1, z1],
+					[x0, y1, z1],
+				].map(([x, y, z]) => projetarPonto(new THREE.Vector3(x * H, y * H, z * H).applyMatrix4(mConj)));
+				const faces: [number, number, number][] = [
+					[0, 1, 2], [0, 2, 3],
+					[4, 6, 5], [4, 7, 6],
+					[0, 4, 5], [0, 5, 1],
+					[2, 6, 7], [2, 7, 3],
+					[0, 3, 7], [0, 7, 4],
+					[1, 5, 6], [1, 6, 2],
+				];
+				return faces.map(([a, b, c]) => [
+					cantos[a].x, cantos[a].y,
+					cantos[b].x, cantos[b].y,
+					cantos[c].x, cantos[c].y,
+				]);
+			};
+
+			// 1) Trilha, escadas, recortes de barranco da R2/R3 e marcos colados na emenda
+			const trisTrilha = [
+				...projetarMalha(vitrineRef.trilha),
+				...projetarCaixaFrac(-0.15, 0.14, 0.14, 0.28, 0.05, 0.42), // R2 Ato 1 + Escada 1 + recorte
+				...projetarCaixaFrac(-0.07, 0.29, 0.24, 0.40, -0.14, 0.13), // R2 Ato 2 + Escada 2 + recorte
+				...projetarCaixaFrac(-0.13, -0.04, 0.25, 0.31, -0.05, 0.08), // marco-2 R2->R3
+				...projetarCaixaFrac(0.20, 0.35, 0.37, 0.43, -0.11, -0.04), // marco-3 R2->R3
+				...projetarCaixaFrac(0.35, 0.49, 0.37, 0.47, -0.11, 0.04), // pedra-grande-2 ajuste folga muro P3
+			];
+
+			// 2) Muros de arrimo contínuos P2 e P3 (e painéis segmentados da R2)
+			const meshMuros = vitrineRef.terreno.getObjectByName('terreno-muros');
+			const trisMuros = [
+				...projetarMalha(meshMuros),
+				...projetarCaixaFrac(0.06, 0.54, 0.15, 0.28, 0.16, 0.30),
+				...projetarCaixaFrac(0.16, 0.54, 0.25, 0.40, -0.09, 0.09),
+			];
+
+			// 3) Segunda árvore removida (R2) e mata escura da direita (R3) — nunca cobre o ipê nem a metade esquerda do telhado!
+			const trisMataDir = [
+				...projetarMalha(
+					vitrineRef.vegetacao,
+					(c) => c.x >= 0.43 * H || (c.z <= -0.34 * H && c.x >= 0.04 * H),
+				),
+				...projetarCaixaFrac(0.34, 0.55, 0.37, 0.67, -0.36, -0.14), // projeção da 2ª árvore removida da R2
+				...projetarCaixaFrac(0.46, 0.55, 0.37, 0.58, -0.42, -0.02), // nova mata escura da direita
+				...projetarCaixaFrac(0.06, 0.18, 0.37, 0.49, -0.42, -0.33), // arbusto recuado atrás da colmeia-5
+			];
+
+			// 4) Sombra do Passaporte no tampo de vidro (apenas a faixa do tampo superior y ≈ H)
+			const trisSombraTampo = projetarCaixaFrac(-0.34, 0.22, 0.99, 1.02, -0.43, 0.00);
+
+			return [
+				{ categoria: 'trilha-escadas', dilatePx: 10, tris: trisTrilha },
+				{ categoria: 'muros', dilatePx: 10, tris: trisMuros },
+				{ categoria: 'segunda-arvore-mata-dir', dilatePx: 8, tris: trisMataDir },
+				{ categoria: 'sombra-tampo', dilatePx: 6, tris: trisSombraTampo },
+			];
 		},
 		obterEstatisticas() {
 			if (!vitrineRef) {

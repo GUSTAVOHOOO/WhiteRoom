@@ -44,6 +44,8 @@ export interface OpcoesVitrine {
 	mostrarVidro?: boolean;
 	mostrarBase?: boolean;
 	mostrarMiniMundo?: boolean;
+	/** Apenas para a prova de sabotagem do gate: desativa a suavização PCF local do tampo */
+	sabotagemVsm?: boolean;
 }
 
 export interface ReferenciasVitrine {
@@ -116,7 +118,7 @@ function criarBase(modoCor: ModoCor, modoBase: ModoBase): {
 	transformarGeometria(geoPlinto, { pos: [0, offsetPedestal + hBase * 0.5, 0] });
 	partesBase.push(geoPlinto);
 
-	// Plaqueta simples centralizada na frente (+Z), encostada sem coplanaridade (<0,05% H) nem embutimento
+	// Plaqueta simples centralizada na frente (+Z), posição exata da Rodada 2 (preserva caixa da câmera aproximacao!)
 	const geoPlaqueta = pintarConstante(
 		criarCaixaChanfrada(
 			VITRINE.plaquetaLargura,
@@ -127,17 +129,17 @@ function criarBase(modoCor: ModoCor, modoBase: ModoBase): {
 		corPlaqueta,
 	);
 	transformarGeometria(geoPlaqueta, {
-		pos: [0, offsetPedestal + hBase * 0.5, VITRINE.baseProfundidade * 0.5 + VITRINE.plaquetaProfundidade * 0.5 + folga],
+		pos: [0, offsetPedestal + hBase * 0.5, VITRINE.baseProfundidade * 0.5 + VITRINE.plaquetaProfundidade * 0.4],
 	});
 	partesBase.push(geoPlaqueta);
 
-	// Filete horizontal mínimo representando inscrição na plaqueta (sem texto ainda)
+	// Filete horizontal mínimo representando inscrição na plaqueta (posição exata da Rodada 2)
 	const geoTraco = pintarConstante(
 		criarCaixaChanfrada(VITRINE.plaquetaLargura * 0.56, h(0.009), h(0.004), h(0.001)),
 		corTraco,
 	);
 	transformarGeometria(geoTraco, {
-		pos: [0, offsetPedestal + hBase * 0.5, VITRINE.baseProfundidade * 0.5 + VITRINE.plaquetaProfundidade + h(0.002) + folga * 2],
+		pos: [0, offsetPedestal + hBase * 0.5, VITRINE.baseProfundidade * 0.5 + VITRINE.plaquetaProfundidade + h(0.001)],
 	});
 	partesBase.push(geoTraco);
 
@@ -195,7 +197,7 @@ function criarBase(modoCor: ModoCor, modoBase: ModoBase): {
  * - 12 arestas como barras finas de geometria sólida (sem Line*) mescladas em 1 Mesh
  * - Plano ShadowMaterial no tampo superior para receber a sombra real projetada pelo Passaporte!
  */
-function criarVidro(modoCor: ModoCor): THREE.Group {
+function criarVidro(modoCor: ModoCor, sabotagemVsm = false): THREE.Group {
 	const grupo = new THREE.Group();
 	grupo.name = 'vidro-vitrine';
 
@@ -310,15 +312,64 @@ function criarVidro(modoCor: ModoCor): THREE.Group {
 	}
 
 	// Receptor real de sombra no tampo superior (o Passaporte projeta sombra de verdade sobre o tampo!)
+	// Com PCFShadowMap da Rodada 2 preservado intacto no resto da cena, aplicamos um filtro PCF gaussiano
+	// em disco (37 amostras determinísticas) SOMENTE neste receptor do tampo para suavizar a ponta da
+	// sombra do Passaporte sem afetar luz nem sombras de nenhum outro objeto.
 	const matSombraTampo = new THREE.ShadowMaterial({
 		color: modoCor === 'cinza' ? CORES_PALCO.sombraTampoCinza : CORES_PALCO.sombraTampo,
 		opacity: 0.24,
 		depthWrite: false,
 	});
+	if (!sabotagemVsm) {
+		matSombraTampo.customProgramCacheKey = () => 'a3-sombra-tampo-pcf-suave-v1';
+		matSombraTampo.onBeforeCompile = (shader) => {
+			shader.fragmentShader = shader.fragmentShader.replace(
+				'#include <shadowmask_pars_fragment>',
+				`
+				#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0 && defined( SHADOWMAP_TYPE_PCF )
+				float getShadowMask() {
+					float shadow = 1.0;
+					if ( receiveShadow ) {
+						DirectionalLightShadow dl = directionalLightShadows[ 0 ];
+						vec4 sc = vDirectionalShadowCoord[ 0 ];
+						sc.xyz /= sc.w;
+						#ifdef USE_REVERSED_DEPTH_BUFFER
+							sc.z -= dl.shadowBias;
+						#else
+							sc.z += dl.shadowBias;
+						#endif
+						if ( sc.x >= 0.0 && sc.x <= 1.0 && sc.y >= 0.0 && sc.y <= 1.0 && sc.z <= 1.0 ) {
+							vec2 texel = vec2( 1.0 ) / dl.shadowMapSize;
+							float passo = 2.8;
+							float soma = 0.0;
+							float somaPeso = 0.0;
+							for ( int ix = -3; ix <= 3; ix ++ ) {
+								for ( int iy = -3; iy <= 3; iy ++ ) {
+									int r2 = ix * ix + iy * iy;
+									if ( r2 > 10 ) continue;
+									float w = exp( -0.24 * float( r2 ) );
+									vec2 uv = clamp( sc.xy + vec2( float( ix ), float( iy ) ) * passo * texel, vec2( 0.0005 ), vec2( 0.9995 ) );
+									soma += texture( directionalShadowMap[ 0 ], vec3( uv, sc.z ) ) * w;
+									somaPeso += w;
+								}
+							}
+							shadow = mix( 1.0, soma / max( somaPeso, 1e-5 ), dl.shadowIntensity );
+						}
+					}
+					return shadow;
+				}
+				#else
+				#include <shadowmask_pars_fragment>
+				#endif
+				`,
+			);
+		};
+	}
 	const meshSombraTampo = new THREE.Mesh(new THREE.PlaneGeometry(W - esp, D - esp), matSombraTampo);
 	meshSombraTampo.name = 'vidro-topo-sombra';
 	meshSombraTampo.position.set(0, A + h(0.0012), 0);
 	meshSombraTampo.rotation.x = -Math.PI * 0.5;
+	meshSombraTampo.castShadow = false;
 	meshSombraTampo.receiveShadow = true;
 	meshSombraTampo.renderOrder = 14;
 	grupo.add(meshSombraTampo);
@@ -411,7 +462,7 @@ export function criarVitrine(opcoes: OpcoesVitrine): ReferenciasVitrine {
 	}
 
 	// 2) Vidro da Vitrine (1,10 × 1,00 × 0,85 H)
-	const vidro = criarVidro(opcoes.modoCor);
+	const vidro = criarVidro(opcoes.modoCor, Boolean(opcoes.sabotagemVsm));
 	if (opcoes.mostrarVidro !== false) {
 		conjuntoVitrine.add(vidro);
 	}

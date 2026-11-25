@@ -1213,6 +1213,326 @@ async function gerarEmendasComparativo(dirSaida, rodadaAtual) {
 	return destino;
 }
 
+// ==================== REGRESSÃO DE COR CONTRA RODADA 2 (3B) ====================
+
+const SRGB_PARA_LIN_LUT = Float64Array.from({ length: 256 }, (_, i) => srgbParaLinear(i / 255));
+
+function pixelDeltaEOklabRapido(r1, g1, b1, r2, g2, b2) {
+	if (r1 === r2 && g1 === g2 && b1 === b2) return 0;
+	const lab1 = linearSrgbParaOklab(SRGB_PARA_LIN_LUT[r1], SRGB_PARA_LIN_LUT[g1], SRGB_PARA_LIN_LUT[b1]);
+	const lab2 = linearSrgbParaOklab(SRGB_PARA_LIN_LUT[r2], SRGB_PARA_LIN_LUT[g2], SRGB_PARA_LIN_LUT[b2]);
+	return deltaEOklab(lab1, lab2);
+}
+
+/**
+ * Rasteriza triângulos 2D projetados das áreas alteradas de propósito em uma máscara categórica (0 = não mascarado, 1..4 = categoria),
+ * aplicando dilatação separável (Chebyshev) configurada por categoria para cobrir bordas de antialiasing e recortes.
+ */
+function rasterizarMascaraRegressao(largura, altura, gruposMascara) {
+	const mascaraFinal = new Uint8Array(largura * altura);
+	const catIdxPorNome = {
+		'trilha-escadas': 1,
+		muros: 2,
+		'segunda-arvore-mata-dir': 3,
+		'sombra-tampo': 4,
+	};
+
+	const dilatarBinaria = (src, raio) => {
+		if (raio <= 0) return src;
+		const tmp = new Uint8Array(largura * altura);
+		const dst = new Uint8Array(largura * altura);
+		// Passo horizontal (janela deslizante O(W*H))
+		for (let y = 0; y < altura; y++) {
+			const row = y * largura;
+			let soma = 0;
+			for (let x = 0; x <= Math.min(largura - 1, raio); x++) soma += src[row + x];
+			for (let x = 0; x < largura; x++) {
+				if (soma > 0) tmp[row + x] = 1;
+				const sai = x - raio;
+				const entra = x + raio + 1;
+				if (sai >= 0) soma -= src[row + sai];
+				if (entra < largura) soma += src[row + entra];
+			}
+		}
+		// Passo vertical
+		for (let x = 0; x < largura; x++) {
+			let soma = 0;
+			for (let y = 0; y <= Math.min(altura - 1, raio); y++) soma += tmp[y * largura + x];
+			for (let y = 0; y < altura; y++) {
+				if (soma > 0) dst[y * largura + x] = 1;
+				const sai = y - raio;
+				const entra = y + raio + 1;
+				if (sai >= 0) soma -= tmp[sai * largura + x];
+				if (entra < altura) soma += tmp[entra * largura + x];
+			}
+		}
+		return dst;
+	};
+
+	for (const g of gruposMascara) {
+		const idCat = catIdxPorNome[g.categoria] ?? 1;
+		const buf = new Uint8Array(largura * altura);
+		for (const [x0, y0, x1, y1, x2, y2] of g.tris) {
+			const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
+			const maxX = Math.min(largura - 1, Math.ceil(Math.max(x0, x1, x2)));
+			const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
+			const maxY = Math.min(altura - 1, Math.ceil(Math.max(y0, y1, y2)));
+			if (minX > maxX || minY > maxY) continue;
+			const area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
+			if (Math.abs(area) < 1e-4) continue;
+			const inv = 1 / area;
+			for (let y = minY; y <= maxY; y++) {
+				const py = y + 0.5;
+				const row = y * largura;
+				for (let x = minX; x <= maxX; x++) {
+					const px = x + 0.5;
+					const w0 = ((x1 - px) * (y2 - py) - (y1 - py) * (x2 - px)) * inv;
+					const w1 = ((x2 - px) * (y0 - py) - (y2 - py) * (x0 - px)) * inv;
+					const w2 = 1 - w0 - w1;
+					if (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4) {
+						buf[row + x] = 1;
+					}
+				}
+			}
+		}
+		const dilatada = dilatarBinaria(buf, g.dilatePx ?? 0);
+		for (let i = 0; i < mascaraFinal.length; i++) {
+			if (dilatada[i] && mascaraFinal[i] === 0) mascaraFinal[i] = idCat;
+		}
+	}
+	return mascaraFinal;
+}
+
+/**
+ * Compara imagem alvo contra referência (Rodada 2) fora da máscara de alterações intencionais.
+ * Mede média e percentil 99 de ΔE OKLab tanto no quadro inteiro não-mascarado quanto apenas nos pixels
+ * de cena (Vitrine + Passaporte + sombra no piso, excluindo o fundo branco liso #FAFAF8 para zero diluição).
+ */
+function avaliarRegressaoCorR2(pngRef, pngAlvo, mascara, limiteMedia = 0.01, limiteP99 = 0.03) {
+	const W = pngRef.width;
+	const Hpx = pngRef.height;
+	const N = W * Hpx;
+	const mapaDe = new Float32Array(N);
+
+	// Histograma fino (0..1 em 10.000 bins de 0,0001) para percentil 99 exato em O(N)
+	const BINS = 10000;
+	const histQuadro = new Uint32Array(BINS + 1);
+	const histCena = new Uint32Array(BINS + 1);
+
+	let somaQuadro = 0;
+	let qtdQuadro = 0;
+	let maxQuadro = 0;
+
+	let somaCena = 0;
+	let qtdCena = 0;
+	let maxCena = 0;
+	let qtdMascarados = 0;
+
+	const ehFundoLiso = (r, g, b) => Math.abs(r - 250) <= 2 && Math.abs(g - 250) <= 2 && Math.abs(b - 248) <= 2;
+
+	for (let p = 0; p < N; p++) {
+		if (mascara[p] !== 0) {
+			qtdMascarados++;
+			mapaDe[p] = -1;
+			continue;
+		}
+		const idx = p * 4;
+		const r1 = pngRef.data[idx], g1 = pngRef.data[idx + 1], b1 = pngRef.data[idx + 2];
+		const r2 = pngAlvo.data[idx], g2 = pngAlvo.data[idx + 1], b2 = pngAlvo.data[idx + 2];
+		const de = pixelDeltaEOklabRapido(r1, g1, b1, r2, g2, b2);
+		mapaDe[p] = de;
+
+		const bin = Math.min(BINS, Math.round(de * BINS));
+		somaQuadro += de;
+		qtdQuadro++;
+		if (de > maxQuadro) maxQuadro = de;
+		histQuadro[bin]++;
+
+		if (!ehFundoLiso(r1, g1, b1) || !ehFundoLiso(r2, g2, b2)) {
+			somaCena += de;
+			qtdCena++;
+			if (de > maxCena) maxCena = de;
+			histCena[bin]++;
+		}
+	}
+
+	const calcularPercentil = (hist, total, q) => {
+		if (total === 0) return 0;
+		const alvo = Math.ceil(total * q);
+		let acum = 0;
+		for (let b = 0; b <= BINS; b++) {
+			acum += hist[b];
+			if (acum >= alvo) return b / BINS;
+		}
+		return 1;
+	};
+
+	const mediaQuadro = qtdQuadro > 0 ? somaQuadro / qtdQuadro : 0;
+	const p99Quadro = calcularPercentil(histQuadro, qtdQuadro, 0.99);
+	const mediaCena = qtdCena > 0 ? somaCena / qtdCena : 0;
+	const p99Cena = calcularPercentil(histCena, qtdCena, 0.99);
+
+	const okQuadro = mediaQuadro <= limiteMedia && p99Quadro <= limiteP99;
+	const okCena = mediaCena <= limiteMedia;
+
+	return {
+		ok: okQuadro && okCena,
+		okQuadro,
+		okCena,
+		mediaQuadro: Number(mediaQuadro.toFixed(5)),
+		p99Quadro: Number(p99Quadro.toFixed(5)),
+		maxQuadro: Number(maxQuadro.toFixed(5)),
+		mediaCena: Number(mediaCena.toFixed(5)),
+		p99Cena: Number(p99Cena.toFixed(5)),
+		maxCena: Number(maxCena.toFixed(5)),
+		pixelsAvaliadosQuadro: qtdQuadro,
+		pixelsAvaliadosCena: qtdCena,
+		pixelsMascarados: qtdMascarados,
+		fracaoMascaradaPct: Number(((qtdMascarados / N) * 100).toFixed(2)),
+		mapaDe,
+	};
+}
+
+function renderizarOverlayMascaraRgba(pngBase, mascara) {
+	const W = pngBase.width;
+	const Hpx = pngBase.height;
+	const out = Buffer.alloc(W * Hpx * 4);
+	// Cores por categoria: 1=trilha/escadas (magenta), 2=muros (ciano), 3=2a arvore/mata dir (verde), 4=sombra tampo (ambar)
+	const cores = [
+		null,
+		[224, 48, 168],
+		[24, 178, 212],
+		[44, 176, 84],
+		[235, 160, 24],
+	];
+	for (let p = 0; p < W * Hpx; p++) {
+		const i = p * 4;
+		const r = pngBase.data[i], g = pngBase.data[i + 1], b = pngBase.data[i + 2];
+		const c = mascara[p];
+		if (c === 0) {
+			out[i] = r;
+			out[i + 1] = g;
+			out[i + 2] = b;
+		} else {
+			const [cr, cg, cb] = cores[c] ?? cores[1];
+			out[i] = Math.round(r * 0.42 + cr * 0.58);
+			out[i + 1] = Math.round(g * 0.42 + cg * 0.58);
+			out[i + 2] = Math.round(b * 0.42 + cb * 0.58);
+		}
+		out[i + 3] = 255;
+	}
+	return out;
+}
+
+function renderizarHeatmapDeltaERgba(W, Hpx, mapaDe) {
+	const out = Buffer.alloc(W * Hpx * 4);
+	// Escala perceptiva: 0.00 azul-marinho -> 0.01 ciano -> 0.03 amarelo -> >=0.08 vermelho vivo; mascarado = cinza neutro
+	const stops = [
+		[0.0, 20, 28, 52],
+		[0.01, 32, 168, 205],
+		[0.03, 248, 218, 58],
+		[0.08, 232, 36, 44],
+		[0.18, 255, 130, 180],
+	];
+	for (let p = 0; p < W * Hpx; p++) {
+		const i = p * 4;
+		const de = mapaDe[p];
+		if (de < 0) {
+			out[i] = 222;
+			out[i + 1] = 220;
+			out[i + 2] = 214;
+			out[i + 3] = 255;
+			continue;
+		}
+		let r = stops[stops.length - 1][1];
+		let g = stops[stops.length - 1][2];
+		let b = stops[stops.length - 1][3];
+		for (let s = 0; s < stops.length - 1; s++) {
+			const a = stops[s];
+			const c = stops[s + 1];
+			if (de <= c[0]) {
+				const t = Math.max(0, Math.min(1, (de - a[0]) / (c[0] - a[0])));
+				r = Math.round(a[1] + (c[1] - a[1]) * t);
+				g = Math.round(a[2] + (c[2] - a[2]) * t);
+				b = Math.round(a[3] + (c[3] - a[3]) * t);
+				break;
+			}
+		}
+		out[i] = r;
+		out[i + 1] = g;
+		out[i + 2] = b;
+		out[i + 3] = 255;
+	}
+	return out;
+}
+
+async function gerarPranchaRegressaoCor(dirSaida, rodadaAtual, linhas) {
+	const cellW = 480;
+	const cellH = 300;
+	const labelH = 34;
+	const pad = 14;
+	const headerH = 74;
+	const totalW = pad + 3 * (cellW + pad);
+	const totalH = headerH + pad + linhas.length * (cellH + labelH + pad);
+
+	const composites = [];
+	const textos = [
+		`<rect width="${totalW}" height="${totalH}" fill="#F6F4EE"/>`,
+		`<text x="${pad}" y="32" font-family="Segoe UI, system-ui, sans-serif" font-size="21" font-weight="700" fill="#1F221E">TraceFarm A3 — Regressão de Cor vs Rodada 2 (Máscara · Diferença R${rodadaAtual} PCF · Sabotagem VSM)</text>`,
+		`<text x="${pad}" y="56" font-family="Segoe UI, system-ui, sans-serif" font-size="13" fill="#444842">Máscara: magenta=trilha/escadas · ciano=muros · verde=2ª árvore/mata dir. · âmbar=sombra tampo  |  Heatmap ΔE OKLab: azul=0 · ciano=0,01 · amarelo=0,03 · vermelho≥0,08</text>`,
+	];
+
+	for (let r = 0; r < linhas.length; r++) {
+		const item = linhas[r];
+		const y = headerH + pad + r * (cellH + labelH + pad);
+		const colunas = [
+			{
+				rgba: item.overlayMascaraRgba,
+				w: item.largura,
+				h: item.altura,
+				rotulo: `${item.rotulo} · Máscara (${item.resAtual.fracaoMascaradaPct}% quadro)`,
+				corTexto: '#1F221E',
+			},
+			{
+				rgba: item.heatmapAtualRgba,
+				w: item.largura,
+				h: item.altura,
+				rotulo: `R${rodadaAtual} PCF [${item.resAtual.ok ? 'PASS' : 'FAIL'}] μ=${item.resAtual.mediaQuadro.toFixed(4)} p99=${item.resAtual.p99Quadro.toFixed(4)} (cena μ=${item.resAtual.mediaCena.toFixed(4)})`,
+				corTexto: item.resAtual.ok ? '#185A37' : '#A61B1B',
+			},
+			{
+				rgba: item.heatmapVsmRgba,
+				w: item.largura,
+				h: item.altura,
+				rotulo: `Sabotagem VSM [${item.resVsm.ok ? 'PASS (ERRO)' : 'FAIL'}] μ=${item.resVsm.mediaQuadro.toFixed(4)} p99=${item.resVsm.p99Quadro.toFixed(4)} (cena μ=${item.resVsm.mediaCena.toFixed(4)})`,
+				corTexto: item.resVsm.ok ? '#A61B1B' : '#8A2B0E',
+			},
+		];
+
+		for (let c = 0; c < colunas.length; c++) {
+			const col = colunas[c];
+			const x = pad + c * (cellW + pad);
+			const buf = await sharp(col.rgba, { raw: { width: col.w, height: col.h, channels: 4 } })
+				.resize(cellW, cellH, { kernel: sharp.kernel.lanczos3 })
+				.png({ compressionLevel: 9 })
+				.toBuffer();
+			composites.push({ input: buf, left: x, top: y });
+			textos.push(
+				`<rect x="${x}" y="${y}" width="${cellW}" height="${cellH}" fill="none" stroke="#D8D4CA" stroke-width="1"/>`,
+				`<rect x="${x}" y="${y + cellH}" width="${cellW}" height="${labelH}" fill="#FFFFFF" stroke="#D8D4CA" stroke-width="1"/>`,
+				`<text x="${x + 10}" y="${y + cellH + 22}" font-family="Segoe UI, system-ui, sans-serif" font-size="12.5" font-weight="700" fill="${col.corTexto}">${col.rotulo.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`,
+			);
+		}
+	}
+
+	const destino = path.join(dirSaida, 'regressao-cor.png');
+	await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}">${textos.join('')}</svg>`))
+		.composite(composites)
+		.png({ compressionLevel: 9, palette: true, quality: 92, effort: 8 })
+		.toFile(destino);
+	return destino;
+}
+
 function medianaNum(arr) {
 	if (!arr.length) return 0;
 	const s = [...arr].sort((a, b) => a - b);
@@ -1656,6 +1976,112 @@ try {
 			capturasDesk[id] = await capturarDesktop(q, `${id}.png`, usaPaleta);
 		}
 
+		// 4.1b) Regressão de cor contra Rodada 2 (aproximação e perto, cor e cinza, 1440×900) + Sabotagem VSM
+		let regressaoCorR2 = null;
+		let sabotagemVsmRegressao = null;
+		let regressaoRel = null;
+		if (rodada >= 3) {
+			const dirR2 = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a3', 'rodada-2');
+			const vistasReg = [
+				{ id: 'aproximacao-cor', cam: 'aproximacao', q: 'cam=aproximacao&base=baixa&cor=v0&giro=12', rotulo: 'Aproximação · Cor' },
+				{ id: 'aproximacao-cinza', cam: 'aproximacao', q: 'cam=aproximacao&base=baixa&cor=cinza&giro=12', rotulo: 'Aproximação · Cinza' },
+				{ id: 'perto-cor', cam: 'perto', q: 'cam=perto&base=baixa&cor=v0&giro=12', rotulo: 'Perto · Cor' },
+				{ id: 'perto-cinza', cam: 'perto', q: 'cam=perto&base=baixa&cor=cinza&giro=12', rotulo: 'Perto · Cinza' },
+			];
+
+			// Obtém os triângulos projetados da máscara 3D para cada câmera (aproximacao e perto)
+			const mascarasPorCam = {};
+			for (const [camNome, qCam] of [
+				['aproximacao', 'cam=aproximacao&base=baixa&cor=v0&giro=12'],
+				['perto', 'cam=perto&base=baixa&cor=v0&giro=12'],
+			]) {
+				await pageDesk.goto(`${URL_BASE}/prototipo-a3?${qCam}&estatico=1&limpo=1`, { waitUntil: 'networkidle' });
+				await aguardarPronto(pageDesk);
+				const grupos = await pageDesk.evaluate(() => window.__A3?.obterTriangulosMascaraRegressao?.() ?? []);
+				mascarasPorCam[camNome] = rasterizarMascaraRegressao(1440, 900, grupos);
+			}
+
+			const resultadosAtual = [];
+			const resultadosVsm = [];
+			const linhasPrancha = [];
+
+			for (const v of vistasReg) {
+				const arqRef = path.join(dirR2, `${v.id}.png`);
+				const arqAtual = capturasDesk[v.id].caminho;
+				const pngRef = PNG.sync.read(fs.readFileSync(arqRef));
+				const pngAtual = PNG.sync.read(fs.readFileSync(arqAtual));
+				const mascara = mascarasPorCam[v.cam];
+
+				const resAtual = avaliarRegressaoCorR2(pngRef, pngAtual, mascara, 0.01, 0.03);
+
+				// Sabotagem controlada com a sombra VSM da rodada 3a na mesma vista e com a mesma máscara!
+				await pageDesk.goto(`${URL_BASE}/prototipo-a3?${v.q}&sombra=vsm&estatico=1&limpo=1`, { waitUntil: 'networkidle' });
+				await aguardarPronto(pageDesk);
+				const bufVsm = await pageDesk.screenshot();
+				const pngVsm = PNG.sync.read(bufVsm);
+				const resVsm = avaliarRegressaoCorR2(pngRef, pngVsm, mascara, 0.01, 0.03);
+
+				const semMapa = ({ mapaDe: _m, ...resto }) => resto;
+				resultadosAtual.push({ id: v.id, rotulo: v.rotulo, ...semMapa(resAtual) });
+				resultadosVsm.push({ id: v.id, rotulo: v.rotulo, ...semMapa(resVsm) });
+
+				linhasPrancha.push({
+					id: v.id,
+					rotulo: v.rotulo,
+					largura: pngAtual.width,
+					altura: pngAtual.height,
+					resAtual,
+					resVsm,
+					overlayMascaraRgba: renderizarOverlayMascaraRgba(pngAtual, mascara),
+					heatmapAtualRgba: renderizarHeatmapDeltaERgba(pngAtual.width, pngAtual.height, resAtual.mapaDe),
+					heatmapVsmRgba: renderizarHeatmapDeltaERgba(pngAtual.width, pngAtual.height, resVsm.mapaDe),
+				});
+			}
+
+			const pranchaRegPath = await gerarPranchaRegressaoCor(outDir, rodada, linhasPrancha);
+			regressaoRel = path.relative(ROOT_DIR, pranchaRegPath).replace(/\\/g, '/');
+
+			const piorMediaCena = Math.max(...resultadosAtual.map((r) => r.mediaCena));
+			const piorP99Cena = Math.max(...resultadosAtual.map((r) => r.p99Cena));
+			const piorMediaQuadro = Math.max(...resultadosAtual.map((r) => r.mediaQuadro));
+			const piorP99Quadro = Math.max(...resultadosAtual.map((r) => r.p99Quadro));
+
+			regressaoCorR2 = {
+				ok: resultadosAtual.every((r) => r.ok),
+				limiteMedia: 0.01,
+				limiteP99: 0.03,
+				piorMediaCena: Number(piorMediaCena.toFixed(5)),
+				piorP99Cena: Number(piorP99Cena.toFixed(5)),
+				piorMediaQuadro: Number(piorMediaQuadro.toFixed(5)),
+				piorP99Quadro: Number(piorP99Quadro.toFixed(5)),
+				pranchaRel: regressaoRel,
+				vistas: resultadosAtual,
+			};
+
+			const vsmFalhouEmTodas = resultadosVsm.every((r) => !r.ok);
+			const vsmPiorMediaCena = Math.max(...resultadosVsm.map((r) => r.mediaCena));
+			const vsmPiorP99Cena = Math.max(...resultadosVsm.map((r) => r.p99Cena));
+			const vsmPiorMediaQuadro = Math.max(...resultadosVsm.map((r) => r.mediaQuadro));
+			const vsmPiorP99Quadro = Math.max(...resultadosVsm.map((r) => r.p99Quadro));
+			sabotagemVsmRegressao = {
+				detectouFail: vsmFalhouEmTodas,
+				vistasQueFalharam: resultadosVsm.filter((r) => !r.ok).length,
+				totalVistas: resultadosVsm.length,
+				piorMediaQuadro: Number(vsmPiorMediaQuadro.toFixed(5)),
+				piorP99Quadro: Number(vsmPiorP99Quadro.toFixed(5)),
+				piorMediaCena: Number(vsmPiorMediaCena.toFixed(5)),
+				piorP99Cena: Number(vsmPiorP99Cena.toFixed(5)),
+				vistas: resultadosVsm,
+			};
+
+			console.log(`  regressão de cor vs R2 (4 vistas): quadro pior μ=${regressaoCorR2.piorMediaQuadro} (<=0,01), p99=${regressaoCorR2.piorP99Quadro} (<=0,03) | cena pior μ=${regressaoCorR2.piorMediaCena} (<=0,01) -> ${regressaoCorR2.ok ? 'PASS' : 'FAIL'}`);
+			for (const r of resultadosAtual) {
+				console.log(`    ${r.id}: quadro μ=${r.mediaQuadro} p99=${r.p99Quadro} | cena μ=${r.mediaCena} p99=${r.p99Cena} -> ${r.ok ? 'PASS' : 'FAIL'}`);
+			}
+			console.log(`  sabotagem VSM (4/4 devem dar FAIL): ${sabotagemVsmRegressao.vistasQueFalharam}/${sabotagemVsmRegressao.totalVistas} FAIL (quadro p99=${sabotagemVsmRegressao.piorP99Quadro}, cena μ=${sabotagemVsmRegressao.piorMediaCena}, p99=${sabotagemVsmRegressao.piorP99Cena}) -> ${sabotagemVsmRegressao.detectouFail ? 'PASS' : 'FAIL'}`);
+			console.log(`  prancha regressão salva: ${regressaoRel}`);
+		}
+
 		// Estatísticas do renderer em aproximação
 		await pageDesk.goto(`${URL_BASE}/prototipo-a3?cam=aproximacao&base=baixa&cor=v0&giro=12&estatico=1&limpo=1`, {
 			waitUntil: 'networkidle',
@@ -1956,6 +2382,8 @@ try {
 			mobileSemCorte,
 			antesDepoisRel,
 			emendasRel,
+			regressaoCorR2,
+			sabotagemVsmRegressao,
 			projecoes: {
 				aproximacao1440: capturasDesk['aproximacao-cor'].proj,
 				perto1440: capturasDesk['perto-cor'].proj,
@@ -2005,11 +2433,27 @@ const tabelaGate = [
 	{ criterio: 'Trilha 48 seções (>=80% larg em >=90%, 0 interrup)', ok: Boolean(testesWeb?.visibilidadeTrilha.ok), medido: `${testesWeb?.visibilidadeTrilha.secoesComPeloMenos80PctLargura ?? 0}/${testesWeb?.visibilidadeTrilha.totalSecoes ?? 48} (${testesWeb?.visibilidadeTrilha.pctSecoesOk ?? 0}%, média ${testesWeb?.visibilidadeTrilha.larguraVisivelMediaPct ?? 0}%, interrup=${testesWeb?.visibilidadeTrilha.secoesInterrompidas ?? -1})` },
 	{ criterio: 'Cor capa Passaporte vs #27553b (ΔE OKLab <= 0,05)', ok: Boolean(testesWeb?.corCapaPassaporte.ok), medido: `ΔE=${testesWeb?.corCapaPassaporte.deltaEOklab ?? -1} (rgb ${testesWeb?.corCapaPassaporte.amostraSrgb?.join(',') ?? ''})` },
 	{ criterio: 'Base branca (frente L >= 0,90 e topo > frente)', ok: Boolean(testesWeb?.corBaseBranca.ok), medido: `frente L=${testesWeb?.corBaseBranca.frenteL ?? -1}, topo L=${testesWeb?.corBaseBranca.topoL ?? -1}` },
+	...(rodada >= 3
+		? [
+				{
+					criterio: 'Regressão de cor vs Rodada 2 (4 vistas, ΔE μ<=0,01 e p99<=0,03)',
+					ok: Boolean(testesWeb?.regressaoCorR2?.ok),
+					medido: `quadro μ<=${testesWeb?.regressaoCorR2?.piorMediaQuadro ?? -1}, p99<=${testesWeb?.regressaoCorR2?.piorP99Quadro ?? -1} (cena μ<=${testesWeb?.regressaoCorR2?.piorMediaCena ?? -1})`,
+				},
+			]
+		: []),
 	{ criterio: 'Fração de #FFE100 (<= 10%)', ok: Boolean(testesWeb?.acentoAmarelo.ok), medido: `${testesWeb?.acentoAmarelo.fracaoPct ?? 0}%` },
 	{ criterio: 'Interrupção da câmera sem salto', ok: Boolean(testesWeb?.interrupcaoCamera.ok), medido: `salto=${testesWeb?.interrupcaoCamera.saltoPosM ?? -1}m` },
 	{ criterio: 'Mobile 390×844 sem corte lateral', ok: Boolean(testesWeb?.mobileSemCorte), medido: testesWeb?.mobileSemCorte ? 'inteira na largura' : 'cortada' },
 	{ criterio: 'Console sem erros nem avisos', ok: consoleOk, medido: `${totalErrosConsole} erros, ${totalAvisosConsole} avisos` },
-	{ criterio: 'Prova de sabotagem (6/6 reprovam no gate)', ok: analiseNode.sabotagens.ok, medido: 'altura, faceInv, flutua, interp, continuidade, zFight = 6/6 FAIL' },
+	{
+		criterio: rodada >= 3 ? 'Prova de sabotagem (7/7 reprovam no gate)' : 'Prova de sabotagem (6/6 reprovam no gate)',
+		ok: analiseNode.sabotagens.ok && (rodada < 3 || Boolean(testesWeb?.sabotagemVsmRegressao?.detectouFail)),
+		medido:
+			rodada >= 3
+				? `altura, faceInv, flutua, interp, continuidade, zFight, sombraVSM = ${analiseNode.sabotagens.ok && testesWeb?.sabotagemVsmRegressao?.detectouFail ? '7/7 FAIL' : 'INCOMPLETO'}`
+				: 'altura, faceInv, flutua, interp, continuidade, zFight = 6/6 FAIL',
+	},
 	{ criterio: 'Tamanho total da rodada <= 8 MB', ok: tamanhoOk, medido: `${totalMB} MB` },
 ];
 
@@ -2084,6 +2528,19 @@ const linhasResumo = [
 	'|---|---|',
 	...CONTATOS_PERMITIDOS.map((c) => `| \`${c.a}\` × \`${c.b}\` | ${c.motivo} |`),
 	'',
+	...(testesWeb?.regressaoCorR2
+		? [
+				'## Regressão de cor vs Rodada 2 (1440×900, fora da máscara intencional)',
+				`Prancha de máscara, diferença e sabotagem VSM: \`${testesWeb.regressaoCorR2.pranchaRel}\`.`,
+				'| Vista | Máscara (% quadro) | Quadro μ ΔE (<=0,01) | Quadro p99 ΔE (<=0,03) | Cena μ ΔE (<=0,01) | Cena p99 ΔE | Status |',
+				'|---|---:|---:|---:|---:|---:|---|',
+				...testesWeb.regressaoCorR2.vistas.map(
+					(v) =>
+						`| ${v.rotulo} | ${v.fracaoMascaradaPct.toFixed(2)}% | ${v.mediaQuadro.toFixed(5)} | ${v.p99Quadro.toFixed(5)} | ${v.mediaCena.toFixed(5)} | ${v.p99Cena.toFixed(5)} | **${v.ok ? 'PASS' : 'FAIL'}** |`,
+				),
+				'',
+			]
+		: []),
 	'## Prova de que o gate reprova (sabotagens controladas)',
 	'| Sabotagem | Mutação aplicada | Resultado da função do gate | Gate pegou? |',
 	'|---|---|---|---|',
@@ -2093,6 +2550,11 @@ const linhasResumo = [
 	`| Interpenetração | Copa intrusa inserida atravessando o telhado da Casa do Mel | **${analiseNode.sabotagens.interpenetracao.detectouFail ? 'FAIL' : 'PASS (ERRO)'}** (${analiseNode.sabotagens.interpenetracao.violacoes.map((v) => v.par).join(', ')}) | ${analiseNode.sabotagens.interpenetracao.detectouFail ? 'SIM' : 'NÃO'} |`,
 	`| Continuidade da trilha | Escada 2 deslocada em +2% H abrindo fresta na emenda | **${analiseNode.sabotagens.continuidadeTrilha.detectouFail ? 'FAIL' : 'PASS (ERRO)'}** (fresta=${analiseNode.sabotagens.continuidadeTrilha.maxFrestaPctH}% H > 0,3% H) | ${analiseNode.sabotagens.continuidadeTrilha.detectouFail ? 'SIM' : 'NÃO'} |`,
 	`| Z-fighting | Placa coplanar a 0,01% H sobreposta ao Patamar 2 | **${analiseNode.sabotagens.zFighting.detectouFail ? 'FAIL' : 'PASS (ERRO)'}** (${analiseNode.sabotagens.zFighting.conflitos.map((c) => `${c.par} ${c.areaMaxCm2}cm²`).join(', ')}) | ${analiseNode.sabotagens.zFighting.detectouFail ? 'SIM' : 'NÃO'} |`,
+	...(testesWeb?.sabotagemVsmRegressao
+		? [
+				`| Sombra VSM (R3a) | \`?sombra=vsm\` (\`VSMShadowMap\` onde \`vidro-topo-sombra\` projeta sombra) | **${testesWeb.sabotagemVsmRegressao.detectouFail ? 'FAIL' : 'PASS (ERRO)'}** (${testesWeb.sabotagemVsmRegressao.vistasQueFalharam}/${testesWeb.sabotagemVsmRegressao.totalVistas} vistas FAIL; quadro p99=${testesWeb.sabotagemVsmRegressao.piorP99Quadro.toFixed(4)} > 0,03; cena μ=${testesWeb.sabotagemVsmRegressao.piorMediaCena.toFixed(4)} > 0,01) | ${testesWeb.sabotagemVsmRegressao.detectouFail ? 'SIM' : 'NÃO'} |`,
+			]
+		: []),
 	'',
 ];
 
