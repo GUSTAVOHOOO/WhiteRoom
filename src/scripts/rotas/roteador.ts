@@ -276,6 +276,11 @@ export function criarRoteador(): Roteador {
 				}
 			}
 		}
+		const header = document.querySelector<HTMLElement>('header');
+		if (header && !document.documentElement.classList.contains('quarto-entrada-header')) {
+			header.style.removeProperty('opacity');
+			if (header.getAttribute('style') === '') header.removeAttribute('style');
+		}
 		restaurarVisualQuartoAposCancelamento(ehRotaQuarto(caminhoAtual));
 	};
 

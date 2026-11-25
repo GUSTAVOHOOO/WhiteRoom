@@ -113,8 +113,6 @@ export function pausarQuarto(): void {
 		if (canvas) canvas.style.opacity = '0';
 	}
 
-	const w = window as Window & { __wrEncerrarEntradaQuarto?: () => void };
-	w.__wrEncerrarEntradaQuarto?.();
 	encerrarSplashAtivaSeHouver();
 	document.documentElement.classList.remove('quarto-ativo');
 }

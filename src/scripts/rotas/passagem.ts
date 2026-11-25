@@ -4,15 +4,24 @@ import type { ContextoPassagem, ControlePassagem, ProvedorPassagem } from './tip
 const obterMain = (): HTMLElement | null =>
 	document.getElementById('wr-conteudo') ?? document.querySelector<HTMLElement>('main');
 
+const limparOpacidade = (el: HTMLElement | null): void => {
+	if (!el) return;
+	el.style.removeProperty('opacity');
+	if (el.getAttribute('style') === '') el.removeAttribute('style');
+};
+
 /**
  * Passagem neutra (~0,8 s ida, ~0,6 s volta; ~0,10 s em movimento reduzido).
  * Esmaece diretamente o canvas do Quarto para o papel (#fafaf8) e revela a Exposição (e vice-versa).
+ * Nas trocas que cruzam o Quarto, esmaece o <header> junto (só opacity) para trocar estado e posição
+ * da logo no quadro em opacity 0, sem salto visível em 1440×900 nem em 844×390.
  * Atrás de `ProvedorPassagem`, substituível por Obra na fase 4.
  */
 export const passagemNeutra: ProvedorPassagem = {
 	iniciar(ctx: ContextoPassagem): ControlePassagem {
 		const saindo = ehRotaQuarto(ctx.origem) && !ehRotaQuarto(ctx.destino);
 		const voltando = !ehRotaQuarto(ctx.origem) && ehRotaQuarto(ctx.destino);
+		const cruzaQuarto = saindo || voltando;
 		const durSaida = ctx.transicaoSistema ? 0 : ctx.reduzido ? 50 : saindo ? 420 : 240;
 		const durEntrada = ctx.transicaoSistema ? 0 : ctx.reduzido ? 50 : saindo ? 380 : 360;
 
@@ -28,15 +37,29 @@ export const passagemNeutra: ProvedorPassagem = {
 			resolverFim = r;
 		});
 
-		const animar = (el: HTMLElement | null, de: number, para: number, dur: number): Promise<void> => {
-			if (!el || dur <= 0) {
-				if (el && !cancelado) el.style.opacity = String(para);
+		const animar = (
+			el: HTMLElement | null,
+			elExtra: HTMLElement | null,
+			de: number,
+			para: number,
+			dur: number,
+		): Promise<void> => {
+			if ((!el && !elExtra) || dur <= 0) {
+				if (!cancelado) {
+					if (el) el.style.opacity = String(para);
+					if (elExtra) {
+						if (para >= 1) limparOpacidade(elExtra);
+						else elExtra.style.opacity = String(para);
+					}
+				}
 				return Promise.resolve();
 			}
 			return new Promise<void>((resolve) => {
 				const inicio = performance.now();
 				resolverPasso = resolve;
-				el.style.opacity = String(de);
+				const inicial = String(de);
+				if (el) el.style.opacity = inicial;
+				if (elExtra) elExtra.style.opacity = inicial;
 				const passo = (agora: number): void => {
 					if (cancelado) {
 						rafId = 0;
@@ -46,7 +69,9 @@ export const passagemNeutra: ProvedorPassagem = {
 					}
 					const f = Math.min(1, Math.max(0, (agora - inicio) / dur));
 					const e = f < 0.5 ? 4 * f * f * f : 1 - Math.pow(-2 * f + 2, 3) / 2;
-					el.style.opacity = (de + (para - de) * e).toFixed(4);
+					const val = (de + (para - de) * e).toFixed(4);
+					if (el) el.style.opacity = val;
+					if (elExtra) elExtra.style.opacity = val;
 					if (f < 1) rafId = window.requestAnimationFrame(passo);
 					else {
 						rafId = 0;
@@ -61,9 +86,10 @@ export const passagemNeutra: ProvedorPassagem = {
 		const canvas = document.querySelector<HTMLElement>('[data-palco]');
 		const mainSaida = obterMain();
 		const quartoAtivo = document.documentElement.classList.contains('quarto-ativo');
+		const header = cruzaQuarto && durSaida > 0 ? document.querySelector<HTMLElement>('header') : null;
 
 		void (async () => {
-			await animar(saindo && quartoAtivo ? canvas : mainSaida, 1, 0, durSaida);
+			await animar(saindo && quartoAtivo ? canvas : mainSaida, header, 1, 0, durSaida);
 			resolverTroca();
 			if (cancelado) {
 				resolverFim();
@@ -90,12 +116,13 @@ export const passagemNeutra: ProvedorPassagem = {
 			}
 			const mainNovo = obterMain();
 			if (voltando && document.documentElement.classList.contains('quarto-ativo')) {
-				if (mainNovo) mainNovo.style.opacity = '';
-				await animar(canvas, 0, 1, durEntrada);
+				if (mainNovo) limparOpacidade(mainNovo);
+				await animar(canvas, header, 0, 1, durEntrada);
 			} else {
-				if (mainNovo && durEntrada > 0) await animar(mainNovo, 0, 1, durEntrada);
-				if (mainNovo && !cancelado) mainNovo.style.opacity = '';
+				if (durEntrada > 0) await animar(mainNovo, header, 0, 1, durEntrada);
+				if (!cancelado) limparOpacidade(mainNovo);
 			}
+			if (!cancelado) limparOpacidade(header);
 			resolverFim();
 		})();
 
@@ -111,8 +138,8 @@ export const passagemNeutra: ProvedorPassagem = {
 				}
 				resolverPasso?.();
 				resolverPasso = null;
-				const mainAtual = obterMain();
-				if (mainAtual) mainAtual.style.opacity = '';
+				limparOpacidade(obterMain());
+				limparOpacidade(header);
 				resolverTroca();
 				resolverFim();
 			},
