@@ -1814,7 +1814,7 @@ try {
 		const ph = alvos.porta.maxY - alvos.porta.minY;
 		const rectFolhaCentro = {
 			minX: alvos.porta.minX + pw * 0.25,
-			maxX: alvos.porta.minX + pw * 0.65,
+			maxX: alvos.porta.minX + pw * 0.55,
 			minY: alvos.porta.minY + ph * 0.45,
 			maxY: alvos.porta.minY + ph * 0.72,
 		};
