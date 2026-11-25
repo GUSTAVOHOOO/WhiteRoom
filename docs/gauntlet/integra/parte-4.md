@@ -136,3 +136,69 @@ Executado `node tools/gauntlet/integra-rodada.mjs --sem-build --sem-capturas --f
 1. **Caixa fixa de `folhaNeutra` em `q6-rodada.mjs` com a porta mais aberta (`24,6°`):** a versão (b) da porta gira a folha mais para dentro (`24,6°` vs `15,5°`), deslocando a maçaneta escura (`#2a2a27`) para dentro da borda direita da caixa fixa `0,25..0,65` em `q6-rodada.mjs:1815`, fazendo `portaContato.folhaNeutra` acusar `ctrMax=195 / warm=4,02` mesmo com a folha neutra (`0xe7e8ea → 0xe9e9e8`). Se o dono aprovar a versão (b), vale atualizar a caixa de amostragem da folha no gate Q6 para excluir a maçaneta.
 2. **Pico intermitente em `q5` desktop 20× sob CPU 4× (`ida-2 = 199,7 ms`):** continua reproduzindo o mesmo pico sintético já diagnosticado em `critica-integra-3.md` (coincidência de `Layout` + `aplicarFoco`/`focusin` + `MajorGC` sob 4×), enquanto `mediana = 8,3 ms`, `p95 = 8,4 ms`, mobile 4× = `58,3 ms` (PASS) e CPU 1× real = `16,7 ms`.
 3. **Resíduos da Q24 antiga e ausência de hardware físico:** `X4000`, `chegadaIdentica` (`0,515%`) e `modo-quarto` (`+4,5 KB` da Q24 antiga) permanecem até a integração da Q24; e a percepção real da qualidade automática (`roteiro-celular.md`), `100dvh`/`safe-area-inset` e leitor de tela com áudio seguem pendentes de teste em iPhone 13 e Redmi Note 9S físicos.
+
+---
+
+## 7. Rodada 2 — Luz aditiva real na porta Contato e correção dos 2 gates
+
+- **Crítica registrada:** [critica-integra-4.md](./critica-integra-4.md) (`d3109ab`, nota `8,0` — FAIL exclusivo pela porta).
+- **Commits da Rodada 2 (isolados, zero alterações em arquivos proibidos):**
+  - `d3109ab` — copia `critica-integra-4.md` para `docs/gauntlet/integra/`.
+  - `80a7474` — `fix(porta): troca mancha laranja por luz aditiva real sem vazamento na SETAC2` (`src/scripts/quarto/porta.ts` apenas).
+  - `9e5490d` — `test(q6): recua borda direita da caixa folhaNeutra para 0,55 sem alterar limites` (`tools/gauntlet/q6-rodada.mjs`).
+  - `1165948` — `test(qualidade): compara desktopIntacto com base pos-Q6 2b0bbc9 mantendo limite 0%` (`tools/gauntlet/qualidade-rodada.mjs`).
+- **Folhas comparativas em `C:/Users/Windows 11/Documents/WhiteRoom/ideias/integra-p4/r2/` (todas inspecionadas em tamanho cheio):**
+  - `folha-comparacao-cheia.png` — Opção 3 (`ee97928`), forte antiga (`32dbc35`) e forte nova (`80a7474`) em `1440×900` e `390×844`.
+  - `folha-zoom4x-1440x900.png` — recorte ampliado `4×` da porta + Vitrine da SETAC² em `1440×900`.
+  - `folha-zoom4x-390x844.png` — recorte ampliado `4×` da porta + Vitrine da SETAC² em `390×844`.
+  - `folha-entrada-6-quadros.png` — abertura progressiva em 6 quadros reais (`p = 0,00 → 0,22 → 0,61 → 0,73 → 0,83 → 0,99`), sem estalo.
+
+### 7.1 Por que `AdditiveBlending` é o melhor caminho e o que mudou em `porta.ts`
+
+1. **Prova física e matemática contra `NormalBlending`, `Multiply` e `Screen`:**
+   - `NormalBlending` (`out = src·a + dst·(1-a)`) sempre escurece qualquer canal onde `src < dst`: como luz quente tem azul baixo sobre o piso ensolarado quase branco `(248, 249, 248)`, o blend subtraía até `-23 G` e `-82 B`, tingindo o branco de pêssego/laranja. `MultiplyBlending` só escurece. `Screen` (`dst + (1-dst)·src·a`) atenua em `5×` sobre a sombra `(202, 208, 216)` e desaparece (`+1` sRGB) na soleira ao sol.
+   - `THREE.AdditiveBlending` (`out = min(255, dst + src·a)`) soma irradiância real (`E_total = E_sala + E_porta`): nunca escurece um único canal em piso ao sol (`minDeltaRGB = [+3, +1, 0]`, `0` pixels escurecidos), preserva a brancura luminosa `(255, 255, 249)` sem mancha pêssego, e ao cruzar para a sombra azulada do piso `(202, 208, 216)` levanta a luminância em até `+54` sRGB com espectro quente champagne-ouro `(255, 174..192, 6..18)` sem estourar nenhum canal em branco `(255, 255, 255)` (`estourados255 = 0`). Além disso, funciona nativamente em modo noturno quando a Q7 escurecer a cena (hoje há apenas o estado diurno aprovado em `luz.ts`).
+2. **Vão (`meshFresta`) e batente (`meshBatenteLuz`):**
+   - `meshFresta` permanece `NormalBlending` porque atrás do recorte da porta há vazio transparente do canvas `(0,0,0,0)` sobre o fundo `#FAFAF8` (aditivo ali deixaria alpha `0` e somaria sobre `#FAFAF8` estourando em branco puro); sua paleta passou a ouro-marfim radiante (`#fff7d4` no núcleo) até a verga, eliminando o corte angular superior em `390×844`.
+   - `meshBatenteLuz` usa `AdditiveBlending` sobre o batente interno cinza sólido, estendido até `x = -0,0005` com decaimento suave até a quina (`0` linha escura cortando o brilho).
+3. **Parede e feixe no piso (`meshParedeLuz` removida; `meshFeixePiso` real):**
+   - `meshParedeLuz` foi removida: na projeção real, o vidro esquerdo da SETAC² fica a apenas `2,4–3,2 px` CSS da ombreira da porta, logo qualquer brilho coplanar na parede vazava através do vidro e subia acima da verga. Sem ela, vazamento na SETAC² e acima da verga caem para **`0 px`**.
+   - `meshFeixePiso` (`0,86×0,84`, `AdditiveBlending`, abertura mantida em `24,6° / 0,43 rad`, claramente mais forte que a Opção 3 de `18,3°`) nasce estritamente dentro do vão (`zMin = -0,122`, zero vazamento no rodapé), abre em leque seguindo a geometria real da porta em direção à sala/sombra frontal, decai suavemente com a distância (`1 / (1 + 0,65x + 1,55x²)`) e aplica oclusão suave do pedestal da SETAC² para não reaparecer atrás dele.
+4. **Interações e repouso:** entrada/saída quadro a quadro suaves (`0 → 0,22 → 0,61 → 0,73 → 0,83 → 0,99` e saída `0,44 → 0,15 → 0,03 → 0`, `diffAposSaida = 0 px`), teclado idêntico ao mouse (`diffTecladoVsMouse = 0 px`), toque em `390×844` abre até `0,992` mantendo `width = 1170` (`dpr 3` nítido) e fecha a `0` no cancelamento, e repouso fechado idêntico à Opção 3 e `2b0bbc9` (`0 px` diff em `1440×900` e `390×844`).
+
+### 7.2 Medidas antes / depois e prova do controle de mancha/vazamento
+
+| Versão | Viewport | Piso ao sol (antes → depois RGB) | Escurecidos (sol) | Min ΔRGB (sol) | Piso na sombra (maxΔ / estourados) | Pixels no vidro SETAC² | Acima da verga | Controle |
+| --- | --- | --- | ---: | --- | --- | ---: | ---: | --- |
+| Opção 3 (`ee97928`) | `1440×900` | `[248,3, 248,7, 247,6] → [249,3, 246,1, 234,3]` | 577 | `[-1, -9, -47]` | `12 / 0` (7 esc.) | 0 | 0 | **FAIL** |
+| Forte antiga (`32dbc35`) | `1440×900` | `[248,7, 249,3, 248,6] → [249,4, 244,9, 232,4]` | **6.916** | **`[-1, -23, -82]`** | `19 / 0` (36 esc.) | **5.159** (`maxΔ=32`) | 12 | **FAIL** |
+| Forte antiga (`32dbc35`) | `390×844` | `[248,8, 249,4, 248,8] → [249,4, 245,3, 233,5]` | **34.156** | **`[0, -22, -79]`** | `18 / 0` (120 esc.) | **26.191** (`maxΔ=35`) | 40 | **FAIL** |
+| **Forte nova (`80a7474`)** | **`1440×900`** | **`[247,9, 248,5, 247,6] → [254,6, 254,5, 249,2]`** | **0** | **`[+3, +1, 0]`** | **`54 / 0` (`8.976 px`)** | **0** | **0** | **PASS** |
+| **Forte nova (`80a7474`)** | **`390×844`** | **`[248,6, 249,2, 248,5] → [254,6, 254,6, 250,1]`** | **0** | **`[+3, +1, 0]`** | **`38 / 0` (`3.558 px`)** | **0** | **0** | **PASS** |
+
+### 7.3 Correção dos 2 gates sem afrouxar limites e controles de sabotagem
+
+1. **`folhaNeutra` (`9e5490d`, `tools/gauntlet/q6-rodada.mjs:1817`):** recuada apenas a borda direita da caixa de amostragem de `0,65` para `0,55` (`x = 433,7..470,1`, mantendo ~`3.100 px` do centro da folha e **todos os limites idênticos**: `p95 <= 5,0`, `media <= 3,5`, `|warm| <= 4,0`). A `24,6°`, a maçaneta escura (`#2a2a27`) gira para `x = 480,3..487,3`, invadindo `0,65` (`482,3`) em `2 px`. **Por que não esconde defeito:** toda a superfície útil central da folha continua medida com os mesmos limiares estritos. **Sabotagem real:** tingir `corFolhaHover` (`0xe9e9e8 → 0xffe49a`) no bundle reprova imediatamente (`maxDelta=80, p95=80, media=80, warm=104,00`, FAIL).
+2. **`desktopIntacto` (`1165948`, `tools/gauntlet/qualidade-rodada.mjs`):** separada a referência visual desktop pós-Q6 (`COMMIT_BASE_DESKTOP = 2b0bbc9`, mantendo `COMMIT_BASE = 462981d` para `controleBaseReprova` e `bytesBase`) e mantido o limite exato **`0,0000%`** (`threshold = 0,01`) em `1440×900` e `1920×1080 dpr 1,25`. **Por que não esconde defeito:** `2b0bbc9` é a base pós-Q6 sem frase inicial (exatamente o estado visual desktop esperado); qualquer pixel alterado no desktop continua reprovando com tolerância zero. **Sabotagem real:** alterar `corFolhaRepouso` (`0xe7e8ea → 0xf2dfc0`) no bundle reprova com `29.626 px` (`2,286%` > `0%`, FAIL), além das 4 sabotagens reais da própria suíte (`vaza-para-desktop`, etc.).
+
+### 7.4 Tabela PASS / FAIL final da Rodada 2 (porta `4431`)
+
+| Suite / Critério | Status | Detalhe |
+| --- | --- | --- |
+| `npm run check` & `npm run build` | **PASS** | `0 errors, 0 warnings, 9 hints` (138 arquivos); 8 páginas estáticas. |
+| `integra-rodada.mjs` (`a`–`j`, 10/10) | **PASS** | **10/10 PASS**, `consoleLimpo: true` (`0` erros, `0` `pageErrors`), `j` com 20 voltas (`falhas=0`, `geometries=50`, `textures=11`, `heapDelta=+1,17 MB`). |
+| `qualidade-rodada.mjs 4` (25/25) | **PASS** | **25/25 PASS** em `791,3 s`: `desktopIntacto` **PASS** (`0,0000%` vs `2b0bbc9`), `bytesHome` **PASS** (`-940 B <= 2.048 B`), 4/4 controles, 4/4 sabotagens reais. |
+| `q6-rodada.mjs 3` (10/10) | **PASS** | **10/10 PASS**: `portaContato` **PASS** (`geom=true`, `folhaNeutra=true (ctrMax=2, warm=4)`, `fresta=true (max=213/p95=103)`, `feixePiso=true (max=54, px=7240)`, `mob=true (max=215)`, `parado=0`), 5/5 sabotagens reais. |
+| Controle mancha/vazamento (`r2`) | **PASS** | `32dbc35` **FAIL** (`6.916`/`34.156` escurecidos no sol, `5.159`/`26.191` px no vidro SETAC²); `80a7474` **PASS** (`0` escurecidos, `0` px na SETAC², `0` acima da verga). |
+
+### 7.5 Bytes finais da Rodada 2 (gzip-9 em `dist/`)
+
+- `modo-quarto.js`: `50.649 B` (`32dbc35`) → **`50.477 B`** (**`−172 B gz`** com remoção de `meshParedeLuz`).
+- **Home crítico direto:** **`43.473 B`** (`index.html 6.116 + Base.css 5.313 + Base.js 130 + Splash.js 31.914`).
+- **Total runtime 3D da Home:** `279.986 B` (`32dbc35`) → **`279.816 B`** (**`−170 B gz` vs `32dbc35`**, **`−7.655 B gz` vs Parte 3**, **`12.333 B` (`12,04 KB`) abaixo do teto de `292.149 B`**).
+
+### 7.6 Três maiores riscos atuais (pós-Rodada 2)
+
+1. **Pico intermitente em `q5` desktop 20× sob CPU 4× (`ida-2 = 108–199 ms`, pré-existente):** não tocado nesta rodada conforme escopo; segue imperceptível em CPU 1× (`16,7 ms`) e fica para rodada dedicada.
+2. **Resíduos da Q24 antiga e ausência de modo noturno (Q7):** `X4000`, `chegadaIdentica` (`0,515%`) e `+4,5 KB` em `modo-quarto` permanecem até a integração da Q24; o comportamento noturno da luz aditiva na porta (embora fisicamente compatível por soma) só poderá ser validado visualmente quando a Q7 integrar a troca de hora do dia.
+3. **Hardware físico pendente:** conforto visual da qualidade automática, abertura da porta ao toque em tela real, `100dvh`/`safe-area-inset` e leitor de tela com áudio seguem pendentes de validação em iPhone 13 e Redmi Note 9S físicos.
