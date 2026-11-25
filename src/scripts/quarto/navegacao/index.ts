@@ -25,6 +25,7 @@ import type {
 	ModoSabotagemNavegacao,
 	NivelQuarto,
 	OpcoesNavegacaoQuarto,
+	PonteiroPreCarga,
 	PoseCameraNavegacao,
 } from './tipos';
 import { planejarViagemCamera } from './viagem';
@@ -549,6 +550,7 @@ export function criarNavegacaoQuarto(
 		if (movimentoReduzido) {
 			const alvoYaw = aplicarLimiteMacio(yawAlvoRaw, LIMITE_YAW_GRAUS);
 			emEsmaecimento = true;
+			sincronizarUi();
 			void ui
 				.esmaecer(quarto.palco.canvas, DURACAO_ESMAECIMENTO_S, () => {
 					yawAtualGraus = alvoYaw;
@@ -868,6 +870,10 @@ export function criarNavegacaoQuarto(
 				);
 				if (hit) aoAtivarObra(hit);
 			}
+		},
+		absorverPonteirosPreCarga(ponteiros: readonly PonteiroPreCarga[], emPinca: boolean) {
+			if (destruida || pausada) return;
+			gestos.absorverPonteirosPreCarga(ponteiros, emPinca);
 		},
 		atualizarVitrines() {
 			reaplicarLayoutAtual();

@@ -96,12 +96,20 @@ export type GestoPendentePreCarga =
 	| { tipo: 'trocar'; direcao: 1 | -1; movel: boolean }
 	| { tipo: 'obra'; obraId: IdObra };
 
+export interface PonteiroPreCarga {
+	readonly id: number;
+	readonly tipo: string;
+	readonly x: number;
+	readonly y: number;
+}
+
 export interface ControladorNavegacaoQuarto {
 	obterEstado: () => EstadoNavegacaoQuarto;
 	aproximarObra: (obraId: IdObra, opcoes?: { imediato?: boolean }) => Promise<void>;
 	voltarAoQuarto: (opcoes?: { imediato?: boolean }) => Promise<void>;
 	trocarObraPorDirecao: (direcao: 1 | -1) => Promise<void>;
 	reproduzirGestoPendente: (gesto: GestoPendentePreCarga) => void;
+	absorverPonteirosPreCarga: (ponteiros: readonly PonteiroPreCarga[], emPinca: boolean) => void;
 	atualizarVitrines: () => void;
 	definirSabotagem: (modo: ModoSabotagemNavegacao) => void;
 	obterSabotagem: () => ModoSabotagemNavegacao;

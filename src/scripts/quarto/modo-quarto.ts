@@ -14,6 +14,7 @@ import {
 import type {
 	ControladorNavegacaoQuarto,
 	GestoPendentePreCarga,
+	PonteiroPreCarga,
 } from './navegacao/tipos';
 import type { IdObra } from './vitrines';
 
@@ -200,38 +201,32 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	let moduloNavegacao: ModuloNavegacao | null = null;
 	let promessaModuloNavegacao: Promise<ModuloNavegacao | null> | null = null;
 	let falhaNavegacao = false;
+	let tentativasNavegacao = 0;
 	let navegacaoSolicitada = false;
 	let pausado = false;
 	let destruido = false;
 	let gestoPendente: GestoPendentePreCarga | null = null;
-	const ponteirosPre = new Set<number>();
+	const ponteirosPre = new Map<number, PonteiroPreCarga>();
 	let pincaPre = false;
-	let prePtr: { id: number; touch: boolean; x: number; y: number } | null = null;
-	let acPreIni: AbortController | null = null;
-	let acPreFim: AbortController | null = null;
+	let acPre: AbortController | null = null;
 
-	const registrarGestoPre = (g: GestoPendentePreCarga): void => {
-		if (navegacaoAtual) navegacaoAtual.reproduzirGestoPendente(g);
-		else if (!falhaNavegacao) gestoPendente = g;
-	};
-
-	const desarmarBufferPreCarga = (forcar = false): void => {
-		acPreIni?.abort();
-		acPreIni = null;
-		if (!forcar && prePtr !== null) return;
-		acPreFim?.abort();
-		acPreFim = null;
+	const desarmarBufferPreCarga = (): void => {
+		acPre?.abort();
+		acPre = null;
 		ponteirosPre.clear();
 		pincaPre = false;
-		prePtr = null;
+	};
+
+	const tentarRecarregarSeFalhou = (): void => {
+		if (falhaNavegacao && !promessaModuloNavegacao && !destruido && !pausado) {
+			garantirCarregamentoNavegacao();
+		}
 	};
 
 	const armarBufferPreCarga = (): void => {
-		if (acPreIni || acPreFim || navegacaoAtual || falhaNavegacao) return;
-		acPreIni = new AbortController();
-		acPreFim = new AbortController();
-		const sIni = { signal: acPreIni.signal };
-		const sFim = { signal: acPreFim.signal };
+		if (acPre || navegacaoAtual || destruido || pausado) return;
+		acPre = new AbortController();
+		const s = { signal: acPre.signal };
 		const obraDoAlvo = (t: EventTarget | null): IdObra | null => {
 			const g = t instanceof HTMLElement ? t.closest<HTMLElement>('[data-obra-botao], li[data-obra-id]') : null;
 			return (g?.dataset.obraBotao || g?.dataset.obraId || null) as IdObra | null;
@@ -240,25 +235,48 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			'pointerdown',
 			(ev: PointerEvent) => {
 				if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-				if (ev.target instanceof Element && ev.target.closest('header, [data-nav-voltar], [data-nav-barra-movel]')) return;
-				ponteirosPre.add(ev.pointerId);
+				if (ev.target instanceof Element && ev.target.closest('header')) return;
+				tentarRecarregarSeFalhou();
+				ponteirosPre.set(ev.pointerId, {
+					id: ev.pointerId,
+					tipo: ev.pointerType || 'mouse',
+					x: ev.clientX,
+					y: ev.clientY,
+				});
 				if (ponteirosPre.size >= 2) {
 					pincaPre = true;
-					prePtr = null;
-					return;
+					gestoPendente = null;
 				}
-				pincaPre = false;
-				prePtr = { id: ev.pointerId, touch: ev.pointerType === 'touch', x: ev.clientX, y: ev.clientY };
 			},
-			sIni,
+			s,
 		);
+		const onPreEnd = (ev: PointerEvent): void => {
+			const p = ponteirosPre.get(ev.pointerId);
+			ponteirosPre.delete(ev.pointerId);
+			const eraPinca = pincaPre;
+			if (ponteirosPre.size === 0) pincaPre = false;
+			if (!p || ev.type === 'pointercancel' || eraPinca || ponteirosPre.size > 0) return;
+			const dx = ev.clientX - p.x;
+			const dy = ev.clientY - p.y;
+			if (p.tipo === 'touch' && Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+				gestoPendente = { tipo: 'trocar', direcao: dx < 0 ? 1 : -1, movel: true };
+			} else if (Math.hypot(dx, dy) <= (p.tipo === 'touch' ? 14 : 10)) {
+				const obraId = obraDoAlvo(ev.target);
+				gestoPendente = obraId ? { tipo: 'obra', obraId } : { tipo: 'toque', clientX: ev.clientX, clientY: ev.clientY };
+			}
+		};
+		window.addEventListener('pointerup', onPreEnd, s);
+		window.addEventListener('pointercancel', onPreEnd, s);
 		window.addEventListener(
 			'wheel',
 			(ev: WheelEvent) => {
 				const mag = Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
-				if (Math.abs(mag) >= 10) gestoPendente = { tipo: 'trocar', direcao: mag > 0 ? 1 : -1, movel: false };
+				if (Math.abs(mag) >= 10) {
+					tentarRecarregarSeFalhou();
+					gestoPendente = { tipo: 'trocar', direcao: mag > 0 ? 1 : -1, movel: false };
+				}
 			},
-			{ passive: true, signal: acPreIni.signal },
+			{ passive: true, signal: acPre.signal },
 		);
 		window.addEventListener(
 			'keydown',
@@ -272,93 +290,96 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 							: 0;
 				if (dir !== 0) {
 					ev.preventDefault();
+					tentarRecarregarSeFalhou();
 					gestoPendente = { tipo: 'trocar', direcao: dir as 1 | -1, movel: false };
 				} else if (ev.key === 'Enter') {
 					const obraId = obraDoAlvo(ev.target);
 					if (obraId) {
 						ev.preventDefault();
+						tentarRecarregarSeFalhou();
 						gestoPendente = { tipo: 'obra', obraId };
 					}
 				}
 			},
-			sIni,
+			s,
 		);
-		const onPreEnd = (ev: PointerEvent): void => {
-			ponteirosPre.delete(ev.pointerId);
-			const eraPinca = pincaPre;
-			if (ponteirosPre.size === 0) pincaPre = false;
-			if (!prePtr || prePtr.id !== ev.pointerId) return;
-			const p = prePtr;
-			prePtr = null;
-			if (ev.type !== 'pointercancel' && !eraPinca && ponteirosPre.size === 0) {
-				const dx = ev.clientX - p.x;
-				const dy = ev.clientY - p.y;
-				if (p.touch && Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-					registrarGestoPre({ tipo: 'trocar', direcao: dx < 0 ? 1 : -1, movel: true });
-				} else if (Math.hypot(dx, dy) <= (p.touch ? 14 : 10)) {
-					const obraId = obraDoAlvo(ev.target);
-					registrarGestoPre(obraId ? { tipo: 'obra', obraId } : { tipo: 'toque', clientX: ev.clientX, clientY: ev.clientY });
-				}
-			}
-			if (navegacaoAtual) desarmarBufferPreCarga(true);
-		};
-		window.addEventListener('pointerup', onPreEnd, sFim);
-		window.addEventListener('pointercancel', onPreEnd, sFim);
 		window.addEventListener(
 			'blur',
 			() => {
 				ponteirosPre.clear();
 				pincaPre = false;
-				prePtr = null;
-				if (navegacaoAtual) desarmarBufferPreCarga(true);
 			},
-			sFim,
+			s,
 		);
+	};
+
+	const importarModuloNavegacao = (tentativa: number): Promise<ModuloNavegacao> => {
+		if (tentativa === 0) return import('./navegacao/navegacao');
+		const link = document.querySelector<HTMLLinkElement>('link[href*="navegacao."]');
+		if (link?.href) {
+			const u = new URL(link.href, window.location.href);
+			u.hash = `r${tentativa}`;
+			return import(/* @vite-ignore */ u.href) as Promise<ModuloNavegacao>;
+		}
+		return import('./navegacao/navegacao');
 	};
 
 	const ativarNavegacaoComModulo = (): void => {
 		if (destruido || pausado || navegacaoAtual || !quartoAtual || tempoUrl !== null || !moduloNavegacao) return;
+		const ponteirosAtivos = [...ponteirosPre.values()];
+		const estavaPinca = pincaPre;
+		const pendente = gestoPendente;
+		gestoPendente = null;
+		desarmarBufferPreCarga();
 		navegacaoAtual = moduloNavegacao.criarNavegacaoQuarto(quartoAtual, {
 			movimentoReduzido,
 			aoEntrar: opcoes.aoEntrar,
 			aoEnquadrar: opcoes.aoEnquadrar,
 		});
 		root.dataset.navEstado = navegacaoAtual ? 'pronta' : 'indisponivel';
-		const pendente = gestoPendente;
-		gestoPendente = null;
-		desarmarBufferPreCarga(false);
-		if (navegacaoAtual && pendente) navegacaoAtual.reproduzirGestoPendente(pendente);
+		if (navegacaoAtual) {
+			if (ponteirosAtivos.length > 0) {
+				navegacaoAtual.absorverPonteirosPreCarga(ponteirosAtivos, estavaPinca);
+			} else if (pendente) {
+				navegacaoAtual.reproduzirGestoPendente(pendente);
+			}
+		}
 	};
 
 	const garantirCarregamentoNavegacao = (): void => {
-		if (destruido || tempoUrl !== null || moduloNavegacao || falhaNavegacao || promessaModuloNavegacao) return;
+		if (destruido || tempoUrl !== null || moduloNavegacao || promessaModuloNavegacao) return;
+		falhaNavegacao = false;
+		const tentativa = tentativasNavegacao++;
 		root.dataset.navEstado = 'carregando';
-		promessaModuloNavegacao = import('./navegacao/navegacao')
+		promessaModuloNavegacao = importarModuloNavegacao(tentativa)
 			.then((mod) => {
+				promessaModuloNavegacao = null;
 				if (destruido) return null;
 				moduloNavegacao = mod;
+				falhaNavegacao = false;
 				if (navegacaoSolicitada && !pausado) ativarNavegacaoComModulo();
 				return mod;
 			})
 			.catch(() => {
+				promessaModuloNavegacao = null;
 				if (destruido) return null;
 				falhaNavegacao = true;
 				gestoPendente = null;
-				desarmarBufferPreCarga(true);
 				root.dataset.navEstado = 'indisponivel';
+				if (navegacaoSolicitada && !pausado) armarBufferPreCarga();
 				return null;
 			});
 	};
 
 	const iniciarNavegacaoSePronta = (): void => {
-		if (destruido || pausado || navegacaoAtual || !quartoAtual || tempoUrl !== null || falhaNavegacao) return;
+		if (destruido || pausado || navegacaoAtual || !quartoAtual || tempoUrl !== null) return;
 		navegacaoSolicitada = true;
 		if (moduloNavegacao) {
 			ativarNavegacaoComModulo();
 			return;
 		}
 		armarBufferPreCarga();
-		garantirCarregamentoNavegacao();
+		if (!falhaNavegacao) garantirCarregamentoNavegacao();
 	};
 
 	if (tempoUrl === null) garantirCarregamentoNavegacao();
@@ -658,7 +679,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		limparBloqueioClick();
 		cancelarAnimacao();
 		gestoPendente = null;
-		desarmarBufferPreCarga(true);
+		desarmarBufferPreCarga();
 		navegacaoAtual?.destruir();
 		navegacaoAtual = null;
 		delete root.dataset.navEstado;
@@ -687,7 +708,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		pausar() {
 			if (destruido || pausado) return;
 			pausado = true;
-			desarmarBufferPreCarga(true);
+			desarmarBufferPreCarga();
 			gestoPendente = null;
 			navegacaoAtual?.pausar();
 			if (navegacaoAtual) root.dataset.navEstado = 'pausada';
@@ -721,7 +742,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 						navegacaoAtual?.destruir();
 						navegacaoAtual = null;
 						gestoPendente = null;
-						desarmarBufferPreCarga(true);
+						desarmarBufferPreCarga();
 						quartoAtual = novo;
 						vincularDestruicaoQuarto(novo);
 						if (concluida && tempoUrl === null && !pausado && !destruido) {

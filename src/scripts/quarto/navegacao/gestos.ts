@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { IdObra, InstanciaVitrine } from '../vitrines';
 import { escolherVitrinePorRaio } from './poses';
-import type { ModoSabotagemNavegacao, NivelQuarto } from './tipos';
+import type { ModoSabotagemNavegacao, NivelQuarto, PonteiroPreCarga } from './tipos';
 
 export interface CallbacksGestosQuarto {
 	camera: () => THREE.PerspectiveCamera;
@@ -19,6 +19,7 @@ export interface CallbacksGestosQuarto {
 
 export interface ControladorGestosQuarto {
 	assentou: () => void;
+	absorverPonteirosPreCarga: (ponteiros: readonly PonteiroPreCarga[], emPinca: boolean) => void;
 	pausar: () => void;
 	retomar: () => void;
 	destruir: () => void;
@@ -41,6 +42,7 @@ export function criarControladorGestos(
 	let arrastoUltimoX = 0;
 	let arrastoUltimoY = 0;
 	let arrastoMoveu = false;
+	let arrastoDePreCarga = false;
 
 	// Estado da trava de roda / inércia de trackpad
 	let gestoRodaAtivo = false;
@@ -85,6 +87,7 @@ export function criarControladorGestos(
 			if (arrastoId !== null) {
 				liberarCaptura(arrastoId);
 				arrastoId = null;
+				arrastoDePreCarga = false;
 				arrastoMoveu = false;
 				cb.aoSoltarArrasto();
 				atualizarCursor(null);
@@ -100,10 +103,26 @@ export function criarControladorGestos(
 		arrastoUltimoX = ev.clientX;
 		arrastoUltimoY = ev.clientY;
 		arrastoMoveu = false;
-		capturarPonteiro(ev.pointerId);
+		arrastoDePreCarga = false;
+		if (arrastoTipo !== 'touch') capturarPonteiro(ev.pointerId);
 
 		if (arrastoTipo !== 'touch' && cb.nivel() === 'quarto') {
 			superficie.style.cursor = 'grabbing';
+		}
+	};
+
+	const onWindowPointerDown = (ev: PointerEvent): void => {
+		if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+		if (ponteirosAtivos.size === 0 || ponteirosAtivos.has(ev.pointerId)) return;
+		ponteirosAtivos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+		pincaEmAndamento = true;
+		if (arrastoId !== null) {
+			liberarCaptura(arrastoId);
+			arrastoId = null;
+			arrastoDePreCarga = false;
+			arrastoMoveu = false;
+			cb.aoSoltarArrasto();
+			atualizarCursor(null);
 		}
 	};
 
@@ -165,6 +184,8 @@ export function criarControladorGestos(
 			return;
 		}
 		arrastoId = null;
+		const eraPreCarga = arrastoDePreCarga;
+		arrastoDePreCarga = false;
 		cb.aoSoltarArrasto();
 
 		if (cancelado || eraPinca || ponteirosAtivos.size > 0) {
@@ -186,7 +207,14 @@ export function criarControladorGestos(
 
 		// Clique ou toque simples
 		const limiarClique = ev.pointerType === 'touch' ? 14 : 10;
-		if (!arrastoMoveu && ev.target === superficie && Math.hypot(dxTot, dyTot) <= limiarClique) {
+		const alvoValido =
+			ev.target === superficie ||
+			(eraPreCarga &&
+				!(
+					ev.target instanceof Element &&
+					ev.target.closest('header, [data-nav-voltar], [data-nav-barra-movel]')
+				));
+		if (!arrastoMoveu && alvoValido && Math.hypot(dxTot, dyTot) <= limiarClique) {
 			const hit = escolherVitrinePorRaio(
 				ev.clientX,
 				ev.clientY,
@@ -215,6 +243,7 @@ export function criarControladorGestos(
 			liberarCaptura(arrastoId);
 			arrastoId = null;
 		}
+		arrastoDePreCarga = false;
 		arrastoMoveu = false;
 		pincaEmAndamento = false;
 		ponteirosAtivos.clear();
@@ -284,9 +313,42 @@ export function criarControladorGestos(
 		superficie.addEventListener('lostpointercapture', onLostPointerCapture, opt);
 		superficie.addEventListener('pointerleave', onPointerLeave, opt);
 		superficie.addEventListener('wheel', onWheel, { passive: false, signal: ac.signal });
+		window.addEventListener('pointerdown', onWindowPointerDown, opt);
 		window.addEventListener('pointerup', onPointerUp, opt);
 		window.addEventListener('pointercancel', onPointerCancel, opt);
 		window.addEventListener('blur', onWindowBlur, opt);
+	};
+
+	const absorverPonteirosPreCarga = (
+		ponteiros: readonly PonteiroPreCarga[],
+		emPinca: boolean,
+	): void => {
+		if (destruido || ponteiros.length === 0) return;
+		for (const p of ponteiros) {
+			ponteirosAtivos.set(p.id, { x: p.x, y: p.y });
+		}
+		if (emPinca || ponteirosAtivos.size >= 2) {
+			pincaEmAndamento = true;
+			if (arrastoId !== null) {
+				liberarCaptura(arrastoId);
+				arrastoId = null;
+				arrastoDePreCarga = false;
+				arrastoMoveu = false;
+				cb.aoSoltarArrasto();
+				atualizarCursor(null);
+			}
+			return;
+		}
+		const p = ponteiros[0];
+		pincaEmAndamento = false;
+		arrastoId = p.id;
+		arrastoTipo = p.tipo || 'mouse';
+		arrastoInicioX = p.x;
+		arrastoInicioY = p.y;
+		arrastoUltimoX = p.x;
+		arrastoUltimoY = p.y;
+		arrastoMoveu = false;
+		arrastoDePreCarga = true;
 	};
 
 	const pausar = (): void => {
@@ -297,6 +359,7 @@ export function criarControladorGestos(
 			liberarCaptura(arrastoId);
 			arrastoId = null;
 		}
+		arrastoDePreCarga = false;
 		arrastoMoveu = false;
 		pincaEmAndamento = false;
 		gestoRodaAtivo = false;
@@ -318,6 +381,7 @@ export function criarControladorGestos(
 			bloqueioRodaAteMs = Math.max(bloqueioRodaAteMs, performance.now() + 200);
 			if (ac) atualizarCursor(null);
 		},
+		absorverPonteirosPreCarga,
 		pausar,
 		retomar,
 		destruir() {
