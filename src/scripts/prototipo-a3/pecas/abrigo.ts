@@ -32,7 +32,7 @@ export const ficha = {
 	alturaH: H,
 	fraseMinima: 'abrigo = volume limpo sobre base elevada + fresta ventilada + telhado leve largo + janela acesa',
 	decisaoManual:
-		'Dois volumes limpos (beneficiamento caiado claro e recepção em madeira terra recuada 1,2% H com porta) sobre laje elevada em 6 pilaretes com vazio inferior, fresta de ar contínua com 8 apoios à vista sob um telhado único quase plano (3,1°) em folha chanfrada de beiral constante (3% H) e janela alta em faixa de 3 folhas com peitoril mel-escuro e plano de luz #FFF4D2.',
+		'Dois volumes limpos (beneficiamento caiado claro #F2EEE4 e recepção em madeira terra recuada 1,2% H com porta) sobre laje elevada em 6 pilaretes com vazio inferior, fresta sob os caibros com 8 apoios à vista fechada internamente por filete quente #FFF4D2 (Estudo A) sobre o volume branco e miolo recuado em madeira sobre a recepção (zero fundo vazando a 90°/270°), telhado único quase plano (3,9°) em folha chanfrada de beiral constante (3% H) e janela alta em faixa de 3 folhas com peitoril mel-escuro e plano de luz #FFF4D2.',
 	excecoesLuminosidade: [{ hex: PALETA_V0.luz, motivo: 'nucleo-luz' }],
 } as const;
 
@@ -411,6 +411,25 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 		partes.push(apoio);
 	}
 
+	// 5a-ii) Fechamento interno recuado sobre o volume de madeira (evita fundo vazando a 90°/270° sem tocar nos apoios)
+	const yBaseFresta = yTopoCorpo + folga;
+	const zFrestaTrasLim = -(zApoioFrente - espApoio * 0.5 - folga);
+	const zFrestaFrenteMadLim = zMadeira + dMadeira * 0.41 - espApoio * 0.5 - folga;
+	const xMadMioloIni = xMadeira - wMadeira * 0.44;
+	const xMadMioloFim = xBranco - wBranco * 0.5 - folga;
+	const wMadMiolo = xMadMioloFim - xMadMioloIni;
+	const dMadMiolo = zFrestaFrenteMadLim - zFrestaTrasLim;
+	const zMadMioloCentro = (zFrestaTrasLim + zFrestaFrenteMadLim) * 0.5;
+	const hMadMiolo = yForroBaseCentro - zMadMioloCentro * tanA - folga - yBaseFresta;
+	const mioloFrestaMadeira = pintarConstante(
+		criarApoioFresta(wMadMiolo, dMadMiolo, hMadMiolo, angTelhadoX),
+		cor(terraEscuro),
+	);
+	transformarGeometria(mioloFrestaMadeira, {
+		pos: [(xMadMioloIni + xMadMioloFim) * 0.5, yBaseFresta, zMadMioloCentro],
+	});
+	partes.push(mioloFrestaMadeira);
+
 	// 5b) Forro fino em madeira terra (#ab7649) recuado levemente sob a folha do telhado
 	const yForroCentro = yForroBaseCentro + (hForro * 0.5) / cosA;
 	const forro = pintarConstante(
@@ -459,12 +478,27 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 	meshEstrutura.receiveShadow = true;
 	grupo.add(meshEstrutura);
 
-	// Chamada de desenho 2: plano luminoso da janela (#FFF4D2 — luz quente interna R12)
-	const geoJanela = criarCaixaLimpa(wJanela, hJanela, dLuz);
-	transformarGeometria(geoJanela, {
+	// Chamada de desenho 2: planos luminosos (#FFF4D2 — janela frontal + filete quente recuado sob os caibros, Estudo A)
+	const geoJanelaFrente = criarCaixaLimpa(wJanela, hJanela, dLuz);
+	transformarGeometria(geoJanelaFrente, {
 		pos: [xBranco, (yJanela - boxEst.min.y) * escalaY, zFachada + dLuz * 0.5 + folga],
 		escala: [1, escalaY, 1],
 	});
+
+	const zFrestaFrenteBrancoLim = zApoioFrente - espApoio * 0.5 - folga;
+	const xLuzFrestaIni = xBranco - wBranco * 0.5 + folga;
+	const xLuzFrestaFim = xBranco + wBranco * 0.5 - h(0.004);
+	const wLuzFresta = xLuzFrestaFim - xLuzFrestaIni;
+	const dLuzFresta = zFrestaFrenteBrancoLim - zFrestaTrasLim;
+	const zLuzFrestaCentro = (zFrestaTrasLim + zFrestaFrenteBrancoLim) * 0.5;
+	const hLuzFresta = yForroBaseCentro - zLuzFrestaCentro * tanA - folga - yBaseFresta;
+	const geoFileteFresta = criarApoioFresta(wLuzFresta, dLuzFresta, hLuzFresta, angTelhadoX);
+	transformarGeometria(geoFileteFresta, {
+		pos: [(xLuzFrestaIni + xLuzFrestaFim) * 0.5, (yBaseFresta - boxEst.min.y) * escalaY, zLuzFrestaCentro],
+		escala: [1, escalaY, 1],
+	});
+
+	const geoJanela = mesclarGeometrias([geoJanelaFrente, geoFileteFresta]);
 	const meshJanela = new THREE.Mesh(geoJanela, criarMaterialLuzJanela(opcoes.modoCor));
 	meshJanela.name = 'abrigo-janela-luz';
 	meshJanela.castShadow = false;
