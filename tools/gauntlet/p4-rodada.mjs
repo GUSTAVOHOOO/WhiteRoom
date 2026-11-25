@@ -15,9 +15,11 @@ const PORTA = 4412;
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
 const LIMITE_ERRO_PCT = 2.0;
+const LIMITE_DISPERSAO_PCT = 15.0;
 const LIMITE_ARTEFATOS_BYTES = 4 * 1024 * 1024;
+const TOTAL_DEGRAUS = 19;
 
-const argRodada = process.argv[2] ?? '1';
+const argRodada = process.argv[2] ?? '2';
 if (!/^\d+$/.test(argRodada)) {
 	console.error('Uso: node tools/gauntlet/p4-rodada.mjs [numero-da-rodada]');
 	process.exit(1);
@@ -99,8 +101,7 @@ async function abrirNavegador() {
 
 function anexarConsole(page, contextoNome, bucket) {
 	page.on('console', (msg) => {
-		const tipo = msg.type();
-		if (tipo === 'error') {
+		if (msg.type() === 'error') {
 			bucket.erros.push({ contexto: contextoNome, texto: msg.text() });
 		}
 	});
@@ -150,12 +151,28 @@ function calcularTamanhoDirBytes(dir) {
 	return soma;
 }
 
+function verificarCoerenciaTetos(rel) {
+	const semFraseEstranha = !/até abaixo de 5 mil/i.test(rel.textoTetoResumo + rel.textoCopiavel);
+	const teto30Coerente = rel.basePassou30 ? true : rel.tetoTris30fps !== 40000;
+	const teto60Coerente = rel.basePassou60 ? true : rel.tetoTris60fps !== 40000;
+	const cartaoInstavelCorreto = rel.bases.medidaInstavel
+		? rel.veredito === 'instavel'
+		: rel.veredito !== 'instavel';
+	return {
+		semFraseEstranha,
+		teto30Coerente,
+		teto60Coerente,
+		cartaoInstavelCorreto,
+		ok: semFraseEstranha && teto30Coerente && teto60Coerente && cartaoInstavelCorreto,
+	};
+}
+
 // ============================================================================
-// Execução do Gate P4
+// Execução do Gate P4 (Rodada 2)
 // ============================================================================
 const consoleLog = { erros: [], pageErrors: [] };
 
-console.log(`[P4 rodada ${rodada}] 1/7 Rodando npm run check e npm run build...`);
+console.log(`[P4 rodada ${rodada}] 1/8 Rodando npm run check e npm run build...`);
 const checkRes = rodarComandoRaiz('npm', ['run', 'check']);
 const buildRes = rodarComandoRaiz('npm', ['run', 'build']);
 console.log(
@@ -166,7 +183,7 @@ if (!checkRes.ok || !buildRes.ok) {
 	process.exit(1);
 }
 
-console.log(`[P4 rodada ${rodada}] 2/7 Subindo servidor de produção (astro preview) na porta ${PORTA}...`);
+console.log(`[P4 rodada ${rodada}] 2/8 Subindo servidor de produção (astro preview) na porta ${PORTA}...`);
 const srvProc = spawn('npx', ['astro', 'preview', '--host', HOST, '--port', String(PORTA)], {
 	cwd: ROOT_DIR,
 	shell: true,
@@ -186,9 +203,10 @@ const resultados = {
 	sabotagens: {
 		triangulosDeclaradosNaoDesenhados: null,
 		sombraNaoTrocada: null,
+		pularAquecimento: null,
 	},
 	segundoPlanoReinicio: null,
-	escadaMobileCpu4x: null,
+	tresExecucoesCpu4x: null,
 	capturas: {},
 	console: null,
 	artefatosBytes: 0,
@@ -201,7 +219,7 @@ try {
 	browser = await abrirNavegador();
 
 	// === 3. Verificação de renderer.info, determinismo, troca de sombra e prints da cena ===
-	console.log(`[P4 rodada ${rodada}] 3/7 Verificando renderer.info (<= 2%), determinismo e troca real de sombra...`);
+	console.log(`[P4 rodada ${rodada}] 3/8 Verificando renderer.info (<= 2%), determinismo e troca real de sombra...`);
 	{
 		const ctx = await browser.newContext({
 			viewport: { width: 1440, height: 900 },
@@ -216,12 +234,10 @@ try {
 		});
 		await aguardar2Raf(page);
 
-		// Print limpo 1440x900 na base
 		const bufCena1440 = await page.screenshot();
-		const arqCena1440 = path.join(outDir, 'cena-1440x900.png');
 		resultados.capturas.cena1440 = {
 			arquivo: 'cena-1440x900.png',
-			bytes: await salvarPngOtimizado(bufCena1440, arqCena1440, 1440),
+			bytes: await salvarPngOtimizado(bufCena1440, path.join(outDir, 'cena-1440x900.png'), 1440),
 		};
 
 		const cenarios = [
@@ -301,7 +317,6 @@ try {
 				diff4096VsSem >= 0.3,
 		};
 
-		// Determinismo em 20k/25ch e 40k/50ch
 		const det20 = await page.evaluate(() => window.__wrP4Cena.testarDeterminismo(20000, 25));
 		const det40 = await page.evaluate(() => window.__wrP4Cena.testarDeterminismo(40000, 50));
 		resultados.determinismo = {
@@ -312,11 +327,11 @@ try {
 
 		await ctx.close();
 		console.log(
-			`  renderer.info: ${resultados.cenariosRendererInfo.filter((c) => c.ok).length}/${resultados.cenariosRendererInfo.length} PASS · determinismo=${resultados.determinismo.ok ? 'PASS' : 'FAIL'} · sombraTroca=${resultados.sombraTrocaReal.ok ? 'PASS' : 'FAIL'} (diff 4096 vs sem=${diff4096VsSem}%)`,
+			`  renderer.info: ${resultados.cenariosRendererInfo.filter((c) => c.ok).length}/${resultados.cenariosRendererInfo.length} PASS · determinismo=${resultados.determinismo.ok ? 'PASS' : 'FAIL'} · sombraTroca=${resultados.sombraTrocaReal.ok ? 'PASS' : 'FAIL'} (diff=${diff4096VsSem}%)`,
 		);
 	}
 
-	// Print da cena em 390x844 (dpr 2,75)
+	// Print da cena em 390x844
 	{
 		const ctx = await browser.newContext({
 			viewport: { width: 390, height: 844 },
@@ -339,8 +354,8 @@ try {
 		await ctx.close();
 	}
 
-	// === 4. Sabotagens (provar que o gate acusa FAIL) ===
-	console.log(`[P4 rodada ${rodada}] 4/7 Rodando sabotagens (triângulos não desenhados; sombra travada)...`);
+	// === 4. Sabotagens (triângulos não desenhados; sombra travada; pular aquecimento) ===
+	console.log(`[P4 rodada ${rodada}] 4/8 Rodando 3 sabotagens (triângulos; sombra; pular aquecimento)...`);
 	{
 		const ctx = await browser.newContext({
 			viewport: { width: 1280, height: 800 },
@@ -364,9 +379,6 @@ try {
 			trisDeclarados: insSabTris.declarado.trisTotal,
 			trisDesenhados: insSabTris.desenhado.tris,
 			erroTrisPct: insSabTris.erroTrisPct,
-			chamadasDeclaradas: insSabTris.declarado.chamadasTotal,
-			chamadasDesenhadas: insSabTris.desenhado.chamadas,
-			erroChamadasPct: insSabTris.erroChamadasPct,
 			vereditoRegra: gatePassariaTris ? 'PASS' : 'FAIL',
 			detectouSabotagem: !gatePassariaTris,
 		};
@@ -399,18 +411,67 @@ try {
 			vereditoRegra: gatePassariaSombra ? 'PASS' : 'FAIL',
 			detectouSabotagem: !gatePassariaSombra,
 		};
-
 		await ctx.close();
+
+		// Sabotagem 3: pular aquecimento (1ª base fria contra mediana das bases) em contexto limpo CPU 4x
+		const ctxFrio = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 2.75,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const pageFrio = await ctxFrio.newPage();
+		anexarConsole(pageFrio, 'sabotagem-sem-aquecimento', consoleLog);
+		const cdpFrio = await ctxFrio.newCDPSession(pageFrio);
+		await cdpFrio.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+
+		await pageFrio.goto(`${URL_BASE}/prototipo-p4/teste/?sabotar=sem-aquecimento&degrau-ms=800`, {
+			waitUntil: 'networkidle',
+		});
+		await pageFrio.waitForFunction(
+			() => document.documentElement.dataset.p4TestePronto === '1',
+			undefined,
+			{ timeout: 25000 },
+		);
+		await pageFrio.click('[data-p4-btn-comecar]');
+		await pageFrio.waitForFunction(
+			() => document.documentElement.dataset.p4TesteEstado === 'resultado',
+			undefined,
+			{ timeout: 180000 },
+		);
+		const relFrio = await pageFrio.evaluate(() => window.__wrP4Teste.obterUltimoRelatorio());
+		const b1Fria = relFrio.degraus.find((d) => d.id === 'base-1');
+		const gatePassariaAquec =
+			relFrio.aquecimento.executado === true &&
+			Math.abs(relFrio.bases.desvioPrimeiraBasePct) <= LIMITE_DISPERSAO_PCT;
+
+		resultados.sabotagens.pularAquecimento = {
+			aquecimentoExecutado: relFrio.aquecimento.executado,
+			base1MsPorCena: b1Fria?.msPorCenaSync ?? null,
+			medianaBasesMsPorCena: relFrio.bases.msPorCenaMediana,
+			desvioPrimeiraBasePct: relFrio.bases.desvioPrimeiraBasePct,
+			dispersaoBasesPct: relFrio.bases.dispersaoBasesPct,
+			vereditoFrio: relFrio.veredito,
+			vereditoRegra: gatePassariaAquec ? 'PASS' : 'FAIL',
+			detectouSabotagem: !gatePassariaAquec && Math.abs(relFrio.bases.desvioPrimeiraBasePct) > LIMITE_DISPERSAO_PCT,
+		};
+
+		await cdpFrio.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+		await ctxFrio.close();
+
 		console.log(
-			`  sabotagem triângulos: erro=${insSabTris.erroTrisPct}% -> ${resultados.sabotagens.triangulosDeclaradosNaoDesenhados.vereditoRegra} (detectou=${resultados.sabotagens.triangulosDeclaradosNaoDesenhados.detectouSabotagem})`,
+			`  sabotagem triângulos: erro=${insSabTris.erroTrisPct}% -> ${resultados.sabotagens.triangulosDeclaradosNaoDesenhados.vereditoRegra}`,
 		);
 		console.log(
-			`  sabotagem sombra: map=${insSabSombra.sombraReal.mapWidth}px diff=${diffSabSombra}% -> ${resultados.sabotagens.sombraNaoTrocada.vereditoRegra} (detectou=${resultados.sabotagens.sombraNaoTrocada.detectouSabotagem})`,
+			`  sabotagem sombra: map=${insSabSombra.sombraReal.mapWidth}px diff=${diffSabSombra}% -> ${resultados.sabotagens.sombraNaoTrocada.vereditoRegra}`,
+		);
+		console.log(
+			`  sabotagem sem aquecimento: B1=${b1Fria?.msPorCenaSync}ms vs mediana=${relFrio.bases.msPorCenaMediana}ms (desvio ${relFrio.bases.desvioPrimeiraBasePct}%, disp ${relFrio.bases.dispersaoBasesPct}%) -> ${resultados.sabotagens.pularAquecimento.vereditoRegra}`,
 		);
 	}
 
-	// === 5. Teste de segundo plano (visibilitychange recomeça o degrau) ===
-	console.log(`[P4 rodada ${rodada}] 5/7 Testando recuperação ao ir para segundo plano...`);
+	// === 5. Recuperação ao ir para segundo plano ===
+	console.log(`[P4 rodada ${rodada}] 5/8 Testando recuperação ao ir para segundo plano...`);
 	{
 		const ctx = await browser.newContext({
 			viewport: { width: 390, height: 844 },
@@ -420,18 +481,14 @@ try {
 		});
 		const page = await ctx.newPage();
 		anexarConsole(page, 'segundo-plano', consoleLog);
-		await page.goto(`${URL_BASE}/prototipo-p4/teste/?degrau-ms=600`, { waitUntil: 'networkidle' });
+		await page.goto(`${URL_BASE}/prototipo-p4/teste/?degrau-ms=450`, { waitUntil: 'networkidle' });
 		await page.waitForFunction(() => document.documentElement.dataset.p4TestePronto === '1', undefined, {
 			timeout: 20000,
 		});
 
-		// Simula ocultação no meio do 1º degrau e volta à aba
 		await page.evaluate(() => {
 			let oculto = false;
-			Object.defineProperty(document, 'hidden', {
-				configurable: true,
-				get: () => oculto,
-			});
+			Object.defineProperty(document, 'hidden', { configurable: true, get: () => oculto });
 			window.__simularOculto = (v) => {
 				oculto = v;
 				document.dispatchEvent(new Event('visibilitychange'));
@@ -439,7 +496,16 @@ try {
 		});
 
 		await page.click('[data-p4-btn-comecar]');
-		await page.waitForTimeout(450);
+		// Espera terminar o aquecimento e entrar no degrau 1
+		await page.waitForFunction(
+			() => {
+				const txt = document.querySelector('[data-p4-progresso-contagem]')?.textContent ?? '';
+				return txt.includes('Degrau 1 de');
+			},
+			undefined,
+			{ timeout: 30000 },
+		);
+		await page.waitForTimeout(250);
 		await page.evaluate(() => window.__simularOculto(true));
 		await page.waitForTimeout(300);
 		await page.evaluate(() => window.__simularOculto(false));
@@ -447,13 +513,13 @@ try {
 		await page.waitForFunction(
 			() => document.documentElement.dataset.p4TesteEstado === 'resultado',
 			undefined,
-			{ timeout: 120000 },
+			{ timeout: 150000 },
 		);
 		const relVis = await page.evaluate(() => window.__wrP4Teste.obterUltimoRelatorio());
 		resultados.segundoPlanoReinicio = {
-			concluiu: Boolean(relVis && relVis.degraus.length === 16),
+			concluiu: Boolean(relVis && relVis.degraus.length === TOTAL_DEGRAUS),
 			reiniciosSegundoPlanoTotal: relVis?.reiniciosSegundoPlanoTotal ?? 0,
-			ok: Boolean(relVis && relVis.degraus.length === 16 && relVis.reiniciosSegundoPlanoTotal >= 1),
+			ok: Boolean(relVis && relVis.degraus.length === TOTAL_DEGRAUS && relVis.reiniciosSegundoPlanoTotal >= 1),
 		};
 		await ctx.close();
 		console.log(
@@ -461,9 +527,10 @@ try {
 		);
 	}
 
-	// === 6. Escada inteira sozinha em Chromium 390x844 dpr 2,75 com CPU 4x ===
-	console.log(`[P4 rodada ${rodada}] 6/7 Rodando a escada inteira (16 degraus) em 390×844 dpr 2,75 com CPU 4x...`);
+	// === 6. 3 execuções seguidas em Chromium 390x844 dpr 2,75 com CPU 4x ===
+	console.log(`[P4 rodada ${rodada}] 6/8 Rodando 3 execuções seguidas (19 degraus) em 390×844 dpr 2,75 com CPU 4x...`);
 	{
+		const execucoes = [];
 		const ctx = await browser.newContext({
 			viewport: { width: 390, height: 844 },
 			deviceScaleFactor: 2.75,
@@ -472,8 +539,7 @@ try {
 			permissions: ['clipboard-read', 'clipboard-write'],
 		});
 		const page = await ctx.newPage();
-		anexarConsole(page, 'escada-390x844-cpu4x', consoleLog);
-
+		anexarConsole(page, 'tres-execucoes-cpu4x', consoleLog);
 		const cdp = await ctx.newCDPSession(page);
 		await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
@@ -490,121 +556,201 @@ try {
 			bytes: await salvarPngOtimizado(bufIni390, path.join(outDir, 'roteiro-inicio-390x844.png'), 780),
 		};
 
-		// Clica em Começar e captura em andamento
-		await page.click('[data-p4-btn-comecar]');
-		await page.waitForTimeout(1800);
-		const bufAnd390 = await page.screenshot();
-		resultados.capturas.roteiroAndamento390 = {
-			arquivo: 'roteiro-andamento-390x844.png',
-			bytes: await salvarPngOtimizado(
-				bufAnd390,
-				path.join(outDir, 'roteiro-andamento-390x844.png'),
-				780,
-			),
-		};
+		for (let runIdx = 1; runIdx <= 3; runIdx++) {
+			if (runIdx === 1) {
+				await page.click('[data-p4-btn-comecar]');
+				// Captura tela "Aquecendo"
+				await page.waitForTimeout(700);
+				const bufAq390 = await page.screenshot();
+				resultados.capturas.roteiroAquecendo390 = {
+					arquivo: 'roteiro-aquecendo-390x844.png',
+					bytes: await salvarPngOtimizado(
+						bufAq390,
+						path.join(outDir, 'roteiro-aquecendo-390x844.png'),
+						780,
+					),
+				};
+				// Espera entrar no Degrau 1 para print em andamento
+				await page.waitForFunction(
+					() => (document.querySelector('[data-p4-progresso-contagem]')?.textContent ?? '').includes('Degrau 1 de'),
+					undefined,
+					{ timeout: 40000 },
+				);
+				await page.waitForTimeout(800);
+				const bufAnd390 = await page.screenshot();
+				resultados.capturas.roteiroAndamento390 = {
+					arquivo: 'roteiro-andamento-390x844.png',
+					bytes: await salvarPngOtimizado(
+						bufAnd390,
+						path.join(outDir, 'roteiro-andamento-390x844.png'),
+						780,
+					),
+				};
+			} else {
+				await page.click('[data-p4-btn-repetir]');
+			}
 
-		// Aguarda terminar todos os 16 degraus sozinho (até 8 min com CPU 4x)
-		await page.waitForFunction(
-			() => document.documentElement.dataset.p4TesteEstado === 'resultado',
-			undefined,
-			{ timeout: 480000 },
-		);
-		await aguardar2Raf(page);
+			await page.waitForFunction(
+				() => document.documentElement.dataset.p4TesteEstado === 'resultado',
+				undefined,
+				{ timeout: 420000 },
+			);
+			await aguardar2Raf(page);
 
-		// Print resultado 390x844 (topo + cartão)
-		const bufRes390 = await page.screenshot({ fullPage: true });
-		resultados.capturas.roteiroResultado390 = {
-			arquivo: 'roteiro-resultado-390x844.png',
-			bytes: await salvarPngOtimizado(
-				bufRes390,
-				path.join(outDir, 'roteiro-resultado-390x844.png'),
-				780,
-			),
-		};
+			const rel = await page.evaluate(() => window.__wrP4Teste.obterUltimoRelatorio());
+			const uiInfo = await page.evaluate(() => {
+				const box = document.querySelector('[data-p4-veredito-box]');
+				return {
+					vereditoTitulo: document.querySelector('[data-p4-veredito-titulo]')?.textContent ?? '',
+					dispersaoTexto: document.querySelector('[data-p4-dispersao-texto]')?.textContent ?? '',
+					boxAmarelo: Boolean(box?.classList.contains('border-amber-600')),
+				};
+			});
 
-		// Salva também a imagem do cartão-print gerado no canvas 2D
-		const cartaoDataUrl = await page.evaluate(() => {
-			const c = document.querySelector('[data-p4-canvas-print]');
-			return c ? c.toDataURL('image/png') : '';
-		});
-		if (cartaoDataUrl.startsWith('data:image/png;base64,')) {
-			const bufCartao = Buffer.from(cartaoDataUrl.slice('data:image/png;base64,'.length), 'base64');
-			resultados.capturas.cartaoPrint = {
-				arquivo: 'roteiro-cartao-print.png',
-				bytes: await salvarPngOtimizado(bufCartao, path.join(outDir, 'roteiro-cartao-print.png'), 780),
+			let textoClipboard = '';
+			if (runIdx === 1) {
+				const bufRes390 = await page.screenshot({ fullPage: true });
+				resultados.capturas.roteiroResultado390 = {
+					arquivo: 'roteiro-resultado-390x844.png',
+					bytes: await salvarPngOtimizado(
+						bufRes390,
+						path.join(outDir, 'roteiro-resultado-390x844.png'),
+						780,
+					),
+				};
+
+				const cartaoDataUrl = await page.evaluate(() => {
+					const c = document.querySelector('[data-p4-canvas-print]');
+					return c ? c.toDataURL('image/png') : '';
+				});
+				if (cartaoDataUrl.startsWith('data:image/png;base64,')) {
+					const bufCartao = Buffer.from(cartaoDataUrl.slice('data:image/png;base64,'.length), 'base64');
+					resultados.capturas.cartaoPrint = {
+						arquivo: 'roteiro-cartao-print.png',
+						bytes: await salvarPngOtimizado(bufCartao, path.join(outDir, 'roteiro-cartao-print.png'), 780),
+					};
+				}
+
+				await page.click('[data-p4-btn-copiar]');
+				await page.waitForTimeout(250);
+				try {
+					textoClipboard = await page.evaluate(() => navigator.clipboard.readText());
+				} catch {
+					textoClipboard = rel.textoCopiavel;
+				}
+			} else {
+				textoClipboard = rel.textoCopiavel;
+			}
+
+			const todosDentro2Pct =
+				rel.degraus.length === TOTAL_DEGRAUS &&
+				rel.degraus.every((d) => d.erroTrisPct <= LIMITE_ERRO_PCT && d.erroChamadasPct <= LIMITE_ERRO_PCT);
+			const deltaGeom = rel.memoriaFim.geometriasThree - rel.memoriaInicio.geometriasThree;
+			const deltaTex = rel.memoriaFim.texturasThree - rel.memoriaInicio.texturasThree;
+			const deltaHeapMb =
+				rel.memoriaInicio.usadaMb !== null && rel.memoriaFim.usadaMb !== null
+					? Number((rel.memoriaFim.usadaMb - rel.memoriaInicio.usadaMb).toFixed(2))
+					: null;
+			const memoriaEstavel = deltaGeom <= 4 && deltaTex <= 2 && (deltaHeapMb === null || deltaHeapMb <= 35);
+			const coerencia = verificarCoerenciaTetos(rel);
+			const linhasCopiadas = textoClipboard.split('\n');
+			const maxLinhaChars = Math.max(...linhasCopiadas.map((l) => l.length));
+			const textoCopiadoOk =
+				textoClipboard.includes('WHITEROOM P4') &&
+				textoClipboard.includes('VEREDITO BASE') &&
+				textoClipboard.includes('Dispersao bases') &&
+				textoClipboard.includes('BASES (5)') &&
+				textoClipboard.includes('DEGRAUS (14)') &&
+				rel.degraus.every((d) => textoClipboard.includes(d.fatorRotulo)) &&
+				maxLinhaChars <= 96;
+
+			const dispersaoVisivelUi =
+				uiInfo.dispersaoTexto.includes('Dispersão das bases:') &&
+				(!rel.bases.medidaInstavel || (uiInfo.boxAmarelo && /instável/i.test(uiInfo.vereditoTitulo)));
+
+			const top2 = rel.oQuePesouMais.slice(0, 2).map((x) => x.fatorCurto);
+
+			const resumoExec = {
+				execucao: runIdx,
+				duracaoTotalS: rel.duracaoTotalS,
+				totalDegraus: rel.degraus.length,
+				veredito: rel.veredito,
+				aquecimento: rel.aquecimento,
+				bases: rel.bases,
+				perdaCalorPct: rel.perdaCalorPct,
+				top2Fatores: top2,
+				top5Fatores: rel.oQuePesouMais.slice(0, 5),
+				textoTetoResumo: rel.textoTetoResumo,
+				todosDentro2Pct,
+				maxErroTrisPct: Math.max(...rel.degraus.map((d) => d.erroTrisPct)),
+				maxErroChamadasPct: Math.max(...rel.degraus.map((d) => d.erroChamadasPct)),
+				perdasContexto: rel.perdasContexto,
+				deltaGeom,
+				deltaTex,
+				deltaHeapMb,
+				memoriaEstavel,
+				coerencia,
+				dispersaoVisivelUi,
+				textoCopiadoOk,
+				maxLinhaWhatsAppChars: maxLinhaChars,
+				degraus: runIdx === 1 ? rel.degraus : undefined,
 			};
-		}
+			execucoes.push(resumoExec);
 
-		// Clica em "Copiar resultado" e lê o texto copiado
-		await page.click('[data-p4-btn-copiar]');
-		await page.waitForTimeout(250);
-		let textoClipboard = '';
-		try {
-			textoClipboard = await page.evaluate(() => navigator.clipboard.readText());
-		} catch {
-			textoClipboard = await page.evaluate(
-				() => document.querySelector('[data-p4-texto-copiavel]')?.textContent ?? '',
+			console.log(
+				`  exec ${runIdx}/3: ${rel.duracaoTotalS}s · veredito=${rel.veredito} · dispBases=${rel.bases.dispersaoBasesPct}% (B1 desv ${rel.bases.desvioPrimeiraBasePct}%) · top2=[${top2.join(', ')}] · erro=${resumoExec.maxErroTrisPct}% · mem=${memoriaEstavel}`,
 			);
 		}
-		const rel = await page.evaluate(() => window.__wrP4Teste.obterUltimoRelatorio());
-
-		const todosDegrausDentro2Pct =
-			rel.degraus.length === 16 &&
-			rel.degraus.every((d) => d.erroTrisPct <= LIMITE_ERRO_PCT && d.erroChamadasPct <= LIMITE_ERRO_PCT);
-
-		const deltaGeom = rel.memoriaFim.geometriasThree - rel.memoriaInicio.geometriasThree;
-		const deltaTex = rel.memoriaFim.texturasThree - rel.memoriaInicio.texturasThree;
-		const deltaHeapMb =
-			rel.memoriaInicio.usadaMb !== null && rel.memoriaFim.usadaMb !== null
-				? Number((rel.memoriaFim.usadaMb - rel.memoriaInicio.usadaMb).toFixed(2))
-				: null;
-		// Estável: geometrias/texturas Three iguais (ou queda/estável) e heap sem crescimento descontrolado (< 35 MB)
-		const memoriaEstavel =
-			deltaGeom <= 4 && deltaTex <= 2 && (deltaHeapMb === null || deltaHeapMb <= 35);
-
-		const textoCopiadoLegivel =
-			textoClipboard.includes('WHITEROOM') &&
-			textoClipboard.includes('VEREDITO BASE') &&
-			textoClipboard.includes('O QUE PESOU MAIS') &&
-			textoClipboard.includes('Perda por calor') &&
-			rel.degraus.every((d) => textoClipboard.includes(d.fatorRotulo));
-
-		resultados.escadaMobileCpu4x = {
-			duracaoTotalS: rel.duracaoTotalS,
-			totalDegraus: rel.degraus.length,
-			todosDegrausDentro2Pct,
-			maxErroTrisPct: Math.max(...rel.degraus.map((d) => d.erroTrisPct)),
-			maxErroChamadasPct: Math.max(...rel.degraus.map((d) => d.erroChamadasPct)),
-			perdasContexto: rel.perdasContexto,
-			gpu: rel.gpu,
-			memoriaInicio: rel.memoriaInicio,
-			memoriaFim: rel.memoriaFim,
-			deltaGeom,
-			deltaTex,
-			deltaHeapMb,
-			memoriaEstavel,
-			textoCopiadoLegivel,
-			tamanhoTextoCopiado: textoClipboard.length,
-			perdaCalorPct: rel.perdaCalorPct,
-			oQuePesouMais: rel.oQuePesouMais.slice(0, 5),
-			degraus: rel.degraus,
-			ok:
-				rel.degraus.length === 16 &&
-				todosDegrausDentro2Pct &&
-				rel.perdasContexto === 0 &&
-				memoriaEstavel &&
-				textoCopiadoLegivel,
-		};
 
 		await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 		await ctx.close();
-		console.log(
-			`  escada 390×844 dpr 2,75 CPU 4x: ${rel.degraus.length}/16 degraus em ${rel.duracaoTotalS} s · maxErroTris=${resultados.escadaMobileCpu4x.maxErroTrisPct}% · perdas=${rel.perdasContexto} · memEstavel=${memoriaEstavel} (Δheap=${deltaHeapMb}MB, Δgeom=${deltaGeom}) · copiado=${textoCopiadoLegivel}`,
+
+		const estaveis = execucoes.filter((e) => !e.bases.medidaInstavel);
+		const todasInstaveisCorretas = execucoes.every(
+			(e) => !e.bases.medidaInstavel || (e.veredito === 'instavel' && e.dispersaoVisivelUi),
 		);
+
+		const mesmoVereditoEstaveis =
+			estaveis.length <= 1 || estaveis.every((e) => e.veredito === estaveis[0].veredito);
+		const mesmaOrdemTop2Estaveis =
+			estaveis.length <= 1 ||
+			estaveis.every(
+				(e) =>
+					e.top2Fatores[0] === estaveis[0].top2Fatores[0] &&
+					e.top2Fatores[1] === estaveis[0].top2Fatores[1],
+			);
+
+		const todasBasicasOk = execucoes.every(
+			(e) =>
+				e.totalDegraus === TOTAL_DEGRAUS &&
+				e.todosDentro2Pct &&
+				e.perdasContexto === 0 &&
+				e.memoriaEstavel &&
+				e.coerencia.ok &&
+				e.dispersaoVisivelUi &&
+				e.textoCopiadoOk &&
+				e.duracaoTotalS <= 200,
+		);
+
+		resultados.tresExecucoesCpu4x = {
+			execucoes,
+			quantidadeEstaveis: estaveis.length,
+			quantidadeInstaveis: execucoes.length - estaveis.length,
+			dispersoesBasesPct: execucoes.map((e) => e.bases.dispersaoBasesPct),
+			vereditos: execucoes.map((e) => e.veredito),
+			top2PorExecucao: execucoes.map((e) => e.top2Fatores),
+			mesmoVereditoEstaveis,
+			mesmaOrdemTop2Estaveis,
+			todasInstaveisCorretas,
+			todasBasicasOk,
+			// Regra do briefing: se a máquina carregada causar instabilidade, o cartão mostrar "instável" conta como certo;
+			// nas execuções estáveis, veredito e ordem dos 2 fatores mais pesados devem coincidir.
+			ok: todasBasicasOk && todasInstaveisCorretas && mesmoVereditoEstaveis && mesmaOrdemTop2Estaveis,
+		};
 	}
 
 	// === 7. Prints do roteiro em 1440x900 ===
-	console.log(`[P4 rodada ${rodada}] 7/7 Capturando prints do roteiro em 1440×900...`);
+	console.log(`[P4 rodada ${rodada}] 7/8 Capturando prints do roteiro em 1440×900...`);
 	{
 		const ctx = await browser.newContext({
 			viewport: { width: 1440, height: 900 },
@@ -631,7 +777,7 @@ try {
 		await page.waitForFunction(
 			() => document.documentElement.dataset.p4TesteEstado === 'resultado',
 			undefined,
-			{ timeout: 120000 },
+			{ timeout: 150000 },
 		);
 		await aguardar2Raf(page);
 		const bufRes1440 = await page.screenshot();
@@ -652,6 +798,8 @@ try {
 	matarArvore(srvProc);
 }
 
+console.log(`[P4 rodada ${rodada}] 8/8 Gravando relatório e conferindo critérios...`);
+
 resultados.console = {
 	erros: consoleLog.erros,
 	pageErrors: consoleLog.pageErrors,
@@ -666,17 +814,17 @@ fs.writeFileSync(relatorioPath, JSON.stringify(resultados, null, 2), 'utf8');
 const criterios = [
 	['astro check e build (0 erros)', resultados.check.ok && resultados.build.ok],
 	[
-		'renderer.info <= 2% em todos os cenários',
+		'renderer.info <= 2% nos 13 cenários',
 		resultados.cenariosRendererInfo.every((c) => c.ok),
 	],
 	['Determinismo (buffers idênticos em 2 execuções)', Boolean(resultados.determinismo?.ok)],
 	['Troca real de sombra (4096 MSM / 2048 / sem)', Boolean(resultados.sombraTrocaReal?.ok)],
 	[
-		'Escada completa 390×844 dpr 2,75 CPU 4x (16 degraus)',
-		Boolean(resultados.escadaMobileCpu4x?.ok),
+		'3 execuções CPU 4x (mesmo veredito + mesma ordem top 2 + dispersão + coerência)',
+		Boolean(resultados.tresExecucoesCpu4x?.ok),
 	],
 	['Recuperação ao voltar de segundo plano', Boolean(resultados.segundoPlanoReinicio?.ok)],
-	['0 erros de console e de contexto', resultados.console.ok && (resultados.escadaMobileCpu4x?.perdasContexto ?? 1) === 0],
+	['0 erros de console e de contexto', resultados.console.ok],
 	[
 		'Sabotagem triângulos não desenhados -> FAIL',
 		Boolean(resultados.sabotagens.triangulosDeclaradosNaoDesenhados?.detectouSabotagem),
@@ -685,13 +833,28 @@ const criterios = [
 		'Sabotagem sombra não trocada -> FAIL',
 		Boolean(resultados.sabotagens.sombraNaoTrocada?.detectouSabotagem),
 	],
+	[
+		'Sabotagem pular aquecimento (1ª base vs mediana) -> FAIL',
+		Boolean(resultados.sabotagens.pularAquecimento?.detectouSabotagem),
+	],
 	['Artefatos <= 4 MB', resultados.artefatosBytes <= LIMITE_ARTEFATOS_BYTES],
 ];
 
-console.log('\n=== RESUMO GATE P4 ===');
+console.log('\n=== RESUMO GATE P4 (RODADA ' + rodada + ') ===');
 console.log(resultados.avisoFpsComputador);
 for (const [nome, ok] of criterios) {
 	console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${nome}`);
+}
+if (resultados.tresExecucoesCpu4x) {
+	console.log(
+		`  Dispersões das bases (3 execs): ${resultados.tresExecucoesCpu4x.dispersoesBasesPct.map((d) => `${d}%`).join(' | ')}`,
+	);
+	console.log(
+		`  Vereditos (3 execs): ${resultados.tresExecucoesCpu4x.vereditos.join(' | ')}`,
+	);
+	console.log(
+		`  Top 2 fatores (3 execs): ${resultados.tresExecucoesCpu4x.top2PorExecucao.map((t) => `[${t.join(', ')}]`).join(' | ')}`,
+	);
 }
 console.log(
 	`  Artefatos em docs/gauntlet/p4/rodada-${rodada}/: ${(resultados.artefatosBytes / (1024 * 1024)).toFixed(2)} MB`,

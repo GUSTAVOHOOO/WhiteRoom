@@ -5,7 +5,11 @@ export type IdObraP4 = 'tracefarm' | 'pde' | 'clipes' | 'setac2';
 export type ModoSombraP4 = '4096-msm' | '2048-sem-msm' | 'sem-sombra';
 export type ModoCameraP4 = 'parada' | 'aproximacao';
 export type ModoAnimacaoP4 = 'parado' | 'um-ativo';
-export type ModoSabotagemP4 = 'nenhuma' | 'triangulos-ocultos' | 'sombra-travada';
+export type ModoSabotagemP4 =
+	| 'nenhuma'
+	| 'triangulos-ocultos'
+	| 'sombra-travada'
+	| 'sem-aquecimento';
 
 export interface PaletaObraP4 {
 	terreno: readonly [string, string, string];
@@ -200,7 +204,9 @@ export function lerConfigUrlP4(search: string = window.location.search): ConfigU
 			? 'triangulos-ocultos'
 			: sabRaw === 'sombra-travada' || sabRaw === 'sombra'
 				? 'sombra-travada'
-				: 'nenhuma';
+				: sabRaw === 'sem-aquecimento' || sabRaw === 'frio'
+					? 'sem-aquecimento'
+					: 'nenhuma';
 
 	const dprRaw = p.get('dpr');
 	let dpr = 0; // em /prototipo-p4/ padrão é automático do dispositivo salvo se passado na URL
