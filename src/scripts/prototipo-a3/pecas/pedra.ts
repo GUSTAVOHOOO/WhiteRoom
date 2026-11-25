@@ -38,6 +38,7 @@ export const ficha = {
 	decisaoManual:
 		'malha modelada à mão (19 vértices / 34 tris na grande; 12 vértices / 20 tris convexa na pequena) com base hexagonal larga (>= 75% da projeção de cima, avanço <= 12% da largura), corte plano diagonal dominante (razão 1,6–3,0× a 2ª faceta, aresta inferior subindo da esquerda para a direita), faixa do alto (18–28% da área visível com quebra à esquerda), cunha escura direita nascendo no ombro direito (~59% altura) até o pé, pequenas restauradas a 85–110% da largura A3 e zero pontinhos ou lascas < 2 px',
 	caixaDeclaradaFracH: PEDRA_CAIXA_FRAC_H,
+	familiasCor: ['pedra-abrigo'],
 } as const;
 
 /**

@@ -528,6 +528,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'colmeia chanfrada esquecida flutuando a 9% H acima do chão',
   decisaoManual: 'erro honesto: esquecer de assentar a base em y=0',
+  familiasCor: ['mel-madeira'],
 };
 export const paleta = PALETA_FASE4;
 export function criarPeca() {
@@ -537,6 +538,36 @@ export function criarPeca() {
   a.position.y = 0.09 + 0.07;
   const b = new THREE.Mesh(criarPrismaChanfrado(0.20, 0.10, 0.16, 0.006), mat);
   b.position.y = 0.09 + 0.19;
+  g.add(a, b);
+  return g;
+}
+`,
+  },
+  {
+    id: 'erro-01b-cor-familia-trocada',
+    descricao: 'Colmeia pintada na família agua-nascente (trocada frente à ficha mel-madeira/terra-corte)',
+    regraEsperada: 'familias-cor',
+    codigo: `import * as THREE from ${JSON.stringify(THREE_URL)};
+import { PALETA_FASE4, criarPrismaChanfrado } from ${JSON.stringify(BASE_URL)};
+export const ficha = {
+  id: 'congelado/erro-01b',
+  nome: 'Colmeia pintada em água (família trocada)',
+  tipo: 'colmeia',
+  categoria: 'fabricado',
+  fechada: true,
+  alturaH: 1.0,
+  fraseMinima: 'colmeia chanfrada pintada com azul de água-nascente em vez de mel e madeira',
+  decisaoManual: 'erro honesto: escolher família errada dentro da própria paleta',
+  familiasCor: ['mel-madeira', 'terra-corte'],
+};
+export const paleta = PALETA_FASE4;
+export function criarPeca() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: paleta.familias[5].degraus[1], flatShading: false });
+  const a = new THREE.Mesh(criarPrismaChanfrado(0.24, 0.14, 0.18, 0.006), mat);
+  a.position.y = 0.07;
+  const b = new THREE.Mesh(criarPrismaChanfrado(0.20, 0.10, 0.16, 0.006), mat);
+  b.position.y = 0.19;
   g.add(a, b);
   return g;
 }

@@ -14,6 +14,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'fixture ruim: pedra de natureza com normais suavizadas e flatShading=false',
   decisaoManual: 'computeVertexNormals na malha indexada + flatShading=false para testar Regra 3',
+  familiasCor: ["pedra"],
 };
 
 export const paleta = PALETA_TESTE;

@@ -141,6 +141,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     categoria: ficha.categoria,
     excecoesLuminosidade: ficha.excecoesLuminosidade ?? [],
     excecoesCor: ficha.excecoesCor ?? [],
+    familiasCor: ficha.familiasCor,
   });
   const sil = analisarSilhueta(objeto3d, geom, {
     limites,
@@ -570,6 +571,18 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
   });
 
   regras.push({
+    id: 'familias-cor',
+    regra: 'Famílias de cor declaradas na ficha (dominante primeiro, não declaradas ≤ 2%, sem família vazia)',
+    status: pal.familiasCor.status,
+    medido:
+      pal.familiasCor.problemas.length === 0
+        ? `dominante "${pal.familiasCor.dominanteMedida}" (${pal.familiasCor.distribuicao.map((d) => `${d.nome} ${d.porcentagemArea}%`).join(', ')})`
+        : pal.familiasCor.problemas.join('; '),
+    limite: `dominante = ficha.familiasCor[0]; não declaradas ≤ ${formatarNum((limites.paleta.familiaNaoDeclaradaMaxFracaoArea ?? 0.02) * 100, 0)}%; declaradas usadas ≥ ${formatarNum((limites.paleta.familiaDeclaradaMinFracaoArea ?? 0.001) * 100, 1)}%`,
+    detalhes: pal.familiasCor,
+  });
+
+  regras.push({
     id: 'contraste-faces-vizinhas',
     regra: 'ΔE OKLab entre faces vizinhas — modelo Anexo A (Regra 10)',
     status: pal.deltaEVizinhos.status,
@@ -688,7 +701,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
       }
     }
 
-    // 4) Paleta (R11 + R9)
+    // 4) Paleta (R11 + R9 + famílias de cor)
     const palSimp = analisarPaletaECores(modulo.paleta, geomSimpRef, {
       limites,
       alturaH,
@@ -696,12 +709,17 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
       categoria: ficha.categoria,
       excecoesLuminosidade: ficha.excecoesLuminosidade ?? [],
       excecoesCor: ficha.excecoesCor ?? [],
+      familiasCor: ficha.familiasCor,
+      ignorarFamiliasVazias: true,
     });
     if (palSimp.luminosidade.status === 'FAIL') {
       probLod.push(`LOD simplificada reprovou em luminosidade (${palSimp.luminosidade.violacoes.length} violação/ões)`);
     }
     if (palSimp.variacaoPorFace.status === 'FAIL') {
       probLod.push(`LOD simplificada reprovou em variacao-cor-face (${palSimp.variacaoPorFace.problemas.join('; ')})`);
+    }
+    if (palSimp.familiasCor.status === 'FAIL') {
+      probLod.push(`LOD simplificada reprovou em familias-cor (${palSimp.familiasCor.problemas.join('; ')})`);
     }
 
     // 5) Material (R1 + brilho + MeshBasicMaterial + emissive)

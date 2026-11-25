@@ -10,6 +10,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'fixture ruim: icosaedro detail 1 com ângulos bons mas facetas quase iguais',
   decisaoManual: 'icosaedro detail=1 sem variação de escala de faceta para testar razão < 2,5x',
+  familiasCor: ["oliva"],
 };
 
 export const paleta = PALETA_TESTE;

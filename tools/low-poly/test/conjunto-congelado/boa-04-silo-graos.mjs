@@ -19,6 +19,7 @@ export const ficha = {
   decisaoManual:
     'Corpo cilíndrico em prisma decagonal (10 lados = 36° entre faces, 0% em 3–12°) sobre embasamento de pedra chanfrado em y=0, 2 cintas estruturais em azul-aço chanfradas sem pinçar, cobertura cônica com beiral saliente e chanfro de 0,58% H mais respiro de topo, e casa de descarga em madeira-mel encostada na face plana +X do decágono com moldura de bica emoldurando a fresta escura recuada (#141518, exceção fresta).',
   excecoesLuminosidade: [{ hex: '#141518', motivo: 'fresta' }],
+  familiasCor: ['pedra-abrigo', 'agua-nascente', 'mel-madeira', 'terra-corte'],
 };
 
 export const paleta = PALETA_FASE4;

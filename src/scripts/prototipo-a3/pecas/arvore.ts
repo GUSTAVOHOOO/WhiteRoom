@@ -17,6 +17,7 @@ export interface FichaPeca {
 	readonly fraseMinima: string;
 	readonly decisaoManual: string;
 	readonly excecoesGeometria?: readonly string[];
+	readonly familiasCor?: readonly string[];
 }
 
 /**
@@ -57,6 +58,7 @@ export const ficha: FichaPeca = {
 	decisaoManual:
 		'Girar a escultura dentro da peça para o azimute da aproximação/perto da Vitrine (~12,2°), modelar tronco + 5 raízes baixas separadas + forquilha em V numa única malha fechada com 3 planos torcidos claro/médio/escuro e 3º galho entrando por baixo da copa C sem ponta visível, ajustar a barriga para verde-mata legível (#466f49), trazer a crista para fora da sombra do Passaporte e quebrar as costas da copa principal em 4 planos desencontrados.',
 	excecoesGeometria: ['organico-esculpido'],
+	familiasCor: ['terra-corte', 'passaporte-mata', 'mel-madeira', 'folhagem-oliva'],
 };
 
 export const fichaTronco: FichaPeca = {

@@ -19,6 +19,7 @@ export const ficha = {
     'Tábua horizontal chanfrada (0,344 × 0,136 × 0,026 H) apoiada em dois postes de madeira encaixados 0,8% H dentro de sapatas largas de pedra em y=0 (zero estrangulamento na junta) com travessa traseira; letras "MEL" extrudadas cada uma em polígono único fechado sem barras coplanares cruzadas, encostadas na tábua e com relevo firme de 0,95% H para leitura nítida em cor e argila cinza.',
   excecoesMaterial: ['texto-vetorial'],
   malhaTipografica: 'placa-tabua',
+  familiasCor: ['passaporte-mata', 'terra-corte', 'pedra-abrigo', 'mel-madeira'],
 };
 
 export const paleta = PALETA_FASE4;

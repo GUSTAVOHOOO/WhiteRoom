@@ -10,6 +10,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'fixture ruim: caixa fabricada com DataTexture ligada em material.map',
   decisaoManual: 'geometria da caixa boa com .map proibido sem exceção declarada',
+  familiasCor: ["madeira"],
 };
 
 export const paleta = PALETA_TESTE;

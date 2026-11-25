@@ -38,6 +38,7 @@ export const ficha = {
   decisaoManual: 'placa chanfrada 0,6% H + corpo chanfrado',
   excecoesMaterial: ['texto-vetorial'],
   malhaTipografica: 'capa',
+  familiasCor: ['pedra-abrigo', 'passaporte-mata', 'mel-madeira'],
 };
 export const paleta = PALETA_FASE4;
 function base(comLetras) {
@@ -123,6 +124,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'caixas chanfradas para testar regras de material',
   decisaoManual: 'duas caixas chanfradas 0,6% H',
+  familiasCor: ['mel-madeira'],
   ${extraFicha}
 };
 export const paleta = PALETA_FASE4;
@@ -177,6 +179,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: '4 cubos sem chanfro + 1 cubo chanfrado do mesmo tamanho (só 20% das cascas)',
   decisaoManual: 'testar cobertura mínima de 50% das cascas principais',
+  familiasCor: ['mel-madeira'],
 };
 export const paleta = PALETA_FASE4;
 export function criarPeca() {
@@ -214,6 +217,7 @@ export const ficha = {
   fraseMinima: 'construção chanfrada com fresta escura de ventilação',
   decisaoManual: 'blocos chanfrados 0,6% H + fresta escura <= 3% da área',
   excecoesLuminosidade: [{ hex: '#0f1012', motivo: 'fresta' }],
+  familiasCor: ['pedra-abrigo'],
 };
 export const paleta = PALETA_FASE4;
 export function criarPeca() {
@@ -251,6 +255,7 @@ export const ficha = {
   fraseMinima: 'máquina chanfrada com tela escura de leitura',
   decisaoManual: 'gabinete chanfrado 0,6% H + visor escuro <= 20% da área',
   excecoesLuminosidade: [{ hex: '#18222a', motivo: 'tela' }],
+  familiasCor: ['pedra-abrigo'],
 };
 export const paleta = PALETA_FASE4;
 export function criarPeca() {

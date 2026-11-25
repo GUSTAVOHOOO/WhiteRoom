@@ -37,6 +37,7 @@ export const ficha = {
 		{ hex: PALETA_V0.luz, motivo: 'nucleo-luz' },
 		{ hex: CORES_PALCO.casaCaiada, motivo: 'parede-caiada' },
 	],
+	familiasCor: ['terra-corte', 'pedra-abrigo', 'mel-madeira'],
 } as const;
 
 export const paleta = {

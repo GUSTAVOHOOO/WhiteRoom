@@ -39,6 +39,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'bloco chanfrado para testar apoio no chão y=0',
   decisaoManual: 'bloco posicionado com minY controlado',
+  familiasCor: ['mel-madeira'],
   ${extraFicha}
 };
 export const paleta = PALETA_FASE4;

@@ -16,6 +16,7 @@ export const ficha = {
     'cerca = 3 mourões chanfrados de topo cortado + 4 travessas encaixadas entre mourões + 2 escoras apoiadas no chão',
   decisaoManual:
     'Trecho assimétrico de 2 vãos (0,56 H) com 3 mourões em terra-escuro de alturas levemente distintas (0,218 / 0,226 / 0,212 H) e topo cortado em 18°, 4 travessas em madeira clara/média (espessura 2,4% H com chanfro 0,58% H sem pinçar) terminando limpas dentro dos mourões sem se cruzar no mourão central, e 2 mãos-francesas diagonais ancoradas em sapatas chanfradas assentadas em y=0.',
+  familiasCor: ['terra-corte', 'mel-madeira', 'pedra-abrigo'],
 };
 
 export const paleta = PALETA_FASE4;

@@ -14,6 +14,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'pedra de campo = base deitada + topo inclinado em bloco único',
   decisaoManual: 'base achatada em y=0 e topo cortado em plano inclinado explícito',
+  familiasCor: ["pedra"],
 };
 
 export const paleta = PALETA_TESTE;

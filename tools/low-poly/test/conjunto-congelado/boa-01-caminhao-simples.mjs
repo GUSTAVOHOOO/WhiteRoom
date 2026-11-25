@@ -21,6 +21,7 @@ export const ficha = {
     { hex: '#18222a', motivo: 'tela' },
     { hex: PALETA_FASE4.luz, motivo: 'nucleo-luz' },
   ],
+  familiasCor: ['folhagem-oliva', 'passaporte-mata', 'terra-corte', 'mel-madeira', 'pedra-abrigo'],
 };
 
 export const paleta = PALETA_FASE4;

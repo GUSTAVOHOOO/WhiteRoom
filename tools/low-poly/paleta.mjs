@@ -499,6 +499,7 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     );
     if (matchFenda) {
       areaFendaEscura += cf.area;
+      areaPorFamilia.set(matchFenda.familia, (areaPorFamilia.get(matchFenda.familia) ?? 0) + cf.area);
       let lista = fendaFacetasPorExc.get(matchFenda);
       if (!lista) {
         lista = [];
@@ -791,6 +792,89 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     avisos: avisosVariacao,
   };
 
+  // 4.5. Conferência das famílias de cor declaradas na ficha (ficha.familiasCor):
+  // - obrigatória e não vazia, sem duplicatas, todas existentes em paleta.familias;
+  // - dominante medida por área deve coincidir com ficha.familiasCor[0];
+  // - nenhuma família não declarada pode exceder 2% da área da peça;
+  // - toda família declarada precisa ser usada de fato (>= 0,1% da área), evitando lista "todas".
+  const familiasValidasSet = new Set(familias.map((f) => f.nome).filter(Boolean));
+  const declaradasBrutas = opcoes.familiasCor;
+  const problemasFamiliasCor = [];
+  const areaFamiliasOrdenadas = [...areaPorFamilia.entries()]
+    .map(([nome, area]) => ({
+      nome,
+      area,
+      fracao: areaTotalFacetas > 0 ? area / areaTotalFacetas : 0,
+    }))
+    .sort((a, b) => b.area - a.area);
+  const dominanteMedida = areaFamiliasOrdenadas[0] ?? null;
+  const maxFracNaoDecl = lim.familiaNaoDeclaradaMaxFracaoArea ?? 0.02;
+  const minFracDecl = lim.familiaDeclaradaMinFracaoArea ?? 0.001;
+
+  if (!Array.isArray(declaradasBrutas) || declaradasBrutas.length === 0) {
+    problemasFamiliasCor.push(
+      'ficha.familiasCor ausente ou vazia (declare as famílias de cor usadas na peça, com a dominante primeiro)',
+    );
+  } else {
+    const vistas = new Set();
+    const declaradas = [];
+    for (const nomeFam of declaradasBrutas) {
+      if (typeof nomeFam !== 'string' || !familiasValidasSet.has(nomeFam)) {
+        problemasFamiliasCor.push(
+          `ficha.familiasCor declara família inexistente na paleta: "${nomeFam}"`,
+        );
+        continue;
+      }
+      if (vistas.has(nomeFam)) {
+        problemasFamiliasCor.push(`ficha.familiasCor contém família repetida: "${nomeFam}"`);
+        continue;
+      }
+      vistas.add(nomeFam);
+      declaradas.push(nomeFam);
+    }
+
+    if (declaradas.length > 0 && areaTotalFacetas > 0) {
+      if (!dominanteMedida) {
+        problemasFamiliasCor.push('nenhuma família da paleta detectada na geometria da peça');
+      } else if (dominanteMedida.nome !== declaradas[0]) {
+        problemasFamiliasCor.push(
+          `família dominante medida "${dominanteMedida.nome}" (${(dominanteMedida.fracao * 100).toFixed(1)}%) difere de ficha.familiasCor[0]="${declaradas[0]}"`,
+        );
+      }
+
+      for (const item of areaFamiliasOrdenadas) {
+        if (!vistas.has(item.nome) && item.fracao > maxFracNaoDecl + 1e-6) {
+          problemasFamiliasCor.push(
+            `família não declarada "${item.nome}" ocupa ${(item.fracao * 100).toFixed(1)}% da peça (limite ≤ ${(maxFracNaoDecl * 100).toFixed(0)}%)`,
+          );
+        }
+      }
+
+      if (!opcoes.ignorarFamiliasVazias) {
+        for (const nomeDecl of declaradas) {
+          const areaDecl = areaPorFamilia.get(nomeDecl) ?? 0;
+          const fracDecl = areaDecl / areaTotalFacetas;
+          if (fracDecl < minFracDecl - 1e-6) {
+            problemasFamiliasCor.push(
+              `família declarada "${nomeDecl}" não é usada na peça (${(fracDecl * 100).toFixed(2)}% < ${(minFracDecl * 100).toFixed(1)}%) — liste apenas as famílias usadas`,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  const familiasCor = {
+    status: problemasFamiliasCor.length > 0 ? 'FAIL' : 'PASS',
+    declaradas: Array.isArray(declaradasBrutas) ? [...declaradasBrutas] : [],
+    dominanteMedida: dominanteMedida?.nome ?? null,
+    distribuicao: areaFamiliasOrdenadas.map((x) => ({
+      nome: x.nome,
+      porcentagemArea: Number((x.fracao * 100).toFixed(2)),
+    })),
+    problemas: problemasFamiliasCor,
+  };
+
   // 5. Regra 10: ΔE OKLab entre faces vizinhas (modelo de iluminação simplificado do Anexo A)
   const dirSol = normalizar(limLuz.direcaoSol);
   const corDir = hexParaLinearSrgb(limLuz.corDirecionalHex);
@@ -870,6 +954,7 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     degraus,
     luminosidade,
     variacaoPorFace,
+    familiasCor,
     deltaEVizinhos,
   };
 }

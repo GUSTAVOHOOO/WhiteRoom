@@ -112,6 +112,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'lâminas cruzadas de teste para DoubleSide',
   decisaoManual: 'lâminas abertas em ângulo para teste de orientação',
+  familiasCor: ['oliva'],
 };
 export const paleta = PALETA_TESTE;
 export function criarPeca() {

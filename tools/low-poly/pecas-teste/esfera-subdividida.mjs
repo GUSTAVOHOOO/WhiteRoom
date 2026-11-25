@@ -10,6 +10,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'fixture ruim: icosaedro detail 3 com ângulos ~10,4° na faixa proibida',
   decisaoManual: 'subdivisão detail=3 mantida de propósito para testar Regra 4',
+  familiasCor: ["oliva"],
 };
 
 export const paleta = PALETA_TESTE;

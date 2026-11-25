@@ -52,6 +52,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'peça de teste de limite v1 = volumes fechados de controle',
   decisaoManual: 'blocos posicionados em fila para testar exatamente a fronteira da exceção v1',
+  familiasCor: ['madeira'],
   ${extraFicha}
 };
 export const paleta = PALETA_TESTE;
@@ -98,6 +99,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'árvore teste com 456 triângulos (teto 420)',
   decisaoManual: 'blocos facetados somando 456 tris para testar teto do tipo arvore',
+  familiasCor: ['oliva'],
 };
 export const paleta = PALETA_TESTE;
 export function criarPeca(semente = ficha.id) {
@@ -309,6 +311,7 @@ export const ficha = {
   decisaoManual: 'blocos chanfrados + capa com relevo tipográfico para isolar o limite testado',
   excecoesMaterial: ['texto-vetorial'],
   malhaTipografica: 'capa-typo',
+  familiasCor: ['madeira', 'oliva'],
 };
 export const paleta = PALETA_TESTE;
 function criarCapa(comLetra = true) {
@@ -470,6 +473,7 @@ export const ficha = {
   fraseMinima: 'copa com mediana ~21° abaixo de 25° exigido por organico-esculpido',
   decisaoManual: 'icosaedro detail 1 achatado (razão >= 2,5x, 0% em 3-12°, mas mediana < 25°)',
   excecoesGeometria: ['organico-esculpido'],
+  familiasCor: ['oliva'],
 };
 export const paleta = PALETA_TESTE;
 export function criarPeca(semente = ficha.id) {
@@ -502,6 +506,7 @@ export const ficha = {
   fraseMinima: 'pedra tentando usar exceção exclusiva de árvore/copa',
   decisaoManual: 'pedra boa declarando exceção organico-esculpido proibida para pedras',
   excecoesGeometria: ['organico-esculpido'],
+  familiasCor: ['pedra'],
 };
 export const paleta = PALETA_TESTE;
 export function criarPeca(semente = ficha.id) {

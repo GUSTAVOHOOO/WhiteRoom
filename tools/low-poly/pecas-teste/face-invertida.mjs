@@ -14,6 +14,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'fixture ruim: 1 triângulo com winding invertido abrindo buraco em back-face culling',
   decisaoManual: 'troca de ordem de 2 vértices em um único triângulo da pedra boa para testar winding',
+  familiasCor: ["pedra"],
 };
 
 export const paleta = PALETA_TESTE;

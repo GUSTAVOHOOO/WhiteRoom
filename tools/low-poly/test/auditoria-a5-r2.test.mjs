@@ -74,6 +74,7 @@ export const ficha = {
   fraseMinima: 'objeto-símbolo de teste = corpo chanfrado + capa com relevo tipográfico',
   decisaoManual: 'placa chanfrada 0,6% H com relevo tipográfico controlado para teste das travas R6/R4/LOD',
   excecoesMaterial: ['texto-vetorial'],
+  familiasCor: ['pedra', 'oliva'],
   ${malhaTipografica ? `malhaTipografica: ${malhaTipografica},` : ''}
 };
 
@@ -716,6 +717,7 @@ export const ficha = {
   fraseMinima: 'colmeia terra tentando usar fenda azul declarando família agua da paleta',
   decisaoManual: 'caixas chanfradas em terra com fenda azul declarada como familia agua',
   excecoesCor: [{ hex: ${JSON.stringify(fendaAgua)}, familia: 'agua', motivo: 'fenda-escura' }],
+  familiasCor: ['terra'],
 };
 export const paleta = PALETA_TESTE;
 export function criarPeca() {
@@ -964,6 +966,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'colmeia com 308 tris acima do teto 280',
   decisaoManual: '7 caixas chanfradas (308 tris) para testar teto 280',
+  familiasCor: ['madeira'],
 };
 export const paleta = PALETA_TESTE;
 export function criarPeca() {
@@ -995,6 +998,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'colmeia instanciada 5x com chanfro 0,6% H em 1 draw call',
   decisaoManual: 'InstancedMesh x5 com 44 tris por instância (220 tris totais <= 280)',
+  familiasCor: ['madeira'],
 };
 export const paleta = PALETA_TESTE;
 export function criarPeca() {
@@ -1027,6 +1031,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'colmeia feita só de cubos retos sem chanfro',
   decisaoManual: '6 BoxGeometry sem chanfro (72 tris) para testar checagem real de chanfro',
+  familiasCor: ['madeira'],
 };
 export const paleta = PALETA_TESTE;
 export function criarPeca() {
@@ -1088,6 +1093,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'caixas com chanfro 1,50% H acima do teto 0,80% H',
   decisaoManual: 'duas caixas com chanfro 0,015 H para testar teto 0,80% H',
+  familiasCor: ['madeira'],
 };
 export const paleta = PALETA_TESTE;
 export function criarPeca() {

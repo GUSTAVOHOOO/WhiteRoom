@@ -47,6 +47,7 @@ export const ficha = {
 	excecoesLuminosidade: [{ hex: PALETA_V0.luz, motivo: 'nucleo-luz' }],
 	apoio: 'flutuante',
 	minYEsperadoFracaoH: -0.17,
+	familiasCor: ['passaporte-mata', 'pedra-abrigo'],
 } as const;
 
 export const paleta = {

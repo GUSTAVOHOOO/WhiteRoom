@@ -252,6 +252,8 @@ export const LIMITES = {
     // Acima desta fração de ilhas de cor com 1 só triângulo/faceta (quando há variação),
     // caracterizamos sorteio por triângulo isolado (ruído).
     maxFracaoIlhasUnitarias: 0.35,
+    familiaNaoDeclaradaMaxFracaoArea: 0.02, // <= 2% da área para família não listada em ficha.familiasCor
+    familiaDeclaradaMinFracaoArea: 0.001, // >= 0,1% (toda família declarada em ficha.familiasCor precisa ser usada)
     deltaEVisivelClaroMin: 0.02,
     deltaEVisivelSombraMin: 0.015,
     deltaEFracaoArestasMin: 0.90,
