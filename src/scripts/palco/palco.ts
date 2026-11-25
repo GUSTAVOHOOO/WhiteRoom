@@ -209,11 +209,24 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		agendarRaf();
 	};
 
+	const assentarQuadroParado = (tempoMs: number, injetado = false): void => {
+		quadroParadoPendente = quadroPendente = false;
+		if (!modoContinuo) rafQuadro = stopRaf(rafQuadro);
+		if (qualidadeAdaptativaAtiva && !dimensoesFixas) {
+			trocarDprCena(resolverDpr());
+			notificarQualidade();
+		}
+		executarQuadro(tempoMs, true, injetado);
+		descarregarCallbacksParado();
+	};
+
 	const desenharAgora = (tempoMs?: number): void => {
 		if (!cenaAtiva || !pronto()) return;
-		quadroPendente = false;
 		const injetado = tempoMs !== undefined;
-		executarQuadro(injetado ? tempoMs : performance.now(), false, injetado);
+		const t = injetado ? tempoMs : performance.now();
+		if (quadroParadoPendente) return assentarQuadroParado(t, injetado);
+		quadroPendente = false;
+		executarQuadro(t, false, injetado);
 	};
 
 	const iniciarContinuo = (): void => {
@@ -284,13 +297,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		if (!cenaAtiva || !podeDesenhar()) return;
 
 		if (quadroParadoPendente) {
-			quadroParadoPendente = quadroPendente = false;
-			if (qualidadeAdaptativaAtiva && !dimensoesFixas) {
-				trocarDprCena(resolverDpr());
-				notificarQualidade();
-			}
-			executarQuadro(tempoMs, true);
-			descarregarCallbacksParado();
+			assentarQuadroParado(tempoMs);
 		} else {
 			const deveDesenhar = quadroPendente || modoContinuo;
 			quadroPendente = false;

@@ -104,6 +104,7 @@ export function criarNavegacaoQuarto(
 
 	const poseBase = obterPoseChegada(st.w, st.ht, dpr);
 	const poseAtual: PoseCameraNavegacao = { p: poseBase.p.clone(), a: poseBase.a.clone(), f: poseBase.f };
+	const poseAnt: PoseCameraNavegacao = { p: new V3(), a: new V3(), f: poseAtual.f };
 	const velP = new V3();
 	const velA = new V3();
 	const avalSc: EstadoAvaliadoViagem = { p: new V3(), a: new V3(), vp: new V3(), va: new V3(), f: poseAtual.f };
@@ -123,11 +124,12 @@ export function criarNavegacaoQuarto(
 	let resV: (() => void) | null = null;
 	let pendPop: (() => void) | null = null;
 	let movSinal = false;
+	let parados = 0;
 
 	const setMov = (ativo: boolean): void => {
 		if (movSinal === ativo) return;
 		movSinal = ativo;
-		quarto.sinalizarMovimento(ativo);
+		quarto.sinalizarMovimento(ativo, ativo ? undefined : { imediato: true });
 	};
 
 	const syncVg = (): void => {
@@ -164,6 +166,19 @@ export function criarNavegacaoQuarto(
 	const desenhar = (): void => {
 		if (!dest && !pausada && !document.hidden) quarto.palco.desenharAgora();
 	};
+	const checarParada = (ativo: boolean, forcar = false): void => {
+		if (ativo) {
+			const f = poseAtual.f;
+			const px =
+				(((poseAtual.p.distanceTo(poseAnt.p) + poseAtual.a.distanceTo(poseAnt.a)) /
+					Math.max(0.1, poseAtual.p.distanceTo(poseAtual.a))) *
+					(0.5 / Math.tan(MU.degToRad(f * 0.5))) +
+					Math.abs(f - poseAnt.f) / f) *
+				st.ht;
+			if ((parados = px < 0.5 ? parados + 1 : 0) >= 3 || forcar) setMov(false);
+		}
+		copiar(poseAnt, poseAtual);
+	};
 	const aplicarEDesenhar = (): void => {
 		const c = st.c;
 		c.fov = poseAtual.f;
@@ -190,6 +205,7 @@ export function criarNavegacaoQuarto(
 			cancelAnimationFrame(raf);
 			raf = 0;
 		}
+		parados = 0;
 		setMov(false);
 	};
 	const precisa = (): boolean =>
@@ -200,8 +216,11 @@ export function criarNavegacaoQuarto(
 				Math.abs(aplicarLimiteMacio(yawR, LIM_YAW) - yaw) > 1e-3 ||
 				Math.abs(aplicarLimiteMacio(pitR, LIM_PITCH) - pit) > 1e-3));
 	const agendar = (): void => {
-		if (dest || pausada || document.hidden || raf) return;
+		if (dest || pausada || document.hidden) return;
+		parados = 0;
+		copiar(poseAnt, poseAtual);
 		if (precisa()) setMov(true);
+		if (raf) return;
 		ultTick = performance.now();
 		raf = requestAnimationFrame(tick);
 	};
@@ -228,6 +247,7 @@ export function criarNavegacaoQuarto(
 				evalCurva(curva.dur, false);
 				curva = null;
 				syncVg();
+				if (!precisa()) setMov(false);
 				assentar();
 				const r = resV;
 				resV = null;
@@ -240,6 +260,7 @@ export function criarNavegacaoQuarto(
 				return;
 			}
 			evalCurva(t, true);
+			checarParada(movSinal && t >= curva.dur * 0.5);
 			aplicarEDesenhar();
 			raf = requestAnimationFrame(tick);
 			return;
@@ -255,6 +276,7 @@ export function criarNavegacaoQuarto(
 				yaw += dy * k;
 				pit += dp * k;
 				aplicarOlharNaChegadaEm(poseBase, yaw, pit, poseAtual);
+				checarParada(movSinal && !arrast, !mov);
 				aplicarEDesenhar();
 				const c = mov ? calcularObraMaisCentralNoQuadro(st.c, st.a) : null;
 				if (c && c !== st.e) st.e = c;
@@ -265,6 +287,7 @@ export function criarNavegacaoQuarto(
 				}
 			}
 			if (arrast) {
+				parados = 0;
 				raf = requestAnimationFrame(tick);
 				return;
 			}
