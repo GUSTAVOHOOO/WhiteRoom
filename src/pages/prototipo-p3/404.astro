@@ -1,0 +1,35 @@
+---
+import PrototipoP3 from '../../layouts/PrototipoP3.astro';
+---
+
+<PrototipoP3
+	titulo="Página não encontrada (404) — WhiteRoom"
+	descricao="Página 404 do protótipo P3 mantendo o canvas 3D vivo."
+	tipoPagina="404"
+>
+	<div class="mx-auto max-w-3xl px-4 pt-28 pb-24">
+		<section class="rounded-2xl border border-carbono/15 bg-papel/95 p-8 shadow-sm">
+			<p class="text-xs font-semibold tracking-widest uppercase text-ocre">Erro 404</p>
+			<h1 tabindex="-1" class="mt-2 text-3xl font-bold tracking-tight text-carbono">
+				Página não encontrada
+			</h1>
+			<p class="mt-3 text-sm leading-relaxed text-carbono/80">
+				A rota <code data-p3-caminho-404 class="rounded bg-parede px-1.5 py-0.5 font-mono text-xs">/prototipo-p3/inexistente/</code> não corresponde a nenhuma Obra nem ao Quarto. Mesmo neste erro 404, o canvas 3D continuou vivo e o foco foi movido para este título.
+			</p>
+			<div class="mt-6 flex flex-wrap gap-3">
+				<a
+					href="/prototipo-p3/"
+					class="inline-flex items-center rounded-xl bg-carbono px-5 py-2.5 text-sm font-semibold text-papel hover:bg-carbono/90"
+				>
+					← Voltar ao Quarto
+				</a>
+				<a
+					href="/prototipo-p3/obras/tracefarm/"
+					class="inline-flex items-center rounded-xl border border-carbono/20 bg-white px-4 py-2.5 text-sm font-semibold text-carbono hover:bg-parede"
+				>
+					Abrir TraceFarm
+				</a>
+			</div>
+		</section>
+	</div>
+</PrototipoP3>

@@ -1,0 +1,169 @@
+---
+import PrototipoP3 from '../../layouts/PrototipoP3.astro';
+import { OBRAS } from '../../scripts/prototipo-p3/obras';
+---
+
+<PrototipoP3
+	titulo="Quarto — WhiteRoom (Protótipo P3)"
+	descricao="Protótipo P3 de navegação com canvas 3D vivo entre o Quarto e as Exposições das Obras."
+	tipoPagina="quarto"
+>
+	<div class="mx-auto max-w-5xl px-4 pt-20 pb-28">
+		<!-- Janela transparente superior para deixar o Quarto 3D e as 4 Vitrines visíveis -->
+		<section class="flex min-h-[44vh] flex-col justify-end pb-6">
+			<div class="max-w-xl rounded-2xl border border-carbono/15 bg-papel/92 p-5 shadow-sm">
+				<p class="text-xs font-semibold tracking-widest uppercase text-ocre">Protótipo P3 · Rotas com 3D vivo</p>
+				<h1 tabindex="-1" class="mt-1.5 text-3xl font-bold tracking-tight text-carbono sm:text-4xl">
+					Quarto da WhiteRoom
+				</h1>
+				<p class="mt-2 text-sm leading-relaxed text-carbono/80">
+					Quatro Vitrines em cena no mesmo canvas WebGL. Clique em qualquer Vitrine no 3D ou na lista abaixo para disparar a Passagem sem desmontar o contexto gráfico.
+				</p>
+				<div class="mt-4 flex flex-wrap gap-2">
+					<a
+						href="/prototipo-p3/teste/"
+						class="inline-flex items-center rounded-xl bg-carbono px-4 py-2 text-sm font-semibold text-papel hover:bg-carbono/90"
+					>
+						Abrir roteiro no celular (3 min)
+					</a>
+					<a
+						href="#sobre-o-quarto"
+						class="inline-flex items-center rounded-xl border border-carbono/20 bg-white px-4 py-2 text-sm font-medium text-carbono hover:bg-parede"
+					>
+						Pular para detalhes (#hash)
+					</a>
+				</div>
+			</div>
+		</section>
+
+		<!-- Lista real de links das Obras (1 para 1 com as Vitrines 3D) -->
+		<section aria-labelledby="titulo-vitrines" class="mt-8 rounded-2xl border border-carbono/15 bg-papel/95 p-6 shadow-sm">
+			<div class="flex flex-wrap items-baseline justify-between gap-2">
+				<h2 id="titulo-vitrines" class="text-xl font-bold text-carbono">Vitrines em exposição</h2>
+				<p class="text-xs text-carbono/70">Focar um link aponta a câmera do Quarto para a Vitrine.</p>
+			</div>
+
+			<ul class="mt-5 grid gap-4 sm:grid-cols-2">
+				{
+					OBRAS.map((obra, indice) => (
+						<li class="rounded-xl border border-carbono/15 bg-white p-4">
+							<div class="flex items-center justify-between gap-2">
+								<span class="text-xs font-semibold tracking-wider uppercase text-ocre">
+									Vitrine 0{indice + 1}
+								</span>
+								<span
+									class="inline-block h-3 w-3 rounded-full border border-carbono/20"
+									style={`background-color: ${obra.corAcento};`}
+									aria-hidden="true"
+								/>
+							</div>
+							<h3 class="mt-1 text-lg font-bold text-carbono">
+								<a
+									href={obra.url}
+									data-p3-obra={obra.slug}
+									class="underline-offset-4 hover:underline focus:underline"
+								>
+									{obra.titulo}
+								</a>
+							</h3>
+							<p class="mt-1.5 text-sm text-carbono/75">{obra.subtitulo}</p>
+							<div class="mt-3">
+								<a
+									href={obra.url}
+									data-p3-obra={obra.slug}
+									class="inline-flex items-center rounded-lg bg-parede px-3 py-1.5 text-xs font-semibold text-carbono hover:bg-ocre/25"
+								>
+									Entrar na Obra →
+								</a>
+							</div>
+						</li>
+					))
+				}
+			</ul>
+		</section>
+
+		<!-- Seções longas para rolagem real e teste de restauração de scroll no Voltar -->
+		<section id="sobre-o-quarto" class="mt-8 rounded-2xl border border-carbono/15 bg-papel/95 p-6 shadow-sm">
+			<h2 class="text-xl font-bold text-carbono">Como funciona a arquitetura de rotas</h2>
+			<div class="mt-3 space-y-4 text-sm leading-relaxed text-carbono/80">
+				<p>
+					Cada Obra é uma página Astro estática real, com HTML completo para mecanismos de busca, leitores de tela e abertura direta por link. O elemento canvas permanece parado fora da área trocada, mantendo o mesmo contexto WebGL do começo ao fim.
+				</p>
+				<p>
+					Ao clicar em uma Obra, o roteador intercepta a navegação pela Navigation API, inicia imediatamente a Passagem no palco 3D e busca o HTML de destino em paralelo. No instante de corte da Passagem, apenas o conteúdo principal, o título, o idioma e os metadados são atualizados.
+				</p>
+				<p>
+					A primeira entrada na home do Quarto apresenta a chegada (splash) de 1 segundo. Abrir diretamente a URL de uma Exposição evita a splash e exibe somente uma barra discreta no topo. Voltar de qualquer Exposição ao Quarto executa a Passagem inversa curta e nunca repete a splash.
+				</p>
+			</div>
+		</section>
+
+		<section class="mt-8 rounded-2xl border border-carbono/15 bg-papel/95 p-6 shadow-sm">
+			<h2 class="text-xl font-bold text-carbono">Alternativas sem Navigation API e casos de borda</h2>
+			<p class="mt-2 text-sm leading-relaxed text-carbono/80">
+				Navegadores sem suporte à Navigation API podem operar em dois modos controlados por parâmetro de URL, para comparação direta em celulares e no gate automatizado:
+			</p>
+			<div class="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
+				<a href="/prototipo-p3/?rota=auto" class="rounded-lg border border-carbono/20 bg-white px-3 py-2 text-carbono hover:bg-parede">
+					Modo automático (?rota=auto)
+				</a>
+				<a href="/prototipo-p3/?rota=carga" class="rounded-lg border border-carbono/20 bg-white px-3 py-2 text-carbono hover:bg-parede">
+					Alternativa 1: carga normal (?rota=carga)
+				</a>
+				<a href="/prototipo-p3/?rota=push" class="rounded-lg border border-carbono/20 bg-white px-3 py-2 text-carbono hover:bg-parede">
+					Alternativa 2: pushState síncrono (?rota=push)
+				</a>
+			</div>
+
+			<div class="mt-6 border-t border-carbono/10 pt-5">
+				<h3 class="text-sm font-bold text-carbono">Links de verificação de casos de borda</h3>
+				<ul class="mt-3 flex flex-wrap gap-3 text-xs font-medium">
+					<li>
+						<a href="/prototipo-p3/inexistente/" class="rounded-lg border border-red-700/30 bg-red-50 px-3 py-1.5 text-red-900 hover:bg-red-100">
+							Testar página inexistente (404)
+						</a>
+					</li>
+					<li>
+						<a href="/prototipo-p3/sem-main/" class="rounded-lg border border-carbono/20 bg-white px-3 py-1.5 text-carbono hover:bg-parede">
+							Testar destino sem &lt;main&gt;
+						</a>
+					</li>
+					<li>
+						<a href="/prototipo-p3/obras/tracefarm/" target="_blank" rel="noopener" class="rounded-lg border border-carbono/20 bg-white px-3 py-1.5 text-carbono hover:bg-parede">
+							Abrir em nova aba (target=_blank)
+						</a>
+					</li>
+					<li>
+						<a href="/prototipo-p3/obras/clipes/#como-foi-feito" class="rounded-lg border border-carbono/20 bg-white px-3 py-1.5 text-carbono hover:bg-parede">
+							Entrar direto com #hash
+						</a>
+					</li>
+				</ul>
+			</div>
+		</section>
+
+		<section class="mt-8 rounded-2xl border border-carbono/15 bg-papel/95 p-6 shadow-sm">
+			<h2 class="text-xl font-bold text-carbono">Espaço de rolagem do Quarto</h2>
+			<div class="mt-3 space-y-4 text-sm leading-relaxed text-carbono/80">
+				<p>
+					Este bloco garante altura suficiente para rolar o Quarto antes de entrar em uma Obra e confirmar se o navegador devolve exatamente esta altura quando você usa o botão ou o gesto de voltar.
+				</p>
+				<p>
+					No iPhone e no Android, a combinação entre barra de endereço retrátil, rolagem nativa e contexto WebGL persistente precisa se manter estável mesmo após dezenas de entradas e saídas consecutivas.
+				</p>
+				<p>
+					Continue até o fim ou abra qualquer Obra acima para testar a Passagem e o retorno ao Quarto.
+				</p>
+			</div>
+			<div class="mt-6">
+				<a
+					href="/prototipo-p3/obras/tracefarm/"
+					data-p3-obra="tracefarm"
+					class="inline-flex items-center rounded-xl bg-carbono px-5 py-3 text-sm font-semibold text-papel hover:bg-carbono/90"
+				>
+					Entrar na TraceFarm a partir do rodapé →
+				</a>
+			</div>
+		</section>
+	</div>
+</PrototipoP3>

@@ -1,0 +1,113 @@
+---
+import PrototipoP3 from '../../layouts/PrototipoP3.astro';
+---
+
+<PrototipoP3
+	titulo="Teste no celular — WhiteRoom (Protótipo P3)"
+	descricao="Roteiro guiado passo a passo para validar o canvas 3D vivo no iPhone 13 e Redmi Note 9S."
+	tipoPagina="teste"
+>
+	<div class="mx-auto max-w-2xl px-4 pt-28 pb-28 sm:pt-24">
+		<section class="rounded-2xl border border-carbono/15 bg-papel p-6 shadow-sm">
+			<p class="text-xs font-bold tracking-widest uppercase text-ocre">Roteiro no aparelho · ~3 minutos</p>
+			<h1 tabindex="-1" class="mt-2 text-3xl font-bold leading-tight text-carbono sm:text-4xl">
+				Teste do 3D vivo no celular
+			</h1>
+			<p class="mt-3 text-base leading-relaxed text-carbono/80">
+				Este teste mostra <strong>um passo por vez</strong> em letra grande e confere sozinho se o 3D continuou vivo, sem travar e sem repetir a abertura. No fim aparece um cartão verde ou vermelho pronto para print.
+			</p>
+
+			<p
+				data-p3-info-aparelho
+				class="mt-4 rounded-xl border border-carbono/15 bg-parede/70 px-3.5 py-2.5 text-xs font-medium text-carbono"
+			>
+				Detectando aparelho e contexto WebGL...
+			</p>
+
+			<div class="mt-6 grid gap-3">
+				<button
+					type="button"
+					data-p3-iniciar-guiado
+					class="w-full rounded-2xl bg-carbono px-6 py-4 text-lg font-bold text-papel shadow-sm hover:bg-carbono/90 active:scale-[0.99]"
+				>
+					Toque em Começar
+				</button>
+
+				<button
+					type="button"
+					data-p3-iniciar-auto
+					class="w-full rounded-2xl border-2 border-carbono bg-white px-6 py-4 text-base font-bold text-carbono hover:bg-parede active:scale-[0.99]"
+				>
+					Modo automático: 20 idas e voltas sozinho
+				</button>
+			</div>
+
+			<div class="mt-5 border-t border-carbono/10 pt-4">
+				<p class="text-xs font-semibold text-carbono/70">Comparar modo sem Navigation API (opcional):</p>
+				<div class="mt-2 flex flex-wrap gap-2 text-xs font-semibold">
+					<a href="/prototipo-p3/teste/?rota=auto" class="rounded-lg border border-carbono/20 bg-white px-3 py-1.5 text-carbono">
+						Padrão
+					</a>
+					<a href="/prototipo-p3/teste/?rota=carga" class="rounded-lg border border-carbono/20 bg-white px-3 py-1.5 text-carbono">
+						?rota=carga
+					</a>
+					<a href="/prototipo-p3/teste/?rota=push" class="rounded-lg border border-carbono/20 bg-white px-3 py-1.5 text-carbono">
+						?rota=push
+					</a>
+				</div>
+			</div>
+		</section>
+
+		<!-- Bloco de resultado final (visível ao concluir o roteiro ou o modo automático) -->
+		<section
+			data-p3-resultado-box
+			hidden
+			class="mt-6 rounded-2xl border-2 border-carbono/20 bg-papel/95 p-6 shadow-md"
+		>
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<h2 class="text-2xl font-bold text-carbono">Resultado final</h2>
+				<button
+					type="button"
+					data-p3-reiniciar
+					class="rounded-lg border border-carbono/20 bg-white px-3 py-1.5 text-xs font-semibold text-carbono hover:bg-parede"
+				>
+					Fazer novamente
+				</button>
+			</div>
+
+			<p class="mt-2 text-sm text-carbono/75">
+				Tire um print do cartão abaixo ou toque em <strong>Copiar resultado</strong> para enviar o texto completo.
+			</p>
+
+			<div class="mt-4 overflow-hidden rounded-xl border border-carbono/20 bg-carbono">
+				<canvas
+					id="p3-cartao-resultado"
+					class="block h-auto w-full"
+					aria-label="Cartão visual verde ou vermelho com o resumo do teste"
+				></canvas>
+			</div>
+
+			<div class="mt-4 flex flex-col gap-2 sm:flex-row">
+				<button
+					type="button"
+					data-p3-copiar
+					class="flex-1 rounded-xl bg-ocre px-5 py-3.5 text-base font-bold text-carbono hover:opacity-95"
+				>
+					Copiar resultado
+				</button>
+			</div>
+			<p data-p3-aviso-copiar role="status" aria-live="polite" class="mt-2 text-xs font-semibold text-emerald-800"></p>
+
+			<h3 class="mt-6 text-sm font-bold tracking-wider uppercase text-carbono/70">Resumo por passo</h3>
+			<ul data-p3-lista-passos class="mt-3 space-y-2.5"></ul>
+
+			<details class="mt-5 rounded-xl border border-carbono/15 bg-white p-3.5">
+				<summary class="cursor-pointer text-xs font-semibold text-carbono">Ver texto completo para cópia manual</summary>
+				<pre
+					data-p3-texto-relatorio
+					class="mt-3 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-carbono/85"
+				></pre>
+			</details>
+		</section>
+	</div>
+</PrototipoP3>

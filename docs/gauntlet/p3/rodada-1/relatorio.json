@@ -1,0 +1,93 @@
+{
+  "geradoEm": "2026-11-25T00:18:08.294Z",
+  "porta": 4410,
+  "checkOk": true,
+  "buildOk": true,
+  "bytesEvidencias": 761949,
+  "motores": [
+    {
+      "motor": "chromium",
+      "instalado": true,
+      "metricasExtras": {
+        "cpu4xNavApiPiorMs": 91.4,
+        "cpu4xPushPiorMs": 49.9
+      },
+      "testes": {
+        "20_idas_e_voltas": {
+          "status": "PASS",
+          "detalhe": "modo=navigation-api; mesmo <canvas> e mesmo contextoId sem perdas; splash não repetiu (1); limpezas=40; scrollTriggersAtivos=0; scrollVolta=340px; piorQuadro=33.2ms; erros=0"
+        },
+        "voltar_nunca_sai_do_site": {
+          "status": "PASS",
+          "detalhe": "20/20 retornos ficaram em /prototipo-p3/ na mesma origem"
+        },
+        "cpu_4x_sem_quadro_100ms": {
+          "status": "PASS",
+          "detalhe": "piorQuadroNavegacao=91.4ms; top3=[41.6,16.7,8.5]; quadros>100ms=0; gpu=\"ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)\""
+        },
+        "bfcache_pageshow": {
+          "status": "PASS",
+          "detalhe": "persisted=true; mesmoContextoId=true; pagehide=1; pageshow=2; splashPagina=1"
+        },
+        "clique_duplo_termina_na_ultima": {
+          "status": "PASS",
+          "detalhe": "url=/prototipo-p3/obras/setac2/; h1=\"SETAC² 2026\"; canceladas=2; mesmoId=true"
+        },
+        "voltar_no_meio_da_passagem": {
+          "status": "PASS",
+          "detalhe": "url=/prototipo-p3/obras/setac2/; mainInert=false; mesmoId=true"
+        },
+        "link_direto_obra": {
+          "status": "PASS",
+          "detalhe": "url=/prototipo-p3/obras/tracefarm/; splashExecucoes=0; motivoSplash=barra-link-direto; obraCena=tracefarm"
+        },
+        "movimento_reduzido": {
+          "status": "PASS",
+          "detalhe": "movimentoReduzido=true; obra=pde; duracaoTroca=276ms"
+        },
+        "perda_contexto_forcada": {
+          "status": "PASS",
+          "detalhe": "disparou=true; perdas=1; restauracoes=1; tempoMs=193; voltouADesenhar=true"
+        },
+        "leitura_com_teclado": {
+          "status": "PASS",
+          "detalhe": "foco=h1(\"TraceFarm\"); ariaLive=\"Página aberta: TraceFarm — Exposição (Protótipo P3)\"; escVoltou=true"
+        },
+        "casos_de_borda_1_3": {
+          "status": "PASS",
+          "detalhe": "hashOk=true; 404Ok=true; rotacao=2; redeFallback=true; semMainFallback=true"
+        },
+        "sem_api_alternativa_carga": {
+          "status": "PASS",
+          "detalhe": "navApi=false; modo=carga; contextoMudou=true; splashNaVolta=0; puladaPorVolta=true"
+        },
+        "sem_api_alternativa_push": {
+          "status": "PASS",
+          "detalhe": "navApi=false; modo=push; mesmoContexto=true; scrollVolta=320px; piorQuadro4x=49.9ms; splashSessao=1"
+        },
+        "sabotagem_recriar_canvas": {
+          "status": "FAIL (sabotagem detectada)",
+          "sabotagemDetectada": true,
+          "detalhe": "FALHA canvas (mesmoNoDom=false, mesmoContextoId=false, perdas=0, conectado=false)"
+        },
+        "sabotagem_repetir_splash": {
+          "status": "FAIL (sabotagem detectada)",
+          "sabotagemDetectada": true,
+          "detalhe": "FALHA splash repetiu (1 -> 2)"
+        }
+      }
+    },
+    {
+      "motor": "firefox",
+      "instalado": false,
+      "motivo": "Binário do Playwright não instalado neste ambiente (não baixado conforme regra).",
+      "testes": {}
+    },
+    {
+      "motor": "webkit",
+      "instalado": false,
+      "motivo": "Binário do Playwright não instalado neste ambiente (não baixado conforme regra).",
+      "testes": {}
+    }
+  ]
+}

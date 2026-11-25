@@ -1,0 +1,162 @@
+---
+import '../styles/global.css';
+import { OBRAS } from '../scripts/prototipo-p3/obras';
+
+interface Props {
+	titulo: string;
+	descricao: string;
+	tipoPagina: 'quarto' | 'exposicao' | 'teste' | '404';
+	lang?: string;
+}
+
+const { titulo, descricao, tipoPagina, lang = 'pt-BR' } = Astro.props;
+---
+
+<!doctype html>
+<html lang={lang} class="scroll-pt-24">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<meta name="description" content={descricao} />
+		<title>{titulo}</title>
+		<script is:inline>
+			(() => {
+				const root = document.documentElement;
+				const caminho = window.location.pathname.replace(/\/+$/, '/') || '/';
+				const ehQuarto = caminho === '/prototipo-p3/' || caminho === '/prototipo-p3';
+
+				window.addEventListener('pageshow', (ev) => {
+					if (ev.persisted) {
+						root.classList.remove('p3-splash-visivel');
+						const el = document.getElementById('p3-splash');
+						if (el) el.hidden = true;
+					}
+				});
+
+				if (!ehQuarto) return;
+
+				try {
+					if (window.sessionStorage.getItem('wr_p3_voltar_sem_splash') === '1') {
+						root.dataset.p3SplashPuladaPorVolta = '1';
+						return;
+					}
+				} catch {
+					// Ignora
+				}
+				root.classList.add('p3-splash-visivel');
+			})();
+		</script>
+		<style is:inline>
+			html.p3-splash-visivel #p3-splash {
+				display: flex !important;
+			}
+			#p3-header a[data-ativo='true'] {
+				background-color: #171717;
+				color: #fafaf8;
+			}
+		</style>
+	</head>
+	<body class="min-h-screen bg-papel text-carbono antialiased">
+		<a
+			href="#p3-conteudo"
+			class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-carbono focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-papel"
+		>
+			Ir para o conteúdo principal
+		</a>
+
+		<!-- Canvas fixo e imóvel no DOM durante toda a navegação -->
+		<canvas id="p3-canvas" aria-hidden="true" class="fixed inset-0 z-0 block h-full w-full"></canvas>
+
+		<!-- Barra discreta de carregamento para link direto de Obra -->
+		<div
+			id="p3-barra-direta"
+			hidden
+			role="progressbar"
+			aria-label="Carregando Exposição"
+			class="fixed inset-x-0 top-0 z-50 h-1 bg-parede"
+		>
+			<div data-barra-fill class="h-full w-full origin-left bg-ocre"></div>
+		</div>
+
+		<!-- Splash falsa de 1 s (apenas na entrada direta pela home do Quarto) -->
+		<div
+			id="p3-splash"
+			hidden
+			aria-hidden="true"
+			class="fixed inset-0 z-50 flex-col items-center justify-center bg-papel px-6 text-center"
+		>
+			<p class="text-xs font-semibold tracking-[0.25em] uppercase text-ocre">WhiteRoom · P3</p>
+			<p class="mt-2 text-4xl font-bold tracking-tight text-carbono">Quarto</p>
+			<div class="mt-6 h-1.5 w-52 overflow-hidden rounded-full bg-parede">
+				<div id="p3-splash-progresso" class="h-full w-full origin-left bg-carbono"></div>
+			</div>
+			<button
+				id="p3-splash-pular"
+				type="button"
+				class="mt-6 rounded-lg border border-carbono/20 px-4 py-1.5 text-xs font-medium text-carbono hover:bg-parede"
+			>
+				Pular chegada
+			</button>
+		</div>
+
+		<!-- Cabeçalho fixo opaco sem backdrop-filter para preservar preenchimento e contraste no celular -->
+		<header
+			id="p3-header"
+			class="fixed inset-x-0 top-0 z-30 border-b border-carbono/15 bg-papel"
+		>
+			<div class="mx-auto flex max-w-5xl flex-col gap-1.5 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+				<div class="flex items-center justify-between gap-2 sm:justify-start">
+					<a
+						href="/prototipo-p3/"
+						class="rounded-lg px-2 py-1 text-sm font-bold tracking-tight text-carbono hover:bg-parede"
+					>
+						WhiteRoom
+					</a>
+					<a
+						href="/prototipo-p3/"
+						data-p3-voltar-quarto
+						hidden={tipoPagina === 'quarto'}
+						class="rounded-lg border border-carbono/20 bg-white px-2.5 py-1 text-xs font-semibold text-carbono hover:bg-parede"
+					>
+						← Voltar ao Quarto
+					</a>
+				</div>
+
+				<nav aria-label="Menu de Obras" class="flex items-center gap-1 overflow-x-auto pb-0.5 text-xs font-medium sm:pb-0">
+					{
+						OBRAS.map((obra) => (
+							<a
+								href={obra.url}
+								class="shrink-0 rounded-lg px-2.5 py-1 text-carbono transition-colors hover:bg-parede"
+							>
+								{obra.titulo}
+							</a>
+						))
+					}
+					<a
+						href="/prototipo-p3/teste/"
+						class="shrink-0 rounded-lg border border-ocre/50 bg-ocre/15 px-2.5 py-1 font-semibold text-carbono hover:bg-ocre/25"
+					>
+						Teste no celular
+					</a>
+				</nav>
+			</div>
+		</header>
+
+		<!-- Anúncio acessível de mudança de rota -->
+		<div id="p3-anuncio" role="status" aria-live="polite" class="sr-only"></div>
+
+		<!-- Área única trocada pelo roteador próprio -->
+		<main id="p3-conteudo" data-p3-pagina={tipoPagina} class="relative z-10 min-h-screen">
+			<slot />
+		</main>
+
+		<!-- Painel persistente do roteiro guiado no aparelho -->
+		<aside id="p3-guia-overlay" hidden aria-live="polite" class="fixed inset-x-0 bottom-3 z-40 px-3"></aside>
+
+		<script>
+			import '../scripts/prototipo-p3/iniciar';
+		</script>
+	</body>
+</html>
