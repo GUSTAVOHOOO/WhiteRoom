@@ -135,3 +135,9 @@ O dono viu a rodada 2 e aprovou ("de resto tá perfeito, perfeito mesmo, eu apro
 
 ## Entrada das Vitrines (2026-11-24)
 O dono comparou as duas formas e escolheu a **A, sobem do piso** ("o modelo A é melhor, porém tem alguns erros"). A `esmaecem` sai do código na rodada 3 da Q3. Ele apontou riscos nas emendas do topo do cubo e o contorno roído (t = 0,12 s), sombras erradas e um pequeno glitch na passagem da splash para a sala, e pediu um agente só para analisar quadro a quadro. A Q3 só entra na `main` com esses erros corrigidos e vistos por ele.
+
+## Respostas do dono sobre as peças (2026-11-24, noite)
+Ele respondeu "sim, canto reto, pode desligar a 4410" às recomendações do orquestrador:
+- **Passaporte com canto reto**, como a capa real. Substitui o canto cortado do estudo B.
+- **Pouso do passaporte na entrada mais calmo:** desce de mais perto e pousa por último.
+- **Ipê:** `#FFE100` em até 14% da área visível da copa.

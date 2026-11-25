@@ -32,7 +32,7 @@ Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id ru
 | **Q2, a chegada** | Rodando (`ctx_8c4168cb74d3`, porta 4413), nos gates finais às 22:36 |
 | **A4 pedra**, rodada 3 | Rodada 2 (`6c2a78b`) revisada: boa em três quartos, ruim de perfil e nas pequenas, gate afrouxado. Rodada 3 com construtor novo (`ctx_d62a634a57b5`, 4416, `briefing-r3.md`) |
 | **A4 ipê**, rodada 3 | Rodada 2 (`8e7157f`) revisada: copas ótimas na vista do estudo (32°), mas a Vitrine vê a 12° e lá elas se separam; tronco fraco, barriga quase preta, sombra do passaporte na crista. Rodada 3 com construtor novo (`ctx_bafd28a7c46b`, 4411, `briefing-r3.md`) |
-| **A4 passaporte** | Rodada 2 pronta e aceita pelo quinto orquestrador (1d59e09): assinatura e selo fiéis à capa. Falta o dono dizer canto cortado ou reto (uma constante) |
+| **A4 passaporte** | Rodada 2 pronta e aceita pelo quinto orquestrador (1d59e09): assinatura e selo fiéis à capa. Dono escolheu **canto reto**: rodada 3 (`briefing-r3.md`, 4418) |
 | A4 Casa do Mel / colmeia | Prontas e revisadas (`1b989cf` / `7538ae6`) |
 | P3, rotas / P4, carga | Prontas (`0c333b0` / `0fc0efd`), esperando o teste nos celulares. Da P4 rodada 2 eu vi só o resultado, não o diff |
 
@@ -86,12 +86,9 @@ O roteiro da P3 **não percebe canvas em branco**: pergunte. O site único (main
 - VSM faz tudo que recebe sombra projetar sombra: foi a mancha da A3. Fica PCF.
 - Playwright: o Chromium próprio não está instalado na raiz; os gates caem no `channel: 'chrome'`.
 - Na A3, Vitrine + passaporte medem 1,54 H: por isso há duas aproximações. `#0f1012` do Clipes apaga facetas; o verde da TraceFarm e o teal do SETAC² têm matiz parecido. SETAC²: sem logo da Microsoft nem BonziBuddy. TraceFarm: nada dos repositórios privados. Nenhuma imagem de terceiro nem estudo no git.
-- Há um `astro preview` em `[::1]:4410`, ligado desde as 16:40 a partir da pasta da `main`, sem túnel, que não fui eu que subi. Perguntei ao dono; sem resposta, não derrube.
+- O servidor antigo da 4410 foi desligado com ordem do dono.
 - Nada foi testado em celular real.
 
 ## Pendências do dono
 - "Manda o link" (teste nos dois celulares).
-- A sala com as Vitrines está no caminho certo? E qual entrada: sobem ou esmaecem?
-- Passaporte: canto cortado (B, como escolheu) ou reto. Amarelo do ipê em até 14% da copa.
-- O servidor antigo da 4410 é dele?
 - Fase 6: LinkedIn do Gustavo, dados do resto do time, WhatsApp e e-mail, domínio. GitHub do Caio: `maiocacedo`.
