@@ -384,15 +384,65 @@ interface CamadaLine2 {
 	uniformesAA: UniformesLinhaAA;
 }
 
+function calcularAtributosSegmentos(
+	posicoes: readonly number[],
+	papel: 'w' | 'r' | 'fe' | 'fd' | 'outro',
+): Float32Array {
+	const numSegs = Math.max(1, Math.floor(posicoes.length / 6));
+	const segInfo = new Float32Array(numSegs * 2);
+	if (posicoes.length < 6) {
+		segInfo[0] = 1;
+		segInfo[1] = 0;
+		return segInfo;
+	}
+	for (let s = 0; s < numSegs; s++) {
+		const i = s * 6;
+		const ax = posicoes[i];
+		const ay = posicoes[i + 1];
+		const az = posicoes[i + 2];
+		const bx = posicoes[i + 3];
+		const by = posicoes[i + 4];
+		const bz = posicoes[i + 5];
+		const dx = Math.abs(bx - ax);
+		const dy = Math.abs(by - ay);
+		const dz = Math.abs(bz - az);
+		const noTopo = perto(ay, 0.5) && perto(by, 0.5);
+
+		// Arestas de profundidade da espessura da parede (-Z em W/FD, -X em R/FE fora do topo):
+		// usam recuo mínimo para jamais atravessar a face frontal sólida formando pontinhas nos vértices.
+		let ehRecuoProfundidade = false;
+		if (!noTopo) {
+			if ((papel === 'r' || papel === 'fe') && dx > 0.05 && dy < 0.01 && dz < 0.01) {
+				ehRecuoProfundidade = true;
+			} else if ((papel === 'w' || papel === 'fd') && dz > 0.05 && dx < 0.01 && dy < 0.01) {
+				ehRecuoProfundidade = true;
+			}
+		}
+
+		// Cordas curtas da curva do bojo do R mantêm junta redonda contínua; segmentos retos usam topo seco (butt cap).
+		const comp = Math.hypot(dx, dy, dz);
+		const ehCurvaR = papel === 'r' && dx < 0.01 && dy > 0.001 && dz > 0.001 && comp < 0.09;
+
+		segInfo[s * 2] = ehRecuoProfundidade ? 0.02 : 1.0;
+		segInfo[s * 2 + 1] = ehCurvaR ? 1.0 : 0.0;
+	}
+	return segInfo;
+}
+
 function criarCamadaLine2(
 	nome: string,
 	posicoes: number[],
 	cor: string,
 	renderOrder: number,
 	comMascaraDireitaR = false,
+	papel: 'w' | 'r' | 'fe' | 'fd' | 'outro' = 'outro',
 ): CamadaLine2 {
 	const geom = new LineSegmentsGeometry();
 	geom.setPositions(posicoes.length >= 6 ? posicoes : [0, 0, 0, 0, 0, 0]);
+	geom.setAttribute(
+		'aSegInfo',
+		new THREE.InstancedBufferAttribute(calcularAtributosSegmentos(posicoes, papel), 2),
+	);
 	const uniformesAA: UniformesLinhaAA = {
 		uAaPadPx: { value: 0 },
 		uDpr: { value: 1 },
@@ -419,23 +469,25 @@ function criarCamadaLine2(
 		stencilZPass: THREE.ReplaceStencilOp,
 	});
 	mat.resolution.set(1440, 900);
-	mat.customProgramCacheKey = () => (comMascaraDireitaR ? 'wr-line2-aa-fd-v1' : 'wr-line2-aa-v1');
+	mat.customProgramCacheKey = () => (comMascaraDireitaR ? 'wr-line2-aa-fd-v2' : 'wr-line2-aa-v2');
 	mat.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, uniformesAA);
 		shader.vertexShader = shader.vertexShader
 			.replace(
 				'uniform float linewidth;',
 				comMascaraDireitaR
-					? 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;\nvarying vec3 vWrWorldPos;'
-					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;',
+					? 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;\nattribute vec2 aSegInfo;\nvarying float vWrCapRedondo;\nvarying vec3 vWrWorldPos;'
+					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;\nattribute vec2 aSegInfo;\nvarying float vWrCapRedondo;',
 			)
 			.replace(
 				'vec4 clipStart = projectionMatrix * start;',
-				/* glsl */ `if ( uBiasMundo > 0.0 ) {
+				/* glsl */ `vWrCapRedondo = aSegInfo.y;
+			float wrBiasEfetivo = uBiasMundo * aSegInfo.x;
+			if ( wrBiasEfetivo > 0.0 ) {
 				float wrLenS = length( start.xyz );
 				float wrLenE = length( end.xyz );
-				if ( wrLenS > 0.05 ) start.xyz += ( -start.xyz / wrLenS ) * min( uBiasMundo, wrLenS * 0.15 );
-				if ( wrLenE > 0.05 ) end.xyz += ( -end.xyz / wrLenE ) * min( uBiasMundo, wrLenE * 0.15 );
+				if ( wrLenS > 0.05 ) start.xyz += ( -start.xyz / wrLenS ) * min( wrBiasEfetivo, wrLenS * 0.15 );
+				if ( wrLenE > 0.05 ) end.xyz += ( -end.xyz / wrLenE ) * min( wrBiasEfetivo, wrLenE * 0.15 );
 			}
 			vec4 clipStart = projectionMatrix * start;`,
 			)
@@ -456,8 +508,8 @@ function criarCamadaLine2(
 			.replace(
 				'uniform float linewidth;',
 				comMascaraDireitaR
-					? `uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uDpr;\nuniform float uMascaraDireitaR;\nuniform float uEscalaR;\nuniform float uRazaoProjYX;\nvarying vec3 vWrWorldPos;\n${GLSL_MASCARA_DIREITA_R}`
-					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uDpr;',
+					? `uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uDpr;\nuniform float uMascaraDireitaR;\nuniform float uEscalaR;\nuniform float uRazaoProjYX;\nvarying float vWrCapRedondo;\nvarying vec3 vWrWorldPos;\n${GLSL_MASCARA_DIREITA_R}`
+					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uDpr;\nvarying float vWrCapRedondo;',
 			)
 			.replace(
 				/* glsl */ `				#ifdef USE_ALPHA_TO_COVERAGE
@@ -492,11 +544,20 @@ function criarCamadaLine2(
 					float wrRaioQuad = wrHalfW + uAaPadPx;
 					float wrAx = abs( vUv.x ) * wrRaioQuad;
 					float wrAy = max( 0.0, abs( vUv.y ) - 1.0 ) * wrRaioQuad;
-					float wrDistPx = length( vec2( wrAx, wrAy ) );
 					// Largura de filtro isotrópica (norma L2 = 1 pixel físico em qualquer inclinação)
 					// evitando o alargamento L1 de fwidth() nas diagonais em dpr 1.
 					float wrFw = 1.0 / max( uDpr, 1.0 );
-					float wrCob = 1.0 - smoothstep( wrHalfW - 0.5 * wrFw, wrHalfW + 0.5 * wrFw, wrDistPx );
+					float wrCob;
+					if ( vWrCapRedondo > 0.5 ) {
+						float wrDistPx = length( vec2( wrAx, wrAy ) );
+						wrCob = 1.0 - smoothstep( wrHalfW - 0.5 * wrFw, wrHalfW + 0.5 * wrFw, wrDistPx );
+					} else {
+						// Topo seco (butt cap, idêntico ao SVG HLR da splash) nos segmentos retos,
+						// eliminando as pontinhas arredondadas nos cantos do W, porta, janela e R.
+						float wrCobX = 1.0 - smoothstep( wrHalfW - 0.5 * wrFw, wrHalfW + 0.5 * wrFw, wrAx );
+						float wrCobY = ( wrAy <= 0.0 ) ? 1.0 : ( 1.0 - smoothstep( 0.0, 0.65 * wrFw, wrAy ) );
+						wrCob = wrCobX * wrCobY;
+					}
 					if ( wrCob < 0.004 ) discard;
 					alpha *= wrCob;
 				} else if ( abs( vUv.y ) > 1.0 ) {
@@ -655,6 +716,7 @@ function criarCamadaMiters(
 			uLarguraPx: { value: 1 },
 			uResolucao: { value: new THREE.Vector2(1440, 900) },
 			uDpr: { value: 1 },
+			uBiasMundo: { value: 0 },
 		},
 		vertexShader: /* glsl */ `
 			attribute vec3 aVizA;
@@ -663,19 +725,26 @@ function criarCamadaMiters(
 			uniform float uLarguraPx;
 			uniform vec2 uResolucao;
 			uniform float uDpr;
+			uniform float uBiasMundo;
 			varying vec2 vOffPx;
 			varying vec2 vN1;
 			varying vec2 vN2;
 			varying float vHalfW;
 			varying float vValido;
 
+			vec4 wrAplicarBiasCam(vec3 pLocal) {
+				vec4 mv = modelViewMatrix * vec4( pLocal, 1.0 );
+				if ( uBiasMundo > 0.0 ) {
+					float wrLen = length( mv.xyz );
+					if ( wrLen > 0.05 ) mv.xyz += ( -mv.xyz / wrLen ) * min( uBiasMundo, wrLen * 0.15 );
+				}
+				return projectionMatrix * mv;
+			}
+
 			void main() {
-				vec4 mvV = modelViewMatrix * vec4( position, 1.0 );
-				float wrLenV = length( mvV.xyz );
-				if ( wrLenV > 0.05 ) mvV.xyz += ( -mvV.xyz / wrLenV ) * min( 0.024, wrLenV * 0.15 );
-				vec4 clipV = projectionMatrix * mvV;
-				vec4 clipA = projectionMatrix * modelViewMatrix * vec4( aVizA, 1.0 );
-				vec4 clipB = projectionMatrix * modelViewMatrix * vec4( aVizB, 1.0 );
+				vec4 clipV = wrAplicarBiasCam( position );
+				vec4 clipA = wrAplicarBiasCam( aVizA );
+				vec4 clipB = wrAplicarBiasCam( aVizB );
 
 				vec2 ndcV = clipV.xy / clipV.w;
 				vec2 ndcA = clipA.xy / clipA.w;
@@ -783,9 +852,13 @@ function calcularRodape(expansao: number): number[] {
 
 export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 	const { segW, segR, segFE, segFD, segPortaSplash } = extrairSegmentosPorPeca(pecas);
+	const origW = new Float32Array(segW);
+	const origR = new Float32Array(segR);
 	const origFE = new Float32Array(segFE);
 	const origFD = new Float32Array(segFD);
 	const origPortaSplash = new Float32Array(segPortaSplash);
+	const bufW = new Float32Array(origW.length);
+	const bufR = new Float32Array(origR.length);
 	const bufFE = new Float32Array(origFE.length);
 	const bufFD = new Float32Array(origFD.length);
 	const bufPortaSplash = new Float32Array(origPortaSplash.length);
@@ -793,25 +866,30 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 	const grupo = new THREE.Group();
 	grupo.name = 'quarto-linhas-3d';
 
-	const camW = criarCamadaLine2('quarto-linhas-w', segW, CORES.contorno, 2);
-	const camR = criarCamadaLine2('quarto-linhas-r', segR, CORES.contorno, 2);
-	const camFE = criarCamadaLine2('quarto-linhas-fe', segFE, CORES.contorno, 2);
-	const camFD = criarCamadaLine2('quarto-linhas-fd', segFD, CORES.contorno, 2, true);
+	const camW = criarCamadaLine2('quarto-linhas-w', segW, CORES.contorno, 2, false, 'w');
+	const camR = criarCamadaLine2('quarto-linhas-r', segR, CORES.contorno, 2, false, 'r');
+	const camFE = criarCamadaLine2('quarto-linhas-fe', segFE, CORES.contorno, 2, false, 'fe');
+	const camFD = criarCamadaLine2('quarto-linhas-fd', segFD, CORES.contorno, 2, true, 'fd');
 	const camPortaSplash = criarCamadaLine2(
 		'quarto-linhas-porta-splash',
 		segPortaSplash,
 		CORES.contorno,
 		2,
+		false,
+		'fe',
 	);
 	const camRodape = criarCamadaLine2(
 		'quarto-linhas-rodape',
 		calcularRodape(0),
 		PARAMETROS_QUARTO.corLinhaInterna,
 		2,
+		false,
+		'outro',
 	);
 
-	// Encontros em bico (miter) para face frontal de W (z = +0,5), face ocre de R (x = +0,5)
-	// e aro superior do topo (excluindo junções 3-way com arestas verticais para não projetar espinhos).
+	// Encontros em bico (miter) para face frontal de W (z = +0,5), face ocre de R (x = +0,5),
+	// aberturas da porta (x = -B) e da janela (z = -B) e aro superior do topo (mantendo o vértice
+	// externo superior (-0,5, 0,5, -0,5) e o canto interno (-B, 0,5, -B) nítidos como na splash).
 	const todosSegsPrincipais = [...segW, ...segR, ...segFE, ...segFD];
 	const verticesComArestaVertical = new Set<string>();
 	for (let i = 0; i < todosSegsPrincipais.length; i += 6) {
@@ -826,6 +904,12 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			);
 		}
 	}
+	// Os cantos traseiro-externo (-0,5, 0,5, -0,5) e traseiro-interno (-B, 0,5, -B) formam ângulo obtuso
+	// limpo na silhueta do topo; o vértice (-0,5, 0,5, 0,5) usa miter entre a aresta vertical esquerda e o topo FE.
+	verticesComArestaVertical.delete(chavePonto(-0.5, 0.5, -0.5));
+	verticesComArestaVertical.delete(chavePonto(-B, 0.5, -B));
+	verticesComArestaVertical.delete(chavePonto(B, 0.5, B));
+
 	const quinasW = coletarQuinasMiterNoPlano(
 		segW,
 		(_ax, _ay, az, _bx, _by, bz) => perto(az, 0.5) && perto(bz, 0.5),
@@ -834,21 +918,42 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		segR,
 		(ax, _ay, _az, bx) => perto(ax, 0.5) && perto(bx, 0.5),
 	);
+	const quinasFE = coletarQuinasMiterNoPlano(
+		segFE,
+		(ax, _ay, _az, bx) => perto(ax, -B) && perto(bx, -B),
+	);
+	const quinasFD = coletarQuinasMiterNoPlano(
+		segFD,
+		(_ax, _ay, az, _bx, _by, bz) => perto(az, -B) && perto(bz, -B),
+	);
 	const quinasTopo = coletarQuinasMiterNoPlano(
 		todosSegsPrincipais,
 		(_ax, ay, _az, _bx, by) => perto(ay, 0.5) && perto(by, 0.5),
 		verticesComArestaVertical,
 	);
+	// Silhueta esquerda do cubo em (-0,5, 0,5, 0,5): encontra topo FE (-0,5, 0,5, -0,5) com vertical esquerda (-0,5, -0,5, 0,5)
+	quinasTopo.push({
+		vx: -0.5,
+		vy: 0.5,
+		vz: 0.5,
+		ax: -0.5,
+		ay: 0.5,
+		az: -0.5,
+		bx: -0.5,
+		by: -0.5,
+		bz: 0.5,
+	});
 	const mitersW = criarCamadaMiters('quarto-miters-w', quinasW, CORES.contorno, 2);
 	const mitersR = criarCamadaMiters('quarto-miters-r', quinasR, CORES.contorno, 2);
+	const mitersFE = criarCamadaMiters('quarto-miters-fe', quinasFE, CORES.contorno, 2);
+	const mitersFD = criarCamadaMiters('quarto-miters-fd', quinasFD, CORES.contorno, 2);
 	const mitersTopo = criarCamadaMiters('quarto-miters-topo', quinasTopo, CORES.contorno, 2);
+	const todasMiters = [mitersW, mitersR, mitersFE, mitersFD, mitersTopo];
 
 	const todasPrincipais = [camW, camR, camFE, camFD];
 	const todasCamadas = [...todasPrincipais, camPortaSplash, camRodape];
 	for (const c of todasCamadas) grupo.add(c.obj);
-	grupo.add(mitersW.mesh);
-	grupo.add(mitersR.mesh);
-	grupo.add(mitersTopo.mesh);
+	for (const m of todasMiters) grupo.add(m.mesh);
 
 	const corInicio = new THREE.Color(CORES.contorno);
 	const corQuarto = new THREE.Color(PARAMETROS_QUARTO.corLinhaInterna);
@@ -861,13 +966,39 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		ultimaExpansao = expansao;
 
 		const sWR = 1 + expansao;
-		camW.obj.scale.set(sWR, 1, 1);
-		camW.obj.position.set(-0.5 * expansao, 0, 0);
+		// Mapeia W e R mantendo os vértices internos do topo em (B, 0,5, B), (-B - exp, 0,5, B)
+		// e (B, 0,5, -B - exp) exatamente alinhados com meshTopoUnico (zero falha no vértice em V).
+		for (let i = 0; i < origW.length; i += 3) {
+			const x0 = origW[i];
+			const y0 = origW[i + 1];
+			const z0 = origW[i + 2];
+			let nx = 0.5 - (0.5 - x0) * sWR;
+			if (perto(y0, 0.5) && perto(z0, B)) {
+				if (perto(x0, B)) nx = B;
+				else if (perto(x0, -B)) nx = -B - expansao;
+			}
+			bufW[i] = nx;
+			bufW[i + 1] = y0;
+			bufW[i + 2] = z0;
+		}
+		camW.geom.setPositions(bufW);
 		mitersW.mesh.scale.set(sWR, 1, 1);
 		mitersW.mesh.position.set(-0.5 * expansao, 0, 0);
 
-		camR.obj.scale.set(1, 1, sWR);
-		camR.obj.position.set(0, 0, -0.5 * expansao);
+		for (let i = 0; i < origR.length; i += 3) {
+			const x0 = origR[i];
+			const y0 = origR[i + 1];
+			const z0 = origR[i + 2];
+			let nz = 0.5 - (0.5 - z0) * sWR;
+			if (perto(y0, 0.5) && perto(x0, B)) {
+				if (perto(z0, B)) nz = B;
+				else if (perto(z0, -B)) nz = -B - expansao;
+			}
+			bufR[i] = x0;
+			bufR[i + 1] = y0;
+			bufR[i + 2] = nz;
+		}
+		camR.geom.setPositions(bufR);
 		mitersR.mesh.scale.set(1, 1, sWR);
 		mitersR.mesh.position.set(0, 0, -0.5 * expansao);
 
@@ -984,12 +1115,13 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		const opMiter =
 			opacidadeContorno * Math.max(0, 1 - suavizacaoCor * 6.0) * (expansaoQuarto < 1e-5 ? 1 : 0);
 		const mostrarMiter = opMiter > 0.004 && espAtual > 1.8;
-		for (const m of [mitersW, mitersR, mitersTopo]) {
+		for (const m of todasMiters) {
 			m.mat.uniforms.uCor.value.copy(corTemp);
 			m.mat.uniforms.uOpacidade.value = opMiter;
 			m.mat.uniforms.uLarguraPx.value = espAtual;
 			m.mat.uniforms.uResolucao.value.set(w, h);
 			m.mat.uniforms.uDpr.value = dprSeguro;
+			m.mat.uniforms.uBiasMundo.value = biasMundo;
 			m.mesh.visible = mostrarMiter;
 		}
 
@@ -1010,12 +1142,10 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			c.geom.dispose();
 			c.mat.dispose();
 		}
-		mitersW.geom.dispose();
-		mitersW.mat.dispose();
-		mitersR.geom.dispose();
-		mitersR.mat.dispose();
-		mitersTopo.geom.dispose();
-		mitersTopo.mat.dispose();
+		for (const m of todasMiters) {
+			m.geom.dispose();
+			m.mat.dispose();
+		}
 	};
 
 	return { grupo, atualizar, destruir };
