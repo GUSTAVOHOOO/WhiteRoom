@@ -942,6 +942,16 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 				float wrDistExt = length( wrForaExt );
 				if ( wrDistExt > 0.68 ) discard;
 
+				vec2 wrForaInt = max(
+					max( uQuartoLimites.xz - vWrWorldPos.xz, vWrWorldPos.xz - uQuartoLimites.yw ),
+					vec2( 0.0 )
+				);
+				float wrDistInt = length( wrForaInt );
+				float wrPesoSala = uTomSalaPiso * ( 1.0 - smoothstep( 0.0, 0.55, wrDistInt ) );
+				float wrAtenSombraExt = exp( -wrDistExt * 3.2 ) * ( 1.0 - smoothstep( 0.22, 0.62, wrDistExt ) );
+				// Evita amostragem de sombra PCSS/4-MSM fora do raio útil de sombra e fora do tom da sala
+				if ( wrPesoSala <= 0.001 && wrAtenSombraExt <= 0.001 ) discard;
+
 				vec3 wrN = vec3( 0.0, 1.0, 0.0 );
 				float wrSombraBruta = wrAmostrarSombraQuartoComMaciez( wrN, uDirLuz, uShadowParams, uMaciezSombra );
 				// Elimina ruído residual < 1% de 4-MSM em pleno sol para o chão fora do cubo
@@ -952,18 +962,8 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 				// fundo #FAFAF8 e a sombra de W e R atravessa a borda dissolvendo com a distância.
 				vec3 wrIndiretaBase = uCorCavidade + uCorCeu * ( uIntensidadeCeu * 0.48 );
 				vec3 wrCorSombraChao = clamp( vec3( 0.975, 0.968, 0.948 ) * wrIndiretaBase * 1.025, 0.0, 0.996 );
-				float wrAtenSombraExt = exp( -wrDistExt * 3.2 ) * ( 1.0 - smoothstep( 0.22, 0.62, wrDistExt ) );
 				float wrForcaSombraFora = wrSombra * wrAtenSombraExt;
 				vec3 wrCorChaoContinuo = mix( uCorFundo, wrCorSombraChao, wrForcaSombraFora );
-
-				// Tom final do Quarto entra suavemente quando a câmera já está dentro (uTomSalaPiso -> 1)
-				// e se dissolve continuamente pela porta/janela para fora, sem corte reto na soleira.
-				vec2 wrForaInt = max(
-					max( uQuartoLimites.xz - vWrWorldPos.xz, vWrWorldPos.xz - uQuartoLimites.yw ),
-					vec2( 0.0 )
-				);
-				float wrDistInt = length( wrForaInt );
-				float wrPesoSala = uTomSalaPiso * ( 1.0 - smoothstep( 0.0, 0.55, wrDistInt ) );
 
 				vec3 wrCorPiso = wrCorChaoContinuo;
 				if ( wrPesoSala > 0.001 ) {

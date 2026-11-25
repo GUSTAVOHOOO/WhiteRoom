@@ -294,9 +294,9 @@ export function criarControladorGeometriaQuarto(opts: {
 		meshSeloR.visible = true;
 		meshTopoUnico.visible = true;
 
-		// Piso contínuo: estende para fora do cubo em todas as direções para que sombra de W/R
-		// e piso pela porta se dissolvam com a distância, sem quadrado creme nem corte reto.
-		const margemExternaPiso = 1.6;
+		// Piso contínuo: estende apenas até o raio real de dissolução externa (0,70 u > 0,68 u),
+		// evitando rasterizar fragmentos descartados além do limite do shader.
+		const margemExternaPiso = 0.7;
 		const xPisoMin = -0.5 - expansao - margemExternaPiso;
 		const xPisoMax = 0.5 + margemExternaPiso;
 		const zPisoMin = -0.5 - expansao - margemExternaPiso;
