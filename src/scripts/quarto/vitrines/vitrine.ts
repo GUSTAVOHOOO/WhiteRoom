@@ -62,6 +62,8 @@ export interface InstanciaVitrine {
 		zMundo: number;
 		rotY: number;
 		elevacaoBaseM?: number;
+		elevacaoTopoM?: number;
+		topoVisivel?: boolean;
 		deslocYPassaporteM?: number;
 		escalaPassaporte?: number;
 		passaporteVisivel?: boolean;
@@ -395,6 +397,20 @@ export function criarVitrine(opts: {
 		}),
 	);
 
+	// Mesmo programa compilado que matCorpo (customProgramCacheKey idêntico), porém recorta
+	// no topo da base branca durante a subida para nenhuma peça furar o piso antes da base.
+	const matMiniMundo = registrarMatSuperficie(
+		criarMaterialSuperficieVitrine({
+			estadoLuz,
+			vertexColors: true,
+			pesoLuzVitrine: 1.0,
+			recortarNoTopoBase: true,
+			dimensoesVitrineM,
+			luzPropria,
+		}),
+	);
+	const uniformesMiniMundo = matMiniMundo.userData.uniformesVitrine as UniformesMaterialVitrine;
+
 	const texPlaqueta = criarTexturaPlaqueta(spec.nome);
 	descartaveisTex.push(texPlaqueta);
 	const matPlaqueta = registrarMatSuperficie(
@@ -491,11 +507,16 @@ export function criarVitrine(opts: {
 	grupoCorpo.add(meshPlaqueta);
 	malhasOpacas.push(meshPlaqueta);
 
-	// 2c. Mini-mundo pelo contrato `criar(escalaH)`
+	// 2c. Mini-mundo pelo contrato `criar(escalaH)` + redoma/barras em grupo próprio que sobe
+	//     exclusivamente a partir do topo da base branca (jamais furando o piso antes da base).
+	const grupoTopoVitrine = new THREE.Group();
+	grupoTopoVitrine.name = `vitrine-${spec.id}-topo`;
+	grupoCorpo.add(grupoTopoVitrine);
+
 	const definicaoMiniMundo = REGISTRO_MINI_MUNDOS[spec.id];
 	const miniMundo = definicaoMiniMundo.criar(spec.escalaH, {
-		materialPrincipal: matCorpo,
-		materialSimbolo: matCorpo,
+		materialPrincipal: matMiniMundo,
+		materialSimbolo: matMiniMundo,
 	});
 	const grupoMiniMundo = new THREE.Group();
 	grupoMiniMundo.name = `vitrine-${spec.id}-mini-mundo`;
@@ -538,9 +559,18 @@ export function criarVitrine(opts: {
 			}
 		});
 	}
-	grupoCorpo.add(grupoMiniMundo);
+	grupoTopoVitrine.add(grupoMiniMundo);
 
-	// 2d. 12 barras finas geométricas das arestas do vidro (material leve compartilhado, sem Line*)
+	// 2d. 12 barras finas geométricas das arestas do vidro (mesmo programa compilado, uYPisoMundo por Vitrine)
+	const matBarrasInst = compartilhados.barras.clone();
+	matBarrasInst.uniforms.uCorBase = compartilhados.barras.uniforms.uCorBase;
+	matBarrasInst.uniforms.uDirLuz = compartilhados.barras.uniforms.uDirLuz;
+	matBarrasInst.uniforms.uCorSol = compartilhados.barras.uniforms.uCorSol;
+	matBarrasInst.uniforms.uCorCeu = compartilhados.barras.uniforms.uCorCeu;
+	matBarrasInst.uniforms.uInflacaoM = compartilhados.barras.uniforms.uInflacaoM;
+	matBarrasInst.uniforms.uYPisoMundo = { value: Y_PISO_MUNDO };
+	descartaveisMat.push(matBarrasInst);
+
 	const geomBarras = criarGeometriaBarrasVidro(
 		spec.larguraVidroM,
 		spec.alturaVidroM,
@@ -548,14 +578,19 @@ export function criarVitrine(opts: {
 		alturaBaseTotalM,
 	);
 	descartaveisGeom.push(geomBarras);
-	const meshBarras = new THREE.Mesh(geomBarras, compartilhados.barras);
+	const meshBarras = new THREE.Mesh(geomBarras, matBarrasInst);
 	meshBarras.name = `vitrine-${spec.id}-barras`;
 	meshBarras.renderOrder = 9;
 	meshBarras.castShadow = false;
 	meshBarras.receiveShadow = false;
-	grupoCorpo.add(meshBarras);
+	grupoTopoVitrine.add(meshBarras);
 
 	// 2e. Redoma de vidro (1 chamada de desenho com ordem fixa traseira→frontal em 360°)
+	const matVidroInst = compartilhados.vidro.clone();
+	matVidroInst.uniforms.uDirLuz = compartilhados.vidro.uniforms.uDirLuz;
+	matVidroInst.uniforms.uYPisoMundo = { value: Y_PISO_MUNDO };
+	descartaveisMat.push(matVidroInst);
+
 	const geomVidro = criarGeometriaRedomaVidro5Faces(
 		spec.larguraVidroM,
 		spec.alturaVidroM,
@@ -564,12 +599,12 @@ export function criarVitrine(opts: {
 	);
 	descartaveisGeom.push(geomVidro);
 
-	const meshVidro = new THREE.Mesh(geomVidro, compartilhados.vidro);
+	const meshVidro = new THREE.Mesh(geomVidro, matVidroInst);
 	meshVidro.name = `vitrine-${spec.id}-vidro`;
 	meshVidro.renderOrder = 10;
 	meshVidro.castShadow = false;
 	meshVidro.receiveShadow = false;
-	grupoCorpo.add(meshVidro);
+	grupoTopoVitrine.add(meshVidro);
 
 	const alturaTotalM = alturaCorpoSemPassaporteM + alturaPassaporteAcimaVidroM;
 	const uniformesVitrine = materiaisSuperficie.map(
@@ -577,6 +612,8 @@ export function criarVitrine(opts: {
 	);
 
 	let elevacaoAtualM = 0;
+	let elevacaoTopoAtualM = 0;
+	let topoVisivelAtual = true;
 	let sombraContatoPermitida = true;
 	let fatorSombraContatoAtual = 1.0;
 	let passaporteProjSombraPermitida = true;
@@ -590,7 +627,20 @@ export function criarVitrine(opts: {
 		matSombraContato.uniforms.uFatorContato.value = fatorSombraContatoAtual;
 	};
 
+	const sincronizarSombraMiniMundo = (): void => {
+		const ativo = sombraContatoPermitida && topoVisivelAtual;
+		miniMundo.objeto.traverse((obj) => {
+			if (obj instanceof THREE.Mesh) obj.castShadow = ativo;
+		});
+		if (!miniMundo.objetoSimboloForaDoVidro) {
+			miniMundo.objetoSimbolo?.traverse((obj) => {
+				if (obj instanceof THREE.Mesh) obj.castShadow = ativo;
+			});
+		}
+	};
+
 	const sincronizarSombraPassaporte = (): void => {
+		if (!miniMundo.objetoSimboloForaDoVidro) return;
 		const ativo = sombraContatoPermitida && passaporteProjSombraPermitida;
 		miniMundo.objetoSimbolo?.traverse((obj) => {
 			if (obj instanceof THREE.Mesh) obj.castShadow = ativo;
@@ -632,19 +682,30 @@ export function criarVitrine(opts: {
 			zMundo,
 			rotY,
 			elevacaoBaseM = 0,
+			elevacaoTopoM = 0,
+			topoVisivel = true,
 			deslocYPassaporteM = 0,
 			escalaPassaporte = 1,
 			passaporteVisivel = true,
 			passaporteProjSombra = true,
 		}) {
 			elevacaoAtualM = elevacaoBaseM;
+			elevacaoTopoAtualM = elevacaoTopoM;
 			grupo.position.set(xMundo, Y_PISO_MUNDO, zMundo);
 			grupo.rotation.set(0, rotY, 0);
 			grupoCorpo.position.set(0, elevacaoBaseM, 0);
 
-			const vidroAcimaDoPiso = elevacaoBaseM + alturaCorpoSemPassaporteM > 0.004;
-			meshBarras.visible = vidroAcimaDoPiso;
-			meshVidro.visible = vidroAcimaDoPiso;
+			const baseAcimaPiso = elevacaoBaseM + alturaBaseTotalM > 0.015;
+			const vidroAcimaDoTopo =
+				topoVisivel &&
+				baseAcimaPiso &&
+				elevacaoBaseM + alturaCorpoSemPassaporteM + elevacaoTopoM > 0.004;
+			topoVisivelAtual = vidroAcimaDoTopo;
+			grupoTopoVitrine.position.set(0, elevacaoTopoM, 0);
+			grupoTopoVitrine.visible = vidroAcimaDoTopo;
+			meshBarras.visible = vidroAcimaDoTopo;
+			meshVidro.visible = vidroAcimaDoTopo;
+			sincronizarSombraMiniMundo();
 
 			if (grupoPassaporteExterno) {
 				const escalaClamped = Math.max(0.0001, Math.min(1, escalaPassaporte));
@@ -678,6 +739,11 @@ export function criarVitrine(opts: {
 			};
 
 			const yTopoBaseMundo = Y_PISO_MUNDO + (elevacaoBaseM + alturaBaseTotalM) * U_POR_METRO;
+			const emSubidaTopo = elevacaoTopoM < -0.0005;
+			const yClipVidro = emSubidaTopo ? Math.max(Y_PISO_MUNDO, yTopoBaseMundo) : Y_PISO_MUNDO;
+			uniformesMiniMundo.uRecortarNoTopoBase.value = emSubidaTopo ? 1.0 : 0.0;
+			matBarrasInst.uniforms.uYPisoMundo.value = yClipVidro;
+			matVidroInst.uniforms.uYPisoMundo.value = yClipVidro;
 			for (const u of uniformesVitrine) {
 				u.uVitrineOrigemMundo.value.set(xMundo, yTopoBaseMundo, zMundo, Y_PISO_MUNDO);
 				u.uVitrineRot.value.set(sinR, cosR);
@@ -697,9 +763,7 @@ export function criarVitrine(opts: {
 			sombraContatoPermitida = ativa;
 			sincronizarSombraContato();
 			meshPedestalEBase.castShadow = ativa;
-			miniMundo.objeto.traverse((obj) => {
-				if (obj instanceof THREE.Mesh) obj.castShadow = ativa;
-			});
+			sincronizarSombraMiniMundo();
 			sincronizarSombraPassaporte();
 		},
 		obterEstadoContato() {
@@ -715,7 +779,7 @@ export function criarVitrine(opts: {
 			const yPivoM = grupoPassaporteExterno.position.y;
 			const escala = escalaPassaporteAtual;
 			const yMinM = yPivoM + yMinLocalPassaporteM * Math.max(0.0001, escala);
-			const yTopoVidroM = elevacaoAtualM + alturaCorpoSemPassaporteM;
+			const yTopoVidroM = elevacaoAtualM + alturaCorpoSemPassaporteM + elevacaoTopoAtualM;
 			return {
 				visivel: grupoPassaporteExterno.visible,
 				castShadow: sombraContatoPermitida && passaporteProjSombraPermitida,

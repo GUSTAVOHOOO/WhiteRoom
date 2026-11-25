@@ -38,6 +38,7 @@ export interface UniformesMaterialVitrine extends UniformesLuzQuarto {
 	// vec2(sinRotY, cosRotY) da orientação frontal da Vitrine
 	uVitrineRot: { value: THREE.Vector2 };
 	uPesoLuzVitrine: { value: number };
+	uRecortarNoTopoBase: { value: number };
 }
 
 /**
@@ -107,6 +108,7 @@ export interface OpcoesMaterialVitrine {
 	vertexColors?: boolean;
 	texturaPlaqueta?: THREE.Texture | null;
 	pesoLuzVitrine?: number;
+	recortarNoTopoBase?: boolean;
 	dimensoesVitrineM: {
 		larguraVidroM: number;
 		alturaVidroM: number;
@@ -146,6 +148,7 @@ export function criarMaterialSuperficieVitrine(
 		},
 		uVitrineRot: { value: new THREE.Vector2(0, 1) },
 		uPesoLuzVitrine: { value: opcoes.pesoLuzVitrine ?? 1.0 },
+		uRecortarNoTopoBase: { value: opcoes.recortarNoTopoBase ? 1.0 : 0.0 },
 	};
 
 	const material = new THREE.MeshLambertMaterial({
@@ -197,6 +200,7 @@ export function criarMaterialSuperficieVitrine(
 				uniform vec4 uVitrineDimensoes;
 				uniform vec2 uVitrineRot;
 				uniform float uPesoLuzVitrine;
+				uniform float uRecortarNoTopoBase;
 				varying vec3 vWrWorldPos;
 				varying vec3 vWrWorldNormal;
 				${usarTex ? 'varying vec2 vWrUv;' : ''}
@@ -247,8 +251,12 @@ float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
 			.replace(
 				'#include <opaque_fragment>',
 				/* glsl */ `
-				// Recorte limpo no plano do piso (y = -0,5): nada aparece abaixo do chão
-				if ( vWrWorldPos.y < uVitrineOrigemMundo.w - 0.0004 ) {
+				// Recorte limpo no plano do piso (y = -0,5) ou no topo da base branca durante a subida do Mini-mundo:
+				// nada aparece abaixo do chão e nenhuma peça fura o piso antes da base subir.
+				float wrYRecorte = ( uRecortarNoTopoBase > 0.5 )
+					? max( uVitrineOrigemMundo.w, uVitrineOrigemMundo.y )
+					: uVitrineOrigemMundo.w;
+				if ( vWrWorldPos.y < wrYRecorte - 0.0004 ) {
 					discard;
 				}
 				vec3 wrN = normalize( vWrWorldNormal );

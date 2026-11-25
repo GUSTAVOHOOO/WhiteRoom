@@ -313,13 +313,21 @@ export function criarConjuntoVitrinesQuarto(
 				bordaMaxInterna: opts.bordaMaxInterna,
 			});
 
-			// Sobem sólidas do piso em onda da porta para o visitante (inOut)
+			// Sobem sólidas do piso em onda da porta para o visitante (mesmo ritmo JANELAS_SOBEM):
+			// primeiro o pedestal e a base branca cruzam o piso; somente após a base estar visível
+			// acima do chão o Mini-mundo e a redoma de vidro emergem a partir do topo da base branca
+			// (nunca furando o piso sólido antes da base).
 			const [tIni, tFim] = JANELAS_SOBEM[item.obraId];
-			const pSubida =
-				opts.t <= tIni ? 0 : smootherstep((opts.t - tIni) / Math.max(1e-4, tFim - tIni));
-			const elevacaoBaseM = -(1 - pSubida) * (inst.alturaCorpoSemPassaporteM + 0.02);
+			const uSubida =
+				opts.t <= tIni ? 0 : Math.min(1, (opts.t - tIni) / Math.max(1e-4, tFim - tIni));
+			const pBase = smootherstep(Math.min(1, uSubida / 0.62));
+			const elevacaoBaseM = -(1 - pBase) * (inst.alturaBaseTotalM + 0.012);
+			const pTopo = smootherstep(Math.max(0, (uSubida - 0.28) / 0.72));
+			const elevacaoTopoM = -(1 - pTopo) * (inst.spec.alturaVidroM + 0.01);
 			const visivelNaEntrada =
-				pSubida > 0.002 && elevacaoBaseM + inst.alturaCorpoSemPassaporteM > 0.004;
+				pBase > 0.002 && elevacaoBaseM + inst.alturaBaseTotalM > 0.004;
+			const topoVisivel =
+				visivelNaEntrada && pTopo > 0.002 && elevacaoBaseM + inst.alturaBaseTotalM > 0.05;
 
 			// Passaporte pousa por último: cresce sólido acima do vidro (0→1 em 0,16 s) enquanto desce
 			// suavemente 0,34 m em 0,38 s (C² contínuo), parando em 1,62 s sem sombra solta no ar.
@@ -360,6 +368,8 @@ export function criarConjuntoVitrinesQuarto(
 				zMundo,
 				rotY,
 				elevacaoBaseM,
+				elevacaoTopoM,
+				topoVisivel,
 				deslocYPassaporteM,
 				escalaPassaporte,
 				passaporteVisivel,
@@ -368,7 +378,7 @@ export function criarConjuntoVitrinesQuarto(
 
 			if (visivelNaEntrada) {
 				assinaturaPartes.push(
-					`${item.obraId}:${xMundo.toFixed(4)},${zMundo.toFixed(4)},${elevacaoBaseM.toFixed(3)},${deslocYPassaporteM.toFixed(3)},${escalaPassaporte.toFixed(3)},${passaporteProjSombra ? 1 : 0}`,
+					`${item.obraId}:${xMundo.toFixed(4)},${zMundo.toFixed(4)},${elevacaoBaseM.toFixed(3)},${elevacaoTopoM.toFixed(3)},${topoVisivel ? 1 : 0},${deslocYPassaporteM.toFixed(3)},${escalaPassaporte.toFixed(3)},${passaporteProjSombra ? 1 : 0}`,
 				);
 			}
 		}
