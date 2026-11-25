@@ -1665,8 +1665,8 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 				timeout: 25000,
 				polling: 'raf',
 			});
-			// Trava o relógio assim que `animando` começar e avança até pouco antes da troca (~2,45 s de animação)
-			const nowMs = await page.evaluate(() => Date.now() + 30);
+			// Trava o relógio assim que `animando` começar (+400 ms evita corrida de IPC com pauseAt)
+			const nowMs = await page.evaluate(() => Date.now() + 400);
 			await page.clock.pauseAt(nowMs);
 			const lerEstadoClock = () =>
 				page.evaluate(() => {
