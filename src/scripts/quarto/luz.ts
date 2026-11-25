@@ -105,6 +105,8 @@ interface MapaMomentosSombra {
 	readonly textura: THREE.Texture | null;
 	garantirAlvo: (renderer: THREE.WebGLRenderer) => THREE.WebGLRenderTarget | null;
 	atualizarDeMapa: (renderer: THREE.WebGLRenderer, depthTex: THREE.Texture) => void;
+	atualizarTamanhoMapa: (tamanhoMapaSombra: number) => void;
+	liberarAlvo: () => void;
 	reiniciarAposPerdaContexto: () => void;
 	destruir: () => void;
 }
@@ -182,6 +184,18 @@ function criarMapaMomentosSombra(tamanhoMapaSombra = 4096): MapaMomentosSombra {
 		renderer.shadowMap.enabled = shadowAnt;
 	};
 
+	const atualizarTamanhoMapa = (novoTamanho: number): void => {
+		const p = 2.5 / Math.max(512, novoTamanho);
+		matExtrair.uniforms.uPassoSombra.value.set(p, p);
+	};
+
+	const liberarAlvo = (): void => {
+		rtMomentos?.dispose();
+		rtMomentos = null;
+		inicializado = false;
+		suportado = false;
+	};
+
 	const reiniciarAposPerdaContexto = (): void => {
 		// Após perda de contexto WebGL, os handles antigos já foram invalidados pelo navegador;
 		// não chamar .dispose() evita avisos de INVALID_OPERATION: delete.
@@ -208,6 +222,8 @@ function criarMapaMomentosSombra(tamanhoMapaSombra = 4096): MapaMomentosSombra {
 		},
 		garantirAlvo,
 		atualizarDeMapa,
+		atualizarTamanhoMapa,
+		liberarAlvo,
 		reiniciarAposPerdaContexto,
 		destruir,
 	};
@@ -317,15 +333,19 @@ export function criarControladorLuzQuarto(
 				direcional.shadow.map = null;
 			}
 			direcional.shadow.mapSize.set(tamanhoMapaSombra, tamanhoMapaSombra);
+			mapaMomentos?.atualizarTamanhoMapa(tamanhoMapaSombra);
 		}
 		if (novoDesativar && !desativarMomentos) {
 			desativarMomentos = true;
-			mapaMomentos?.destruir();
-			mapaMomentos = null;
+			mapaMomentos?.liberarAlvo();
 			momentosPendentes = false;
 		} else if (!novoDesativar && desativarMomentos) {
 			desativarMomentos = false;
-			mapaMomentos = criarMapaMomentosSombra(tamanhoMapaSombra);
+			if (!mapaMomentos) {
+				mapaMomentos = criarMapaMomentosSombra(tamanhoMapaSombra);
+			} else {
+				mapaMomentos.atualizarTamanhoMapa(tamanhoMapaSombra);
+			}
 			momentosPendentes = true;
 		}
 		marcarSombraSuja();

@@ -29,7 +29,7 @@ export interface EstadoQualidade {
 
 export interface ResultadoAmostraQualidade {
 	readonly mudouDpr: boolean;
-	readonly ativouSombraLeve: boolean;
+	readonly mudouSombra: boolean;
 	readonly dprAlvo: number;
 }
 
@@ -37,7 +37,10 @@ export interface ControladorQualidade {
 	estaAtiva: (largura: number, altura: number) => boolean;
 	obterDprAlvo: (largura: number, altura: number, dprDispositivo: number) => number;
 	obterDprCheio: (dprDispositivo: number) => number;
-	definirMovimento: (ativo: boolean, opcoes?: { travarDegrau?: boolean }) => boolean;
+	definirMovimento: (
+		ativo: boolean,
+		opcoes?: { travarDegrau?: boolean; manterSessao?: boolean },
+	) => boolean;
 	reiniciarJanela: () => void;
 	registrarQuadro: (
 		tempoMs: number,
@@ -56,10 +59,13 @@ const DPR_MOVIMENTO_REDUZIDO = 1.5;
 
 const LIMIAR_QUEDA_DPR_MS = 20;
 const LIMIAR_QUEDA_SOMBRA_MS = 28;
+const LIMIAR_RECUPERACAO_MS = 16.5;
 const JANELA_CURTA = 5;
 const QUADROS_SEGUIDOS_QUEDA = 3;
 const HISTERESE_TROCA_MS = 500;
+const DURACAO_LENTO_DPR_MS = 400;
 const DURACAO_LENTO_SOMBRA_MS = 500;
+const DURACAO_ESTAVEL_RECUPERACAO_MS = 2000;
 const DT_MAX_VALIDO_MS = 500;
 
 export function ehDispositivoCelular(largura: number, altura: number): boolean {
@@ -89,11 +95,14 @@ export function criarControladorQualidade(): ControladorQualidade {
 	let nivelMovimento: NivelQualidadeMovimento = 0;
 	let trocasDegrau = 0;
 	let trocasDpr = 0;
+	let recuperacoesNaSessao = 0;
 
 	let ultimoTempoMs = 0;
 	let ultimoQuadroMs = 0;
 	let ultimaTrocaDegrauMs = -Infinity;
+	let inicioLentoDprMs: number | null = null;
 	let inicioLentoSombraMs: number | null = null;
+	let inicioEstavelMs: number | null = null;
 	let seguidosAcima20 = 0;
 	let seguidosAcima28 = 0;
 	const janela: number[] = [];
@@ -103,7 +112,9 @@ export function criarControladorQualidade(): ControladorQualidade {
 		ultimoTempoMs = 0;
 		seguidosAcima20 = 0;
 		seguidosAcima28 = 0;
+		inicioLentoDprMs = null;
 		inicioLentoSombraMs = null;
+		inicioEstavelMs = null;
 	};
 
 	const estaAtiva = (largura: number, altura: number): boolean =>
@@ -132,11 +143,18 @@ export function criarControladorQualidade(): ControladorQualidade {
 		return 'sombra-leve';
 	};
 
-	const definirMovimento = (ativo: boolean, opcoes?: { travarDegrau?: boolean }): boolean => {
+	const definirMovimento = (
+		ativo: boolean,
+		opcoes?: { travarDegrau?: boolean; manterSessao?: boolean },
+	): boolean => {
 		const novaTrava = ativo ? Boolean(opcoes?.travarDegrau) : false;
+		const iniciouSessao = ativo && !emMovimento && !opcoes?.manterSessao;
 		const mudou = emMovimento !== ativo || travarDegrau !== novaTrava;
 		emMovimento = ativo;
 		travarDegrau = novaTrava;
+		if (iniciouSessao) {
+			recuperacoesNaSessao = 0;
+		}
 		limparJanela();
 		return mudou;
 	};
@@ -151,7 +169,7 @@ export function criarControladorQualidade(): ControladorQualidade {
 		if (!ativo || !emMovimento || travarDegrau) {
 			return {
 				mudouDpr: false,
-				ativouSombraLeve: false,
+				mudouSombra: false,
 				dprAlvo: obterDprAlvo(largura, altura, dprDispositivo),
 			};
 		}
@@ -160,7 +178,7 @@ export function criarControladorQualidade(): ControladorQualidade {
 			ultimoTempoMs = tempoMs;
 			return {
 				mudouDpr: false,
-				ativouSombraLeve: false,
+				mudouSombra: false,
 				dprAlvo: obterDprMovimento(dprDispositivo),
 			};
 		}
@@ -174,7 +192,7 @@ export function criarControladorQualidade(): ControladorQualidade {
 			ultimoTempoMs = tempoMs;
 			return {
 				mudouDpr: false,
-				ativouSombraLeve: false,
+				mudouSombra: false,
 				dprAlvo: obterDprMovimento(dprDispositivo),
 			};
 		}
@@ -190,56 +208,98 @@ export function criarControladorQualidade(): ControladorQualidade {
 
 		const mediana = calcularMediana(janela);
 		const podeTrocar = tempoMs - ultimaTrocaDegrauMs >= HISTERESE_TROCA_MS;
+		const janelaCheia = janela.length >= JANELA_CURTA;
 
 		if (nivelMovimento === 0) {
-			const lentoPorMediana = janela.length >= JANELA_CURTA && mediana > LIMIAR_QUEDA_DPR_MS;
-			const lentoPorSeguidos = seguidosAcima20 >= QUADROS_SEGUIDOS_QUEDA;
-			if (podeTrocar && (lentoPorSeguidos || lentoPorMediana)) {
-				const dprAntes = obterDprMovimento(dprDispositivo);
-				nivelMovimento = 1;
-				trocasDegrau += 1;
-				ultimaTrocaDegrauMs = tempoMs;
-				limparJanela();
-				ultimoTempoMs = tempoMs;
-				const dprDepois = obterDprMovimento(dprDispositivo);
-				return {
-					mudouDpr: Math.abs(dprDepois - dprAntes) > 1e-4,
-					ativouSombraLeve: false,
-					dprAlvo: dprDepois,
-				};
-			}
-		} else if (nivelMovimento === 1) {
-			const estaAcima28 =
-				dtMs > LIMIAR_QUEDA_SOMBRA_MS ||
-				(janela.length >= JANELA_CURTA && mediana > LIMIAR_QUEDA_SOMBRA_MS);
-			if (estaAcima28) {
-				if (inicioLentoSombraMs === null) {
-					inicioLentoSombraMs = tempoMs;
+			const estaAcima20 =
+				dtMs > LIMIAR_QUEDA_DPR_MS || (janelaCheia && mediana > LIMIAR_QUEDA_DPR_MS);
+			if (estaAcima20) {
+				if (inicioLentoDprMs === null) {
+					inicioLentoDprMs = tempoMs;
 				}
-				const duracaoLenta = tempoMs - inicioLentoSombraMs;
+				const duracaoLenta = tempoMs - inicioLentoDprMs;
 				const confirmado =
-					seguidosAcima28 >= QUADROS_SEGUIDOS_QUEDA ||
-					(janela.length >= JANELA_CURTA && mediana > LIMIAR_QUEDA_SOMBRA_MS);
-				if (podeTrocar && confirmado && duracaoLenta >= DURACAO_LENTO_SOMBRA_MS) {
-					nivelMovimento = 2;
+					seguidosAcima20 >= QUADROS_SEGUIDOS_QUEDA ||
+					(janelaCheia && mediana > LIMIAR_QUEDA_DPR_MS);
+				if (podeTrocar && confirmado && duracaoLenta >= DURACAO_LENTO_DPR_MS) {
+					const dprAntes = obterDprMovimento(dprDispositivo);
+					nivelMovimento = 1;
 					trocasDegrau += 1;
 					ultimaTrocaDegrauMs = tempoMs;
 					limparJanela();
 					ultimoTempoMs = tempoMs;
+					const dprDepois = obterDprMovimento(dprDispositivo);
 					return {
-						mudouDpr: false,
-						ativouSombraLeve: true,
-						dprAlvo: obterDprMovimento(dprDispositivo),
+						mudouDpr: Math.abs(dprDepois - dprAntes) > 1e-4,
+						mudouSombra: false,
+						dprAlvo: dprDepois,
 					};
 				}
 			} else {
-				inicioLentoSombraMs = null;
+				inicioLentoDprMs = null;
+			}
+		} else {
+			if (nivelMovimento === 1) {
+				const estaAcima28 =
+					dtMs > LIMIAR_QUEDA_SOMBRA_MS || (janelaCheia && mediana > LIMIAR_QUEDA_SOMBRA_MS);
+				if (estaAcima28) {
+					if (inicioLentoSombraMs === null) {
+						inicioLentoSombraMs = tempoMs;
+					}
+					const duracaoLenta = tempoMs - inicioLentoSombraMs;
+					const confirmado =
+						seguidosAcima28 >= QUADROS_SEGUIDOS_QUEDA ||
+						(janelaCheia && mediana > LIMIAR_QUEDA_SOMBRA_MS);
+					if (podeTrocar && confirmado && duracaoLenta >= DURACAO_LENTO_SOMBRA_MS) {
+						nivelMovimento = 2;
+						trocasDegrau += 1;
+						ultimaTrocaDegrauMs = tempoMs;
+						limparJanela();
+						ultimoTempoMs = tempoMs;
+						return {
+							mudouDpr: false,
+							mudouSombra: true,
+							dprAlvo: obterDprMovimento(dprDispositivo),
+						};
+					}
+				} else {
+					inicioLentoSombraMs = null;
+				}
+			}
+
+			// Recuperação de 1 degrau após estabilidade sustentada (no máx. 1 por sessão de movimento)
+			if (recuperacoesNaSessao === 0 && dtMs <= LIMIAR_RECUPERACAO_MS && mediana <= LIMIAR_RECUPERACAO_MS) {
+				if (inicioEstavelMs === null) {
+					inicioEstavelMs = tempoMs;
+				}
+				if (
+					podeTrocar &&
+					janelaCheia &&
+					tempoMs - inicioEstavelMs >= DURACAO_ESTAVEL_RECUPERACAO_MS
+				) {
+					const dprAntes = obterDprMovimento(dprDispositivo);
+					const eraSombraLeve = nivelMovimento === 2;
+					nivelMovimento = (nivelMovimento - 1) as NivelQualidadeMovimento;
+					recuperacoesNaSessao += 1;
+					trocasDegrau += 1;
+					ultimaTrocaDegrauMs = tempoMs;
+					limparJanela();
+					ultimoTempoMs = tempoMs;
+					const dprDepois = obterDprMovimento(dprDispositivo);
+					return {
+						mudouDpr: Math.abs(dprDepois - dprAntes) > 1e-4,
+						mudouSombra: eraSombraLeve,
+						dprAlvo: dprDepois,
+					};
+				}
+			} else {
+				inicioEstavelMs = null;
 			}
 		}
 
 		return {
 			mudouDpr: false,
-			ativouSombraLeve: false,
+			mudouSombra: false,
 			dprAlvo: obterDprMovimento(dprDispositivo),
 		};
 	};
@@ -261,7 +321,7 @@ export function criarControladorQualidade(): ControladorQualidade {
 			dprAlvo: ativo && emMovimento ? dprMovimento : dprCheio,
 			dprMovimento,
 			dprCheio,
-			sombraLeve: ativo && nivelMovimento >= 2,
+			sombraLeve: ativo && emMovimento && nivelMovimento >= 2,
 			trocasDegrau: ativo ? trocasDegrau : 0,
 			trocasDpr: ativo ? trocasDpr : 0,
 			medianaMs: Number(calcularMediana(janela).toFixed(2)),

@@ -737,13 +737,13 @@ async function avaliarProdutoCelularEDesktop(browser, urlBase, opcoes = {}) {
 			});
 			await page.screenshot({ path: pMov2 });
 
-			// 3. Quadros sustentados > 20 ms (>= 3 seguidos a 25 ms) -> cai para dpr 1.5 (width 585)
+			// 3. Quadros sustentados > 20 ms (>= 400 ms a 25 ms) -> cai para dpr 1.5 (width 585)
 			//    + histerese (< 500 ms com 35 ms NÃO derruba sombra ainda)
 			const passoDpr15 = await page.evaluate((tBase) => {
 				const q = window.__wrQuarto;
 				const c = document.querySelector('[data-palco]');
 				let t = tBase;
-				for (let i = 0; i < 4; i++) {
+				for (let i = 0; i < 20; i++) {
 					t += 25;
 					q.desenharComTempo(t);
 				}
@@ -1124,6 +1124,247 @@ async function testarRoundtripDprFracionario(browser, urlBase, consoleMensagens,
 }
 
 /**
+ * Item 2 (R2):
+ * - Antes da 1ª queda, janela sustentada (engasgo curto de 3x25 ms = 75 ms e pico do sistema de 250 ms NÃO derrubam).
+ * - Lentidão sustentada (>20 ms por >=400 ms) derruba 2 -> 1.5; >28 ms por >=500 ms ativa sombra-leve (2048 sem momentos).
+ * - Parado volta SEMPRE ao dpr cheio E à sombra cheia (4096 + momentos), sem serrilhado (0,0000% diff vs inicial parado) e 0 compilações shader.
+ * - Em movimento, estabilidade sustentada (>=2 s a 14 ms) recupera 1 degrau (2->1) com histerese e no máximo 1 recuperação por sessão (zero zigue-zague mesmo com mais 2,5 s rápidos); nova sessão recupera 1->0 (dpr 2).
+ */
+async function testarItem2RecuperacaoESombraParado(browser, urlBase, consoleMensagens, tag = 'head') {
+	const ctx = await browser.newContext({
+		viewport: { width: 390, height: 844 },
+		deviceScaleFactor: 3,
+		isMobile: true,
+		hasTouch: true,
+	});
+	const page = await ctx.newPage();
+	if (consoleMensagens) {
+		anexarConsole(page, `item2-${tag}`, consoleMensagens);
+	}
+	await injetarMonitorGl(page);
+	await page.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+	await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
+		timeout: 20000,
+	});
+	await aguardar2Raf(page);
+
+	const pParadoInicial = path.join(tempDir, `item2-${tag}-parado-inicial.png`);
+	const pParadoDepoisSombra = path.join(tempDir, `item2-${tag}-parado-pos-sombra.png`);
+	await page.screenshot({ path: pParadoInicial });
+
+	const metricas = await page.evaluate(async () => {
+		const q = window.__wrQuarto;
+		const c = document.querySelector('[data-palco]');
+		window.__wrGlOps = [];
+
+		q.sinalizarMovimento(true);
+		let t = 1000;
+		q.desenharComTempo(t);
+
+		// 1. Engasgo curto (3 quadros de 25 ms = 75 ms) e pico do sistema (250 ms) NÃO derrubam movimento-2
+		for (const dt of [16, 16, 25, 25, 25, 16, 16, 16, 250, 16, 16, 16]) {
+			t += dt;
+			q.desenharComTempo(t);
+		}
+		const aposEngasgoCurto = {
+			width: c.width,
+			dpr: q.obterEstado().dpr,
+			degrau: q.obterQualidade().degrau,
+			trocasDegrau: q.obterQualidade().trocasDegrau,
+		};
+
+		// 2. Janela sustentada > 20 ms (~480 ms a 24 ms) -> cai para movimento-1.5 (width 585)
+		for (let i = 0; i < 20; i++) {
+			t += 24;
+			q.desenharComTempo(t);
+		}
+		const aposQuedaSustentada15 = {
+			width: c.width,
+			dpr: q.obterEstado().dpr,
+			degrau: q.obterQualidade().degrau,
+			trocasDegrau: q.obterQualidade().trocasDegrau,
+		};
+
+		// 3. Persistindo > 28 ms por >= 500 ms -> ativa sombra-leve (2048, momentos=false)
+		for (let i = 0; i < 20; i++) {
+			t += 35;
+			q.desenharComTempo(t);
+		}
+		const aposSombraLeve = {
+			width: c.width,
+			dpr: q.obterEstado().dpr,
+			degrau: q.obterQualidade().degrau,
+			sombra: q.obterInfoSombra(),
+		};
+
+		// 4. Parar: DEVE voltar ao dpr cheio (1170) E sombra cheia (4096 + momentosAtivos=true) em 1 quadro
+		const quadrosAntesParar = q.obterEstatisticasPalco().quadrosDesenhados;
+		q.sinalizarMovimento(false);
+		await new Promise((r) => setTimeout(r, 180));
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		const quadrosAposParar = q.obterEstatisticasPalco().quadrosDesenhados;
+		const paradoAposSombraLeve = {
+			width: c.width,
+			dpr: q.obterEstado().dpr,
+			degrau: q.obterQualidade().degrau,
+			sombraLeveFlag: q.obterQualidade().sombraLeve,
+			sombra: q.obterInfoSombra(),
+			quadrosParaCheio: quadrosAposParar - quadrosAntesParar,
+		};
+
+		return {
+			aposEngasgoCurto,
+			aposQuedaSustentada15,
+			aposSombraLeve,
+			paradoAposSombraLeve,
+			ultimoT: t,
+		};
+	});
+
+	// Captura parado depois de ter passado por sombra-leve: deve ser 0,0000% igual à captura parado inicial!
+	await page.screenshot({ path: pParadoDepoisSombra });
+	const diffParadoSombraCheia = await compararPng(pParadoInicial, pParadoDepoisSombra, 0.05);
+
+	// 5. Recuperação em movimento com histerese e no máximo 1 recuperação por sessão de movimento
+	const rec = await page.evaluate(async (tBase) => {
+		const q = window.__wrQuarto;
+		const c = document.querySelector('[data-palco]');
+
+		// Sessão 1 de movimento (começa em nível 2: sombra-leve 2048 + dpr 1.5)
+		q.sinalizarMovimento(true);
+		const inicioSessao1 = {
+			width: c.width,
+			degrau: q.obterQualidade().degrau,
+			sombra: q.obterInfoSombra(),
+		};
+
+		let t = tBase + 1000;
+		q.desenharComTempo(t);
+		// 1,0 s a 14 ms (< 2 s): ainda não recupera (respeita janela sustentada)
+		for (let i = 0; i < 72; i++) {
+			t += 14;
+			q.desenharComTempo(t);
+		}
+		const antesJanelaRec = {
+			width: c.width,
+			degrau: q.obterQualidade().degrau,
+			sombra: q.obterInfoSombra(),
+		};
+
+		// Mais 1,3 s a 14 ms (total >= 2,3 s): recupera 1 degrau (2 -> 1: restaura sombra 4096 + momentos, mantém dpr 1.5)
+		for (let i = 0; i < 95; i++) {
+			t += 14;
+			q.desenharComTempo(t);
+		}
+		const aposRecSessao1 = {
+			width: c.width,
+			dpr: q.obterEstado().dpr,
+			degrau: q.obterQualidade().degrau,
+			sombra: q.obterInfoSombra(),
+		};
+
+		// Mais 2,8 s a 14 ms na MESMA sessão: NÃO pode fazer 2ª recuperação (no máx. 1 por sessão -> zero zigue-zague)
+		for (let i = 0; i < 200; i++) {
+			t += 14;
+			q.desenharComTempo(t);
+		}
+		const limiteUmaPorSessao = {
+			width: c.width,
+			dpr: q.obterEstado().dpr,
+			degrau: q.obterQualidade().degrau,
+			sombra: q.obterInfoSombra(),
+		};
+
+		// Encerra sessão 1 e inicia sessão 2 de movimento (começa em nível 1: dpr 1.5 + sombra 4096)
+		q.sinalizarMovimento(false);
+		await new Promise((r) => setTimeout(r, 150));
+		q.sinalizarMovimento(true);
+		const inicioSessao2 = {
+			width: c.width,
+			degrau: q.obterQualidade().degrau,
+			sombra: q.obterInfoSombra(),
+		};
+
+		t += 1000;
+		q.desenharComTempo(t);
+		// 2,3 s a 14 ms na sessão 2: recupera 1 -> 0 (volta a movimento-2, width 780)
+		for (let i = 0; i < 165; i++) {
+			t += 14;
+			q.desenharComTempo(t);
+		}
+		const aposRecSessao2 = {
+			width: c.width,
+			dpr: q.obterEstado().dpr,
+			degrau: q.obterQualidade().degrau,
+			sombra: q.obterInfoSombra(),
+		};
+
+		q.sinalizarMovimento(false);
+		await new Promise((r) => setTimeout(r, 150));
+
+		const compilacoesShader = (window.__wrGlOps ?? []).filter(
+			(e) => e.op === 'compileShader' || e.op === 'linkProgram',
+		).length;
+		const glErro = c.getContext('webgl2')?.getError() ?? 0;
+
+		return {
+			inicioSessao1,
+			antesJanelaRec,
+			aposRecSessao1,
+			limiteUmaPorSessao,
+			inicioSessao2,
+			aposRecSessao2,
+			compilacoesShader,
+			glErro,
+		};
+	}, metricas.ultimoT);
+
+	await ctx.close();
+
+	const engasgoIgnoradoOk =
+		metricas.aposEngasgoCurto.width === 780 &&
+		metricas.aposEngasgoCurto.degrau === 'movimento-2' &&
+		metricas.aposEngasgoCurto.trocasDegrau === 0;
+	const quedasOk =
+		metricas.aposQuedaSustentada15.width === 585 &&
+		metricas.aposQuedaSustentada15.degrau === 'movimento-1.5' &&
+		metricas.aposSombraLeve.sombra.tamanhoMapa === 2048 &&
+		metricas.aposSombraLeve.sombra.momentosAtivos === false;
+	const paradoSombraCheiaOk =
+		metricas.paradoAposSombraLeve.width === 1170 &&
+		metricas.paradoAposSombraLeve.sombra.tamanhoMapa === 4096 &&
+		metricas.paradoAposSombraLeve.sombra.momentosAtivos === true &&
+		metricas.paradoAposSombraLeve.sombraLeveFlag === false &&
+		metricas.paradoAposSombraLeve.quadrosParaCheio === 1 &&
+		diffParadoSombraCheia.porcentagem === 0;
+	const recuperacaoOk =
+		rec.inicioSessao1.sombra.tamanhoMapa === 2048 &&
+		rec.antesJanelaRec.degrau === 'sombra-leve' &&
+		rec.aposRecSessao1.degrau === 'movimento-1.5' &&
+		rec.aposRecSessao1.width === 585 &&
+		rec.aposRecSessao1.sombra.tamanhoMapa === 4096 &&
+		rec.aposRecSessao1.sombra.momentosAtivos === true &&
+		rec.limiteUmaPorSessao.degrau === 'movimento-1.5' &&
+		rec.limiteUmaPorSessao.width === 585 &&
+		rec.inicioSessao2.degrau === 'movimento-1.5' &&
+		rec.aposRecSessao2.degrau === 'movimento-2' &&
+		rec.aposRecSessao2.width === 780 &&
+		rec.compilacoesShader === 0 &&
+		rec.glErro === 0;
+
+	return {
+		...metricas,
+		diffParadoSombraCheiaPct: diffParadoSombraCheia.porcentagem,
+		recuperacao: rec,
+		engasgoIgnoradoOk,
+		quedasOk,
+		paradoSombraCheiaOk,
+		recuperacaoOk,
+		ok: engasgoIgnoradoOk && quedasOk && paradoSombraCheiaOk && recuperacaoOk,
+	};
+}
+
+/**
  * Testa invariantes extras no HEAD:
  * - Roundtrip puro dpr 3 -> 2 -> 3 (0,0000% diff em 1170x2532)
  * - 20 ciclos movimento <-> parado sem vazamento de memória WebGL nem perda de contexto
@@ -1450,9 +1691,11 @@ async function rodarControleESabotagens(browser, capturasHeadDir) {
 			},
 			{
 				id: 'queda-por-pico-isolado',
-				descricao: 'Derruba degrau com 1 único quadro lento (QUADROS_SEGUIDOS_QUEDA = 1)',
+				descricao: 'Derruba degrau com 1 único quadro lento (QUADROS_SEGUIDOS_QUEDA = 1, DURACAO_LENTO_DPR_MS = 0)',
 				mutar: (src) =>
-					src.replace('const QUADROS_SEGUIDOS_QUEDA = 3;', 'const QUADROS_SEGUIDOS_QUEDA = 1;'),
+					src
+						.replace('const QUADROS_SEGUIDOS_QUEDA = 3;', 'const QUADROS_SEGUIDOS_QUEDA = 1;')
+						.replace('const DURACAO_LENTO_DPR_MS = 400;', 'const DURACAO_LENTO_DPR_MS = 0;'),
 				verificarFalha: (r) => !r.celularMovimento.ok,
 				testarDesktop: false,
 			},
@@ -1577,6 +1820,9 @@ async function rodarEtapaIsolada(etapa) {
 			try {
 				if (etapa === 'item1') {
 					return await testarRoundtripDprFracionario(browser, URL_BASE, null, tag);
+				}
+				if (etapa === 'item2') {
+					return await testarItem2RecuperacaoESombraParado(browser, URL_BASE, null, tag);
 				}
 				throw new Error(`Etapa desconhecida: ${etapa}`);
 			} finally {

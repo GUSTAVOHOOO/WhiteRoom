@@ -141,6 +141,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	scene.name = 'quarto-cena';
 
 	const camera = new THREE.PerspectiveCamera(PARAMETROS_QUARTO.fovFinalPaisagemGraus, 1, 0.015, 2000);
+	const sombraBaseTamanho = opcoes?.opcoesSombra?.tamanhoMapa ?? 4096;
+	const sombraBaseSemMomentos = opcoes?.opcoesSombra?.desativarMomentos === true;
 	const luz = criarControladorLuzQuarto(
 		opcoes?.estadoLuz ?? criarEstadoLuzAprovado(),
 		opcoes?.opcoesSombra,
@@ -507,8 +509,11 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			ouvintePosSincronizacao?.(larguraAtual, alturaAtual, dprAtual);
 		},
 		aoMudarQualidade: (estadoQualidade) => {
-			if (destruida || !estadoQualidade.sombraLeve) return;
-			if (luz.aplicarOpcoesSombra({ tamanhoMapa: 2048, desativarMomentos: true })) {
+			if (destruida) return;
+			const alvo = estadoQualidade.sombraLeve
+				? { tamanhoMapa: 2048, desativarMomentos: true }
+				: { tamanhoMapa: sombraBaseTamanho, desativarMomentos: sombraBaseSemMomentos };
+			if (luz.aplicarOpcoesSombra(alvo)) {
 				sincronizarCena(ultimoEstado, tempoAtual);
 			}
 		},

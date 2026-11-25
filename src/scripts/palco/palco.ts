@@ -208,7 +208,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 				qualidade.registrarTrocaDpr();
 				cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
 			}
-			if (amostra.ativouSombraLeve) {
+			if (amostra.mudouSombra) {
 				cenaAtiva.aoMudarQualidade?.(obterQualidade());
 			}
 		}
@@ -235,6 +235,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 					qualidade.registrarTrocaDpr();
 					cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
 				}
+				cenaAtiva.aoMudarQualidade?.(obterQualidade());
 			}
 			executarQuadro(tempoMs, true);
 			descarregarCallbacksParado();
@@ -265,27 +266,39 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		}
 
 		if (ativo) {
+			const retomouJitter = timerAssentarParado !== null || quadroParadoPendente;
 			cancelarAssentarParado(true);
-			qualidade.definirMovimento(true, opcoes);
+			qualidade.definirMovimento(true, {
+				travarDegrau: opcoes?.travarDegrau,
+				manterSessao: retomouJitter,
+			});
 			const dprAlvo = resolverDpr(larguraAtual, alturaAtual);
-			if (Math.abs(dprAlvo - dprAtual) > 1e-4 && cenaAtiva && !pausado && !contextoPerdido) {
-				aplicarTamanhoRenderer(larguraAtual, alturaAtual, dprAlvo);
-				qualidade.registrarTrocaDpr();
-				cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
-				if (!opcoes?.semDesenhoInicial) {
+			const estadoQual = obterQualidade();
+			if (cenaAtiva && !pausado && !contextoPerdido) {
+				const mudouDpr = Math.abs(dprAlvo - dprAtual) > 1e-4;
+				if (mudouDpr) {
+					aplicarTamanhoRenderer(larguraAtual, alturaAtual, dprAlvo);
+					qualidade.registrarTrocaDpr();
+					cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
+				}
+				if (estadoQual.sombraLeve) {
+					cenaAtiva.aoMudarQualidade?.(estadoQual);
+				}
+				if ((mudouDpr || estadoQual.sombraLeve) && !opcoes?.semDesenhoInicial) {
 					executarQuadro(performance.now(), true);
 				}
 			}
 			return;
 		}
 
+		const estavaSombraLeve = obterQualidade().sombraLeve;
 		qualidade.definirMovimento(false);
 		if (opcoes?.aoAssentarParado) {
 			callbacksParado.push(opcoes.aoAssentarParado);
 		}
 		const dprCheio = resolverDpr(larguraAtual, alturaAtual);
 		if (
-			Math.abs(dprCheio - dprAtual) <= 1e-4 ||
+			(Math.abs(dprCheio - dprAtual) <= 1e-4 && !estavaSombraLeve) ||
 			!cenaAtiva ||
 			pausado ||
 			contextoPerdido ||
