@@ -1,74 +1,63 @@
-# A5 — Guia Low-Poly v1 (Rodada 4: Ajustes Finais e Conferência Visual Auto-Contida)
+# A5 — Guia Low-Poly v1 (Rodada 5: Acabamento Final)
 
-- **Branch:** `GUSTAVOHOOO/galeria-a5-guia` (a partir de `GUSTAVOHOOO/galeria-a4-juntas` @ `188bea5`)
+- **Branch:** `GUSTAVOHOOO/galeria-a5-guia` (a partir de `GUSTAVOHOOO/galeria-a4-juntas` @ `188bea5`; R4 @ `03ab346`)
 - **Críticas arquivadas:**
   - A4 R3 (8,8/10): [`docs/gauntlet/a4/juntas/rodada-3/critica.md`](../a4/juntas/rodada-3/critica.md)
   - A5 R1 (7,6/10): [`docs/gauntlet/a5/critica.md`](./critica.md)
   - A5 R2 (7,4/10): [`docs/gauntlet/a5/critica-r2.md`](./critica-r2.md)
   - A5 R3 (7,9/10): [`docs/gauntlet/a5/critica-r3.md`](./critica-r3.md)
+  - A5 R4 (8,0/10): [`docs/gauntlet/a5/critica-r4.md`](./critica-r4.md)
 - **Proposta do guia v1:** [`docs/guia-low-poly.md`](../../guia-low-poly.md) · **Limites:** [`tools/low-poly/limites.mjs`](../../../tools/low-poly/limites.mjs) · **Conferência visual:** [`tools/low-poly/conferencia.mjs`](../../../tools/low-poly/conferencia.mjs)
-- **Resumo para o dono (≤ 8 linhas):** [`docs/gauntlet/a5/resumo-dono.md`](./resumo-dono.md)
-- **Folhas da Rodada 4:** `C:/Users/Windows 11/Documents/WhiteRoom/ideias/a5-r4/`
-  - 9 peças lado a lado a 12° (cor + cinza): `folha-9-pecas-perto-12graus.png`
-  - 4 boas em 8 azimutes + close-ups: `boas-4-8azimutes.png`, `boa-01-perto-r4.png`, `boa-02-perto-r4.png`, `boa-02-cinza-r4.png`, `boa-03-perto-r4.png`, `boa-04-perto-r4.png`
-  - Folhas de conferência visual geradas pelo gate (2 peças): `conferencia-placa-mel/folha-conferencia.png` e `conferencia-caminhao/folha-conferencia.png`
-- **Status:** rodada 4 concluída — todos os 8 ajustes da crítica R3 implementados com teste primeiro e 1 commit por item. As 5 peças reais mantiveram hashes SHA-256 de geometria e materiais 100% idênticos e capturas com `0 px` de diferença (somente metadados `apoio`/`minYEsperadoFracaoH` no Passaporte e `familiasCor` nas 5 fichas, autorizados pelo coordenador).
+- **Resumo para o dono (8 linhas, sem jargão, sem "faltam"):** [`docs/gauntlet/a5/resumo-dono.md`](./resumo-dono.md)
+- **Folhas da Rodada 5:** `C:/Users/Windows 11/Documents/WhiteRoom/ideias/a5-r5/`
+  - 9 peças lado a lado a 12° (cor + argila cinza): `folha-9-pecas-12graus-r5.png`
+  - Encaixes ampliados de 8 lados (cor + cinza) das 4 boas: `encaixes-8lados-boa-01.png`, `encaixes-8lados-boa-02.png`, `encaixes-8lados-boa-03.png`, `encaixes-8lados-boa-04.png`
+  - Folhas de conferência visual das **5 peças reais**: `conferencia-real-arvore/`, `conferencia-real-colmeia/`, `conferencia-real-pedra/`, `conferencia-real-abrigo/`, `conferencia-real-passaporte/` (cada pasta com `folha-conferencia.png`, `vista-celular-390px.png`, `vista-vitrine-{cor,id}.png`, `conferencia-visual.md` e todas as vistas)
+- **Integridade das 5 peças reais:** 0 arquivos alterados em `src/`; hashes SHA-256 de geometria e materiais 100% idênticos; juntas 32/32 PASS na porta 4422; R6 mantido em `0,50% H` em todas as 5 famílias.
 
 ---
 
-## 1. Resumo das 8 entregas da Rodada 4
+## 1. Entregas da Rodada 5 (1 commit por item, teste primeiro)
 
-1. **4 peças boas refeitas de verdade e `_base.mjs` sem pinçamento:**
-   - `_base.mjs` agora lança erro se alguma dimensão for fina demais para manter face plana `≥ 0,50% H` sem pinçar o chanfro.
-   - **Placa "MEL" (`boa-02`):** letras `M`, `E`, `L` extrudadas em 3 polígonos únicos fechados (zero barras coplanares cruzadas, zero Z-fighting), embutidas `0,005% H` na tábua com relevo de `0,95% H` legível em argila cinza, postes encaixados `0,8% H` dentro das sapatas de pedra sem estrangulamento.
-   - **Cerca (`boa-03`):** travessas encaixadas entre mourões com folga de `2,2% H` no mourão central (zero interpenetração) e 2 escoras ancoradas em sapatas chanfradas assentadas em `y = 0`.
-   - **Silo (`boa-04`):** fresta `#141518` embutida dentro de moldura real de bica (verga, ombreiras e peitoril) sem bloco saltado para fora, telhado cônico com beiral saliente e chanfro `0,58% H`, e casa de descarga alinhada à face plana `+X` do decágono.
-   - **Caminhão (`boa-01`):** cabine com recesso real de para-brisa e janelas laterais emolduradas por colunas A e parede traseira, grade frontal, estribos, eixos/calotas, guardas e faróis chanfrados sem pinçar (`minInset = 0,540% H`).
-2. **Piso R6 restaurado para `0,50% H` em todas as 5 famílias** (`0,50% H` 2D / `0,28% H` `sqrtA3` / `0,10% H` `larg3D`), idêntico ao v0 — zero afrouxamento por família; apenas a exceção estreita do elemento nomeado `malhaTipografica` (`placa`: `0,12% / 0,06% H` = `0,37 / 0,19 px` no celular; `objeto-simbolo`: `0,08% / 0,036% H` = `0,25 / 0,11 px` no celular).
-3. **Trava `apoio-chao` (`minY` entre `-0,50%` e `+0,50% H`):** flutuante restrito a `objeto-simbolo` com `minYEsperadoFracaoH` conferido em `±1,00% H` (Passaporte `-17,00% H`); qualquer outra família declarando flutuante reprova; `erro-06` (`+9% H`) reprova.
-4. **Trava `familias-cor` (`ficha.familiasCor`):** dominante por área deve coincidir com `familiasCor[0]`, família não declarada `≤ 2%` da área, família declarada não usada (`< 0,1%`) reprova; `erro-01b` (colmeia em água) reprova; pergunta entra na conferência visual (#5).
-5. **Tipo `textil` (`60–400` tris) com régua de dobra esculpida:** exige `≥ 24` facetas, `≥ 50%` arestas em dobras `15–65°`, `≤ 25%` quinas rígidas `70–115°`, mediana `20–55°`, razão `≥ 2,5×` e `≤ 10%` em `3–12°`. Saco de grãos solto (sem estrado) passa; caixa lisa e pilha de caixas declaradas `textil` reprovam.
-6. **Gerador automático de conferência visual (`tools/low-poly/conferencia.mjs`):** `gate.mjs --saida <pasta>` gera sozinho numa pasta só as 12 silhuetas + `vista-frente-{cor,cinza}.png` + `vista-tres-quartos-{cor,cinza}.png` + `vista-8-azimutes-cinza.png` + `vista-celular-390px.png` (sem pós, 1×) + `vista-vitrine-{cor,id}.png` + `vista-quarto-vs-aproximacao.png` + linha do chão `y = 0` + `folha-conferencia.png` (com as **10 perguntas numeradas auto-contidas** embaixo) + `conferencia-visual.md`.
-7. **Paridade guia × código linha a linha e por família (`guia-paridade.test.mjs`):** parseia as tabelas das seções 2 e 3 por número de regra e por família, cobrindo 100% de `LIMITES` (inclusive `larg3D` tipográfico, `variacaoFaceDelta*`, `lodObrigatoriaAcimaDe`, `dobraTextil`, `apoioChao` e `frestaTiposPermitidos` sem `cerca`), provada por **6 mutações** dos dois lados.
-8. **`resumo-dono.md` reescrito em 8 linhas sem jargão**, fiel ao estado final da rodada 4.
-
----
-
-## 2. Conjunto congelado (9 BOAS + 15 RUINS honestas + 3 revisões históricas)
-
-### 2.1 Peças BOAS (9/9 PASS no piso R6 `0,50% H`)
-
-| Peça | Origem | Família / Tipo | Tris (LOD) | Calls | `minY` (% H) | R6 `2D / sqrtA3 / larg3D` (% H) | Chanfro (`quinas / área`) | Resultado |
-|---|---|---|---:|---:|---:|---|---|---|
-| **Ipê-amarelo** (`arvore.ts`) | Real TraceFarm | `organico` / `arvore` | `340` | `1` | `0,00%` | `1,063 / 0,936 / 0,470` | n/a | **PASS** |
-| **Colmeia** (`colmeia.ts`) | Real TraceFarm | `estrutura` / `colmeia` | `256` | `1` | `0,00%` | `0,504 / 0,301 / 0,220` | `19,1% / 67,5%` | **PASS** |
-| **Pedra R5** (`pedra.ts`) | Real TraceFarm | `organico` / `pedra-g` | `34` | `1` | `-0,30%` | `1,514 / 0,961 / 0,534` | n/a | **PASS** |
-| **Casa do Mel** (`abrigo.ts`) | Real TraceFarm | `estrutura` / `construcao-pequena` | `392` | `2` | `0,00%` | `0,605 / 0,570 / 0,160` | `29,0% / 71,8%` | **PASS** |
-| **Passaporte** (`passaporte.ts`) | Real TraceFarm | `objeto-simbolo` / `objeto-simbolo` | `5.260` (`1.192`) | `3` | `-17,00%` *(decl.)* | corpo `0,856 / 0,438 / 0,160`; texto `0,100 / 0,0452` | `35,9% / 63,1%` | **PASS** |
-| **Caminhão simples** (`boa-01`) | Fase 4 R4 | `maquina-veiculo` / `veiculo` | `1.164` | `2` | `0,00%` | `0,506 / 0,503 / 0,661` | `79,2% / 100,0%` | **PASS** |
-| **Placa "MEL"** (`boa-02`) | Fase 4 R4 | `placa` / `placa` | `372` | `2` | `0,00%` | corpo `0,533 / 0,521 / 0,686`; relevo `0,95% H` | `58,9% / 100,0%` | **PASS** |
-| **Cerca de madeira** (`boa-03`) | Fase 4 R4 | `estrutura` / `cerca` | `484` | `1` | `0,00%` | `0,507 / 0,521 / 0,686` | `54,5% / 100,0%` | **PASS** |
-| **Silo rural** (`boa-04`) | Fase 4 R4 | `estrutura` / `silo` | `764` | `1` | `0,00%` | `0,517 / 0,484 / 0,637` | `71,6% / 100,0%` | **PASS** |
-
-### 2.2 Peças RUINS (15/15 erros honestos FAIL + 3/3 revisões históricas FAIL + controles)
-
-- Todos os 13 casos ruins da R3 (`ruim-01a`..`ruim-09`) + **`erro-06-base-flutuando`** (`apoio-chao`) + **`erro-01b-cor-familia-trocada`** (`familias-cor`) = **15/15 FAIL**.
-- Controles extras R4: caixa lisa declarada `textil` (`chanfro-fabricado` FAIL), pilha de caixas declarada `textil` (`chanfro-fabricado` FAIL), flutuante fora de `objeto-simbolo` (`apoio-chao` FAIL), família declarada vazia / não declarada > 2% (`familias-cor` FAIL), detalhe `0,42% H` em veículo (`silhueta-e-detalhe` FAIL).
-- Revisões históricas **`5351062`**, **`f5d1e51`** e **`d2accf6`**: **7/7 FAIL** pelas mesmas regras.
+1. **Amostras sem interpenetração e com chanfro seletivo (`60–75%` da área, sem ar de plástico):**
+   - Novos helpers de papel dobrado em [`tools/low-poly/test/conjunto-congelado/_base.mjs`](../../../tools/low-poly/test/conjunto-congelado/_base.mjs): `criarCaixaSeca`, `criarPrismaChanfroTopo`, `criarPrismaChanfroFrente`, `criarTamborSeco`, `criarTamborChanfroTopo` e `criarEscoraCortada` (mesma linguagem construtiva de `abrigo.ts` e `colmeia.ts`).
+   - **Caminhão (`boa-01`):** `560` tris, `69,4%` área chanfrada (`30,2%` quinas, `36` faixas), penetração máxima `0,10% H`; estribos laterais entre-eixos (`x = 0,024..0,102`) com folga limpa de `1,3% H` frente às rodas dianteiras (`x >= 0,115`), chassi estreito entre rodas, eixos internos e calotas externas sem atravessar os pneus.
+   - **Placa "MEL" (`boa-02`):** `204` tris, `71,2%` área chanfrada (`15,8%` quinas, `12` faixas), penetração máxima `0,10% H`; chanfro seletivo só no contorno frontal da tábua e topos dos postes; sapatas e travessa traseira secas assentadas rente (`0,10% H`).
+   - **Cerca (`boa-03`):** `172` tris, `68,4%` área chanfrada (`15,4%` quinas, `20` faixas), penetração máxima `0,10% H`; escoras cortadas em meia-esquadria apoiadas planas nos calços e encostadas na face vertical dos mourões abaixo da travessa inferior.
+   - **Silo (`boa-04`):** `492` tris, `62,7%` área chanfrada (`23,7%` quinas, `44` faixas), penetração máxima `0,24% H`; corpo decagonal em 3 anéis empilhados alternados por 2 cintas secas, casinha sobre plinto em `y = 0` encostada na face plana `+X` (`lz = 0,060 < 0,0643`) sem invadir cilindro nem base, e moldura fina seca (zero tijolinhos estufados) emoldurando a fresta recuada.
+   - **Teste de interpenetração e conectividade ([`quatro-boas-r5.test.mjs`](../../../tools/low-poly/test/quatro-boas-r5.test.mjs)):** prova SAT exata (`<= 0,30% H`) + conectividade ao chão (`<= 0,30% H`) + chanfro seletivo `60–75%`, com controle negativo reproduzindo a roda no estribo (`2,6% H`) e casinha no silo (`2,0% H`) da R4 reprovando.
+2. **Folha de conferência corrigida ([`conferencia.mjs`](../../../tools/low-poly/conferencia.mjs) + [`conferencia-r5.test.mjs`](../../../tools/low-poly/test/conferencia-r5.test.mjs)):**
+   - **Pedestal flutuante (Painel 5):** para peças com `apoio: 'flutuante'`, o pedestal fica em `min(0, minY - 8% H)` com sombra projetada no tampo; `0` pixels do Passaporte são ocluídos pelo pedestal.
+   - **Modo ID (`CORES_ID_VITRINE`):** usa as cores oficiais da Vitrine (`#204080` miniMundo, `#00AA66` objeto-símbolo, `#404040` base, `#000000` fundo), com desvio automático para `#FF00FF` quando alguma cor dominante (`>= 5%` área) fica a `ΔE < 0,18` (como no Ipê). Nunca usa o amarelo `[230, 184, 0]`.
+   - **Vista `390 px` real 1:1:** `vista-celular-390px.png` (`390×310 px`, `H ≈ 310 px`, sem pós) é embutida **1:1 byte a byte** no Painel 4 da `folha-conferencia.png` (zero `.resize()`, zero `nearest`); Painel 5 ID renderizado nativamente em `292×260`.
+   - Folhas completas geradas, abertas e conferidas para todas as **5 peças reais** em `C:/Users/Windows 11/Documents/WhiteRoom/ideias/a5-r5/`.
+3. **Guia atualizado e paridade estendida ([`docs/guia-low-poly.md`](../../guia-low-poly.md) + [`guia-paridade.test.mjs`](../../../tools/low-poly/test/guia-paridade.test.mjs) + [`guia-exemplos-r5.test.mjs`](../../../tools/low-poly/test/guia-exemplos-r5.test.mjs)):**
+   - `"9 perguntas"` corrigido para `10 perguntas` em todo o guia (0 ocorrências remanescentes).
+   - Seção prática explicando **peça fina sem chanfro** (aletas/grades `< 1,6% H` em caixas secas dentro de R6) e **objeto misto rígido + lona** (escolha de `tipo` conforme superfície dominante), acompanhada de 2 exemplos executáveis que passam no gate (`exemplo-grade-fina-sem-chanfro` e `exemplo-poste-com-lona`).
+   - Paridade estendida para `tamanhos.alvoPorcentagem`, `percentilReferencia`, `limiarGFracaoRef`, `limiarMFracaoRef`, `chanfro.anguloMinGraus/MaxGraus`, `acentoMaxFracaoArea` e `paredeCaiadaMaxFracaoArea`, com 8 mutações provando reprovação.
+4. **Brechas honestas do gate fechadas + sabotagens nomeadas ([`gate.mjs`](../../../tools/low-poly/gate.mjs), [`geometria.mjs`](../../../tools/low-poly/geometria.mjs), [`paleta.mjs`](../../../tools/low-poly/paleta.mjs), [`limites.mjs`](../../../tools/low-poly/limites.mjs), [`brechas-r5.test.mjs`](../../../tools/low-poly/test/brechas-r5.test.mjs)):**
+   - **Têxtil:** exige malha fechada (`fechada: true` e `0` bordas abertas) e exclui arestas incidentes a faixas retangulares de chanfro rígido (`facetasChanfroCandidatas` com `>= 4` vértices), barrando caixas chanfradas (`0,60% H` e `1,40% H`) e folhas abertas.
+   - **Apoio no chão (`apoio-chao`):** além do `minY` global, verifica desconexão sem suporte em XZ e partes de apoio pendentes (mínimo local estrito em Y acima de `+0,50% H` sem suporte embaixo), barrando `erro-n-06` (cerca com 1 mourão em `y = 0` e 2 mourões + sapata a `+5% H`).
+   - **Paleta:** trava `acento ≤ 25%` da peça (e nunca acima da família dominante; Ipê `3,6%`, Passaporte `17,8%`), trava `parede-caiada ≤ 60%` (Casa do Mel `19,1%`), e impede paleta local parcial (`escopo: 'peca'` com `< 5` famílias) de burlar `paleta-contagem`.
+   - **Sabotagens nomeadas na Lista (Seção 6 + `PERGUNTAS_CONFERENCIA`):** paleta local forjada de 5 famílias renomeando cor errada para `"mel-madeira"` e cor intrusa `≤ 2%` nomeadas em **Q5**; auto-declaração abusiva de `apoio: 'flutuante'` sem justificativa (`+35% H`) nomeada em **Q2**.
+5. **Resumo para o dono ([`resumo-dono.md`](./resumo-dono.md)):** 8 linhas exatas, zero jargão, sem `"faltam"`, descrevendo o que está pronto no fim da R5.
 
 ---
 
-## 3. Limites que mudaram em relação ao v0 (`188bea5`)
+## 2. Conjunto congelado na Rodada 5 (9 BOAS + 15 RUINS + 7 históricas)
 
-| Limite | v0 (`188bea5`) | v1 final (R4) | Por quê |
-|---|---|---|---|
-| **R6 2D corpo (todas as 5 famílias)** | `0,50% H` | **`0,50% H`** *(restaurado)* | Consertadas as 4 boas e eliminado o pinçamento em `_base.mjs`, 9/9 boas passam em `0,50% H` (`1,55 px` celular). |
-| **R6 3D corpo + grupo tipográfico nomeado** | só 2D `0,50% H` | corpo `sqrtA3 ≥ 0,28% H`, `larg3D ≥ 0,10% H`; `malhaTipografica` `placa` (`0,12% / 0,06% H` = `0,37 / 0,19 px` cel.) e `objeto-simbolo` (`0,08% / 0,036% H` = `0,25 / 0,11 px` cel.) | Fecha agulhas 3D e viabiliza texto vetorial legível na placa e no Passaporte sem baixar a família. |
-| **Base no chão (`apoio-chao`)** | não existia | `-0,50% H ≤ minY ≤ +0,50% H`; flutuante só `objeto-simbolo` em `minYEsperadoFracaoH ± 1,00% H` | Barra peça flutuando (`erro-06`) e impede flutuante como passe livre em estruturas/veículos. |
-| **Famílias de cor (`familias-cor`)** | não existia | `ficha.familiasCor` obrigatória (dominante primeiro, não declarada `≤ 2%`, declarada usada `≥ 0,1%`) | Barra cor de família trocada (`erro-01b`) e impede declarar "todas" as famílias. |
-| **Material (`material-e-codigo`)** | sem piso/teto PBR | proíbe `MeshBasicMaterial`, `roughness ≥ 0,45`, `metalness ≤ 0,20`, `emissive ≤ 0,35` (só `nucleo-luz`/`tela`) | Barra material sem luz, plástico espelhado e emissive estourado. |
-| **Chanfro fabricado + `textil`** | não checado por geometria | rígido: `0,50–0,80% H`, `≥ 4` faixas, `≥ 15%` quinas `70–115°`, `≥ 50%` área; `textil` (`60–400` tris): `≥ 24` facetas, `≥ 50%` dobras `15–65°`, `≤ 25%` quinas `70–115°`, med `20–55°`, razão `≥ 2,5×`, `≤ 10%` em `3–12°` | Barra caixa sem chanfro ou chanfro num canto só e permite saco/lona esculpidos sem abrir porta para caixa lisa. |
-| **R4 ângulos orgânicos e texto** | `≤ 5%` geral | `organico-esculpido` (`arvore`/`tronco`/`copa-*`) `≤ 20%`, med `25–45°`, checagem por casca `≥ 24` facetas e `< 24 ≤ 10%` área em toda natureza; `objeto-simbolo + texto ≤ 6%`; `placa + texto ≤ 8%` | Calibrado no Ipê (`17,69%`), Passaporte (`5,01%`) e bloqueia tronco cilíndrico liso com ou sem ficha. |
-| **R9 / R11 exceções de luminosidade e fenda** | `tela`/`fresta`/`nucleo-luz` sem teto de área | `nucleo-luz ≤ 5%`; `tela` (`maquina`/`veiculo`/`objeto-simbolo`) `L 0,08–0,92`, `≤ 20%`; `fresta` (8 tipos explícitos, exclui `cerca`) `L < 0,28`, `≤ 3%`; `parede-caiada` (`construcao-pequena`/`galpao`) `L 0,92–0,955`, `C 0,005–0,025`; `fenda-escura` `≤ 2%`, `ΔH ≤ 6°`, contorno `≥ 35%`, distMax `≤ 1,50% H` | Endurece exceções que eram ilimitadas no v0 e resolve conflito R9×R11. |
-| **Orçamentos por tipo (`triangulosPorTipo`)** | tipos básicos | acrescenta `arvore` (`180–420`), `cerca` (`60–600`), `textil` (`60–400`), `silo`/`galpao`/`estrutura` (`200–1.000`), `veiculo` (`200–1.200`), `colmeia` (`60–280`), `maquina` (`80–600`), `placa + texto` (`80–2.500`, LOD `≤ 800` se `> 1.200`), `objeto-simbolo + texto` (`150–6.000`, LOD `≤ 1.200`) | Cobre peças reais aprovadas e repertório da Fase 4 com folga positiva. |
-| **LOD simplificada (`lod-simplificada`)** | não validada | passa pelo mesmo gate da completa + redução real de tris + caixa `≤ 3%` por eixo + cores dominantes `±15 pp` / nova cor `≤ 10%` | Impede LOD placeholder ou trocada. |
+| Peça | Origem | Família / Tipo | Tris (LOD) | `minY` (% H) | Chanfro (`quinas / área`) | Max penetração | Resultado |
+|---|---|---|---:|---:|---|---:|---|
+| **Ipê-amarelo** (`arvore.ts`) | Real TraceFarm | `organico` / `arvore` | `340` | `0,00%` | n/a | n/a | **PASS** |
+| **Colmeia** (`colmeia.ts`) | Real TraceFarm | `estrutura` / `colmeia` | `256` | `0,00%` | `19,1% / 67,5%` | n/a | **PASS** |
+| **Pedra R5** (`pedra.ts`) | Real TraceFarm | `organico` / `pedra-g` | `34` | `-0,30%` | n/a | n/a | **PASS** |
+| **Casa do Mel** (`abrigo.ts`) | Real TraceFarm | `estrutura` / `construcao-pequena` | `392` | `0,00%` | `29,0% / 71,8%` | n/a | **PASS** |
+| **Passaporte** (`passaporte.ts`) | Real TraceFarm | `objeto-simbolo` | `5.260` (`1.192`) | `-17,00%` *(decl.)* | `35,9% / 63,1%` | n/a | **PASS** |
+| **Caminhão simples** (`boa-01`) | Fase 4 R5 | `maquina-veiculo` / `veiculo` | `560` | `0,00%` | `30,2% / 69,4%` | `0,10% H` | **PASS** |
+| **Placa "MEL"** (`boa-02`) | Fase 4 R5 | `placa` / `placa` | `204` | `0,00%` | `15,8% / 71,2%` | `0,10% H` | **PASS** |
+| **Cerca de madeira** (`boa-03`) | Fase 4 R5 | `estrutura` / `cerca` | `172` | `0,00%` | `15,4% / 68,4%` | `0,10% H` | **PASS** |
+| **Silo rural** (`boa-04`) | Fase 4 R5 | `estrutura` / `silo` | `492` | `0,00%` | `23,7% / 62,7%` | `0,24% H` | **PASS** |
+
+- **15/15 `RUINS_HONESTOS`:** FAIL nas regras esperadas.
+- **7/7 revisões históricas (`5351062`, `f5d1e51`, `d2accf6`):** FAIL pelas mesmas regras.
+- **R6:** `0,50% H` em todas as 5 famílias sem afrouxamento.
