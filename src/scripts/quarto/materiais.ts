@@ -185,17 +185,20 @@ bool wrEstaADireitaDoR(vec3 localPos, float razaoProjYX) {
 // de fato se projeta fora à direita do R na tela, revelando a parede interna atrás do R
 // de forma 100% contínua (zero buraco no quarto e zero estouro em t = 0,84 s).
 bool wrEstaADireitaDoRNaTela(vec3 worldPos, vec3 camPos, float escalaR, float razaoProjYX) {
+	bool resultado = false;
 	if ( isOrthographic ) {
-		return wrEstaADireitaDoR( worldPos, razaoProjYX );
+		resultado = wrEstaADireitaDoR( worldPos, razaoProjYX );
+	} else if ( camPos.x > 0.501 ) {
+		vec3 ray = camPos - worldPos;
+		if ( ray.x > 1.0e-5 ) {
+			float frac = ( 0.5 - worldPos.x ) / ray.x;
+			vec3 pR = worldPos + ray * frac;
+			float xR = ( ( 0.5 - pR.z ) / max( escalaR, 1.0 ) ) * 1000.0;
+			float yR = ( 0.5 - pR.y ) * 1000.0;
+			resultado = wrTestarSilhuetaR( xR, yR );
+		}
 	}
-	if ( camPos.x <= 0.501 ) return false;
-	vec3 ray = camPos - worldPos;
-	if ( ray.x <= 1.0e-5 ) return false;
-	float frac = ( 0.5 - worldPos.x ) / ray.x;
-	vec3 pR = worldPos + ray * frac;
-	float xR = ( ( 0.5 - pR.z ) / max( escalaR, 1.0 ) ) * 1000.0;
-	float yR = ( 0.5 - pR.y ) * 1000.0;
-	return wrTestarSilhuetaR( xR, yR );
+	return resultado;
 }
 `;
 
