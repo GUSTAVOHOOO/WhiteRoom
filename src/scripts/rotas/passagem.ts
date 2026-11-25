@@ -1,7 +1,7 @@
 import { ehRotaQuarto, limparOpacidade, obterMain } from './caminho';
 import type { ContextoPassagem, ControlePassagem, ProvedorPassagem } from './tipos';
 
-const SEL_CONTROLES = '[data-nav-voltar][data-visivel="1"],[data-nav-barra-movel]:not([hidden]),[data-nav-etiqueta]:not([hidden])';
+const SEL_CONTROLES = '[data-nav-etiqueta]:not([hidden])';
 
 const obterControlesNavVisiveis = (): HTMLElement[] => {
 	const raiz = document.querySelector<HTMLElement>('[data-quarto-nav]');
@@ -9,7 +9,7 @@ const obterControlesNavVisiveis = (): HTMLElement[] => {
 };
 
 const limparOpacidadeControlesNav = (): void => {
-	for (const el of document.querySelectorAll<HTMLElement>('[data-nav-voltar],[data-nav-barra-movel],[data-nav-etiqueta]')) {
+	for (const el of document.querySelectorAll<HTMLElement>('[data-nav-etiqueta]')) {
 		limparOpacidade(el);
 	}
 };

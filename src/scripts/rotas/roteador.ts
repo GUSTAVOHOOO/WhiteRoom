@@ -809,6 +809,8 @@ export function criarRoteador(): Roteador {
 			evento.preventDefault();
 			evento.stopImmediatePropagation();
 			menu.open = false;
+			const navWr = document.querySelector<HTMLElement>('[data-wr-nav]');
+			if (navWr) navWr.dataset.aberto = '0';
 			menu.querySelector<HTMLElement>('[data-menu-obras-gatilho]')?.focus({ preventScroll: true });
 			return;
 		}
