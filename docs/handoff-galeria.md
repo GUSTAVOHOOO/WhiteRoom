@@ -28,7 +28,7 @@ Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id ru
 |---|---|
 | A1, A2, **Q1** | Mergeadas (Q1 em `546cce6`) |
 | P1, P2, A3 | Aprovadas, não mergear. A3 rodada 3b em `972fc67`, revisada por mim; o dono aprovou a composição antes dela |
-| **Q3, Vitrines no Quarto** | Rodada 2 (`551cbad`) **revisada pelo quinto orquestrador**; o dono está vendo as duas entradas em `127.0.0.1:4414/comparar/` |
+| **Q3, Vitrines no Quarto** | Rodada 2 (`551cbad`) **revisada pelo quinto orquestrador**; o dono escolheu **A, sobem** e apontou erros na passagem da splash para a sala. Analista Hydrogen rodando (`ctx_71505110f4d5`, só laudo, em `docs/gauntlet/q3/analise-quadros/`); o servidor 4414 é meu e fica no ar |
 | **Q2, a chegada** | Rodando (`ctx_8c4168cb74d3`, porta 4413), nos gates finais às 22:36 |
 | **A4 pedra**, rodada 2 | Rodando (`ctx_63f637f00131`, 4416) |
 | **A4 ipê**, rodada 2 | Rodando (`ctx_72dc15d55dd5`, 4411) |

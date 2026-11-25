@@ -132,3 +132,6 @@ O dono viu a rodada 2 e aprovou ("de resto tá perfeito, perfeito mesmo, eu apro
 - Demais peças, escolha do dono ("a casa é a única que é A, o resto é B, as duas pedras ficaram boas"): **Casa do Mel A**; **colmeia B**, **Passaporte B** e **pedra B**. O estudo A da pedra também vale, como segunda variação da mesma família. O Passaporte B tem o canto de cima cortado, que a capa real não tem: entra porque o dono escolheu; logo, título e selo seguem a capa real.
 - Processo: um agente por peça, em paralelo. Workers Neon passam de `xhigh` para **`gemini-4-neon-high`** por ordem do dono.
 - Os estudos ficam em `ideias/estudos/tracefarm/`, fora do git, e nunca vão para o site.
+
+## Entrada das Vitrines (2026-11-24)
+O dono comparou as duas formas e escolheu a **A, sobem do piso** ("o modelo A é melhor, porém tem alguns erros"). A `esmaecem` sai do código na rodada 3 da Q3. Ele apontou riscos nas emendas do topo do cubo e o contorno roído (t = 0,12 s), sombras erradas e um pequeno glitch na passagem da splash para a sala, e pediu um agente só para analisar quadro a quadro. A Q3 só entra na `main` com esses erros corrigidos e vistos por ele.
