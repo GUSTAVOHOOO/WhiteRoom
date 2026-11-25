@@ -561,7 +561,11 @@ async function avaliarProdutoCelularEDesktop(browser, urlBase, opcoes = {}) {
 		);
 		if (temLinkTracefarm) {
 			await page.evaluate(() => {
-				document.querySelector('a[href*="/obras/tracefarm"]')?.click();
+				if (typeof window.__wrRotas?.entrarNaObra === 'function') {
+					window.__wrRotas.entrarNaObra('tracefarm');
+				} else {
+					document.querySelector('a[href*="/obras/tracefarm"]')?.click();
+				}
 			});
 			await page.waitForFunction(
 				() =>
