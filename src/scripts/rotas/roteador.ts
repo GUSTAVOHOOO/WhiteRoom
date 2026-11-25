@@ -179,6 +179,7 @@ export function criarRoteador(): Roteador {
 			if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
 			if (
 				document.documentElement.dataset.quartoPronto !== '1' ||
+				document.documentElement.dataset.headerLogoPronta !== '1' ||
 				document.querySelector('[data-splash-overlay]')
 			) {
 				window.setTimeout(tentar, 400);
@@ -216,7 +217,7 @@ export function criarRoteador(): Roteador {
 				if (pre) void pre.then((pag) => aquecer(pag?.main ?? null));
 				else aquecer(null);
 			};
-			window.setTimeout(executar, 100);
+			window.setTimeout(executar, 250);
 		};
 		window.setTimeout(tentar, 400);
 	};
