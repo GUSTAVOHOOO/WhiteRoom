@@ -8,6 +8,7 @@ import { analisarPaletaECores } from './paleta.mjs';
 import { analisarSilhueta } from './silhueta.mjs';
 import { verificarMaterialECodigo } from './regras-codigo.mjs';
 import { verificarDeterminismo } from './determinismo.mjs';
+import { gerarPacoteConferencia } from './conferencia.mjs';
 
 function formatarNum(n, casas = 2) {
   return Number.isFinite(n) ? Number(n).toFixed(casas) : String(n);
@@ -867,7 +868,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
   const totalHumano = regras.filter((r) => r.status === 'HUMANO').length;
   const totalPass = regras.filter((r) => r.status === 'PASS').length;
 
-  return {
+  const resultado = {
     versaoLimites: limites.versao,
     modulo: path.relative(process.cwd(), caminhoAbs).replace(/\\/g, '/'),
     ficha,
@@ -884,6 +885,14 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
       .filter((v) => v.pngBuffer)
       .map((v) => ({ arquivo: v.arquivo, buffer: v.pngBuffer })),
   };
+
+  if (opcoes.pastaConferencia) {
+    resultado.conferenciaVisual = await gerarPacoteConferencia(geom, resultado, opcoes.pastaConferencia, {
+      geomSimp: geomSimpRef,
+    });
+  }
+
+  return resultado;
 }
 
 export function formatarRelatorioMarkdown(rel) {
@@ -959,7 +968,10 @@ async function executarCli() {
     process.exit(1);
   }
 
-  const rel = await avaliarModuloPeca(moduloArg, { gerarPngs: Boolean(pastaSaida) });
+  const rel = await avaliarModuloPeca(moduloArg, {
+    gerarPngs: Boolean(pastaSaida),
+    pastaConferencia: pastaSaida ? path.resolve(pastaSaida) : null,
+  });
   const md = formatarRelatorioMarkdown(rel);
 
   if (pastaSaida) {

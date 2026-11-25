@@ -68,3 +68,40 @@ export function codificarPngGrayscale(largura, altura, pixels) {
     criarChunk('IEND', Buffer.alloc(0)),
   ]);
 }
+
+/**
+ * Codifica um buffer RGB 8-bit (largura * altura * 3 bytes) em PNG válido,
+ * usando apenas node:zlib (sem dependências externas).
+ */
+export function codificarPngRgb(largura, altura, rgb) {
+  if (rgb.length !== largura * altura * 3) {
+    throw new Error(`Tamanho inválido de pixels RGB: ${rgb.length} !== ${largura * altura * 3}`);
+  }
+  const assinatura = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(largura, 0);
+  ihdr.writeUInt32BE(altura, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // color type: truecolor RGB
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const stride = largura * 3;
+  const bruto = Buffer.alloc((stride + 1) * altura);
+  for (let y = 0; y < altura; y++) {
+    const dest = y * (stride + 1);
+    bruto[dest] = 0;
+    const src = y * stride;
+    bruto.set(rgb.subarray(src, src + stride), dest + 1);
+  }
+  const comprimido = deflateSync(bruto, { level: 6 });
+
+  return Buffer.concat([
+    assinatura,
+    criarChunk('IHDR', ihdr),
+    criarChunk('IDAT', comprimido),
+    criarChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
