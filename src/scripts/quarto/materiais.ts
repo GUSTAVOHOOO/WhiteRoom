@@ -204,7 +204,7 @@ float wrAmostrarSombraSplash8x() {
 }
 `;
 
-const GLSL_UNIFORMES_LUZ = /* glsl */ `
+export const GLSL_UNIFORMES_LUZ = /* glsl */ `
 uniform vec3 uDirLuz;
 uniform vec3 uCorSol;
 uniform float uIntensidadeSol;
@@ -221,7 +221,7 @@ uniform sampler2D uMapaMomentos;
 uniform float uUsarMomentos;
 `;
 
-const GLSL_LUZ_E_PCSS_QUARTO = /* glsl */ `
+export const GLSL_LUZ_E_PCSS_QUARTO = /* glsl */ `
 float wrLerProfundidadeSombra(sampler2D smap, vec2 uv) {
 	#if __VERSION__ >= 300
 		return textureLod( smap, uv, 0.0 ).r;

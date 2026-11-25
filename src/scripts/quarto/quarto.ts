@@ -27,6 +27,11 @@ import {
 	type UniformesMaterialPisoQuarto,
 } from './materiais';
 import { JANELA_LARGURA, PARAMETROS_QUARTO, PORTA_LARGURA } from './parametros';
+import {
+	criarConjuntoVitrinesQuarto,
+	type ConjuntoVitrinesQuarto,
+	type EstadoLuzVitrines,
+} from './vitrines';
 
 export interface PecasReaproveitadas {
 	pecas: PecasCubo;
@@ -39,7 +44,10 @@ export interface OpcoesCriarQuarto {
 	pecasReaproveitadas?: PecasReaproveitadas;
 	svgLinhasHlr?: SVGSVGElement | null;
 	estadoLuz?: EstadoLuz;
+	estadoLuzVitrines?: EstadoLuzVitrines;
 	iniciarNaPoseFinal?: boolean;
+	vitrines?: boolean;
+	futuras?: boolean;
 }
 
 export interface InstanciaQuarto {
@@ -49,6 +57,7 @@ export interface InstanciaQuarto {
 	readonly luz: ControladorLuzQuarto;
 	readonly pecas: PecasCubo;
 	readonly meshPiso: THREE.Mesh;
+	readonly vitrines: ConjuntoVitrinesQuarto | null;
 	readonly reutilizouPecas: boolean;
 	aplicarEntrada: (tSeg: number, renderizar?: boolean) => EstadoCameraQuarto;
 	aplicarPoseFinal: (renderizar?: boolean) => EstadoCameraQuarto;
@@ -163,6 +172,22 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	const linhas3d: Linhas3DQuarto = criarLinhas3DQuarto(pecas);
 	scene.add(linhas3d.grupo);
 
+	const paramsUrl =
+		typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+	const incluirVitrines = opcoes?.vitrines ?? !(paramsUrl?.has('vazio') ?? false);
+	const incluirFuturas = opcoes?.futuras ?? (paramsUrl?.has('futuras') ?? false);
+	const vitrines: ConjuntoVitrinesQuarto | null = incluirVitrines
+		? criarConjuntoVitrinesQuarto({
+				estadoLuz: luz.estado,
+				futuras: incluirFuturas,
+				luzVitrines: opcoes?.estadoLuzVitrines,
+			})
+		: null;
+	if (vitrines) {
+		scene.add(vitrines.grupo);
+		todosUniformesLuz.push(...vitrines.uniformesLuz);
+	}
+
 	// HLR SVG opcional (criado sob demanda somente se houver svg e t < hlrFimS)
 	const svgLinhasHlr = opcoes?.svgLinhasHlr ?? null;
 	let cameraOrthoHlr: THREE.OrthographicCamera | null = null;
@@ -205,6 +230,21 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		});
 
 		const dirSolAtiva = luzExternaSobrescrita ? undefined : estado.direcaoSol;
+		if (vitrines) {
+			const mudouSombraVitrines = vitrines.atualizarEntrada({
+				t: estado.t,
+				expansaoQuarto: estado.expansaoQuarto,
+				bordaMinInterna: estado.bordaMinInterna,
+				bordaMaxInterna: estado.bordaMaxInterna,
+				largura: larguraAtual,
+				altura: alturaAtual,
+				direcaoSol: dirSolAtiva ?? luz.estado.direcaoSol,
+			});
+			if (mudouSombraVitrines) {
+				luz.marcarSombraSuja();
+			}
+		}
+
 		const sombra = luz.atualizar({
 			renderer,
 			expansaoQuarto: estado.expansaoQuarto,
@@ -394,6 +434,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		linhasHlr?.destruir();
 		linhasHlr = null;
 		linhas3d.destruir();
+		vitrines?.destruir();
 		geomQuarto.destruir();
 		luz.destruir();
 
@@ -401,6 +442,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		scene.remove(pecas.w);
 		scene.remove(pecas.r);
 		scene.remove(linhas3d.grupo);
+		if (vitrines) scene.remove(vitrines.grupo);
 		scene.remove(luz.direcional);
 		scene.remove(luz.direcional.target);
 
@@ -420,6 +462,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		luz,
 		pecas,
 		meshPiso: geomQuarto.meshPiso,
+		vitrines,
 		reutilizouPecas,
 		aplicarEntrada,
 		aplicarPoseFinal,
