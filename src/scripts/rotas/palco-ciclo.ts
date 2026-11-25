@@ -216,7 +216,10 @@ export function restaurarVisualQuartoAposCancelamento(noQuarto: boolean): void {
 			if (palco.estaPausado()) palco.retomar();
 			else palco.desenharAgora();
 		}
-	} else if (palco && !palco.estaPausado()) {
+	} else if (
+		(palco && !palco.estaPausado()) ||
+		document.documentElement.classList.contains('quarto-ativo')
+	) {
 		pausarQuarto();
 	}
 }

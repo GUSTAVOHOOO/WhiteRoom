@@ -437,101 +437,8 @@ process.once('SIGINT', () => void encerrarRecursos(130, 'SIGINT'));
 process.once('SIGTERM', () => void encerrarRecursos(143, 'SIGTERM'));
 
 try {
-	// Executa primeiro a verificação sem JS / sem WebGL (contextos isolados e fechados em seguida):
-	// além de validar todas as 6 rotas reais, evita misturar o 1º shader do BrowserRasterWorker
-	// (barra de abas do Chrome headless ao truncar títulos >26 chars como "PDE Solver Studio — WhiteRoom")
-	// com a medição CPU 4x da página em um novo BrowserContext limpo.
-	console.log(`[Q5 rodada ${rodada}] 2/10 Sem JS e sem WebGL...`);
-	{
-		// 8a. Sem JS
-		const ctxNoJs = await browser.newContext({
-			viewport: { width: 1440, height: 900 },
-			javaScriptEnabled: false,
-		});
-		const pageNoJs = await ctxNoJs.newPage();
-		const paginasNoJs = [];
-		const urls = ['/', ...OBRAS_SLUGS.map((s) => `/obras/${s}/`), '/nao-existe-404/'];
-		const titulos = new Set();
-		const descricoes = new Set();
-		for (const u of urls) {
-			await pageNoJs.goto(`${URL_BASE}${u}`, { waitUntil: 'load' });
-			const info = await pageNoJs.evaluate(() => {
-				const h1 = document.querySelector('main h1');
-				const rect = h1?.getBoundingClientRect();
-				const links = document.querySelectorAll('main a[href]').length;
-				return {
-					title: document.title.trim(),
-					desc: document.querySelector('meta[name="description"]')?.getAttribute('content')?.trim() ?? '',
-					lang: document.documentElement.lang,
-					h1Visivel: Boolean(rect && rect.width > 10 && rect.height > 10),
-					links,
-				};
-			});
-			titulos.add(info.title);
-			descricoes.add(info.desc);
-			paginasNoJs.push({ url: u, ...info });
-		}
-		// Testa navegação real por clique sem JS: / -> TraceFarm -> Próxima -> Voltar
-		await pageNoJs.goto(`${URL_BASE}/`, { waitUntil: 'load' });
-		await pageNoJs.click('[data-quarto-obras] a[data-obra-link="tracefarm"]');
-		const foiTf = new URL(pageNoJs.url()).pathname === '/obras/tracefarm/';
-		await pageNoJs.click('a[data-proxima-obra]');
-		const foiPde = new URL(pageNoJs.url()).pathname === '/obras/pde/';
-		await pageNoJs.click('a[data-voltar-quarto]');
-		const voltouHomeNoJs = new URL(pageNoJs.url()).pathname === '/';
-		await ctxNoJs.close();
-
-		const semJsOk =
-			paginasNoJs.every((p) => p.h1Visivel && p.links > 0 && p.lang === 'pt-BR' && p.title.length > 0 && p.desc.length > 0) &&
-			titulos.size === urls.length &&
-			descricoes.size === urls.length &&
-			foiTf &&
-			foiPde &&
-			voltouHomeNoJs;
-
-		// 8b. Sem WebGL
-		const ctxNoGl = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-		await ctxNoGl.addInitScript(() => {
-			const orig = HTMLCanvasElement.prototype.getContext;
-			HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
-				if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') return null;
-				return orig.call(this, type, ...rest);
-			};
-		});
-		const pageNoGl = await ctxNoGl.newPage();
-		await pageNoGl.goto(`${URL_BASE}/`, { waitUntil: 'load' });
-		await pageNoGl.waitForFunction(
-			() => !document.querySelector('[data-splash-overlay]') && !document.documentElement.classList.contains('quarto-ativo'),
-			undefined,
-			{ timeout: 10000 },
-		);
-		await pageNoGl.click('[data-quarto-obras] a[data-obra-link="tracefarm"]');
-		await aguardarNavegacaoFim(pageNoGl, '/obras/tracefarm/');
-		await pageNoGl.click('a[data-voltar-quarto]');
-		await aguardarNavegacaoFim(pageNoGl, '/');
-		const semWebglOk = await pageNoGl.evaluate(() => {
-			const h1 = document.querySelector('main h1');
-			const rect = h1?.getBoundingClientRect();
-			return (
-				window.location.pathname === '/' &&
-				!document.documentElement.classList.contains('quarto-ativo') &&
-				Boolean(rect && rect.width > 10 && rect.height > 10)
-			);
-		});
-		await ctxNoGl.close();
-
-		resultados.semJsESemWebGL = {
-			ok: semJsOk && semWebglOk,
-			semJsOk,
-			semWebglOk,
-			titulosUnicos: titulos.size,
-			descricoesUnicas: descricoes.size,
-		};
-		console.log(`  sem JS / sem WebGL: ${resultados.semJsESemWebGL.ok ? 'PASS' : 'FAIL'} (noJS=${semJsOk}, noGL=${semWebglOk})`);
-	}
-
 	// =========================================================================
-	// 3. 20 IDAS E VOLTAS (DESKTOP E MOBILE 390×844 dpr 3) + CPU 4x + Q4 STATE + PREFETCH
+	// 2. 20 IDAS E VOLTAS (DESKTOP E MOBILE 390×844 dpr 3) + CPU 4x + Q4 STATE + PREFETCH
 	// =========================================================================
 	console.log(`[Q5 rodada ${rodada}] 2/10 20 idas e voltas (desktop + 390×844 dpr 3, CPU 4x)...`);
 	const res20 = {};
@@ -1696,6 +1603,279 @@ try {
 	}
 
 	// =========================================================================
+	// 8. SEM JS E SEM WEBGL + METADADOS (RODA DEPOIS DOS 20x PARA NÃO AQUECER O 1º CHROME FRIO)
+	// =========================================================================
+	console.log(`[Q5 rodada ${rodada}] 8/10 Sem JS e sem WebGL...`);
+	{
+		// 8a. Sem JS
+		const ctxNoJs = await browser.newContext({
+			viewport: { width: 1440, height: 900 },
+			javaScriptEnabled: false,
+		});
+		const pageNoJs = await ctxNoJs.newPage();
+		const paginasNoJs = [];
+		const urls = ['/', ...OBRAS_SLUGS.map((s) => `/obras/${s}/`), '/nao-existe-404/'];
+		const titulos = new Set();
+		const descricoes = new Set();
+		for (const u of urls) {
+			await pageNoJs.goto(`${URL_BASE}${u}`, { waitUntil: 'load' });
+			const info = await pageNoJs.evaluate(() => {
+				const h1 = document.querySelector('main h1');
+				const rect = h1?.getBoundingClientRect();
+				const links = document.querySelectorAll('main a[href]').length;
+				return {
+					title: document.title.trim(),
+					desc: document.querySelector('meta[name="description"]')?.getAttribute('content')?.trim() ?? '',
+					lang: document.documentElement.lang,
+					h1Visivel: Boolean(rect && rect.width > 10 && rect.height > 10),
+					links,
+				};
+			});
+			titulos.add(info.title);
+			descricoes.add(info.desc);
+			paginasNoJs.push({ url: u, ...info });
+		}
+		// Testa navegação real por clique sem JS: / -> TraceFarm -> Próxima -> Voltar
+		await pageNoJs.goto(`${URL_BASE}/`, { waitUntil: 'load' });
+		await pageNoJs.click('[data-quarto-obras] a[data-obra-link="tracefarm"]');
+		const foiTf = new URL(pageNoJs.url()).pathname === '/obras/tracefarm/';
+		await pageNoJs.click('a[data-proxima-obra]');
+		const foiPde = new URL(pageNoJs.url()).pathname === '/obras/pde/';
+		await pageNoJs.click('a[data-voltar-quarto]');
+		const voltouHomeNoJs = new URL(pageNoJs.url()).pathname === '/';
+		await ctxNoJs.close();
+
+		const semJsOk =
+			paginasNoJs.every((p) => p.h1Visivel && p.links > 0 && p.lang === 'pt-BR' && p.title.length > 0 && p.desc.length > 0) &&
+			titulos.size === urls.length &&
+			descricoes.size === urls.length &&
+			foiTf &&
+			foiPde &&
+			voltouHomeNoJs;
+
+		// 8b. Sem WebGL
+		const ctxNoGl = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+		await ctxNoGl.addInitScript(() => {
+			const orig = HTMLCanvasElement.prototype.getContext;
+			HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+				if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') return null;
+				return orig.call(this, type, ...rest);
+			};
+		});
+		const pageNoGl = await ctxNoGl.newPage();
+		await pageNoGl.goto(`${URL_BASE}/`, { waitUntil: 'load' });
+		await pageNoGl.waitForFunction(
+			() => !document.querySelector('[data-splash-overlay]') && !document.documentElement.classList.contains('quarto-ativo'),
+			undefined,
+			{ timeout: 10000 },
+		);
+		await pageNoGl.click('[data-quarto-obras] a[data-obra-link="tracefarm"]');
+		await aguardarNavegacaoFim(pageNoGl, '/obras/tracefarm/');
+		await pageNoGl.click('a[data-voltar-quarto]');
+		await aguardarNavegacaoFim(pageNoGl, '/');
+		const semWebglOk = await pageNoGl.evaluate(() => {
+			const h1 = document.querySelector('main h1');
+			const rect = h1?.getBoundingClientRect();
+			return (
+				window.location.pathname === '/' &&
+				!document.documentElement.classList.contains('quarto-ativo') &&
+				Boolean(rect && rect.width > 10 && rect.height > 10)
+			);
+		});
+		await ctxNoGl.close();
+
+		resultados.semJsESemWebGL = {
+			ok: semJsOk && semWebglOk,
+			semJsOk,
+			semWebglOk,
+			titulosUnicos: titulos.size,
+			descricoesUnicas: descricoes.size,
+		};
+		console.log(`  sem JS / sem WebGL: ${resultados.semJsESemWebGL.ok ? 'PASS' : 'FAIL'} (noJS=${semJsOk}, noGL=${semWebglOk})`);
+	}
+
+	// =========================================================================
+	// 8b. HEADER NA PASSAGEM: SALTO 0 PX COM OPACITY > 0,02 EM 1440×900 E 844×390 + PROVA NEGATIVA
+	// =========================================================================
+	console.log(`[Q5 rodada ${rodada}] 8b/10 Header na Passagem (salto 0 px com opacity > 0,02 em 1440×900 e 844×390)...`);
+	{
+		const iniciarGravacaoHeader = async (page) => {
+			await page.evaluate(() => {
+				window.__wrQHeader = [];
+				window.__wrGravHeader = true;
+				const coletar = () => {
+					const root = document.documentElement;
+					const h = document.querySelector('header');
+					const logo = document.querySelector('[data-splash-alvo]');
+					const main = document.querySelector('main');
+					if (!h || !logo) return;
+					const cs = getComputedStyle(h);
+					const r = logo.getBoundingClientRect();
+					window.__wrQHeader.push({
+						quartoAtivo: root.classList.contains('quarto-ativo'),
+						bg: cs.backgroundColor,
+						border: cs.borderBottomColor,
+						hOpacity: Number(parseFloat(cs.opacity).toFixed(4)),
+						hVis: cs.visibility,
+						hDisp: cs.display,
+						hAriaHidden: h.getAttribute('aria-hidden'),
+						hStyle: h.getAttribute('style'),
+						logoLeft: Number(r.left.toFixed(2)),
+						logoTop: Number(r.top.toFixed(2)),
+						mainPagina: main?.dataset.wrPagina ?? null,
+					});
+				};
+				const obs = new MutationObserver(() => {
+					if (window.__wrGravHeader) coletar();
+				});
+				obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+				window.__wrPararGravHeader = () => {
+					coletar();
+					window.__wrGravHeader = false;
+					obs.disconnect();
+					return window.__wrQHeader;
+				};
+				const tick = () => {
+					if (!window.__wrGravHeader) return;
+					coletar();
+					requestAnimationFrame(tick);
+				};
+				coletar();
+				requestAnimationFrame(tick);
+			});
+		};
+
+		const analisarQuadrosHeader = (quadros, esperaQuartoNoFim) => {
+			let maxSaltoPx = 0;
+			let trocaComOpacidadeAlta = false;
+			let minOp = 1;
+			let a11yOk = true;
+			let prev = null;
+			for (const q of quadros) {
+				if (q.hOpacity < minOp) minOp = q.hOpacity;
+				if (q.hVis !== 'visible' || q.hDisp === 'none' || q.hAriaHidden !== null) a11yOk = false;
+				if (prev) {
+					const mudouEstado = q.quartoAtivo !== prev.quartoAtivo;
+					const dx = Math.abs(q.logoLeft - prev.logoLeft);
+					const dy = Math.abs(q.logoTop - prev.logoTop);
+					if (mudouEstado || dx > 0.01 || dy > 0.01) {
+						if (q.hOpacity > 0.02 || prev.hOpacity > 0.02) {
+							trocaComOpacidadeAlta = true;
+							maxSaltoPx = Math.max(maxSaltoPx, dx, dy);
+						}
+					}
+				}
+				prev = q;
+			}
+			const visiveisFim = quadros.filter(
+				(q) => q.hOpacity > 0.02 && (esperaQuartoNoFim ? q.mainPagina === 'quarto' : q.mainPagina !== 'quarto'),
+			);
+			const faixaNaVolta = esperaQuartoNoFim
+				? visiveisFim.some((q) => q.bg !== 'rgba(0, 0, 0, 0)' || q.border !== 'rgba(0, 0, 0, 0)')
+				: false;
+			const ultimo = quadros[quadros.length - 1];
+			const repousoLimpo = Boolean(ultimo && ultimo.hOpacity === 1 && ultimo.hStyle === null);
+			maxSaltoPx = Number(maxSaltoPx.toFixed(2));
+			return {
+				ok: a11yOk && maxSaltoPx === 0 && !trocaComOpacidadeAlta && minOp <= 0.02 && !faixaNaVolta && repousoLimpo,
+				maxSaltoPx,
+				trocaComOpacidadeAlta,
+				minOp,
+				faixaNaVolta,
+				repousoLimpo,
+				a11yOk,
+			};
+		};
+
+		const rodarCenarioHeader = async (vp, sabotarAntes = false) => {
+			let mutou = false;
+			const ctx = await browser.newContext({
+				viewport: { width: vp.width, height: vp.height },
+				deviceScaleFactor: vp.dpr,
+				isMobile: vp.isMobile,
+				hasTouch: vp.hasTouch,
+			});
+			const page = await ctx.newPage();
+			if (!sabotarAntes) anexarConsole(page, `header-passagem-${vp.id}`);
+			if (sabotarAntes) {
+				await page.route('**/_astro/Base*.js', async (route) => {
+					const res = await route.fetch();
+					let body = await res.text();
+					const reHdr = /document\.querySelector\(["'`]header["'`]\):null/;
+					if (reHdr.test(body)) {
+						mutou = true;
+						body = body.replace(reHdr, 'null:null');
+					}
+					await route.fulfill({ response: res, body });
+				});
+			}
+			await page.goto(`${URL_BASE}/`, { waitUntil: 'load' });
+			await aguardarQuartoPronto(page);
+
+			// Ida Quarto -> Exposição
+			await iniciarGravacaoHeader(page);
+			await page.evaluate(() => window.__wrRotas.entrarNaObra('tracefarm'));
+			await aguardarNavegacaoFim(page, '/obras/tracefarm/');
+			await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+			const qIda = await page.evaluate(() => window.__wrPararGravHeader());
+			const ida = analisarQuadrosHeader(qIda, false);
+
+			// Entre obras (não cruza Quarto): header 0% intocado
+			let entreObrasIntocado = true;
+			if (!sabotarAntes) {
+				await iniciarGravacaoHeader(page);
+				await page.click('a[data-proxima-obra]');
+				await aguardarNavegacaoFim(page, '/obras/pde/');
+				const qEntre = await page.evaluate(() => window.__wrPararGravHeader());
+				entreObrasIntocado = qEntre.every(
+					(q) => q.hOpacity === 1 && q.hStyle === null && q.bg === 'rgb(250, 250, 248)' && q.border === 'rgb(235, 234, 230)',
+				);
+			}
+
+			// Volta Exposição -> Quarto (com botão já enquadrado antes de iniciar gravação)
+			await page.locator('a[data-voltar-quarto]').scrollIntoViewIfNeeded();
+			await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+			await iniciarGravacaoHeader(page);
+			await page.click('a[data-voltar-quarto]');
+			await aguardarNavegacaoFim(page, '/');
+			await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+			const qVolta = await page.evaluate(() => window.__wrPararGravHeader());
+			const volta = analisarQuadrosHeader(qVolta, true);
+
+			await ctx.close();
+			return { ok: ida.ok && volta.ok && entreObrasIntocado, ida, volta, entreObrasIntocado, mutou };
+		};
+
+		const vpsHeader = [
+			{ id: '1440x900', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false },
+			{ id: '844x390', width: 844, height: 390, dpr: 3, isMobile: true, hasTouch: true },
+		];
+		const atual = {};
+		const antesReprovou = {};
+		for (const vp of vpsHeader) {
+			atual[vp.id] = await rodarCenarioHeader(vp, false);
+			const neg = await rodarCenarioHeader(vp, true);
+			antesReprovou[vp.id] = {
+				ok: neg.mutou && !neg.ok && neg.ida.maxSaltoPx > 0 && neg.volta.maxSaltoPx > 0,
+				mutou: neg.mutou,
+				saltoIdaAntesPx: neg.ida.maxSaltoPx,
+				saltoVoltaAntesPx: neg.volta.maxSaltoPx,
+			};
+		}
+
+		resultados.headerPassagemSemSalto = {
+			ok:
+				Object.values(atual).every((r) => r.ok) &&
+				Object.values(antesReprovou).every((r) => r.ok),
+			atual,
+			antesReprovou,
+		};
+		console.log(
+			`  header passagem sem salto: ${resultados.headerPassagemSemSalto.ok ? 'PASS' : 'FAIL'} · 1440x900=${atual['1440x900'].volta.maxSaltoPx}px (antes=${antesReprovou['1440x900'].saltoVoltaAntesPx}px) · 844x390=${atual['844x390'].volta.maxSaltoPx}px (antes=${antesReprovou['844x390'].saltoVoltaAntesPx}px)`,
+		);
+	}
+
+	// =========================================================================
 	// 9. SABOTAGENS REAIS NO PRODUTO (ROTA INTERCEPTADA, NUNCA LITERAL — 4/4 REPROVAM)
 	// =========================================================================
 	console.log(`[Q5 rodada ${rodada}] 9/10 Verificando 4 sabotagens reais no produto (devem reprovar)...`);
@@ -1880,6 +2060,7 @@ const notasLinhas = [
 	`| 6. Canvas depois da volta (0,0% diff) | **${resultados.canvasDepoisDaVolta.ok ? 'PASS' : 'FAIL'}** | normal \`${resultados.canvasDepoisDaVolta.diffNormalPct}%\` · aba/CDP \`${resultados.canvasDepoisDaVolta.diffAbaOcultaPct}%\` (visReal=\`${resultados.canvasDepoisDaVolta.abaOcultaRealProvada}\`) · rotação mantida 900×600 \`${resultados.canvasDepoisDaVolta.diffRotacaoPct}%\` · contexto perdido \`${resultados.canvasDepoisDaVolta.diffContextoPerdidoPct}%\` |`,
 	`| 7. 404 sem injeção XSS | **${resultados.seguranca404.ok ? 'PASS' : 'FAIL'}** | 0 \`<img>\` injetados, \`textContent\` literal em SPA e carga direta |`,
 	`| 8. Sem JS e sem WebGL + metadados | **${resultados.semJsESemWebGL.ok ? 'PASS' : 'FAIL'}** | noJS \`${resultados.semJsESemWebGL.semJsOk}\` · noWebGL \`${resultados.semJsESemWebGL.semWebglOk}\` · ${resultados.semJsESemWebGL.titulosUnicos}/6 títulos e descrições próprios |`,
+	`| 8b. Header na Passagem (salto 0 px em opacity > 0,02) | **${resultados.headerPassagemSemSalto.ok ? 'PASS' : 'FAIL'}** | 1440×900 \`${resultados.headerPassagemSemSalto.atual['1440x900'].volta.maxSaltoPx} px\` (antes \`${resultados.headerPassagemSemSalto.antesReprovou['1440x900'].saltoVoltaAntesPx} px\`) · 844×390 \`${resultados.headerPassagemSemSalto.atual['844x390'].volta.maxSaltoPx} px\` (antes \`${resultados.headerPassagemSemSalto.antesReprovou['844x390'].saltoVoltaAntesPx} px\`) |`,
 	`| 9. Bytes (home <= +8 KB gz, Obra sem Three) | **${resultados.checkBuildBytes.ok ? 'PASS' : 'FAIL'}** | home crítico \`+${resultados.checkBuildBytes.deltaCriticoGz} B\` · home total 3D \`+${resultados.checkBuildBytes.deltaTotal3dGz} B\` · Obra \`${resultados.checkBuildBytes.obraCriticoGz} B\` (sem Three) |`,
 	`| 10. Sabotagens reais 4/4 reprovadas | **${resultados.sabotagens.ok ? 'PASS' : 'FAIL'}** | mutações reais via rota interceptada: canvas, splash, desmonte precoce e \`innerHTML\` no 404 reprovam |`,
 	`| Console limpo | **${resultados.consoleLimpo.ok ? 'PASS' : 'FAIL'}** | ${errosConsole.length} erros |`,

@@ -179,6 +179,7 @@ export function criarRoteador(): Roteador {
 			if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
 			if (
 				document.documentElement.dataset.quartoPronto !== '1' ||
+				document.documentElement.dataset.headerLogoPronta !== '1' ||
 				document.querySelector('[data-splash-overlay]')
 			) {
 				window.setTimeout(tentar, 400);
@@ -216,7 +217,7 @@ export function criarRoteador(): Roteador {
 				if (pre) void pre.then((pag) => aquecer(pag?.main ?? null));
 				else aquecer(null);
 			};
-			window.setTimeout(executar, 100);
+			window.setTimeout(executar, 250);
 		};
 		window.setTimeout(tentar, 400);
 	};
@@ -275,6 +276,11 @@ export function criarRoteador(): Roteador {
 					garantirFoco(mainVivo, caminhoAtual, ultimaObraVisitada);
 				}
 			}
+		}
+		const header = document.querySelector<HTMLElement>('header');
+		if (header && !document.documentElement.classList.contains('quarto-entrada-header')) {
+			header.style.removeProperty('opacity');
+			if (header.getAttribute('style') === '') header.removeAttribute('style');
 		}
 		restaurarVisualQuartoAposCancelamento(ehRotaQuarto(caminhoAtual));
 	};

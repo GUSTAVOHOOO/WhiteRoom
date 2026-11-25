@@ -28,6 +28,8 @@ export function registrarBfcachePreservado(): void {
 }
 
 export function encerrarSplashAtivaSeHouver(): void {
+	const w = window as Window & { __wrEncerrarEntradaQuarto?: () => void };
+	w.__wrEncerrarEntradaQuarto?.();
 	window.__wrEncerrarSplashPorNavegacao?.();
 	const root = document.documentElement;
 	root.classList.remove('splash-ativa', 'splash-reduzida', 'quarto-entrada-header');

@@ -11,6 +11,12 @@ import {
 	criarControladorLogoHeader,
 	DURACAO_TOTAL_CHEGADA_QUARTO_S,
 } from './logo-header';
+import type {
+	ControladorNavegacaoQuarto,
+	GestoPendentePreCarga,
+	PonteiroPreCarga,
+} from './navegacao/tipos';
+import type { IdObra } from './vitrines';
 
 let quartoAtivoGlobal: InstanciaQuarto | null = null;
 
@@ -65,21 +71,29 @@ export interface OpcoesIniciarModoQuarto {
 	overlayEl?: HTMLElement | null;
 	reduzido?: boolean;
 	pularImediato?: boolean;
+	aoEntrar?: (obra: IdObra) => void;
+	aoEnquadrar?: (obra: IdObra) => void;
 	aoConcluir?: (info: InfoConclusaoQuarto) => void;
 }
 
-function deveCarregarTelemetria(): boolean {
-	const params = new URLSearchParams(window.location.search);
-	return params.has('quarto') || params.has('gate');
+export interface ControladorModoQuarto {
+	readonly quarto: InstanciaQuarto;
+	pausar: () => void;
+	retomar: (listaObras?: HTMLElement | null) => void;
+	destruir: () => void;
+	obterNavegacao: () => ControladorNavegacaoQuarto | null;
 }
+
+let modoQuartoAtivo: ControladorModoQuarto | null = null;
+
+export const obterModoQuartoAtivo = (): ControladorModoQuarto | null => modoQuartoAtivo;
 
 export function prepararQuartoAntecipado(opcoes: {
 	pecasEmprestadas: PecasReaproveitadas;
 	opcoesSombra?: OpcoesSombraQuarto;
 }): InstanciaQuarto {
-	const palco = obterPalco();
 	return criarQuarto({
-		palco,
+		palco: obterPalco(),
 		pecasReaproveitadas: opcoes.pecasEmprestadas,
 		opcoesSombra: opcoes.opcoesSombra,
 		iniciarNaPoseFinal: false,
@@ -87,25 +101,10 @@ export function prepararQuartoAntecipado(opcoes: {
 	});
 }
 
-function lerTempoInicialUrl(): number | null {
-	const params = new URLSearchParams(window.location.search);
-	const raw = params.get('t');
-	if (raw === null || raw.trim() === '') return null;
-	const n = Number(raw.replace(',', '.'));
-	if (!Number.isFinite(n)) return null;
-	return Math.max(0, Math.min(DURACAO_TOTAL_CHEGADA_QUARTO_S + 0.1, n));
-}
-
 function criarSvgHlrTemporario(): SVGSVGElement {
 	const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 	svg.setAttribute('data-quarto-hlr', '1');
-	svg.style.position = 'fixed';
-	svg.style.inset = '0';
-	svg.style.width = '100%';
-	svg.style.height = '100%';
-	svg.style.zIndex = '5';
-	svg.style.pointerEvents = 'none';
-	svg.style.display = 'none';
+	svg.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;display:none';
 	document.body.appendChild(svg);
 	return svg;
 }
@@ -120,45 +119,40 @@ function animarOpacidade(
 	const inicio = performance.now();
 	let cancelado = false;
 	let raf = 0;
-
 	const passo = (agora: number): void => {
 		if (cancelado) return;
 		const f = Math.min(1, Math.max(0, (agora - inicio) / Math.max(1, duracaoMs)));
-		const suave = f * f * (3 - 2 * f);
-		el.style.opacity = (de + (para - de) * suave).toFixed(4);
-		if (f < 1) {
-			raf = window.requestAnimationFrame(passo);
-		} else {
+		el.style.opacity = (de + (para - de) * f * f * (3 - 2 * f)).toFixed(4);
+		if (f < 1) raf = requestAnimationFrame(passo);
+		else {
 			raf = 0;
 			aoFinal();
 		}
 	};
-
 	el.style.opacity = String(de);
-	raf = window.requestAnimationFrame(passo);
-
+	raf = requestAnimationFrame(passo);
 	return () => {
 		cancelado = true;
-		if (raf !== 0) {
-			window.cancelAnimationFrame(raf);
+		if (raf) {
+			cancelAnimationFrame(raf);
 			raf = 0;
 		}
 	};
 }
 
-/**
- * Monta o Quarto em `/?quarto` (pose final parada) ou `/?quarto=entrada` (após a montagem da splash, sem voo),
- * carregado exclusivamente sob demanda via `import()` quando a URL pede `?quarto`.
- */
-export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
+export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorModoQuarto {
+	modoQuartoAtivo?.destruir();
 	const root = document.documentElement;
 	const palco = obterPalco();
 	const canvas = palco.canvas;
+	const params = new URLSearchParams(location.search);
+	const rawT = params.get('t')?.trim() ?? '';
+	const numT = rawT ? Number(rawT.replace(',', '.')) : NaN;
+	const tempoUrl = Number.isFinite(numT) ? Math.max(0, Math.min(DURACAO_TOTAL_CHEGADA_QUARTO_S + 0.1, numT)) : null;
 
 	const movimentoReduzido =
 		Boolean(opcoes.reduzido) ||
-		(typeof window.matchMedia === 'function' &&
-			window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+		(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 	root.classList.add('quarto-ativo');
 	canvas.style.visibility = 'visible';
@@ -167,19 +161,16 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	const svgHlr = opcoes.svgLinhas ?? criarSvgHlrTemporario();
 	let overlayEl = opcoes.overlayEl ?? null;
 	const limparOverlaySplash = (): void => {
-		if (overlayEl) {
-			if (overlayEl.contains(svgHlr)) {
-				svgHlr.style.display = 'none';
-				svgHlr.style.opacity = '0';
-				document.body.appendChild(svgHlr);
-			}
-			root.classList.remove('splash-ativa', 'splash-reduzida', 'quarto-entrada');
-			overlayEl.remove();
-			overlayEl = null;
+		if (!overlayEl) return;
+		if (overlayEl.contains(svgHlr)) {
+			svgHlr.style.display = 'none';
+			svgHlr.style.opacity = '0';
+			document.body.appendChild(svgHlr);
 		}
+		root.classList.remove('splash-ativa', 'splash-reduzida', 'quarto-entrada');
+		overlayEl.remove();
+		overlayEl = null;
 	};
-
-	const tempoUrl = lerTempoInicialUrl();
 
 	const pularDireto = Boolean(opcoes.pularImediato);
 	const iniciarNaPoseFinal =
@@ -210,9 +201,167 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	quartoAtivoGlobal = quartoAtual;
 
 	const logoHeader = criarControladorLogoHeader();
+	type ModNav = typeof import('./navegacao/navegacao');
+	let nav: ControladorNavegacaoQuarto | null = null;
+	let modNav: ModNav | null = null;
+	let promNav: Promise<ModNav | null> | null = null;
+	let falhou = false;
+	let tent = 0;
+	let urlNav = '';
+	let pedida = false;
+	let pausado = false;
+	let destruido = false;
+	let pendente: GestoPendentePreCarga | null = null;
+	const ptsPre = new Map<number, PonteiroPreCarga>();
+	let pincaPre = false;
+	let acPre: AbortController | null = null;
+
+	const desarmarPre = (): void => {
+		acPre?.abort();
+		acPre = null;
+		ptsPre.clear();
+		pincaPre = false;
+	};
+
+	const tentarRecarregar = (): void => {
+		if (falhou && !promNav && !destruido && !pausado) carregarNav();
+	};
+
+	const armarPre = (): void => {
+		if (acPre || nav || destruido || pausado) return;
+		acPre = new AbortController();
+		const s = acPre.signal;
+		const on = (e: string, fn: EventListener, opt?: AddEventListenerOptions) => addEventListener(e, fn, opt ? { ...opt, signal: s } : { signal: s });
+		const obraDe = (t: EventTarget | null): IdObra | null => {
+			const g = t instanceof HTMLElement ? t.closest<HTMLElement>('[data-obra-botao], li[data-obra-id]') : null;
+			return (g?.dataset.obraBotao || g?.dataset.obraId || null) as IdObra | null;
+		};
+		const onEnd = (ev: Event): void => {
+			const e = ev as PointerEvent;
+			const p = ptsPre.get(e.pointerId);
+			ptsPre.delete(e.pointerId);
+			const eraP = pincaPre;
+			if (!ptsPre.size) pincaPre = false;
+			if (!p || e.type === 'pointercancel' || eraP || ptsPre.size) return;
+			const dx = e.clientX - p[2];
+			const dy = e.clientY - p[3];
+			if (p[1] === 'touch' && Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+				pendente = [1, dx < 0 ? 1 : -1, true];
+			} else if (Math.hypot(dx, dy) <= (p[1] === 'touch' ? 14 : 10)) {
+				const oid = obraDe(e.target);
+				pendente = oid ? [2, oid] : [0, e.clientX, e.clientY];
+			}
+		};
+		on('pointerdown', (ev) => {
+			const e = ev as PointerEvent;
+			if ((e.pointerType === 'mouse' && e.button !== 0) || (e.target instanceof Element && e.target.closest('header'))) return;
+			tentarRecarregar();
+			ptsPre.set(e.pointerId, [e.pointerId, e.pointerType || 'mouse', e.clientX, e.clientY]);
+			if (ptsPre.size >= 2) {
+				pincaPre = true;
+				pendente = null;
+			}
+		});
+		on('pointerup', onEnd);
+		on('pointercancel', onEnd);
+		on(
+			'wheel',
+			(ev) => {
+				const e = ev as WheelEvent;
+				const m = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+				if (Math.abs(m) >= 10) {
+					tentarRecarregar();
+					pendente = [1, m > 0 ? 1 : -1, false];
+				}
+			},
+			{ passive: true },
+		);
+		on('keydown', (ev) => {
+			const e = ev as KeyboardEvent;
+			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			const d = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as const)[e.key] ?? 0;
+			const oid = !d && e.key === 'Enter' ? obraDe(e.target) : null;
+			if (d || oid) {
+				e.preventDefault();
+				tentarRecarregar();
+				pendente = d ? [1, d as 1 | -1, false] : [2, oid!];
+			}
+		});
+		on('blur', () => {
+			ptsPre.clear();
+			pincaPre = false;
+		});
+	};
+
+	const ativarNav = (): void => {
+		if (destruido || pausado || nav || !quartoAtual || tempoUrl !== null || !modNav) return;
+		const pts = [...ptsPre.values()];
+		const eraP = pincaPre;
+		const pend = pendente;
+		pendente = null;
+		desarmarPre();
+		nav = modNav.criarNavegacaoQuarto(
+			quartoAtual,
+			{ movimentoReduzido, aoEntrar: opcoes.aoEntrar, aoEnquadrar: opcoes.aoEnquadrar },
+			[pts, eraP, pend],
+		);
+		root.dataset.navEstado = nav ? 'pronta' : 'indisponivel';
+	};
+
+	const carregarNav = (): void => {
+		if (destruido || tempoUrl !== null || modNav || promNav) return;
+		falhou = false;
+		const n = tent++;
+		root.dataset.navEstado = 'carregando';
+		const u = n ? urlNav : '';
+		const imp = u
+			? (import(/* @vite-ignore */ `${u.split('#')[0]}#r${n}`) as Promise<ModNav>)
+			: import('./navegacao/navegacao');
+		promNav = imp
+			.then((mod) => {
+				promNav = null;
+				if (destruido) return null;
+				modNav = mod;
+				falhou = false;
+				if (pedida && !pausado) ativarNav();
+				return mod;
+			})
+			.catch((err) => {
+				promNav = null;
+				if (destruido) return null;
+				if (!urlNav) urlNav = String((err as Error)?.message || err).match(/https?:\/\/[^\s'"]+\.js/)?.[0] || '';
+				falhou = true;
+				pendente = null;
+				root.dataset.navEstado = 'indisponivel';
+				if (pedida && !pausado) armarPre();
+				return null;
+			});
+	};
+
+	const iniciarNav = (): void => {
+		if (destruido || pausado || nav || !quartoAtual || tempoUrl !== null) return;
+		pedida = true;
+		if (modNav) ativarNav();
+		else {
+			armarPre();
+			if (!falhou) carregarNav();
+		}
+	};
+
+	if (tempoUrl === null) carregarNav();
 	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';
+	let encerrarEntradaLocal: (() => void) | null = null;
+	const desregistrarPausa = (): void => {
+		const w = window as Window & { __wrEncerrarEntradaQuarto?: () => void };
+		if (encerrarEntradaLocal && w.__wrEncerrarEntradaQuarto === encerrarEntradaLocal) {
+			delete w.__wrEncerrarEntradaQuarto;
+		}
+		encerrarEntradaLocal = null;
+	};
 	let conclusaoNotificada = false;
 	const notificarConclusao = (): void => {
+		desregistrarPausa();
+		iniciarNav();
 		if (conclusaoNotificada || !opcoes.aoConcluir || !quartoAtual) return;
 		conclusaoNotificada = true;
 		const infoSombra = quartoAtual.luz.obterInfoSombra();
@@ -238,29 +387,41 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		}
 	};
 	let cameraPousou = iniciarNaPoseFinal;
-	let cameraMoveuEmReduzido = false;
 	let rafEntrada = 0;
 	let cancelarFade: (() => void) | null = null;
 	let pulando = false;
 	let resolverPularAtual: ((ms: number) => void) | null = null;
 
-	const cancelarAnimacao = (): void => {
-		if (rafEntrada !== 0) {
-			window.cancelAnimationFrame(rafEntrada);
+	const pararAnimEntrada = (): void => {
+		if (rafEntrada) {
+			cancelAnimationFrame(rafEntrada);
 			rafEntrada = 0;
 		}
 		if (cancelarFade) {
 			cancelarFade();
 			cancelarFade = null;
 		}
+	};
+
+	const cancelarAnimacao = (): void => {
+		pararAnimEntrada();
 		canvas.style.opacity = '1';
 		limparOverlaySplash();
 		quartoAtual?.sinalizarMovimento(false);
-		if (resolverPularAtual) {
-			const r = resolverPularAtual;
-			resolverPularAtual = null;
-			r(0);
-		}
+		const r = resolverPularAtual;
+		resolverPularAtual = null;
+		r?.(0);
+	};
+
+	const finalizarEntrada = (): void => {
+		limparOverlaySplash();
+		logoHeader.concluirImediatamente();
+		pulando = false;
+		concluida = true;
+		removerListenersEntrada();
+		desregistrarPausa();
+		iniciarNav();
+		encerrarMovimentoEntrada(true);
 	};
 
 	const pularAnimacao = (): Promise<number> => {
@@ -274,31 +435,14 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 				};
 			});
 		}
-
 		pulando = true;
-		if (rafEntrada !== 0) {
-			window.cancelAnimationFrame(rafEntrada);
-			rafEntrada = 0;
-		}
-		if (cancelarFade) {
-			cancelarFade();
-			cancelarFade = null;
-		}
-
+		pararAnimEntrada();
 		if (cameraPousou) {
-			limparOverlaySplash();
-			logoHeader.concluirImediatamente();
-			pulando = false;
-			concluida = true;
-			removerListenersEntrada();
-			encerrarMovimentoEntrada(true);
+			finalizarEntrada();
 			return Promise.resolve(0);
 		}
-
 		const inicioMs = performance.now();
-		const durTotalMs = PARAMETROS_QUARTO.duracaoPularS * 1000;
-		const metadeMs = durTotalMs * 0.5;
-
+		const metadeMs = PARAMETROS_QUARTO.duracaoPularS * 500;
 		return new Promise<number>((resolve) => {
 			resolverPularAtual = resolve;
 			cancelarFade = animarOpacidade(canvas, 1, 0.08, metadeMs, () => {
@@ -308,34 +452,30 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 				logoHeader.concluirImediatamente();
 				cancelarFade = animarOpacidade(canvas, 0.08, 1, metadeMs, () => {
 					cancelarFade = null;
-					pulando = false;
-					concluida = true;
-					removerListenersEntrada();
-					encerrarMovimentoEntrada(true);
-					const decorrido = Math.round(performance.now() - inicioMs);
+					finalizarEntrada();
 					const r = resolverPularAtual;
 					resolverPularAtual = null;
-					r?.(decorrido);
+					r?.(Math.round(performance.now() - inicioMs));
 				});
 			});
 		});
 	};
 
-	let suprimirProximoClickAte = 0;
-	let timerLimparClick: number | null = null;
+	let suprimirClickAte = 0;
+	let timerClick: number | null = null;
 
 	const limparBloqueioClick = (): void => {
-		suprimirProximoClickAte = 0;
-		if (timerLimparClick !== null) {
-			window.clearTimeout(timerLimparClick);
-			timerLimparClick = null;
+		suprimirClickAte = 0;
+		if (timerClick !== null) {
+			clearTimeout(timerClick);
+			timerClick = null;
 		}
-		window.removeEventListener('click', bloquearClickFantasma, true);
-		window.removeEventListener('pointerdown', liberarBloqueioNoProximoToque, true);
+		removeEventListener('click', bloquearClickFantasma, true);
+		removeEventListener('pointerdown', limparBloqueioClick, true);
 	};
 
 	const bloquearClickFantasma = (ev: MouseEvent): void => {
-		if (performance.now() <= suprimirProximoClickAte) {
+		if (performance.now() <= suprimirClickAte) {
 			ev.preventDefault();
 			ev.stopPropagation();
 			ev.stopImmediatePropagation();
@@ -343,109 +483,98 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		limparBloqueioClick();
 	};
 
-	const liberarBloqueioNoProximoToque = (): void => {
-		limparBloqueioClick();
-	};
-
-	const armarBloqueioClickFantasma = (): void => {
-		suprimirProximoClickAte = performance.now() + 500;
-		window.addEventListener('click', bloquearClickFantasma, true);
-		if (timerLimparClick !== null) {
-			window.clearTimeout(timerLimparClick);
-		}
-		timerLimparClick = window.setTimeout(limparBloqueioClick, 520);
-	};
-
 	const onPointerDown = (ev: PointerEvent): void => {
-		if (concluida || pulando) return;
-		if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+		if (concluida || pulando || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
 		ev.preventDefault();
 		ev.stopPropagation();
-		armarBloqueioClickFantasma();
+		suprimirClickAte = performance.now() + 500;
+		addEventListener('click', bloquearClickFantasma, true);
+		if (timerClick !== null) clearTimeout(timerClick);
+		timerClick = setTimeout(limparBloqueioClick, 520);
 		void pularAnimacao();
 	};
 	const onKeyDown = (ev: KeyboardEvent): void => {
-		if (concluida || pulando) return;
-		if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
+		if (concluida || pulando || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
 		if (ev.key === 'Escape' || ev.key === 'Enter' || ev.key === ' ' || ev.code === 'Space') {
 			ev.preventDefault();
 			void pularAnimacao();
 		}
 	};
 
-	let onVisibilityChangeEntrada: (() => void) | null = null;
-	const onPageShowEntrada = (ev: PageTransitionEvent): void => {
-		if (!ev.persisted || concluida) return;
-		cancelarAnimacao();
-		quartoAtual?.aplicarPoseFinal(true);
-		cameraPousou = true;
-		logoHeader.concluirImediatamente();
-		concluida = true;
-		removerListenersEntrada();
-	};
-
+	let acEnt: AbortController | null = null;
 	const removerListenersEntrada = (): void => {
-		window.removeEventListener('pointerdown', onPointerDown, true);
-		window.removeEventListener('keydown', onKeyDown);
-		window.removeEventListener('pageshow', onPageShowEntrada);
-		if (onVisibilityChangeEntrada) {
-			document.removeEventListener('visibilitychange', onVisibilityChangeEntrada);
-			onVisibilityChangeEntrada = null;
-		}
-		if (suprimirProximoClickAte > performance.now()) {
-			window.addEventListener('pointerdown', liberarBloqueioNoProximoToque, true);
-		} else {
-			limparBloqueioClick();
-		}
+		acEnt?.abort();
+		acEnt = null;
+		if (suprimirClickAte > performance.now()) addEventListener('pointerdown', limparBloqueioClick, true);
+		else limparBloqueioClick();
 	};
 
-	const duracaoCenaQuartoS = quartoAtual.duracaoEntradaS;
+	const durCenaS = quartoAtual.duracaoEntradaS;
+
+	if (!concluida && tempoUrl === null && opcoes.modo !== 'parado') {
+		const w = window as Window & { __wrEncerrarEntradaQuarto?: () => void };
+		encerrarEntradaLocal = () => {
+			if (concluida) return;
+			cancelarAnimacao();
+			quartoAtual?.aplicarPoseFinal(true);
+			cameraPousou = true;
+			logoHeader.concluirImediatamente();
+			concluida = true;
+			removerListenersEntrada();
+			notificarConclusao();
+		};
+		w.__wrEncerrarEntradaQuarto = encerrarEntradaLocal;
+	}
 
 	if (tempoUrl !== null) {
 		limparOverlaySplash();
-		quartoAtual.aplicarEntrada(Math.min(tempoUrl, duracaoCenaQuartoS), true);
+		quartoAtual.aplicarEntrada(Math.min(tempoUrl, durCenaS), true);
 		logoHeader.aplicarTempo(tempoUrl);
-		cameraPousou = tempoUrl >= duracaoCenaQuartoS - 1e-4;
+		cameraPousou = tempoUrl >= durCenaS - 1e-4;
 		concluida = tempoUrl >= DURACAO_TOTAL_CHEGADA_QUARTO_S - 1e-4;
 	} else if (opcoes.modo === 'parado') {
 		limparOverlaySplash();
 		quartoAtual.aplicarPoseFinal(true);
 		logoHeader.concluirImediatamente();
-		cameraPousou = true;
-		concluida = true;
+		cameraPousou = concluida = true;
 		notificarConclusao();
 	} else if (movimentoReduzido || pularDireto) {
-		// Esmaecimento curto sobre o Quarto já pousado, sem movimentar a câmera
 		quartoAtual.aplicarPoseFinal(true);
 		cameraPousou = true;
 		logoHeader.concluirImediatamente();
-		const durMs =
-			(movimentoReduzido ? PARAMETROS_QUARTO.duracaoReduzidoS : PARAMETROS_QUARTO.duracaoPularS) *
-			1000;
+		const durMs = (movimentoReduzido ? PARAMETROS_QUARTO.duracaoReduzidoS : PARAMETROS_QUARTO.duracaoPularS) * 1000;
+		const fim = (): void => {
+			cancelarFade = null;
+			limparOverlaySplash();
+			concluida = true;
+			notificarConclusao();
+		};
 		if (overlayEl) {
 			overlayEl.style.zIndex = '9999';
-			cancelarFade = animarOpacidade(overlayEl, 1, 0, durMs, () => {
-				cancelarFade = null;
-				limparOverlaySplash();
-				concluida = true;
-				notificarConclusao();
-			});
+			cancelarFade = animarOpacidade(overlayEl, 1, 0, durMs, fim);
 		} else {
-			cancelarFade = animarOpacidade(canvas, 0, 1, durMs, () => {
-				cancelarFade = null;
-				concluida = true;
-				notificarConclusao();
-			});
+			cancelarFade = animarOpacidade(canvas, 0, 1, durMs, fim);
 		}
 	} else {
-		// Entrada completa do Quarto (câmera 0 → 1,5 s, passaporte até 1,62 s) + logo do header (1,14 → 1,74 s)
 		logoHeader.prepararEntrada();
 		quartoAtual.aplicarEntrada(0, true);
-		window.addEventListener('pointerdown', onPointerDown, true);
-		window.addEventListener('keydown', onKeyDown);
-		window.addEventListener('pageshow', onPageShowEntrada);
+		acEnt = new AbortController();
+		const sEnt = acEnt.signal;
+		addEventListener('pointerdown', onPointerDown, { capture: true, signal: sEnt });
+		addEventListener('keydown', onKeyDown, { signal: sEnt });
+		addEventListener(
+			'pageshow',
+			(ev) => {
+				if (!ev.persisted || concluida) return;
+				cancelarAnimacao();
+				quartoAtual?.aplicarPoseFinal(true);
+				cameraPousou = true;
+				finalizarEntrada();
+			},
+			{ signal: sEnt },
+		);
 
-		let tempoAcumuladoS = 0;
+		let tempoAcumS = 0;
 		let ultimoTickMs = performance.now();
 
 		const tickEntrada = (agora: number): void => {
@@ -455,85 +584,146 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 			}
 			const dtS = Math.min(0.05, Math.max(0, (agora - ultimoTickMs) / 1000));
 			ultimoTickMs = agora;
-			tempoAcumuladoS = Math.min(DURACAO_TOTAL_CHEGADA_QUARTO_S, tempoAcumuladoS + dtS);
-
-			if (movimentoReduzido && tempoAcumuladoS > 0 && tempoAcumuladoS < PARAMETROS_QUARTO.duracaoEntradaS) {
-				cameraMoveuEmReduzido = true;
-			}
-
+			tempoAcumS = Math.min(DURACAO_TOTAL_CHEGADA_QUARTO_S, tempoAcumS + dtS);
 			if (!cameraPousou) {
-				const tQuarto = Math.min(duracaoCenaQuartoS, tempoAcumuladoS);
-				quartoAtual.aplicarEntrada(tQuarto, true);
-				if (tQuarto >= duracaoCenaQuartoS - 1e-4) {
-					cameraPousou = true;
-				}
+				const tQ = Math.min(durCenaS, tempoAcumS);
+				quartoAtual.aplicarEntrada(tQ, true);
+				if (tQ >= durCenaS - 1e-4) cameraPousou = true;
 			}
-
-			logoHeader.aplicarTempo(tempoAcumuladoS);
-
-			if (overlayEl && tempoAcumuladoS >= PARAMETROS_QUARTO.hlrFimS) {
-				limparOverlaySplash();
-			}
-
-			if (tempoAcumuladoS < DURACAO_TOTAL_CHEGADA_QUARTO_S) {
-				rafEntrada = window.requestAnimationFrame(tickEntrada);
+			logoHeader.aplicarTempo(tempoAcumS);
+			if (overlayEl && tempoAcumS >= PARAMETROS_QUARTO.hlrFimS) limparOverlaySplash();
+			if (tempoAcumS < DURACAO_TOTAL_CHEGADA_QUARTO_S) {
+				rafEntrada = requestAnimationFrame(tickEntrada);
 			} else {
 				rafEntrada = 0;
-				limparOverlaySplash();
-				logoHeader.concluirImediatamente();
-				concluida = true;
-				removerListenersEntrada();
-				encerrarMovimentoEntrada(true);
+				finalizarEntrada();
 			}
 		};
 
-		onVisibilityChangeEntrada = (): void => {
-			if (pulando || concluida || !quartoAtual) return;
-			if (document.hidden) {
-				if (rafEntrada !== 0) {
-					window.cancelAnimationFrame(rafEntrada);
-					rafEntrada = 0;
+		document.addEventListener(
+			'visibilitychange',
+			() => {
+				if (pulando || concluida || !quartoAtual) return;
+				if (document.hidden) {
+					if (rafEntrada) {
+						cancelAnimationFrame(rafEntrada);
+						rafEntrada = 0;
+					}
+				} else if (!rafEntrada) {
+					ultimoTickMs = performance.now();
+					rafEntrada = requestAnimationFrame(tickEntrada);
 				}
-			} else if (rafEntrada === 0) {
-				ultimoTickMs = performance.now();
-				rafEntrada = window.requestAnimationFrame(tickEntrada);
-			}
-		};
-		document.addEventListener('visibilitychange', onVisibilityChangeEntrada);
-
-		if (!document.hidden) {
-			rafEntrada = window.requestAnimationFrame(tickEntrada);
-		}
-	}
-
-	if (deveCarregarTelemetria()) {
-		void Promise.all([import('./telemetria'), import('./vitrines/telemetria')]).then(
-			([{ anexarTelemetriaQuarto }, { anexarTelemetriaVitrines }]) => {
-				anexarTelemetriaQuarto({
-					obterQuarto: () => quartoAtual,
-					definirQuarto: (novo) => {
-						quartoAtual = novo;
-					},
-					obterSvgHlr: () => svgHlr,
-					obterFlagsAnimacao: () => ({
-						concluida,
-						movimentoReduzido,
-						cameraMoveuEmReduzido,
-					}),
-					cancelarAnimacao: () => {
-						removerListenersEntrada();
-						cancelarAnimacao();
-					},
-					aoSeek: (tSeg) => {
-						logoHeader.aplicarTempo(tSeg);
-					},
-					pularAnimacao,
-				});
-				anexarTelemetriaVitrines(() => quartoAtual);
-				document.documentElement.dataset.quartoPronto = '1';
 			},
+			{ signal: sEnt },
 		);
-	} else {
-		document.documentElement.dataset.quartoPronto = '1';
+		if (!document.hidden) rafEntrada = requestAnimationFrame(tickEntrada);
 	}
+
+	const limparModo = (destQuarto: boolean): void => {
+		if (destruido) return;
+		destruido = true;
+		pausado = false;
+		quartoAtual?.definirAoDestruir(null);
+		desregistrarPausa();
+		removerListenersEntrada();
+		limparBloqueioClick();
+		cancelarAnimacao();
+		pendente = null;
+		desarmarPre();
+		nav?.destruir();
+		nav = null;
+		delete root.dataset.navEstado;
+		if (modoQuartoAtivo === ctrl) modoQuartoAtivo = null;
+		const q = quartoAtual;
+		quartoAtual = null;
+		if (destQuarto) q?.destruir();
+	};
+
+	const vincularDest = (q: InstanciaQuarto | null): void => {
+		q?.definirAoDestruir(() => limparModo(false));
+	};
+	vincularDest(quartoAtual);
+
+	const ctrl: ControladorModoQuarto = {
+		get quarto() {
+			return quartoAtual!;
+		},
+		pausar() {
+			if (destruido || pausado) return;
+			pausado = true;
+			desarmarPre();
+			pendente = null;
+			nav?.pausar();
+			if (nav) root.dataset.navEstado = 'pausada';
+		},
+		retomar(listaObras?: HTMLElement | null) {
+			if (destruido) return;
+			pausado = false;
+			quartoAtual?.vitrines?.reconectarListaObras(listaObras);
+			if (nav) {
+				nav.retomar(listaObras);
+				root.dataset.navEstado = 'pronta';
+			} else if (concluida && tempoUrl === null) {
+				iniciarNav();
+			}
+		},
+		destruir: () => limparModo(true),
+		obterNavegacao: () => nav,
+	};
+	modoQuartoAtivo = ctrl;
+
+	if (params.has('quarto') || params.has('gate')) {
+		void import('./telemetria').then(({ anexarTelemetriaQuarto }) => {
+			anexarTelemetriaQuarto(
+				() => quartoAtual,
+				(novo) => {
+					nav?.destruir();
+					nav = null;
+					pendente = null;
+					desarmarPre();
+					quartoAtual?.definirAoDestruir(null);
+					quartoAtual = novo;
+					vincularDest(novo);
+					if (concluida && tempoUrl === null && !pausado && !destruido) iniciarNav();
+				},
+				() => svgHlr,
+				() => [concluida, movimentoReduzido, false],
+				() => {
+					removerListenersEntrada();
+					cancelarAnimacao();
+				},
+				(tSeg) => logoHeader.aplicarTempo(tSeg),
+				pularAnimacao,
+			);
+			root.dataset.quartoPronto = '1';
+		});
+		if (tempoUrl === null) {
+			void import('./navegacao/telemetria')
+				.then(({ anexarTelemetriaNavegacao }) => {
+					anexarTelemetriaNavegacao(
+						() => quartoAtual,
+						() => nav,
+						() => ctrl,
+						() => {
+							if (destruido || !quartoAtual) return false;
+							nav?.destruir();
+							nav = null;
+							pausado = false;
+							if (modNav) {
+								ativarNav();
+								return Boolean(nav);
+							}
+							iniciarNav();
+							return true;
+						},
+						() => modNav?._m ?? null,
+					);
+				})
+				.catch(() => {});
+		}
+	} else {
+		root.dataset.quartoPronto = '1';
+	}
+
+	return ctrl;
 }
