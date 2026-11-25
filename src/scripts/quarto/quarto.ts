@@ -179,13 +179,20 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		mascaraDireitaR: true,
 		estadoLuz: luz.estado,
 	});
-	const matTopoSelo = criarMaterialParedeQuarto({
+	const matTopoUnico = criarMaterialParedeQuarto({
 		estadoLuz: luz.estado,
 	});
-	matTopoSelo.polygonOffsetFactor = -1.5;
-	matTopoSelo.polygonOffsetUnits = -1.5;
+	// Ordenação estrita de polygonOffset positivo:
+	// LineSegments2 (0 + uBiasProf) < topo único (+0,5) < selo ocre R (+0,75) < R (+1,0) < W/FE (+1,5) < FD (+2,0).
+	// Impede qualquer sliver de FD ou de W de vazar por 1 subamostra MSAA na face ocre do R.
+	matTopoUnico.polygonOffsetFactor = 0.5;
+	matTopoUnico.polygonOffsetUnits = 0.5;
+	matR.polygonOffsetFactor = 1.0;
+	matR.polygonOffsetUnits = 1.0;
+	matFD.polygonOffsetFactor = 2.0;
+	matFD.polygonOffsetUnits = 2.0;
 
-	const materiaisParede = [matW, matR, matFE, matFD, matTopoSelo];
+	const materiaisParede = [matW, matR, matFE, matFD, matTopoUnico];
 	const uniformesParedes = materiaisParede.map(
 		(m) => m.userData.uniformesQuarto as UniformesMaterialParedeQuarto,
 	);
@@ -223,7 +230,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	const geomQuarto: ControladorGeometriaQuarto = criarControladorGeometriaQuarto({
 		scene,
 		pecas,
-		matTopoSelo,
+		matTopoUnico,
 		matPiso,
 	});
 
@@ -301,6 +308,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 				bordaMaxInterna: estado.bordaMaxInterna,
 				largura: larguraAtual,
 				altura: alturaAtual,
+				dpr: dprAtual,
 				direcaoSol: dirSolAtiva ?? luz.estado.direcaoSol,
 			});
 			if (mudouSombraVitrines) {
@@ -334,6 +342,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		const invS2 = 1 / (sWR * sWR);
 		for (const u of uniformesParedes) {
 			u.uModoQuarto.value = estado.misturaMateriais;
+			u.uEscalaR.value = sWR;
 			u.uInvEscala2.value.set(1, 1, 1);
 		}
 		(matW.userData.uniformesQuarto as UniformesMaterialParedeQuarto).uInvEscala2.value.set(
@@ -353,6 +362,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		uR.uDiscardOmbroR.value = estado.mascaraDireitaRAtiva ? 1.0 : 0.0;
 
 		uniformesPiso.uOpacidade.value = estado.opacidadePiso;
+		uniformesPiso.uTomSalaPiso.value = estado.tomSalaPiso;
+		uniformesPiso.uMaciezSombra.value = estado.misturaMateriais;
 
 		const escalaCubo = calcularEscalaEnquadramento(larguraAtual, alturaAtual);
 		const opRodape = ocultarLinhas3D
@@ -362,6 +373,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		linhas3d.atualizar({
 			largura: larguraAtual,
 			altura: alturaAtual,
+			dpr: dprAtual,
 			escalaCubo,
 			opacidadeContorno: ocultarLinhas3D ? 0 : estado.opacidadeLine2,
 			fatorEspessura: estado.fatorEspessuraLine2,
@@ -369,6 +381,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			opacidadeRodape: opRodape,
 			mostrarPosMascara: !estado.mascaraDireitaRAtiva,
 			expansaoQuarto: estado.expansaoQuarto,
+			modoQuarto: estado.misturaMateriais,
 		});
 
 		if (svgLinhasHlr) {

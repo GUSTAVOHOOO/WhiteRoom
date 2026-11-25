@@ -57,6 +57,7 @@ export interface ConjuntoVitrinesQuarto {
 		bordaMaxInterna: number;
 		largura: number;
 		altura: number;
+		dpr?: number;
 		direcaoSol: THREE.Vector3;
 	}) => boolean;
 	atualizarQuadroMiniMundos: (tempoSeg: number, obraEmFoco: IdObra | null) => void;
@@ -322,11 +323,16 @@ export function criarConjuntoVitrinesQuarto(
 		bordaMinInterna: number;
 		bordaMaxInterna: number;
 		retrato: boolean;
+		dpr: number;
 		direcaoSol: THREE.Vector3;
 	}): boolean => {
 		atualizarCachePosicoes(opts.retrato);
 
 		compartilhados.barras.uniforms.uDirLuz.value.copy(opts.direcaoSol);
+		// Em dpr 1 (e 1,25), engrossa levemente as barras de 7 mm para evitar quebras subpixel
+		const dprSeguro = Math.max(1, opts.dpr);
+		const fatorBaixoDpr = Math.max(0, Math.min(1, (1.5 - dprSeguro) / 0.5));
+		compartilhados.barras.uniforms.uInflacaoM.value = 0.0024 * fatorBaixoDpr;
 		compartilhados.vidro.uniforms.uDirLuz.value.copy(opts.direcaoSol);
 
 		let mudouSombra = sombraForcadaSuja;
@@ -341,7 +347,9 @@ export function criarConjuntoVitrinesQuarto(
 			const [tIni, tFim] = JANELAS_SOBEM[c.obraId];
 			const pSubida =
 				opts.t <= tIni ? 0 : smootherstep((opts.t - tIni) / Math.max(1e-4, tFim - tIni));
-			const visivelNaEntrada = pSubida > 0.002;
+			const elevacaoBaseM = -(1 - pSubida) * (inst.alturaCorpoSemPassaporteM + 0.02);
+			const visivelNaEntrada =
+				pSubida > 0.002 && elevacaoBaseM + inst.alturaCorpoSemPassaporteM > 0.004;
 
 			if (!visivelNaEntrada) {
 				if (inst.grupo.visible) {
@@ -378,8 +386,6 @@ export function criarConjuntoVitrinesQuarto(
 				bordaMinInterna: opts.bordaMinInterna,
 				bordaMaxInterna: opts.bordaMaxInterna,
 			});
-
-			const elevacaoBaseM = -(1 - pSubida) * (inst.alturaCorpoSemPassaporteM + 0.02);
 
 			// Passaporte pousa por último: cresce sólido acima do vidro (0→1 em 0,16 s) enquanto desce
 			// suavemente 0,34 m em 0,38 s (C² contínuo), parando em 1,62 s sem sombra solta no ar.
@@ -506,6 +512,7 @@ export function criarConjuntoVitrinesQuarto(
 		bordaMaxInterna,
 		largura,
 		altura,
+		dpr = 1,
 		direcaoSol,
 	}) =>
 		aplicarLayoutEPosicoes({
@@ -513,6 +520,7 @@ export function criarConjuntoVitrinesQuarto(
 			bordaMinInterna,
 			bordaMaxInterna,
 			retrato: altura > largura,
+			dpr,
 			direcaoSol,
 		});
 
