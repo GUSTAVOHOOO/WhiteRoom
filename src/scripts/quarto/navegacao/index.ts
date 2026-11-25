@@ -485,6 +485,9 @@ export function criarNavegacaoQuarto(
 			st.o = null;
 		}
 		if (!st.e || !instDe(st.e)) st.e = st.a[0]?.spec.id ?? null;
+		// Garante barra móvel visível antes de calcular area útil em retrato (evita fallback 72 px vs altura real na volta)
+		syncUi();
+		ui.inv();
 
 		if (curva) {
 			const dec = Math.max(0, (performance.now() - iniV) / 1000);
