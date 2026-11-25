@@ -1,167 +1,100 @@
 import type { IdObra } from '../vitrines';
-import type { NivelQuarto } from './tipos';
-
-export interface CallbacksTecladoQuarto {
-	nivel: () => NivelQuarto;
-	obraAtual: () => IdObra | null;
-	obraEnquadrada: () => IdObra | null;
-	obraHover: () => IdObra | null;
-	emViagem: () => boolean;
-	aoFocar: (obraId: IdObra | null) => void;
-	aoAtivar: (obraId: IdObra) => void;
-	aoVoltar: () => void;
-	aoSeta: (direcao: 1 | -1) => void;
-}
+import { ouvir } from './interface';
+import type { EstadoInternoNav } from './tipos';
 
 export interface ControladorTecladoQuarto {
-	focarObra: (obraId: IdObra | null) => void;
-	pausar: () => void;
-	retomar: (novaLista?: HTMLElement | null) => void;
-	destruir: () => void;
+	focar: (obraId: IdObra | null) => void;
+	ligar: (s: AbortSignal, lista?: HTMLElement | null) => void;
+	limpar: () => void;
 }
 
-function extrairObraIdDoElemento(el: EventTarget | null): IdObra | null {
-	if (!(el instanceof HTMLElement)) return null;
-	const gatilho = el.closest<HTMLElement>('[data-obra-botao], li[data-obra-id]');
-	if (!gatilho) return null;
-	const id = gatilho.dataset.obraBotao || gatilho.dataset.obraId;
-	return id ? (id as IdObra) : null;
-}
+const obraDe = (el: EventTarget | null): IdObra | null => {
+	const g = el instanceof HTMLElement ? el.closest<HTMLElement>('[data-obra-botao], li[data-obra-id]') : null;
+	return (g?.dataset.obraBotao || g?.dataset.obraId || null) as IdObra | null;
+};
 
-/**
- * Conecta a lista acessível única `main [data-quarto-obras]` e atalhos de teclado:
- * - Tab alcança cada Obra na lista única, com foco visível na tela (nome + destaque);
- * - Enter aproxima a Obra (ou aciona `aoEntrar` quando já aproximada);
- * - Setas navegam para a próxima/anterior (um gesto = uma Obra, travado até assentar);
- * - Esc volta um nível e devolve o foco ao item correspondente na lista.
- */
+const resolver = (c?: HTMLElement | null): HTMLElement | null =>
+	c?.isConnected
+		? c.matches('[data-quarto-obras]')
+			? c
+			: c.querySelector<HTMLElement>('[data-quarto-obras]')
+		: document.querySelector<HTMLElement>('main [data-quarto-obras]');
+
 export function criarControladorTeclado(
-	listaObras: HTMLElement | null,
-	cb: CallbacksTecladoQuarto,
+	st: EstadoInternoNav,
+	foc: (id: IdObra | null) => void,
+	act: (id: IdObra) => void,
+	vol: () => void,
+	set: (d: 1 | -1) => void,
 ): ControladorTecladoQuarto {
-	let obraFocada: IdObra | null = null;
-	let listaAtual: HTMLElement | null = null;
-	let ac: AbortController | null = null;
-	let destruido = false;
+	let focada: IdObra | null = null;
+	let lista: HTMLElement | null = null;
 
-	const resolverLista = (cand?: HTMLElement | null): HTMLElement | null => {
-		if (cand && cand.isConnected) {
-			return cand.matches('[data-quarto-obras]')
-				? cand
-				: cand.querySelector<HTMLElement>('[data-quarto-obras]');
-		}
-		return document.querySelector<HTMLElement>('main [data-quarto-obras]');
-	};
-
-	const onFocusIn = (ev: FocusEvent): void => {
-		const id = extrairObraIdDoElemento(ev.target);
-		obraFocada = id;
-		cb.aoFocar(id);
-	};
-
-	const onFocusOut = (ev: FocusEvent): void => {
-		const proximo = ev.relatedTarget;
-		if (listaAtual && proximo instanceof Node && listaAtual.contains(proximo)) return;
-		if (obraFocada !== null) {
-			obraFocada = null;
-			cb.aoFocar(null);
-		}
-	};
-
-	const onListaClick = (ev: MouseEvent): void => {
-		const id = extrairObraIdDoElemento(ev.target);
+	const focar = (id: IdObra | null): void => {
 		if (!id) return;
-		ev.preventDefault();
-		ev.stopPropagation();
-		cb.aoAtivar(id);
-	};
-
-	const onKeyDown = (ev: KeyboardEvent): void => {
-		if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-		const alvoEl = ev.target;
-		if (
-			alvoEl instanceof HTMLElement &&
-			(alvoEl.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(alvoEl.tagName))
-		) {
-			return;
-		}
-
-		if (ev.key === 'Escape') {
-			if (cb.nivel() === 'obra') {
-				ev.preventDefault();
-				const obraAnterior = cb.obraAtual();
-				cb.aoVoltar();
-				focarObra(obraAnterior);
-			}
-			return;
-		}
-
-		const dirSeta =
-			ev.key === 'ArrowRight' || ev.key === 'ArrowDown'
-				? 1
-				: ev.key === 'ArrowLeft' || ev.key === 'ArrowUp'
-					? -1
-					: 0;
-		if (dirSeta !== 0) {
-			ev.preventDefault();
-			if (!ev.repeat && !cb.emViagem()) cb.aoSeta(dirSeta as 1 | -1);
-			return;
-		}
-
-		if (ev.key === 'Enter') {
-			if (alvoEl instanceof HTMLButtonElement || alvoEl instanceof HTMLAnchorElement) return;
-			const alvo =
-				cb.nivel() === 'obra'
-					? cb.obraAtual()
-					: (obraFocada ?? cb.obraHover() ?? cb.obraEnquadrada());
-			if (alvo) {
-				ev.preventDefault();
-				cb.aoAtivar(alvo);
-			}
-		}
-	};
-
-	const focarObra = (obraId: IdObra | null): void => {
-		if (!obraId) return;
-		if (!listaAtual || !listaAtual.isConnected) listaAtual = resolverLista();
-		if (!listaAtual) return;
-		listaAtual
-			.querySelector<HTMLElement>(
-				`[data-obra-botao="${obraId}"], li[data-obra-id="${obraId}"] a, li[data-obra-id="${obraId}"] button`,
-			)
+		if (!lista?.isConnected) lista = resolver();
+		lista
+			?.querySelector<HTMLElement>(`[data-obra-botao="${id}"], li[data-obra-id="${id}"] a, li[data-obra-id="${id}"] button`)
 			?.focus({ preventScroll: true });
 	};
 
-	const pausar = (): void => {
-		ac?.abort();
-		ac = null;
-		listaAtual = null;
-		obraFocada = null;
-	};
-
-	const retomar = (novaLista?: HTMLElement | null): void => {
-		if (destruido) return;
-		ac?.abort();
-		listaAtual = resolverLista(novaLista);
-		ac = new AbortController();
-		const opt = { signal: ac.signal };
-		if (listaAtual) {
-			listaAtual.addEventListener('focusin', onFocusIn, opt);
-			listaAtual.addEventListener('focusout', onFocusOut, opt);
-			listaAtual.addEventListener('click', onListaClick, opt);
+	const onKey = (ev: Event): void => {
+		const e = ev as KeyboardEvent;
+		if (e.ctrlKey || e.metaKey || e.altKey) return;
+		const t = e.target;
+		if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+		if (e.key === 'Escape') {
+			if (st.n === 'obra') {
+				e.preventDefault();
+				const ant = st.o;
+				vol();
+				focar(ant);
+			}
+			return;
 		}
-		window.addEventListener('keydown', onKeyDown, opt);
+		const dir = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as const)[e.key] ?? 0;
+		if (dir) {
+			e.preventDefault();
+			if (!e.repeat && !st.v) set(dir as 1 | -1);
+			return;
+		}
+		if (e.key === 'Enter' && !(t instanceof HTMLButtonElement || t instanceof HTMLAnchorElement)) {
+			const alvo = st.n === 'obra' ? st.o : (focada ?? st.h ?? st.e);
+			if (alvo) {
+				e.preventDefault();
+				act(alvo);
+			}
+		}
 	};
-
-	retomar(listaObras);
 
 	return {
-		focarObra,
-		pausar,
-		retomar,
-		destruir() {
-			destruido = true;
-			pausar();
+		focar,
+		ligar(s, novaLista) {
+			lista = resolver(novaLista);
+			ouvir(
+				lista,
+				[
+					['focusin', (ev) => { focada = obraDe(ev.target); foc(focada); }],
+					['focusout', (ev) => {
+						const rt = (ev as FocusEvent).relatedTarget;
+						if (lista && rt instanceof Node && lista.contains(rt)) return;
+						if (focada !== null) { focada = null; foc(null); }
+					}],
+					['click', (ev) => {
+						const id = obraDe(ev.target);
+						if (!id) return;
+						ev.preventDefault();
+						ev.stopPropagation();
+						act(id);
+					}],
+				],
+				s,
+			);
+			ouvir(window, [['keydown', onKey]], s);
+		},
+		limpar() {
+			lista = null;
+			focada = null;
 		},
 	};
 }

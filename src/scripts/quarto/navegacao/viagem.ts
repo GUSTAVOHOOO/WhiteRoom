@@ -1,14 +1,6 @@
-import * as THREE from 'three';
-import { PARAMETROS_QUARTO } from '../parametros';
+import type * as THREE from 'three';
 import type { InstanciaVitrine } from '../vitrines/vitrine';
-import {
-	BORDA_MAX_INTERNA_FINAL,
-	BORDA_MIN_INTERNA_FINAL,
-	calcularFolgaCameraMetros,
-	MARGEM_PAREDE_METROS,
-	U_POR_METRO,
-	Y_PISO_MUNDO,
-} from './poses';
+import { calcularFolgaCameraMetros, cfg, MARGEM_PAREDE, MU, V3, Y_PISO } from './poses';
 import type {
 	CurvaViagemCamera,
 	EstadoAvaliadoViagem,
@@ -16,309 +8,190 @@ import type {
 	PoseCameraNavegacao,
 } from './tipos';
 
-const FOLGA_PLANEJADOR_METROS = 0.44;
-const ZERO_VEC = new THREE.Vector3(0, 0, 0);
-const _scratchAval: EstadoAvaliadoViagem = {
-	posicao: new THREE.Vector3(),
-	alvo: new THREE.Vector3(),
-	velPos: new THREE.Vector3(),
-	velAlvo: new THREE.Vector3(),
-	fovGraus: 64,
-};
+const FOLGA_PLAN = 0.44;
+let Z!: THREE.Vector3;
+let _av!: EstadoAvaliadoViagem;
+let _pp!: THREE.Vector3;
 
-function avaliarHermite(
+function hermite(
 	p0: THREE.Vector3,
 	v0: THREE.Vector3,
 	p1: THREE.Vector3,
 	v1: THREE.Vector3,
 	u: number,
 	dur: number,
-	outPos: THREE.Vector3,
-	outVel: THREE.Vector3,
+	oP: THREE.Vector3,
+	oV: THREE.Vector3,
 ): void {
 	const u2 = u * u;
 	const u3 = u2 * u;
 	const h00 = 2 * u3 - 3 * u2 + 1;
 	const h10 = (u3 - 2 * u2 + u) * dur;
-	const h01 = -2 * u3 + 3 * u2;
+	const h01 = 1 - h00;
 	const h11 = (u3 - u2) * dur;
-	outPos.set(
+	const d00 = (6 * u2 - 6 * u) / Math.max(1e-5, dur);
+	const d10 = 3 * u2 - 4 * u + 1;
+	const d11 = 3 * u2 - 2 * u;
+	oP.set(
 		h00 * p0.x + h10 * v0.x + h01 * p1.x + h11 * v1.x,
 		h00 * p0.y + h10 * v0.y + h01 * p1.y + h11 * v1.y,
 		h00 * p0.z + h10 * v0.z + h01 * p1.z + h11 * v1.z,
 	);
-	const invDur = 1 / Math.max(1e-5, dur);
-	const d00 = (6 * u2 - 6 * u) * invDur;
-	const d10 = 3 * u2 - 4 * u + 1;
-	const d01 = -d00;
-	const d11 = 3 * u2 - 2 * u;
-	outVel.set(
-		d00 * p0.x + d10 * v0.x + d01 * p1.x + d11 * v1.x,
-		d00 * p0.y + d10 * v0.y + d01 * p1.y + d11 * v1.y,
-		d00 * p0.z + d10 * v0.z + d01 * p1.z + d11 * v1.z,
+	oV.set(
+		d00 * (p0.x - p1.x) + d10 * v0.x + d11 * v1.x,
+		d00 * (p0.y - p1.y) + d10 * v0.y + d11 * v1.y,
+		d00 * (p0.z - p1.z) + d10 * v0.z + d11 * v1.z,
 	);
 }
 
-/**
- * Velocidade no ponto médio que garante continuidade C² (aceleração contínua sem salto no meio)
- * para qualquer spline Hermite de dois segmentos iguais com velocidade final zero.
- */
-function calcularVelocidadeMeioC2(
-	p0: THREE.Vector3,
-	p1: THREE.Vector3,
-	v0: THREE.Vector3,
-	duracaoS: number,
-): THREE.Vector3 {
-	const k = 1.5 / Math.max(0.1, duracaoS);
-	return new THREE.Vector3(
-		k * (p1.x - p0.x) - 0.25 * v0.x,
-		k * (p1.y - p0.y) - 0.25 * v0.y,
-		k * (p1.z - p0.z) - 0.25 * v0.z,
-	);
-}
-
-function clampDentroDaSala(p: THREE.Vector3): THREE.Vector3 {
-	const mU = MARGEM_PAREDE_METROS * U_POR_METRO;
-	p.x = THREE.MathUtils.clamp(p.x, BORDA_MIN_INTERNA_FINAL + mU, BORDA_MAX_INTERNA_FINAL - mU);
-	p.z = THREE.MathUtils.clamp(p.z, BORDA_MIN_INTERNA_FINAL + mU, BORDA_MAX_INTERNA_FINAL - mU);
-	p.y = THREE.MathUtils.clamp(
-		p.y,
-		Y_PISO_MUNDO + 0.45 * U_POR_METRO,
-		0.5 - 0.55 * U_POR_METRO,
-	);
-	return p;
-}
-
-function montarAvaliadorHermite(
-	origem: PoseCameraNavegacao,
-	destino: PoseCameraNavegacao,
-	velInicioPos: THREE.Vector3,
-	velInicioAlvo: THREE.Vector3,
-	pontoMeio: THREE.Vector3 | null,
-	velMeio: THREE.Vector3 | null,
-	alvoMeio: THREE.Vector3 | null,
-	velAlvoMeio: THREE.Vector3 | null,
-	duracaoS: number,
-): CurvaViagemCamera['avaliarEm'] {
-	const metade = duracaoS * 0.5;
-	const invDur = 1 / Math.max(1e-5, duracaoS);
-	const invMetade = 1 / Math.max(1e-5, metade);
-
-	return (tSeg: number, saida: EstadoAvaliadoViagem): EstadoAvaliadoViagem => {
-		const t = tSeg <= 0 ? 0 : tSeg >= duracaoS ? duracaoS : tSeg;
-		const s = t * invDur;
-		const smoothFov = s * s * (3 - 2 * s);
-		saida.fovGraus = origem.fovGraus + (destino.fovGraus - origem.fovGraus) * smoothFov;
-
-		if (!pontoMeio || !velMeio || !alvoMeio || !velAlvoMeio) {
-			avaliarHermite(origem.posicao, velInicioPos, destino.posicao, ZERO_VEC, s, duracaoS, saida.posicao, saida.velPos);
-			avaliarHermite(origem.alvo, velInicioAlvo, destino.alvo, ZERO_VEC, s, duracaoS, saida.alvo, saida.velAlvo);
-			return saida;
-		}
-
-		const prim = t <= metade;
-		const u = (prim ? t : t - metade) * invMetade;
-		avaliarHermite(
-			prim ? origem.posicao : pontoMeio,
-			prim ? velInicioPos : velMeio,
-			prim ? pontoMeio : destino.posicao,
-			prim ? velMeio : ZERO_VEC,
-			u,
-			metade,
-			saida.posicao,
-			saida.velPos,
-		);
-		avaliarHermite(
-			prim ? origem.alvo : alvoMeio,
-			prim ? velInicioAlvo : velAlvoMeio,
-			prim ? alvoMeio : destino.alvo,
-			prim ? velAlvoMeio : ZERO_VEC,
-			u,
-			metade,
-			saida.alvo,
-			saida.velAlvo,
-		);
-
-		return saida;
-	};
-}
-
-/**
- * Planeja uma viagem suave (~1 s, inOut) herdando exatamente posição e velocidade atuais (sem tranco),
- * recuando e contornando qualquer Vitrine ou parede com folga ≥ 0,25 m (meta interna ≥ 0,44 m).
- */
-export function planejarViagemCamera(opts: {
-	origem: PoseCameraNavegacao;
-	destino: PoseCameraNavegacao;
-	velInicioPos?: THREE.Vector3;
-	velInicioAlvo?: THREE.Vector3;
-	ativas: readonly InstanciaVitrine[];
-	entreObras: boolean;
-	duracaoForcadaS?: number;
-	sabotagem?: ModoSabotagemNavegacao;
-}): CurvaViagemCamera {
-	const { origem, destino, ativas, entreObras, sabotagem = 'nenhuma' } = opts;
-	const origemCopia: PoseCameraNavegacao = {
-		posicao: origem.posicao.clone(),
-		alvo: origem.alvo.clone(),
-		fovGraus: origem.fovGraus,
-	};
-	const destinoCopia: PoseCameraNavegacao = {
-		posicao: destino.posicao.clone(),
-		alvo: destino.alvo.clone(),
-		fovGraus: destino.fovGraus,
-	};
-	const velInicioPos = opts.velInicioPos ? opts.velInicioPos.clone() : new THREE.Vector3();
-	const velInicioAlvo = opts.velInicioAlvo ? opts.velInicioAlvo.clone() : new THREE.Vector3();
-
-	const distU = origemCopia.posicao.distanceTo(destinoCopia.posicao);
-	const duracaoBase = entreObras
-		? THREE.MathUtils.clamp(0.98 + distU * 0.14, 0.95, 1.22)
-		: THREE.MathUtils.clamp(0.9 + distU * 0.1, 0.88, 1.1);
-	const duracaoS = opts.duracaoForcadaS
-		? THREE.MathUtils.clamp(opts.duracaoForcadaS, 0.35, 1.25)
-		: duracaoBase;
-
-	const avaliarMinFolga = (
-		avaliarEm: CurvaViagemCamera['avaliarEm'],
-		passos = 40,
-	): { minFolgaM: number; piorPos: THREE.Vector3; piorInst: InstanciaVitrine | null } => {
-		let minFolgaM = Infinity;
-		const piorPos = origemCopia.posicao.clone();
-		let piorInst: InstanciaVitrine | null = null;
-		for (let i = 1; i < passos; i++) {
-			const t = (i / passos) * duracaoS;
-			avaliarEm(t, _scratchAval);
-			const f = calcularFolgaCameraMetros(_scratchAval.posicao, ativas);
-			if (f.folgaMetros < minFolgaM) {
-				minFolgaM = f.folgaMetros;
-				piorPos.copy(_scratchAval.posicao);
-				piorInst = f.vitrineMaisProxima;
-			}
-		}
-		return { minFolgaM, piorPos, piorInst };
-	};
-
-	const alvoMeio = origemCopia.alvo.clone().lerp(destinoCopia.alvo, 0.5);
-	const velMeioC2 = calcularVelocidadeMeioC2(origemCopia.posicao, destinoCopia.posicao, velInicioPos, duracaoS);
-	const velAlvoMeioC2 = calcularVelocidadeMeioC2(origemCopia.alvo, destinoCopia.alvo, velInicioAlvo, duracaoS);
-	const criarAval = (meio: THREE.Vector3 | null) =>
-		montarAvaliadorHermite(
-			origemCopia,
-			destinoCopia,
-			velInicioPos,
-			velInicioAlvo,
-			meio,
-			meio ? velMeioC2 : null,
-			meio ? alvoMeio : null,
-			meio ? velAlvoMeioC2 : null,
-			duracaoS,
-		);
-	const empacotar = (pontoMeio: THREE.Vector3 | null, avaliarEm: CurvaViagemCamera['avaliarEm']): CurvaViagemCamera => ({
-		origem: origemCopia,
-		destino: destinoCopia,
-		velInicioPos,
-		velInicioAlvo,
-		pontoMeio,
-		duracaoS,
-		avaliarEm,
-	});
-
-	// Sabotagem (só usada pelo gate): atravessa direto em direção a uma Vitrine no meio do caminho
-	if (sabotagem === 'vitrine-no-caminho') {
-		const pontoSab = ativas[0]
-			? ativas[0].centroMundo.clone()
-			: origemCopia.posicao.clone().lerp(destinoCopia.posicao, 0.5);
-		return empacotar(pontoSab, criarAval(pontoSab));
+export function planejarViagemCamera(
+	origIn: PoseCameraNavegacao,
+	destIn: PoseCameraNavegacao,
+	ativas: readonly InstanciaVitrine[],
+	entre: boolean,
+	v0PIn?: THREE.Vector3,
+	v0AIn?: THREE.Vector3,
+	durF?: number,
+	sab: ModoSabotagemNavegacao = 'nenhuma',
+): CurvaViagemCamera {
+	const cl = MU.clamp;
+	if (!Z) {
+		Z = new V3();
+		_pp = new V3();
+		_av = { p: new V3(), a: new V3(), vp: new V3(), va: new V3(), f: 64 };
 	}
 
-	// 1. Tenta curva direta limpa se não for entre Obras (Quarto ↔ Obra)
-	const avaliarDireto = criarAval(null);
-	const folgaDireta = avaliarMinFolga(avaliarDireto, 24);
-	if (!entreObras && folgaDireta.minFolgaM >= FOLGA_PLANEJADOR_METROS) {
-		return empacotar(null, avaliarDireto);
-	}
+	const uM = cfg[2];
+	const mU = MARGEM_PAREDE * uM;
+	const clampS = (p: THREE.Vector3): THREE.Vector3 => {
+		p.x = cl(p.x, cfg[0] + mU, cfg[1] - mU);
+		p.z = cl(p.z, cfg[0] + mU, cfg[1] - mU);
+		p.y = cl(p.y, Y_PISO + 0.45 * uM, 0.5 - 0.55 * uM);
+		return p;
+	};
 
-	// 2. Entre Obras (ou quando a linha reta passa perto de uma Vitrine): recua e contorna suavemente
-	const meioBase = origemCopia.posicao.clone().lerp(destinoCopia.posicao, 0.5);
+	const orig: PoseCameraNavegacao = { p: origIn.p.clone(), a: origIn.a.clone(), f: origIn.f };
+	const dest: PoseCameraNavegacao = { p: destIn.p.clone(), a: destIn.a.clone(), f: destIn.f };
+	const v0P = v0PIn ? v0PIn.clone() : new V3();
+	const v0A = v0AIn ? v0AIn.clone() : new V3();
 
-	const centroSala = new THREE.Vector3(
-		(BORDA_MIN_INTERNA_FINAL + BORDA_MAX_INTERNA_FINAL) * 0.5,
-		Y_PISO_MUNDO + 1.55 * U_POR_METRO,
-		(BORDA_MIN_INTERNA_FINAL + BORDA_MAX_INTERNA_FINAL) * 0.5,
-	);
-	const folgaFinal = PARAMETROS_QUARTO.folgaFinal;
-	const cantoVisitante = new THREE.Vector3(
-		BORDA_MAX_INTERNA_FINAL - folgaFinal - 0.14,
-		Y_PISO_MUNDO + 1.62 * U_POR_METRO,
-		BORDA_MAX_INTERNA_FINAL - folgaFinal - 0.14,
-	);
+	const distU = orig.p.distanceTo(dest.p);
+	const dur = durF
+		? cl(durF, 0.35, 1.25)
+		: entre
+			? cl(0.98 + distU * 0.14, 0.95, 1.22)
+			: cl(0.9 + distU * 0.1, 0.88, 1.1);
+	const met = dur * 0.5;
+	const k = 1.5 / Math.max(0.1, dur);
+	const velM = (a: THREE.Vector3, b: THREE.Vector3, v: THREE.Vector3) =>
+		new V3(k * (b.x - a.x) - 0.25 * v.x, k * (b.y - a.y) - 0.25 * v.y, k * (b.z - a.z) - 0.25 * v.z);
 
-	const dirSegX = destinoCopia.posicao.x - origemCopia.posicao.x;
-	const dirSegZ = destinoCopia.posicao.z - origemCopia.posicao.z;
-	const lenSeg = Math.hypot(dirSegX, dirSegZ);
-	const perpX = lenSeg > 1e-4 ? -dirSegZ / lenSeg : 0.707;
-	const perpZ = lenSeg > 1e-4 ? dirSegX / lenSeg : -0.707;
+	const aM = orig.a.clone().lerp(dest.a, 0.5);
+	const vMP = velM(orig.p, dest.p, v0P);
+	const vMA = velM(orig.a, dest.a, v0A);
 
-	const desl = (b: THREE.Vector3, k: number) => new THREE.Vector3(b.x + perpX * k, b.y, b.z + perpZ * k);
-	const meioCanto = meioBase.clone().lerp(cantoVisitante, 0.55);
-	const sementes: THREE.Vector3[] = [
-		meioBase.clone().lerp(cantoVisitante, 0.36),
-		meioBase.clone().lerp(centroSala, 0.42),
-		desl(meioBase, 0.34),
-		desl(meioBase, -0.34),
-		desl(meioCanto, 0.25),
-		desl(meioCanto, -0.25),
-		cantoVisitante.clone(),
-		centroSala.clone().setY(Y_PISO_MUNDO + 2.55 * U_POR_METRO),
-	];
-
-	let melhorFolga = -Infinity;
-	let melhorMeio = meioBase.clone();
-	let melhorAvaliar: CurvaViagemCamera['avaliarEm'] | null = null;
-
-	for (const semente of sementes) {
-		const cand = clampDentroDaSala(semente.clone());
-		if (entreObras) {
-			cand.y = THREE.MathUtils.clamp(
-				Math.max(origemCopia.posicao.y, destinoCopia.posicao.y) + 0.1 * U_POR_METRO,
-				Y_PISO_MUNDO + 1.15 * U_POR_METRO,
-				0.5 - 0.65 * U_POR_METRO,
-			);
-		}
-
-		for (let iter = 0; iter < 14; iter++) {
-			const aval = criarAval(cand);
-			const chk = avaliarMinFolga(aval, 20);
-			if (chk.minFolgaM > melhorFolga) {
-				melhorFolga = chk.minFolgaM;
-				melhorMeio = cand.clone();
-				melhorAvaliar = aval;
-			}
-			if (chk.minFolgaM >= FOLGA_PLANEJADOR_METROS) break;
-
-			if (chk.piorInst) {
-				const obb = chk.piorInst.obbMundo;
-				let rx = chk.piorPos.x - obb.cx;
-				let rz = chk.piorPos.z - obb.cz;
-				const rLen = Math.hypot(rx, rz);
-				if (rLen < 1e-4) {
-					rx = perpX;
-					rz = perpZ;
-				} else {
-					rx /= rLen;
-					rz /= rLen;
-				}
-				const passoU = Math.max(0.04, (FOLGA_PLANEJADOR_METROS - chk.minFolgaM) * U_POR_METRO * 1.15);
-				cand.x += rx * passoU;
-				cand.z += rz * passoU;
+	const mkAv =
+		(m: THREE.Vector3 | null): CurvaViagemCamera['av'] =>
+		(tSeg, out) => {
+			const t = cl(tSeg, 0, dur);
+			const s = t / Math.max(1e-5, dur);
+			out.f = orig.f + (dest.f - orig.f) * s * s * (3 - 2 * s);
+			if (!m) {
+				hermite(orig.p, v0P, dest.p, Z, s, dur, out.p, out.vp);
+				hermite(orig.a, v0A, dest.a, Z, s, dur, out.a, out.va);
 			} else {
-				cand.lerp(centroSala, 0.22);
+				const p1 = t <= met;
+				const u = (p1 ? t : t - met) / Math.max(1e-5, met);
+				hermite(p1 ? orig.p : m, p1 ? v0P : vMP, p1 ? m : dest.p, p1 ? vMP : Z, u, met, out.p, out.vp);
+				hermite(p1 ? orig.a : aM, p1 ? v0A : vMA, p1 ? aM : dest.a, p1 ? vMA : Z, u, met, out.a, out.va);
 			}
-			clampDentroDaSala(cand);
+			return out;
+		};
+
+	const pack = (av: CurvaViagemCamera['av']): CurvaViagemCamera => ({ o: orig, vp: v0P, dur, av });
+
+	let piorInst: InstanciaVitrine | null = null;
+	const minF = (av: CurvaViagemCamera['av'], n: number): number => {
+		let mn = Infinity;
+		_pp.copy(orig.p);
+		piorInst = null;
+		for (let i = 1; i < n; i++) {
+			av((i / n) * dur, _av);
+			const [f, inst] = calcularFolgaCameraMetros(_av.p, ativas);
+			if (f < mn) {
+				mn = f;
+				_pp.copy(_av.p);
+				piorInst = inst;
+			}
 		}
-		if (melhorFolga >= FOLGA_PLANEJADOR_METROS) break;
+		return mn;
+	};
+
+	if (sab === 'vitrine-no-caminho') {
+		return pack(mkAv(ativas[0] ? ativas[0].centroMundo.clone() : orig.p.clone().lerp(dest.p, 0.5)));
 	}
 
-	return empacotar(melhorMeio, melhorAvaliar ?? criarAval(melhorMeio));
+	const avDir = mkAv(null);
+	if (!entre && minF(avDir, 24) >= FOLGA_PLAN) return pack(avDir);
+
+	const L = (a: THREE.Vector3, b: THREE.Vector3, t: number) => a.clone().lerp(b, t);
+	const mB = L(orig.p, dest.p, 0.5);
+	const mS = (cfg[0] + cfg[1]) * 0.5;
+	const cS = new V3(mS, Y_PISO + 1.55 * uM, mS);
+	const cV = cfg[1] - cfg[7] - 0.14;
+	const canto = new V3(cV, Y_PISO + 1.62 * uM, cV);
+	const dx = dest.p.x - orig.p.x;
+	const dz = dest.p.z - orig.p.z;
+	const ln = Math.hypot(dx, dz);
+	const px = ln > 1e-4 ? -dz / ln : 0.707;
+	const pz = ln > 1e-4 ? dx / ln : -0.707;
+	const desl = (b: THREE.Vector3, f: number) => new V3(b.x + px * f, b.y, b.z + pz * f);
+	const mC = L(mB, canto, 0.55);
+
+	let bestF = -Infinity;
+	const bestM = mB.clone();
+
+	for (const cand of [
+		L(mB, canto, 0.36),
+		L(mB, cS, 0.42),
+		desl(mB, 0.34),
+		desl(mB, -0.34),
+		desl(mC, 0.25),
+		desl(mC, -0.25),
+		canto.clone(),
+		cS.clone().setY(Y_PISO + 2.55 * uM),
+	]) {
+		clampS(cand);
+		if (entre) cand.y = cl(Math.max(orig.p.y, dest.p.y) + 0.1 * uM, Y_PISO + 1.15 * uM, 0.5 - 0.65 * uM);
+		for (let it = 0; it < 14; it++) {
+			const f = minF(mkAv(cand), 20);
+			if (f > bestF) {
+				bestF = f;
+				bestM.copy(cand);
+			}
+			if (f >= FOLGA_PLAN) break;
+			if (piorInst) {
+				const o = (piorInst as InstanciaVitrine).obbMundo;
+				let rx = _pp.x - o.cx;
+				let rz = _pp.z - o.cz;
+				const rl = Math.hypot(rx, rz);
+				if (rl < 1e-4) {
+					rx = px;
+					rz = pz;
+				} else {
+					rx /= rl;
+					rz /= rl;
+				}
+				const step = Math.max(0.04, (FOLGA_PLAN - f) * uM * 1.15);
+				cand.x += rx * step;
+				cand.z += rz * step;
+			} else {
+				cand.lerp(cS, 0.22);
+			}
+			clampS(cand);
+		}
+		if (bestF >= FOLGA_PLAN) break;
+	}
+
+	return pack(mkAv(bestM));
 }

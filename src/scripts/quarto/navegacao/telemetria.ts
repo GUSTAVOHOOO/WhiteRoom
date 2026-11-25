@@ -1,15 +1,7 @@
-import * as THREE from 'three';
-import type { InstanciaQuarto } from '../quarto';
+import type * as THREE from 'three';
+import type { InstanciaQuarto, PrimitivasThreeNavegacao } from '../quarto';
 import type { IdObra, InstanciaVitrine } from '../vitrines';
-import {
-	calcularAreaUtil,
-	calcularFolgaCameraMetros,
-	calcularPoseAproximacaoObra,
-	FOLGA_GATE_METROS,
-	obterCantosTotalEmCache,
-	obterPoseChegada,
-	planejarViagemCamera,
-} from './navegacao';
+import type { AuxiliaresNavegacao } from './navegacao';
 import type {
 	AreaUtilQuarto,
 	ControladorNavegacaoQuarto,
@@ -22,56 +14,62 @@ import type {
 	ResumoViagemCamera,
 } from './tipos';
 
+const FOLGA_GATE_METROS = 0.25;
+
 function amostrarResumoCurva(
+	T: PrimitivasThreeNavegacao,
+	aux: AuxiliaresNavegacao,
 	curva: CurvaViagemCamera,
 	origemId: string,
 	destinoId: string,
 	ativas: readonly InstanciaVitrine[],
 	numAmostras = 80,
 ): ResumoViagemCamera {
+	const calcularFolgaCameraMetros = aux[1];
 	let minFolgaM = Infinity;
 	let minFolgaT = 0;
 	let piorObs = 'nenhum';
 
+	const V3 = T[1];
 	const st: EstadoAvaliadoViagem = {
-		posicao: new THREE.Vector3(),
-		alvo: new THREE.Vector3(),
-		velPos: new THREE.Vector3(),
-		velAlvo: new THREE.Vector3(),
-		fovGraus: curva.origem.fovGraus,
+		p: new V3(),
+		a: new V3(),
+		vp: new V3(),
+		va: new V3(),
+		f: curva.o.f,
 	};
 
-	curva.avaliarEm(0, st);
-	const saltoVelInicio = st.velPos.distanceTo(curva.velInicioPos);
+	curva.av(0, st);
+	const saltoVelInicio = st.vp.distanceTo(curva.vp);
 
-	const pAnt2 = new THREE.Vector3();
-	const pAnt1 = new THREE.Vector3();
+	const pAnt2 = new V3();
+	const pAnt1 = new V3();
 	let maxSegDif = 0;
 
 	for (let i = 0; i <= numAmostras; i++) {
-		const t = (i / numAmostras) * curva.duracaoS;
-		curva.avaliarEm(t, st);
-		const f = calcularFolgaCameraMetros(st.posicao, ativas);
-		if (f.folgaMetros < minFolgaM) {
-			minFolgaM = f.folgaMetros;
+		const t = (i / numAmostras) * curva.dur;
+		curva.av(t, st);
+		const [fM, instProx] = calcularFolgaCameraMetros(st.p, ativas);
+		if (fM < minFolgaM) {
+			minFolgaM = fM;
 			minFolgaT = t;
-			piorObs = f.obstaculo;
+			piorObs = instProx ? `vitrine:${instProx.spec.id}` : 'parede-ou-piso';
 		}
 		if (i >= 2) {
-			const ddx = st.posicao.x - 2 * pAnt1.x + pAnt2.x;
-			const ddy = st.posicao.y - 2 * pAnt1.y + pAnt2.y;
-			const ddz = st.posicao.z - 2 * pAnt1.z + pAnt2.z;
+			const ddx = st.p.x - 2 * pAnt1.x + pAnt2.x;
+			const ddy = st.p.y - 2 * pAnt1.y + pAnt2.y;
+			const ddz = st.p.z - 2 * pAnt1.z + pAnt2.z;
 			const mag = Math.hypot(ddx, ddy, ddz);
 			if (mag > maxSegDif) maxSegDif = mag;
 		}
 		pAnt2.copy(pAnt1);
-		pAnt1.copy(st.posicao);
+		pAnt1.copy(st.p);
 	}
 
 	return {
 		origemId,
 		destinoId,
-		duracaoS: Number(curva.duracaoS.toFixed(3)),
+		duracaoS: Number(curva.dur.toFixed(3)),
 		amostras: numAmostras + 1,
 		folgaMinimaMetros: Number(minFolgaM.toFixed(3)),
 		folgaMinimaEmT: Number(minFolgaT.toFixed(3)),
@@ -82,22 +80,26 @@ function amostrarResumoCurva(
 	};
 }
 
-const _camMedida = new THREE.PerspectiveCamera(64, 1, 0.015, 40);
-const _projMedida = new THREE.Vector3();
+let _camMedida: THREE.PerspectiveCamera | null = null;
+let _projMedida: THREE.Vector3 | null = null;
 
 function medirEnquadramentoObra(
+	T: PrimitivasThreeNavegacao,
+	aux: AuxiliaresNavegacao,
 	inst: InstanciaVitrine,
 	pose: PoseCameraNavegacao,
-	areaUtil: AreaUtilQuarto,
+	au: AreaUtilQuarto,
 ): MedidaEnquadramentoObra {
-	const w = areaUtil.larguraTotalPx;
-	const h = areaUtil.alturaTotalPx;
-	_camMedida.fov = pose.fovGraus;
+	const obterCantosTotalEmCache = aux[4];
+	if (!_camMedida) _camMedida = new T[4](64, 1, 0.015, 40);
+	if (!_projMedida) _projMedida = new T[1]();
+	const [ae, at, aw, ah, w, h] = au;
+	_camMedida.fov = pose.f;
 	_camMedida.aspect = Math.max(0.25, w / Math.max(1, h));
 	_camMedida.near = 0.015;
 	_camMedida.far = 40;
-	_camMedida.position.copy(pose.posicao);
-	_camMedida.lookAt(pose.alvo);
+	_camMedida.position.copy(pose.p);
+	_camMedida.lookAt(pose.a);
 	_camMedida.updateMatrixWorld(true);
 	_camMedida.updateProjectionMatrix();
 
@@ -119,21 +121,17 @@ function medirEnquadramentoObra(
 		if (sy > maxY) maxY = sy;
 	}
 
-	const margemEsqPct = ((minX - areaUtil.esquerdaPx) / areaUtil.larguraPx) * 100;
-	const margemDirPct = ((areaUtil.esquerdaPx + areaUtil.larguraPx - maxX) / areaUtil.larguraPx) * 100;
-	const margemTopoPct = ((minY - areaUtil.topoPx) / areaUtil.alturaPx) * 100;
-	const margemBasePct = ((areaUtil.topoPx + areaUtil.alturaPx - maxY) / areaUtil.alturaPx) * 100;
+	const margemEsqPct = ((minX - ae) / aw) * 100;
+	const margemDirPct = ((ae + aw - maxX) / aw) * 100;
+	const margemTopoPct = ((minY - at) / ah) * 100;
+	const margemBasePct = ((at + ah - maxY) / ah) * 100;
 	const margemMinPct = Math.min(margemEsqPct, margemDirPct, margemTopoPct, margemBasePct);
 
-	const dx = pose.posicao.x - inst.obbMundo.cx;
-	const dz = pose.posicao.z - inst.obbMundo.cz;
+	const dx = pose.p.x - inst.obbMundo.cx;
+	const dz = pose.p.z - inst.obbMundo.cz;
 	const len = Math.hypot(dx, dz) || 1;
-	const dot = THREE.MathUtils.clamp(
-		(dx * inst.normalFrente.x + dz * inst.normalFrente.z) / len,
-		-1,
-		1,
-	);
-	const anguloFrenteGraus = THREE.MathUtils.radToDeg(Math.acos(dot));
+	const dot = T[6].clamp((dx * inst.normalFrente.x + dz * inst.normalFrente.z) / len, -1, 1);
+	const anguloFrenteGraus = T[6].radToDeg(Math.acos(dot));
 
 	return {
 		margemEsqPct: Number(margemEsqPct.toFixed(2)),
@@ -203,7 +201,11 @@ declare global {
 	}
 }
 
-function medirAreaUtilAtual(largura: number, altura: number) {
+function medirAreaUtilAtual(
+	calcularAreaUtil: AuxiliaresNavegacao[0],
+	largura: number,
+	altura: number,
+): AreaUtilQuarto {
 	const header = document.querySelector<HTMLElement>('header');
 	const topo = header ? Math.max(64, Math.ceil(header.getBoundingClientRect().bottom)) : 64;
 	const movel =
@@ -226,72 +228,90 @@ function medirAreaUtilAtual(largura: number, altura: number) {
  * Telemetria da navegação guiada (Q4), carregada EXCLUSIVAMENTE via `import()` em URLs `?quarto` ou `?gate`.
  * Nunca entra no bundle da home normal.
  */
-export function anexarTelemetriaNavegacao(opts: {
-	obterQuarto: () => InstanciaQuarto | null;
-	obterNavegacao: () => ControladorNavegacaoQuarto | null;
+export function anexarTelemetriaNavegacao(
+	obterQuarto: () => InstanciaQuarto | null,
+	obterNavegacao: () => ControladorNavegacaoQuarto | null,
 	obterModoQuarto?: () => {
 		pausar: () => void;
 		retomar: (listaObras?: HTMLElement | null) => void;
 		destruir: () => void;
-	} | null;
-	remontarNavegacao?: () => boolean;
-}): void {
+	} | null,
+	remontarNavegacao?: () => boolean,
+	obterAux?: () => AuxiliaresNavegacao | null,
+): void {
 	const eventosEntrar: IdObra[] = [];
 
 	const api: ApiTelemetriaNavegacao = {
 		obterEstado() {
-			return opts.obterNavegacao()?.obterEstado() ?? null;
+			const s = obterNavegacao()?._t[0]();
+			if (!s) return null;
+			return {
+				ativa: s[0],
+				pausada: s[1],
+				nivel: s[2],
+				obraAtual: s[3],
+				obraEnquadrada: s[4],
+				obraHover: s[5],
+				obraFocoTeclado: s[6],
+				emMovimento: s[7],
+				emViagem: s[8],
+				movimentoReduzido: s[9],
+				yawGraus: Number(s[10].toFixed(3)),
+				pitchGraus: Number(s[11].toFixed(3)),
+				ultimoEntrarObra: s[12],
+				contagemEntrar: s[13],
+			};
 		},
-
 		obterPoseAtual() {
-			return opts.obterNavegacao()?.obterPoseAtual() ?? null;
+			const s = obterNavegacao()?._t[0]();
+			if (!s) return null;
+			const p = s[14];
+			const v = s[15];
+			return {
+				posicao: [p.p.x, p.p.y, p.p.z],
+				alvo: [p.a.x, p.a.y, p.a.z],
+				velPos: [v.x, v.y, v.z],
+				fovGraus: p.f,
+			};
 		},
-
-		aproximarObra(obraId, imediato = false) {
-			const nav = opts.obterNavegacao();
-			if (!nav) return Promise.resolve(null);
-			return nav.aproximarObra(obraId, { imediato }).then(() => api.obterUltimaViagem());
+		async aproximarObra(obraId, imediato = false) {
+			const nav = obterNavegacao();
+			if (!nav) return null;
+			await nav._t[1](obraId, imediato);
+			return api.obterUltimaViagem();
 		},
-
-		voltarAoQuarto(imediato = false) {
-			const nav = opts.obterNavegacao();
-			if (!nav) return Promise.resolve(null);
-			return nav.voltarAoQuarto({ imediato }).then(() => api.obterUltimaViagem());
+		async voltarAoQuarto(imediato = false) {
+			const nav = obterNavegacao();
+			if (!nav) return null;
+			await nav._t[2](imediato);
+			return api.obterUltimaViagem();
 		},
-
-		trocarObraPorDirecao(direcao) {
-			const nav = opts.obterNavegacao();
-			if (!nav) return Promise.resolve(null);
-			return nav.trocarObraPorDirecao(direcao).then(() => api.obterUltimaViagem());
+		async trocarObraPorDirecao(direcao) {
+			const nav = obterNavegacao();
+			if (!nav) return null;
+			await nav._t[3](direcao);
+			return api.obterUltimaViagem();
 		},
-
-		atualizarVitrines() {
-			opts.obterNavegacao()?.atualizarVitrines();
-		},
-
-		definirSabotagem(modo) {
-			opts.obterNavegacao()?.definirSabotagem(modo);
-		},
-
-		obterSabotagem() {
-			return opts.obterNavegacao()?.obterSabotagem() ?? 'nenhuma';
-		},
-
+		atualizarVitrines: () => obterNavegacao()?._t[4](),
+		definirSabotagem: (modo) => obterNavegacao()?._t[5](modo),
+		obterSabotagem: () => obterNavegacao()?._t[0]()[16] ?? 'nenhuma',
 		obterUltimaViagem() {
-			const q = opts.obterQuarto();
-			const ultima = opts.obterNavegacao()?.obterUltimaCurva();
-			if (!q?.vitrines || !ultima) return null;
+			const q = obterQuarto();
+			const aux = obterAux?.();
+			const ultima = obterNavegacao()?._t[0]()[17];
+			if (!q?.vitrines || !aux || !ultima) return null;
 			return amostrarResumoCurva(
-				ultima.curva,
-				ultima.origemId,
-				ultima.destinoId,
+				q.parametrosNavegacao[9],
+				aux,
+				ultima[0],
+				ultima[1],
+				ultima[2],
 				q.vitrines.obterAtivas(),
 				64,
 			);
 		},
-
 		obterPontoVitrineTela(obraId) {
-			const q = opts.obterQuarto();
+			const q = obterQuarto();
 			const inst = q?.vitrines?.instancias[obraId];
 			if (!q || !inst || !inst.visivel) return null;
 			const { largura, altura } = q.obterEstado();
@@ -303,11 +323,11 @@ export function anexarTelemetriaNavegacao(opts: {
 			const visivel = v.z >= -1 && v.z <= 1 && x >= 0 && x <= largura && y >= 0 && y <= altura;
 			return { x: Number(x.toFixed(1)), y: Number(y.toFixed(1)), visivel };
 		},
-
 		medirTodasAsViagens() {
-			const q = opts.obterQuarto();
-			const nav = opts.obterNavegacao();
-			if (!q || !q.vitrines) {
+			const q = obterQuarto();
+			const nav = obterNavegacao();
+			const aux = obterAux?.();
+			if (!q || !q.vitrines || !aux) {
 				return {
 					viagens: [],
 					enquadramentos: [],
@@ -320,27 +340,33 @@ export function anexarTelemetriaNavegacao(opts: {
 				};
 			}
 
+			const [
+				calcularAreaUtil,
+				,
+				calcularPoseAproximacaoObra,
+				configurarParametrosNavegacao,
+				,
+				obterPoseChegada,
+				planejarViagemCamera,
+			] = aux;
+			configurarParametrosNavegacao(q.parametrosNavegacao);
+			const T = q.parametrosNavegacao[9];
+			const V3 = T[1];
 			const { largura, altura, dpr } = q.obterEstado();
 			const ativas = q.vitrines.obterAtivas();
-			const areaUtil = medirAreaUtilAtual(largura, altura);
+			const areaUtil = medirAreaUtilAtual(calcularAreaUtil, largura, altura);
 			const poseChegada = obterPoseChegada(largura, altura, dpr);
-			const sabotagem = nav?.obterSabotagem() ?? 'nenhuma';
+			const sabotagem = nav?._t[0]()[16] ?? 'nenhuma';
 
-			const posesPorId = new Map<IdObra, ReturnType<typeof calcularPoseAproximacaoObra>>();
+			const posesPorId = new Map<IdObra, PoseCameraNavegacao>();
 			const enquadramentos: RelatorioEnquadramentoObra[] = [];
 
 			for (const inst of ativas) {
 				const pose = calcularPoseAproximacaoObra(inst, areaUtil, ativas);
 				posesPorId.set(inst.spec.id, pose);
-				const med = medirEnquadramentoObra(inst, pose, areaUtil);
-				const curvaCheck = planejarViagemCamera({
-					origem: pose,
-					destino: pose,
-					ativas,
-					entreObras: false,
-					sabotagem: 'nenhuma',
-				});
-				const folgaPose = amostrarResumoCurva(curvaCheck, inst.spec.id, inst.spec.id, ativas, 4);
+				const med = medirEnquadramentoObra(T, aux, inst, pose, areaUtil);
+				const curvaCheck = planejarViagemCamera(pose, pose, ativas, false, undefined, undefined, undefined, 'nenhuma');
+				const folgaPose = amostrarResumoCurva(T, aux, curvaCheck, inst.spec.id, inst.spec.id, ativas, 4);
 				enquadramentos.push({
 					id: inst.spec.id,
 					nome: inst.spec.nome,
@@ -351,93 +377,69 @@ export function anexarTelemetriaNavegacao(opts: {
 
 			const viagens: ResumoViagemCamera[] = [];
 
-			// 1. Quarto -> cada Obra e cada Obra -> Quarto
 			for (const inst of ativas) {
 				const poseDest = posesPorId.get(inst.spec.id)!;
-				const curvaIda = planejarViagemCamera({
-					origem: poseChegada,
-					destino: poseDest,
-					ativas,
-					entreObras: false,
-					sabotagem,
-				});
-				viagens.push(amostrarResumoCurva(curvaIda, 'quarto', inst.spec.id, ativas, 80));
+				const curvaIda = planejarViagemCamera(poseChegada, poseDest, ativas, false, undefined, undefined, undefined, sabotagem);
+				viagens.push(amostrarResumoCurva(T, aux, curvaIda, 'quarto', inst.spec.id, ativas, 80));
 
-				const curvaVolta = planejarViagemCamera({
-					origem: poseDest,
-					destino: poseChegada,
-					ativas,
-					entreObras: false,
-					sabotagem,
-				});
-				viagens.push(amostrarResumoCurva(curvaVolta, inst.spec.id, 'quarto', ativas, 80));
+				const curvaVolta = planejarViagemCamera(poseDest, poseChegada, ativas, false, undefined, undefined, undefined, sabotagem);
+				viagens.push(amostrarResumoCurva(T, aux, curvaVolta, inst.spec.id, 'quarto', ativas, 80));
 			}
 
-			// 2. Cada par Obra A -> Obra B
 			for (let i = 0; i < ativas.length; i++) {
 				for (let j = 0; j < ativas.length; j++) {
 					if (i === j) continue;
 					const a = ativas[i];
 					const b = ativas[j];
-					const curvaPar = planejarViagemCamera({
-						origem: posesPorId.get(a.spec.id)!,
-						destino: posesPorId.get(b.spec.id)!,
+					const curvaPar = planejarViagemCamera(
+						posesPorId.get(a.spec.id)!,
+						posesPorId.get(b.spec.id)!,
 						ativas,
-						entreObras: true,
+						true,
+						undefined,
+						undefined,
+						undefined,
 						sabotagem,
-					});
-					viagens.push(amostrarResumoCurva(curvaPar, a.spec.id, b.spec.id, ativas, 80));
+					);
+					viagens.push(amostrarResumoCurva(T, aux, curvaPar, a.spec.id, b.spec.id, ativas, 80));
 				}
 			}
 
-			// 3. Interrupções em 15%, 45% e 80% sem salto de posição nem velocidade
 			const interrupcoes: RelatorioInterrupcao[] = [];
 			if (ativas.length >= 2) {
 				const obraA = ativas[0];
 				const obraB = ativas[1];
 				const obraC = ativas[2] ?? ativas[0];
-				const curvaBase = planejarViagemCamera({
-					origem: poseChegada,
-					destino: posesPorId.get(obraA.spec.id)!,
+				const curvaBase = planejarViagemCamera(
+					poseChegada,
+					posesPorId.get(obraA.spec.id)!,
 					ativas,
-					entreObras: false,
+					false,
+					undefined,
+					undefined,
+					undefined,
 					sabotagem,
-				});
-				const stInt: EstadoAvaliadoViagem = {
-					posicao: new THREE.Vector3(),
-					alvo: new THREE.Vector3(),
-					velPos: new THREE.Vector3(),
-					velAlvo: new THREE.Vector3(),
-					fovGraus: poseChegada.fovGraus,
-				};
-				const stNovo0: EstadoAvaliadoViagem = {
-					posicao: new THREE.Vector3(),
-					alvo: new THREE.Vector3(),
-					velPos: new THREE.Vector3(),
-					velAlvo: new THREE.Vector3(),
-					fovGraus: poseChegada.fovGraus,
-				};
+				);
+				const stInt: EstadoAvaliadoViagem = { p: new V3(), a: new V3(), vp: new V3(), va: new V3(), f: poseChegada.f };
+				const stNovo0: EstadoAvaliadoViagem = { p: new V3(), a: new V3(), vp: new V3(), va: new V3(), f: poseChegada.f };
 
 				for (const frac of [0.15, 0.45, 0.8]) {
-					curvaBase.avaliarEm(curvaBase.duracaoS * frac, stInt);
+					curvaBase.av(curvaBase.dur * frac, stInt);
 					const novoDest = frac === 0.8 ? obraC : obraB;
-					const curvaNova = planejarViagemCamera({
-						origem: {
-							posicao: stInt.posicao.clone(),
-							alvo: stInt.alvo.clone(),
-							fovGraus: stInt.fovGraus,
-						},
-						destino: posesPorId.get(novoDest.spec.id)!,
-						velInicioPos: stInt.velPos.clone(),
-						velInicioAlvo: stInt.velAlvo.clone(),
+					const curvaNova = planejarViagemCamera(
+						{ p: stInt.p.clone(), a: stInt.a.clone(), f: stInt.f },
+						posesPorId.get(novoDest.spec.id)!,
 						ativas,
-						entreObras: true,
+						true,
+						stInt.vp.clone(),
+						stInt.va.clone(),
+						undefined,
 						sabotagem,
-					});
-					curvaNova.avaliarEm(0, stNovo0);
-					const saltoPosU = stNovo0.posicao.distanceTo(stInt.posicao);
-					const saltoVelU = stNovo0.velPos.distanceTo(stInt.velPos);
-					const resNova = amostrarResumoCurva(curvaNova, `int@${frac}`, novoDest.spec.id, ativas, 80);
+					);
+					curvaNova.av(0, stNovo0);
+					const saltoPosU = stNovo0.p.distanceTo(stInt.p);
+					const saltoVelU = stNovo0.vp.distanceTo(stInt.vp);
+					const resNova = amostrarResumoCurva(T, aux, curvaNova, `int@${frac}`, novoDest.spec.id, ativas, 80);
 					interrupcoes.push({
 						fracao: frac,
 						origemId: 'quarto',
@@ -480,43 +482,26 @@ export function anexarTelemetriaNavegacao(opts: {
 				todasInterrupcoesOk: interrupcoes.every((i) => i.passou),
 			};
 		},
-
 		registrarEscutaEntrar() {
 			eventosEntrar.length = 0;
-			const nav = opts.obterNavegacao();
-			nav?.definirAoEntrar((obra) => {
+			obterNavegacao()?._t[6]((obra) => {
 				eventosEntrar.push(obra);
 			});
-			return {
-				limpar: () => {
-					opts.obterNavegacao()?.definirAoEntrar(undefined);
-				},
-			};
+			return { limpar: () => obterNavegacao()?._t[6](undefined) };
 		},
-
-		obterEventosEntrar() {
-			return [...eventosEntrar];
-		},
-
+		obterEventosEntrar: () => [...eventosEntrar],
 		pausar() {
-			const modo = opts.obterModoQuarto?.();
+			const modo = obterModoQuarto?.();
 			if (modo) modo.pausar();
-			else opts.obterNavegacao()?.pausar();
+			else obterNavegacao()?.pausar();
 		},
-
 		retomar(listaObras?: HTMLElement | null) {
-			const modo = opts.obterModoQuarto?.();
+			const modo = obterModoQuarto?.();
 			if (modo) modo.retomar(listaObras);
-			else opts.obterNavegacao()?.retomar(listaObras);
+			else obterNavegacao()?.retomar(listaObras);
 		},
-
-		destruir() {
-			opts.obterNavegacao()?.destruir();
-		},
-
-		remontar() {
-			return opts.remontarNavegacao?.() ?? false;
-		},
+		destruir: () => obterNavegacao()?.destruir(),
+		remontar: () => remontarNavegacao?.() ?? false,
 	};
 
 	window.__wrNavegacao = api;

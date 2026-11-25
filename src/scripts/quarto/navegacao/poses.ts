@@ -1,518 +1,348 @@
-import * as THREE from 'three';
-import { AZIMUTE_RAD } from '../../splash/cena/constantes';
-import { avaliarPoseFinal } from '../camera';
-import { BORDA_INTERNA, PARAMETROS_QUARTO } from '../parametros';
+import type * as THREE from 'three';
+import type { ParametrosNavegacaoQuarto } from '../quarto';
 import type { IdObra } from '../vitrines/medidas';
 import type { InstanciaVitrine } from '../vitrines/vitrine';
-import type {
-	AreaUtilQuarto,
-	PoseCameraNavegacao,
-} from './tipos';
+import type { AreaUtilQuarto, PoseCameraNavegacao } from './tipos';
 
-export const Y_PISO_MUNDO = -0.5;
-export const U_POR_METRO = PARAMETROS_QUARTO.alturaOlhosFinal / PARAMETROS_QUARTO.alturaOlhosMetros;
-export const METROS_POR_U = 1 / U_POR_METRO;
-export const BORDA_MIN_INTERNA_FINAL = -BORDA_INTERNA - PARAMETROS_QUARTO.expansaoFinal;
-export const BORDA_MAX_INTERNA_FINAL = BORDA_INTERNA;
-
-export const LIMITE_YAW_GRAUS = 35;
-export const LIMITE_PITCH_GRAUS = 10;
-export const MARGEM_ALVO_MIN_PCT = 5.0;
-export const MARGEM_ALVO_IDEAL = 0.065;
+export const Y_PISO = -0.5;
+export const LIM_YAW = 35;
+export const LIM_PITCH = 10;
 export const FOLGA_GATE_METROS = 0.25;
-export const MARGEM_PAREDE_METROS = 0.42;
+export const MARGEM_PAREDE = 0.42;
 
-const Y_TETO_MUNDO = 0.5;
-const ALTURA_MIN_CAM_M = 0.44;
-const MARGEM_TETO_CAM_M = 0.52;
+export let cfg!: ParametrosNavegacaoQuarto;
+export let V3!: typeof THREE.Vector3;
+export let MU!: typeof THREE.MathUtils;
 
-// Scratch reaproveitados (zero alocações no laço de quadro)
-const _eulerOlhar = new THREE.Euler(0, 0, 0, 'YXZ');
-const _quatOlhar = new THREE.Quaternion();
-const _frenteTmp = new THREE.Vector3();
-const _projTmp = new THREE.Vector3();
-const _rayTmp = new THREE.Raycaster();
-const _ndcTmp = new THREE.Vector2();
-const _camTeste = new THREE.PerspectiveCamera(64, 1, 0.015, 40);
-const _posTeste = new THREE.Vector3();
-const _alvoTeste = new THREE.Vector3();
+let _eu!: THREE.Euler;
+let _q!: THREE.Quaternion;
+let _fr!: THREE.Vector3;
+let _pr!: THREE.Vector3;
+let _ray!: THREE.Raycaster;
+let _ndc!: THREE.Vector2;
+let _cam!: THREE.PerspectiveCamera;
+let _pT!: THREE.Vector3;
 
-export interface AncoraEtiquetaTela {
-	x: number;
-	y: number;
-	visivel: boolean;
-}
-
-const _ancoraEtiquetaScratch: AncoraEtiquetaTela = { x: 0, y: 0, visivel: false };
-
-interface CacheCantosVitrine {
-	cx: number;
-	cz: number;
-	cosR: number;
-	sinR: number;
-	alturaTotalM: number;
-	cantos: readonly THREE.Vector3[];
-}
-
-const _cacheCantosTotal = new WeakMap<InstanciaVitrine, CacheCantosVitrine>();
-
-/**
- * Retorna os 8 cantos em mundo da Vitrine em cache por geometria/pose,
- * evitando alocar `THREE.Vector3` por quadro durante arrasto com foco ativo.
- */
-export function obterCantosTotalEmCache(inst: InstanciaVitrine): readonly THREE.Vector3[] {
-	const obb = inst.obbMundo;
-	const existente = _cacheCantosTotal.get(inst);
-	if (
-		existente &&
-		existente.cx === obb.cx &&
-		existente.cz === obb.cz &&
-		existente.cosR === obb.cosR &&
-		existente.sinR === obb.sinR &&
-		existente.alturaTotalM === inst.alturaTotalM
-	) {
-		return existente.cantos;
+export function configurarParametrosNavegacao(p: ParametrosNavegacaoQuarto): void {
+	cfg = p;
+	if (!_eu) {
+		const [V2, Vec3, Q, Eu, Cam, Ray, MathU] = p[9];
+		V3 = Vec3;
+		MU = MathU;
+		_eu = new Eu(0, 0, 0, 'YXZ');
+		_q = new Q();
+		_fr = new Vec3();
+		_pr = new Vec3();
+		_ray = new Ray();
+		_ndc = new V2();
+		_cam = new Cam(64, 1, 0.015, 40);
+		_pT = new Vec3();
 	}
-	const cantos = inst.obterCantosTotalMundo();
-	_cacheCantosTotal.set(inst, {
-		cx: obb.cx,
-		cz: obb.cz,
-		cosR: obb.cosR,
-		sinR: obb.sinR,
-		alturaTotalM: inst.alturaTotalM,
-		cantos,
-	});
-	return cantos;
 }
 
-/**
- * Pose exata de chegada do Quarto (t = 1,5 s), preservando posição, alvo e FOV da Q2/Q3.
- */
+const _anc: [number, number, boolean] = [0, 0, false];
+const _bb = [0, 0, 0, 0];
+const _folga: [number, InstanciaVitrine | null] = [0, null];
+const _cache = new WeakMap<
+	InstanciaVitrine,
+	readonly [number, number, number, number, number, readonly THREE.Vector3[]]
+>();
+
+export function obterCantosTotalEmCache(inst: InstanciaVitrine): readonly THREE.Vector3[] {
+	const o = inst.obbMundo;
+	const h = _cache.get(inst);
+	if (h && h[0] === o.cx && h[1] === o.cz && h[2] === o.cosR && h[3] === o.sinR && h[4] === inst.alturaTotalM) {
+		return h[5];
+	}
+	const c = inst.obterCantosTotalMundo();
+	_cache.set(inst, [o.cx, o.cz, o.cosR, o.sinR, inst.alturaTotalM, c]);
+	return c;
+}
+
+function projetarCantos(
+	cantos: readonly THREE.Vector3[],
+	cam: THREE.PerspectiveCamera,
+	w: number,
+	h: number,
+	todos: boolean,
+): boolean {
+	let x0 = Infinity;
+	let x1 = -Infinity;
+	let y0 = Infinity;
+	let y1 = -Infinity;
+	let algum = false;
+	for (let i = 0; i < cantos.length; i++) {
+		_pr.copy(cantos[i]).project(cam);
+		if (_pr.z < -1 || _pr.z > 1) {
+			if (todos) return false;
+			continue;
+		}
+		algum = true;
+		const sx = (_pr.x * 0.5 + 0.5) * w;
+		const sy = (0.5 - _pr.y * 0.5) * h;
+		if (sx < x0) x0 = sx;
+		if (sx > x1) x1 = sx;
+		if (sy < y0) y0 = sy;
+		if (sy > y1) y1 = sy;
+	}
+	_bb[0] = x0;
+	_bb[1] = x1;
+	_bb[2] = y0;
+	_bb[3] = y1;
+	return algum && Number.isFinite(x0);
+}
+
+function poseComQ(
+	pos: THREE.Vector3,
+	q: THREE.Quaternion,
+	fov: number,
+	saida?: PoseCameraNavegacao,
+): PoseCameraNavegacao {
+	_fr.set(0, 0, -1).applyQuaternion(q).normalize();
+	const o = saida ?? { p: new V3(), a: new V3(), f: fov };
+	o.p.copy(pos);
+	o.a.copy(pos).addScaledVector(_fr, cfg[3]);
+	o.f = fov;
+	return o;
+}
+
 export function obterPoseChegada(
-	largura: number,
-	altura: number,
+	w: number,
+	h: number,
 	dpr = 1,
 	saida?: PoseCameraNavegacao,
 ): PoseCameraNavegacao {
-	const st = avaliarPoseFinal(largura, altura, dpr);
-	_frenteTmp.set(0, 0, -1).applyQuaternion(st.quaternion).normalize();
-	const out = saida ?? { posicao: new THREE.Vector3(), alvo: new THREE.Vector3(), fovGraus: st.fovGraus };
-	out.posicao.copy(st.posicao);
-	out.alvo.copy(st.posicao).addScaledVector(_frenteTmp, PARAMETROS_QUARTO.distanciaFocoFinal);
-	out.fovGraus = st.fovGraus;
-	return out;
+	const st = cfg[10](w, h, dpr);
+	return poseComQ(st.posicao, st.quaternion, st.fovGraus, saida);
 }
 
-/**
- * Limite macio assintótico (sem batente seco), idêntico à sensação da P2.
- */
-export function aplicarLimiteMacio(valor: number, limite: number): number {
-	if (limite <= 0) return 0;
-	const k = 0.72 * limite;
-	const absV = Math.abs(valor);
-	if (absV <= k) return valor;
-	const resto = limite - k;
-	const excesso = absV - k;
-	return Math.sign(valor) * Math.min(limite, k + resto * Math.tanh(excesso / resto));
+export function aplicarLimiteMacio(v: number, lim: number): number {
+	const k = 0.72 * lim;
+	const a = Math.abs(v);
+	if (a <= k) return v;
+	const r = lim - k;
+	return Math.sign(v) * Math.min(lim, k + r * Math.tanh((a - k) / r));
 }
 
-/**
- * Aplica deslocamento de olhar sobre a pose de chegada sem alocar objetos.
- */
 export function aplicarOlharNaChegadaEm(
-	poseBase: PoseCameraNavegacao,
-	yawOffsetGraus: number,
-	pitchOffsetGraus: number,
-	saida: PoseCameraNavegacao,
+	base: PoseCameraNavegacao,
+	yaw: number,
+	pitch: number,
+	out: PoseCameraNavegacao,
 ): PoseCameraNavegacao {
-	const pitchBaseRad = THREE.MathUtils.degToRad(PARAMETROS_QUARTO.pitchFinalGraus);
-	const yawFinal = AZIMUTE_RAD + THREE.MathUtils.degToRad(yawOffsetGraus);
-	const pitchFinal = pitchBaseRad - THREE.MathUtils.degToRad(pitchOffsetGraus);
-
-	_eulerOlhar.set(-pitchFinal, yawFinal, 0, 'YXZ');
-	_quatOlhar.setFromEuler(_eulerOlhar);
-	_frenteTmp.set(0, 0, -1).applyQuaternion(_quatOlhar).normalize();
-
-	saida.posicao.copy(poseBase.posicao);
-	saida.alvo.copy(poseBase.posicao).addScaledVector(_frenteTmp, PARAMETROS_QUARTO.distanciaFocoFinal);
-	saida.fovGraus = poseBase.fovGraus;
-	return saida;
+	const d2r = MU.degToRad;
+	_eu.set(-(d2r(cfg[4]) - d2r(pitch)), cfg[8] + d2r(yaw), 0, 'YXZ');
+	return poseComQ(base.p, _q.setFromEuler(_eu), base.f, out);
 }
 
-/**
- * Distância exata (em unidades de mundo) de um ponto 3D até o volume completo de uma Vitrine
- * (pedestal + base + vidro + Passaporte). Negativa se dentro.
- */
-export function distanciaPontoParaVitrineMundo(
-	pos: THREE.Vector3,
-	inst: InstanciaVitrine,
-): number {
-	const obb = inst.obbMundo;
-	const dx = pos.x - obb.cx;
-	const dz = pos.z - obb.cz;
-	const lx = dx * obb.cosR - dz * obb.sinR;
-	const lz = dx * obb.sinR + dz * obb.cosR;
-
-	const ex = Math.abs(lx) - obb.meiaLargura;
-	const ez = Math.abs(lz) - obb.meiaProfundidade;
-
-	const yMin = Y_PISO_MUNDO;
-	const yMax = Y_PISO_MUNDO + inst.alturaTotalM * U_POR_METRO;
-	const ey = Math.max(yMin - pos.y, pos.y - yMax);
-
-	if (ex <= 0 && ez <= 0 && ey <= 0) {
-		return Math.max(ex, ez, ey);
-	}
-	return Math.hypot(Math.max(ex, 0), Math.max(ez, 0), Math.max(ey, 0));
-}
-
-/**
- * Menor folga da câmera (em metros) em relação às 4 paredes, ao piso e a todas as Vitrines ativas.
- */
 export function calcularFolgaCameraMetros(
 	pos: THREE.Vector3,
 	ativas: readonly InstanciaVitrine[],
 	ignorarId?: IdObra,
-): { folgaMetros: number; obstaculo: string; vitrineMaisProxima: InstanciaVitrine | null } {
-	const folgaSalaU = Math.min(
-		pos.x - BORDA_MIN_INTERNA_FINAL,
-		BORDA_MAX_INTERNA_FINAL - pos.x,
-		pos.z - BORDA_MIN_INTERNA_FINAL,
-		BORDA_MAX_INTERNA_FINAL - pos.z,
-		pos.y - Y_PISO_MUNDO,
-	);
-	let menorM = ignorarId ? Infinity : folgaSalaU * METROS_POR_U;
-	let obstaculo = 'parede-ou-piso';
-	let vitrineMaisProxima: InstanciaVitrine | null = null;
-
+): readonly [number, InstanciaVitrine | null] {
+	const uM = cfg[2];
+	const inv = 1 / uM;
+	let menor = ignorarId
+		? Infinity
+		: Math.min(pos.x - cfg[0], cfg[1] - pos.x, pos.z - cfg[0], cfg[1] - pos.z, pos.y - Y_PISO) * inv;
+	let prox: InstanciaVitrine | null = null;
 	for (let i = 0; i < ativas.length; i++) {
 		const inst = ativas[i];
 		if (ignorarId && inst.spec.id === ignorarId) continue;
-		const dM = distanciaPontoParaVitrineMundo(pos, inst) * METROS_POR_U;
-		if (dM < menorM) {
-			menorM = dM;
-			obstaculo = `vitrine:${inst.spec.id}`;
-			vitrineMaisProxima = inst;
+		const o = inst.obbMundo;
+		const dx = pos.x - o.cx;
+		const dz = pos.z - o.cz;
+		const ex = Math.abs(dx * o.cosR - dz * o.sinR) - o.meiaLargura;
+		const ez = Math.abs(dx * o.sinR + dz * o.cosR) - o.meiaProfundidade;
+		const ey = Math.max(Y_PISO - pos.y, pos.y - (Y_PISO + inst.alturaTotalM * uM));
+		const d =
+			(ex <= 0 && ez <= 0 && ey <= 0
+				? Math.max(ex, ez, ey)
+				: Math.hypot(Math.max(ex, 0), Math.max(ez, 0), Math.max(ey, 0))) * inv;
+		if (d < menor) {
+			menor = d;
+			prox = inst;
 		}
 	}
-
-	return { folgaMetros: menorM, obstaculo, vitrineMaisProxima };
+	_folga[0] = menor;
+	_folga[1] = prox;
+	return _folga;
 }
 
-/**
- * Calcula a área útil do palco em CSS px, descontando o header e (no celular/retrato) a barra inferior.
- */
-export function calcularAreaUtil(
-	largura: number,
-	altura: number,
-	topoReservadoPx: number,
-	baseReservadaPx: number,
-): AreaUtilQuarto {
-	const w = Math.max(1, largura);
-	const h = Math.max(1, altura);
-	const topo = Math.max(0, Math.min(h * 0.35, topoReservadoPx));
-	const base = Math.max(0, Math.min(h * 0.35, baseReservadaPx));
-	return {
-		esquerdaPx: 0,
-		topoPx: topo,
-		larguraPx: w,
-		alturaPx: Math.max(80, h - topo - base),
-		larguraTotalPx: w,
-		alturaTotalPx: h,
-	};
+export function calcularAreaUtil(w: number, h: number, topo: number, base: number): AreaUtilQuarto {
+	const lw = Math.max(1, w);
+	const lh = Math.max(1, h);
+	const t = Math.max(0, Math.min(lh * 0.35, topo));
+	const b = Math.max(0, Math.min(lh * 0.35, base));
+	return [0, t, lw, Math.max(80, lh - t - b), lw, lh];
 }
 
-/**
- * Calcula a pose de aproximação de frente (0,0° de desvio) para uma Obra,
- * garantindo Vitrine + Passaporte inteiros com margem de 5 a 8% (meta 6,5%) na área útil.
- */
 export function calcularPoseAproximacaoObra(
 	inst: InstanciaVitrine,
-	areaUtil: AreaUtilQuarto,
+	au: AreaUtilQuarto,
 	ativas: readonly InstanciaVitrine[],
 ): PoseCameraNavegacao {
-	const w = areaUtil.larguraTotalPx;
-	const h = areaUtil.alturaTotalPx;
-	const aspect = Math.max(0.25, w / Math.max(1, h));
-	const retrato = h > w;
-	const fovGraus = retrato
-		? PARAMETROS_QUARTO.fovFinalRetratoGraus
-		: PARAMETROS_QUARTO.fovFinalPaisagemGraus;
-
+	const [ae, at, aw, ah, w, h] = au;
+	const fov = h > w ? cfg[6] : cfg[5];
 	const cantos = obterCantosTotalEmCache(inst);
-	const cx = inst.obbMundo.cx;
-	const cz = inst.obbMundo.cz;
-	const nx = inst.normalFrente.x;
-	const nz = inst.normalFrente.z;
-	const yCentro = Y_PISO_MUNDO + inst.alturaTotalM * 0.5 * U_POR_METRO;
-	const yMinCam = Y_PISO_MUNDO + ALTURA_MIN_CAM_M * U_POR_METRO;
-	const yMaxCam = Y_TETO_MUNDO - MARGEM_TETO_CAM_M * U_POR_METRO;
-	const yCentroUtilPx = areaUtil.topoPx + areaUtil.alturaPx * 0.5;
-	const tanMeioFov = Math.tan(THREE.MathUtils.degToRad(fovGraus * 0.5));
+	const { cx, cz } = inst.obbMundo;
+	const { x: nx, z: nz } = inst.normalFrente;
+	const uM = cfg[2];
+	const yC = Y_PISO + inst.alturaTotalM * 0.5 * uM;
+	const yMin = Y_PISO + 0.44 * uM;
+	const yMax = 0.5 - 0.52 * uM;
+	const yMid = at + ah * 0.5;
+	const cl = MU.clamp;
+	const tanM = Math.tan(MU.degToRad(fov * 0.5));
 
-	_camTeste.fov = fovGraus;
-	_camTeste.aspect = aspect;
-	_camTeste.near = 0.015;
-	_camTeste.far = 40;
-	_camTeste.updateProjectionMatrix();
+	_cam.fov = fov;
+	_cam.aspect = Math.max(0.25, w / Math.max(1, h));
+	_cam.updateProjectionMatrix();
 
-	const avaliarDist = (distU: number): { margemMinFrac: number; yAlvo: number; yPos: number } => {
-		let yShift = 0;
-		let minX = 0;
-		let maxX = w;
-		let minY = 0;
-		let maxY = h;
-		let yAlvo = yCentro;
-		let yPos = Math.max(yMinCam, Math.min(yMaxCam, yCentro + 0.01));
+	let yA = yC;
+	let yP = cl(yC + 0.01, yMin, yMax);
 
-		for (let iter = 0; iter < 4; iter++) {
-			yAlvo = yCentro + yShift;
-			yPos = Math.max(yMinCam, Math.min(yMaxCam, yAlvo + 0.01));
-			_posTeste.set(cx + nx * distU, yPos, cz + nz * distU);
-			_alvoTeste.set(cx, yAlvo, cz);
-
-			_camTeste.position.copy(_posTeste);
-			_camTeste.lookAt(_alvoTeste);
-			_camTeste.updateMatrixWorld(true);
-
-			minX = Infinity;
-			maxX = -Infinity;
-			minY = Infinity;
-			maxY = -Infinity;
-			for (let i = 0; i < cantos.length; i++) {
-				_projTmp.copy(cantos[i]).project(_camTeste);
-				if (_projTmp.z < -1 || _projTmp.z > 1) {
-					return { margemMinFrac: -1, yAlvo, yPos };
-				}
-				const sx = (_projTmp.x * 0.5 + 0.5) * w;
-				const sy = (0.5 - _projTmp.y * 0.5) * h;
-				if (sx < minX) minX = sx;
-				if (sx > maxX) maxX = sx;
-				if (sy < minY) minY = sy;
-				if (sy > maxY) maxY = sy;
-			}
-
-			const centroProjY = (minY + maxY) * 0.5;
-			const erroPx = centroProjY - yCentroUtilPx;
-			if (Math.abs(erroPx) < 0.2) break;
-			// Se o objeto projeta alto demais (erroPx < 0), subir o alvo desloca o objeto para baixo na tela
-			const alturaVisivelU = 2 * distU * tanMeioFov;
-			yShift -= (erroPx / h) * alturaVisivelU;
-			yShift = THREE.MathUtils.clamp(yShift, -0.35, 0.35);
+	const evalD = (d: number): number => {
+		let sh = 0;
+		for (let i = 0; i < 4; i++) {
+			yA = yC + sh;
+			yP = cl(yA + 0.01, yMin, yMax);
+			_cam.position.set(cx + nx * d, yP, cz + nz * d);
+			_cam.lookAt(cx, yA, cz);
+			_cam.updateMatrixWorld(true);
+			if (!projetarCantos(cantos, _cam, w, h, true)) return -1;
+			const err = (_bb[2] + _bb[3]) * 0.5 - yMid;
+			if (Math.abs(err) < 0.2) break;
+			sh = cl(sh - (err / h) * 2 * d * tanM, -0.35, 0.35);
 		}
-
-		return {
-			margemMinFrac: Math.min(
-				(minX - areaUtil.esquerdaPx) / areaUtil.larguraPx,
-				(areaUtil.esquerdaPx + areaUtil.larguraPx - maxX) / areaUtil.larguraPx,
-				(minY - areaUtil.topoPx) / areaUtil.alturaPx,
-				(areaUtil.topoPx + areaUtil.alturaPx - maxY) / areaUtil.alturaPx,
-			),
-			yAlvo,
-			yPos,
-		};
+		return Math.min((_bb[0] - ae) / aw, (ae + aw - _bb[1]) / aw, (_bb[2] - at) / ah, (at + ah - _bb[3]) / ah);
 	};
 
-	const distMinSeguro = (inst.spec.profundidadeVidroM * 0.5 + 0.34) * U_POR_METRO;
-	let lo = distMinSeguro;
+	const dMin = (inst.spec.profundidadeVidroM * 0.5 + 0.34) * uM;
+	let lo = dMin;
 	let hi = 1.65;
 	for (let i = 0; i < 16; i++) {
 		const mid = 0.5 * (lo + hi);
-		if (avaliarDist(mid).margemMinFrac < MARGEM_ALVO_IDEAL) {
-			lo = mid;
-		} else {
-			hi = mid;
-		}
+		if (evalD(mid) < 0.065) lo = mid;
+		else hi = mid;
 	}
-	let distIdeal = 0.5 * (lo + hi);
+	let dist = 0.5 * (lo + hi);
 
-	const margemParedeU = MARGEM_PAREDE_METROS * U_POR_METRO;
-	const minLim = BORDA_MIN_INTERNA_FINAL + margemParedeU;
-	const maxLim = BORDA_MAX_INTERNA_FINAL - margemParedeU;
-	const limEixo = (c: number, n: number): number =>
-		n < -1e-6 ? (minLim - c) / n : n > 1e-6 ? (maxLim - c) / n : Infinity;
-	const distMaxParede = Math.min(distIdeal, limEixo(cx, nx), limEixo(cz, nz));
-	if (distMaxParede < distIdeal) distIdeal = Math.max(distMinSeguro, distMaxParede);
+	const mU = MARGEM_PAREDE * uM;
+	const minL = cfg[0] + mU;
+	const maxL = cfg[1] - mU;
+	const lim = (c: number, n: number): number => (n < -1e-6 ? (minL - c) / n : n > 1e-6 ? (maxL - c) / n : Infinity);
+	const dMax = Math.min(dist, lim(cx, nx), lim(cz, nz));
+	if (dMax < dist) dist = Math.max(dMin, dMax);
 
-	// Se outra Vitrine ficar muito próxima atrás da câmera, ajusta ao longo da normal dentro da faixa 5-8%
-	const resInicial = avaliarDist(distIdeal);
-	const posFinal = new THREE.Vector3(cx + nx * distIdeal, resInicial.yPos, cz + nz * distIdeal);
-	const alvoFinal = new THREE.Vector3(cx, resInicial.yAlvo, cz);
+	evalD(dist);
+	const posF = new V3(cx + nx * dist, yP, cz + nz * dist);
+	const alvF = new V3(cx, yA, cz);
+	const fOut = (p: THREE.Vector3): number => calcularFolgaCameraMetros(p, ativas, inst.spec.id)[0];
 
-	const folgaOutras = (p: THREE.Vector3): number =>
-		calcularFolgaCameraMetros(p, ativas, inst.spec.id).folgaMetros;
-
-	if (folgaOutras(posFinal) < 0.34) {
-		let melhorDist = distIdeal;
-		let melhorFolga = folgaOutras(posFinal);
-		for (const deltaM of [-0.08, -0.14, 0.08, 0.14, -0.2, 0.2]) {
-			const candDist = Math.max(distMinSeguro, Math.min(distMaxParede, distIdeal + deltaM * U_POR_METRO));
-			const r = avaliarDist(candDist);
-			if (r.margemMinFrac < MARGEM_ALVO_MIN_PCT / 100) continue;
-			_posTeste.set(cx + nx * candDist, r.yPos, cz + nz * candDist);
-			const f = folgaOutras(_posTeste);
-			if (f > melhorFolga) {
-				melhorFolga = f;
-				melhorDist = candDist;
+	if (fOut(posF) < 0.34) {
+		let mD = dist;
+		let mF = fOut(posF);
+		for (const dm of [-0.08, -0.14, 0.08, 0.14, -0.2, 0.2]) {
+			const cd = cl(dist + dm * uM, dMin, dMax);
+			if (evalD(cd) < 0.05) continue;
+			_pT.set(cx + nx * cd, yP, cz + nz * cd);
+			const f = fOut(_pT);
+			if (f > mF) {
+				mF = f;
+				mD = cd;
 			}
 		}
-		if (melhorDist !== distIdeal) {
-			const r = avaliarDist(melhorDist);
-			posFinal.set(cx + nx * melhorDist, r.yPos, cz + nz * melhorDist);
-			alvoFinal.set(cx, r.yAlvo, cz);
+		if (mD !== dist) {
+			evalD(mD);
+			posF.set(cx + nx * mD, yP, cz + nz * mD);
+			alvF.set(cx, yA, cz);
 		}
 	}
 
-	return {
-		posicao: posFinal,
-		alvo: alvoFinal,
-		fovGraus,
-	};
+	return { p: posF, a: alvF, f: fov };
 }
 
-/**
- * Picking analítico 3D (raio vs OBB completa de cada Vitrine ativa), sem malhas extras e sem alocações.
- * Janela, recortes de W/R e paredes nunca respondem.
- */
 export function escolherVitrinePorRaio(
-	clientX: number,
-	clientY: number,
+	x: number,
+	y: number,
 	rect: DOMRect,
-	camera: THREE.PerspectiveCamera,
+	cam: THREE.PerspectiveCamera,
 	ativas: readonly InstanciaVitrine[],
 ): IdObra | null {
-	if (rect.width <= 0 || rect.height <= 0 || ativas.length === 0) return null;
-	_ndcTmp.set(
-		((clientX - rect.left) / rect.width) * 2 - 1,
-		-((clientY - rect.top) / rect.height) * 2 + 1,
-	);
-	_rayTmp.setFromCamera(_ndcTmp, camera);
-	const orig = _rayTmp.ray.origin;
-	const dir = _rayTmp.ray.direction;
-
-	// Pequena margem generosa de 3 cm facilita clicar nas arestas finas e no Passaporte
-	const folgaU = 0.03 * U_POR_METRO;
-	let melhorT = Infinity;
-	let melhorId: IdObra | null = null;
+	if (rect.width <= 0 || rect.height <= 0 || !ativas.length) return null;
+	_ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
+	_ray.setFromCamera(_ndc, cam);
+	const { origin: orig, direction: dir } = _ray.ray;
+	const uM = cfg[2];
+	const fU = 0.03 * uM;
+	let mT = Infinity;
+	let mId: IdObra | null = null;
 
 	for (let i = 0; i < ativas.length; i++) {
 		const inst = ativas[i];
-		const obb = inst.obbMundo;
-		const dx = orig.x - obb.cx;
-		const dz = orig.z - obb.cz;
-		const ox = dx * obb.cosR - dz * obb.sinR;
-		const oz = dx * obb.sinR + dz * obb.cosR;
-		const oy = orig.y;
-
-		const rdx = dir.x * obb.cosR - dir.z * obb.sinR;
-		const rdz = dir.x * obb.sinR + dir.z * obb.cosR;
-		const rdy = dir.y;
-
-		const hw = obb.meiaLargura + folgaU;
-		const hd = obb.meiaProfundidade + folgaU;
-		const yMin = Y_PISO_MUNDO;
-		const yMax = Y_PISO_MUNDO + inst.alturaTotalM * U_POR_METRO + folgaU;
-
-		let tNear = 0.001;
-		let tFar = melhorT;
-		const slab = (o: number, d: number, mn: number, mx: number): boolean => {
-			if (Math.abs(d) < 1e-8) return o >= mn && o <= mx;
-			let t0 = (mn - o) / d;
-			let t1 = (mx - o) / d;
-			if (t0 > t1) {
-				const tmp = t0;
-				t0 = t1;
-				t1 = tmp;
-			}
-			if (t0 > tNear) tNear = t0;
-			if (t1 < tFar) tFar = t1;
-			return tNear <= tFar;
+		const o = inst.obbMundo;
+		const dx = orig.x - o.cx;
+		const dz = orig.z - o.cz;
+		let t0 = 0.001;
+		let t1 = mT;
+		const slab = (ov: number, dv: number, mn: number, mx: number): boolean => {
+			if (Math.abs(dv) < 1e-8) return ov >= mn && ov <= mx;
+			let a = (mn - ov) / dv;
+			let b = (mx - ov) / dv;
+			if (a > b) [a, b] = [b, a];
+			if (a > t0) t0 = a;
+			if (b < t1) t1 = b;
+			return t0 <= t1;
 		};
-		if (!slab(ox, rdx, -hw, hw) || !slab(oy, rdy, yMin, yMax) || !slab(oz, rdz, -hd, hd)) {
-			continue;
-		}
-
-		if (tNear < melhorT) {
-			melhorT = tNear;
-			melhorId = inst.spec.id;
+		if (
+			slab(dx * o.cosR - dz * o.sinR, dir.x * o.cosR - dir.z * o.sinR, -(o.meiaLargura + fU), o.meiaLargura + fU) &&
+			slab(orig.y, dir.y, Y_PISO, Y_PISO + inst.alturaTotalM * uM + fU) &&
+			slab(dx * o.sinR + dz * o.cosR, dir.x * o.sinR + dir.z * o.cosR, -(o.meiaProfundidade + fU), o.meiaProfundidade + fU) &&
+			t0 < mT
+		) {
+			mT = t0;
+			mId = inst.spec.id;
 		}
 	}
-
-	return melhorId;
+	return mId;
 }
 
-/**
- * Escolhe a Obra mais central e próxima no quadro atual (na chegada, TraceFarm vence).
- */
 export function calcularObraMaisCentralNoQuadro(
-	camera: THREE.PerspectiveCamera,
+	cam: THREE.PerspectiveCamera,
 	ativas: readonly InstanciaVitrine[],
 ): IdObra | null {
-	if (ativas.length === 0) return null;
-	let melhorId: IdObra = ativas[0].spec.id;
-	let melhorScore = Infinity;
-
+	if (!ativas.length) return null;
+	let mId: IdObra = ativas[0].spec.id;
+	let mS = Infinity;
 	for (let i = 0; i < ativas.length; i++) {
 		const inst = ativas[i];
-		_projTmp.copy(inst.centroMundo).project(camera);
-		if (_projTmp.z < -1 || _projTmp.z > 1) continue;
-		const distCentro = Math.hypot(_projTmp.x, _projTmp.y * 0.45);
-		const distCam = camera.position.distanceTo(inst.centroMundo);
-		const score = distCentro + distCam * 0.14;
-		if (score < melhorScore) {
-			melhorScore = score;
-			melhorId = inst.spec.id;
+		_pr.copy(inst.centroMundo).project(cam);
+		if (_pr.z < -1 || _pr.z > 1) continue;
+		const s = Math.hypot(_pr.x, _pr.y * 0.45) + cam.position.distanceTo(inst.centroMundo) * 0.14;
+		if (s < mS) {
+			mS = s;
+			mId = inst.spec.id;
 		}
 	}
-	return melhorId;
+	return mId;
 }
 
-/**
- * Projeta uma âncora segura em CSS px acima da Vitrine (nunca cobrindo vidro nem Passaporte)
- * para posicionar o rótulo discreto em HTML no computador.
- */
 export function projetarAncoraEtiquetaTela(
 	inst: InstanciaVitrine,
-	camera: THREE.PerspectiveCamera,
-	areaUtil: AreaUtilQuarto,
-	saida: AncoraEtiquetaTela = _ancoraEtiquetaScratch,
-): AncoraEtiquetaTela {
-	const w = areaUtil.larguraTotalPx;
-	const h = areaUtil.alturaTotalPx;
-	const cantos = obterCantosTotalEmCache(inst);
-	let minX = Infinity;
-	let maxX = -Infinity;
-	let minY = Infinity;
-	let maxY = -Infinity;
-	let visivel = false;
-
-	for (let i = 0; i < cantos.length; i++) {
-		_projTmp.copy(cantos[i]).project(camera);
-		if (_projTmp.z >= -1 && _projTmp.z <= 1) {
-			visivel = true;
-			const sx = (_projTmp.x * 0.5 + 0.5) * w;
-			const sy = (0.5 - _projTmp.y * 0.5) * h;
-			if (sx < minX) minX = sx;
-			if (sx > maxX) maxX = sx;
-			if (sy < minY) minY = sy;
-			if (sy > maxY) maxY = sy;
-		}
+	cam: THREE.PerspectiveCamera,
+	au: AreaUtilQuarto,
+): readonly [number, number, boolean] {
+	const [, at, , ah, w, h] = au;
+	if (!projetarCantos(obterCantosTotalEmCache(inst), cam, w, h, false)) {
+		_anc[0] = w * 0.5;
+		_anc[1] = at + 24;
+		_anc[2] = false;
+		return _anc;
 	}
-
-	if (!visivel || !Number.isFinite(minX)) {
-		saida.x = w * 0.5;
-		saida.y = areaUtil.topoPx + 24;
-		saida.visivel = false;
-		return saida;
-	}
-
-	const centroX = Math.max(88, Math.min(w - 88, (minX + maxX) * 0.5));
-	const yAcima = minY - 12;
-	saida.x = centroX;
-	saida.y =
-		yAcima >= areaUtil.topoPx + 28
-			? yAcima
-			: Math.min(areaUtil.topoPx + areaUtil.alturaPx - 14, maxY + 32);
-	saida.visivel = true;
-	return saida;
+	const yA = _bb[2] - 12;
+	_anc[0] = Math.max(88, Math.min(w - 88, (_bb[0] + _bb[1]) * 0.5));
+	_anc[1] = yA >= at + 28 ? yA : Math.min(at + ah - 14, _bb[3] + 32);
+	_anc[2] = true;
+	return _anc;
 }

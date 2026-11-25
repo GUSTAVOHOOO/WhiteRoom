@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { IdObra } from '../vitrines';
+import type { IdObra, InstanciaVitrine } from '../vitrines';
 
 export type NivelQuarto = 'quarto' | 'obra';
 
@@ -11,27 +11,21 @@ export type ModoSabotagemNavegacao =
 	| 'laco-nao-para';
 
 export interface PoseCameraNavegacao {
-	posicao: THREE.Vector3;
-	alvo: THREE.Vector3;
-	fovGraus: number;
+	p: THREE.Vector3;
+	a: THREE.Vector3;
+	f: number;
 }
 
 export interface EstadoAvaliadoViagem {
-	posicao: THREE.Vector3;
-	alvo: THREE.Vector3;
-	velPos: THREE.Vector3;
-	velAlvo: THREE.Vector3;
-	fovGraus: number;
+	p: THREE.Vector3;
+	a: THREE.Vector3;
+	vp: THREE.Vector3;
+	va: THREE.Vector3;
+	f: number;
 }
 
-export interface AreaUtilQuarto {
-	esquerdaPx: number;
-	topoPx: number;
-	larguraPx: number;
-	alturaPx: number;
-	larguraTotalPx: number;
-	alturaTotalPx: number;
-}
+/** [esquerdaPx, topoPx, larguraPx, alturaPx, larguraTotalPx, alturaTotalPx] */
+export type AreaUtilQuarto = readonly [number, number, number, number, number, number];
 
 export interface MedidaEnquadramentoObra {
 	margemEsqPct: number;
@@ -44,13 +38,10 @@ export interface MedidaEnquadramentoObra {
 }
 
 export interface CurvaViagemCamera {
-	readonly origem: PoseCameraNavegacao;
-	readonly destino: PoseCameraNavegacao;
-	readonly velInicioPos: THREE.Vector3;
-	readonly velInicioAlvo: THREE.Vector3;
-	readonly pontoMeio: THREE.Vector3 | null;
-	readonly duracaoS: number;
-	avaliarEm: (tSeg: number, saida: EstadoAvaliadoViagem) => EstadoAvaliadoViagem;
+	readonly o: PoseCameraNavegacao;
+	readonly vp: THREE.Vector3;
+	readonly dur: number;
+	av: (tSeg: number, saida: EstadoAvaliadoViagem) => EstadoAvaliadoViagem;
 }
 
 export interface ResumoViagemCamera {
@@ -84,48 +75,72 @@ export interface EstadoNavegacaoQuarto {
 }
 
 export interface OpcoesNavegacaoQuarto {
-	/** Gancho da Q5: chamado ao clicar de novo ou pressionar Enter com a Obra já aproximada. */
 	aoEntrar?: (obra: IdObra) => void;
-	/** Gancho opcional da Q5: chamado ao enquadrar/destacar uma Obra (ex.: prebuscarObra). */
 	aoEnquadrar?: (obra: IdObra) => void;
 	movimentoReduzido?: boolean;
 }
 
 export type GestoPendentePreCarga =
-	| { tipo: 'toque'; clientX: number; clientY: number }
-	| { tipo: 'trocar'; direcao: 1 | -1; movel: boolean }
-	| { tipo: 'obra'; obraId: IdObra };
+	| readonly [0, number, number]
+	| readonly [1, 1 | -1, boolean]
+	| readonly [2, IdObra];
 
-export interface PonteiroPreCarga {
-	readonly id: number;
-	readonly tipo: string;
-	readonly x: number;
-	readonly y: number;
+export type PonteiroPreCarga = readonly [id: number, tipo: string, x: number, y: number];
+
+/** Estado interno compartilhado entre os módulos de navegação (evita closures repetidas). */
+export interface EstadoInternoNav {
+	n: NivelQuarto;
+	o: IdObra | null;
+	e: IdObra | null;
+	h: IdObra | null;
+	f: IdObra | null;
+	v: boolean;
+	s: ModoSabotagemNavegacao;
+	a: readonly InstanciaVitrine[];
+	c: THREE.PerspectiveCamera;
+	w: number;
+	ht: number;
 }
 
+export type SnapshotTelemetriaNav = readonly [
+	ativa: boolean,
+	pausada: boolean,
+	nivel: NivelQuarto,
+	obraAtual: IdObra | null,
+	obraEnquadrada: IdObra | null,
+	obraHover: IdObra | null,
+	obraFocoTeclado: IdObra | null,
+	emMovimento: boolean,
+	emViagem: boolean,
+	movimentoReduzido: boolean,
+	yaw: number,
+	pitch: number,
+	ultimoEntrar: IdObra | null,
+	contagemEntrar: number,
+	pose: PoseCameraNavegacao,
+	velPos: THREE.Vector3,
+	sab: ModoSabotagemNavegacao,
+	ultCurva: readonly [CurvaViagemCamera, string, string] | null,
+];
+
+export type PreCargaNav = readonly [
+	ponteiros: readonly PonteiroPreCarga[],
+	emPinca: boolean,
+	pendente: GestoPendentePreCarga | null,
+];
+
 export interface ControladorNavegacaoQuarto {
-	obterEstado: () => EstadoNavegacaoQuarto;
-	aproximarObra: (obraId: IdObra, opcoes?: { imediato?: boolean }) => Promise<void>;
-	voltarAoQuarto: (opcoes?: { imediato?: boolean }) => Promise<void>;
-	trocarObraPorDirecao: (direcao: 1 | -1) => Promise<void>;
-	reproduzirGestoPendente: (gesto: GestoPendentePreCarga) => void;
-	absorverPonteirosPreCarga: (ponteiros: readonly PonteiroPreCarga[], emPinca: boolean) => void;
-	atualizarVitrines: () => void;
-	definirSabotagem: (modo: ModoSabotagemNavegacao) => void;
-	obterSabotagem: () => ModoSabotagemNavegacao;
-	obterUltimaCurva: () => {
-		curva: CurvaViagemCamera;
-		origemId: string;
-		destinoId: string;
-	} | null;
-	obterPoseAtual: () => {
-		posicao: [number, number, number];
-		alvo: [number, number, number];
-		velPos: [number, number, number];
-		fovGraus: number;
-	};
-	definirAoEntrar: (cb: ((obra: IdObra) => void) | undefined) => void;
 	pausar: () => void;
 	retomar: (listaObras?: HTMLElement | null) => void;
 	destruir: () => void;
+	/** Ponte compacta consumida exclusivamente por `navegacao/telemetria.ts`. */
+	_t: readonly [
+		snap: () => SnapshotTelemetriaNav,
+		aproximar: (obraId: IdObra, imediato?: boolean) => Promise<void>,
+		voltar: (imediato?: boolean) => Promise<void>,
+		trocar: (direcao: 1 | -1) => Promise<void>,
+		updVitrines: () => void,
+		setSab: (modo: ModoSabotagemNavegacao) => void,
+		setEntrar: (cb: ((obra: IdObra) => void) | undefined) => void,
+	];
 }

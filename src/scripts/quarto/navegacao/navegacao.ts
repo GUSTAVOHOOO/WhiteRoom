@@ -1,10 +1,22 @@
 export { criarNavegacaoQuarto } from './index';
-export {
+import {
 	calcularAreaUtil,
 	calcularFolgaCameraMetros,
 	calcularPoseAproximacaoObra,
-	FOLGA_GATE_METROS,
+	configurarParametrosNavegacao,
 	obterCantosTotalEmCache,
 	obterPoseChegada,
 } from './poses';
-export { planejarViagemCamera } from './viagem';
+import { planejarViagemCamera } from './viagem';
+
+export const _m = [
+	calcularAreaUtil,
+	calcularFolgaCameraMetros,
+	calcularPoseAproximacaoObra,
+	configurarParametrosNavegacao,
+	obterCantosTotalEmCache,
+	obterPoseChegada,
+	planejarViagemCamera,
+] as const;
+
+export type AuxiliaresNavegacao = typeof _m;

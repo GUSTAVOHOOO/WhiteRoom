@@ -45,7 +45,6 @@ export interface ConjuntoVitrinesQuarto {
 	definirLuzVitrines: (novoEstado: EstadoLuzVitrines) => void;
 	obterLuzVitrines: () => EstadoLuzVitrines;
 	definirDestaque: (obraId: IdObra | null) => boolean;
-	obterDestaque: () => IdObra | null;
 	aquecerShaders: (
 		renderer: THREE.WebGLRenderer,
 		scene: THREE.Scene,
@@ -263,18 +262,14 @@ export function criarConjuntoVitrinesQuarto(
 	};
 
 	const reconectarListaObras = (novaLista?: HTMLElement | null): HTMLElement | null => {
-		const candidata =
-			novaLista && novaLista.isConnected
+		const alvo =
+			novaLista?.isConnected
 				? novaLista.matches('[data-quarto-obras]')
 					? novaLista
 					: novaLista.querySelector<HTMLElement>('[data-quarto-obras]')
 				: obterListaHtmlObras();
-		const alvo = candidata ?? null;
-		const mudou =
-			alvo !== elementoHtmlObras ||
-			Boolean(alvo && alvo.querySelectorAll('li[data-obra-id]').length === 0 && obterAtivas().length > 0);
-		if (mudou) {
-			elementoHtmlObras = alvo;
+		if (alvo !== elementoHtmlObras || (alvo && !alvo.querySelector('li[data-obra-id]') && obterAtivas().length > 0)) {
+			elementoHtmlObras = alvo ?? null;
 			ultimaAssinaturaHtml = '';
 			sincronizarHtmlSeMudou();
 		}
@@ -600,7 +595,6 @@ export function criarConjuntoVitrinesQuarto(
 		definirLuzVitrines,
 		obterLuzVitrines: () => clonarEstadoLuzVitrines(estadoLuzVitrines),
 		definirDestaque,
-		obterDestaque: () => obraDestacada,
 		aquecerShaders,
 		atualizarEntrada,
 		atualizarQuadroMiniMundos,
