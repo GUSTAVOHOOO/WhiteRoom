@@ -69,6 +69,29 @@ export interface ApiTelemetriaVitrinesQ3 {
 		penetracaoMaxMetros: number;
 		detalhes: Array<{ id: IdObra; penetracaoM: number }>;
 	};
+	medirContatoAtual: () => {
+		t: number;
+		obras: Array<{
+			id: IdObra;
+			visivel: boolean;
+			elevacaoBaseM: number;
+			alturaOpacaAcimaPisoM: number;
+			fatorSombraContato: number;
+			sombraContatoVisivel: boolean;
+			pontosPisoInternoTela: Array<[number, number]>;
+		}>;
+	};
+	medirPassaporteAtual: () => {
+		t: number;
+		visivel: boolean;
+		castShadow: boolean;
+		escala: number;
+		deslocYMetros: number;
+		yPivoMetros: number;
+		yMinMetros: number;
+		yTopoVidroMetros: number;
+		folgaSobreVidroMetros: number;
+	} | null;
 	definirFuturas: (futuras: boolean) => void;
 	definirLuzPropriaAtiva: (ativo: boolean, escalaGlobal?: number) => void;
 	definirSabotagem: (modo: ModoSabotagemVitrines) => void;
@@ -761,15 +784,65 @@ export function anexarTelemetriaVitrines(obterQuarto: () => InstanciaQuarto | nu
 			if (!q || !q.vitrines) {
 				return { t: 0, penetracaoMaxMetros: 0, detalhes: [] };
 			}
-			const { estado } = q.obterEstado();
+			const { estado, tempoEntrada } = q.obterEstado();
 			const inter = medirInterpenetracaoParedes(
 				q.vitrines.obterAtivas(),
 				estado.bordaMinInterna,
 				estado.bordaMaxInterna,
 			);
 			return {
-				t: Number(estado.t.toFixed(3)),
+				t: Number(tempoEntrada.toFixed(3)),
 				...inter,
+			};
+		},
+
+		medirContatoAtual() {
+			const q = obterQuarto();
+			if (!q || !q.vitrines) return { t: 0, obras: [] };
+			const { tempoEntrada, largura, altura } = q.obterEstado();
+			q.camera.updateMatrixWorld(true);
+			q.camera.updateProjectionMatrix();
+			const projetar = (pt: THREE.Vector3): [number, number, number] => {
+				const v = pt.clone().project(q.camera);
+				return [(v.x * 0.5 + 0.5) * largura, (0.5 - v.y * 0.5) * altura, v.z];
+			};
+			const obras = q.vitrines.obterAtivas().map((inst) => {
+				const st = inst.obterEstadoContato();
+				// Grade 3×3 no piso exatamente dentro do retângulo do pedestal (onde a caixa escura aparecia)
+				const pontosPisoInternoTela: Array<[number, number]> = [];
+				const hw = inst.obbMundo.meiaLargura * 0.6;
+				const hd = inst.obbMundo.meiaProfundidade * 0.6;
+				for (const fx of [-1, 0, 1]) {
+					for (const fz of [-1, 0, 1]) {
+						const lx = fx * hw;
+						const lz = fz * hd;
+						const wx = inst.obbMundo.cx + lx * inst.obbMundo.cosR + lz * inst.obbMundo.sinR;
+						const wz = inst.obbMundo.cz - lx * inst.obbMundo.sinR + lz * inst.obbMundo.cosR;
+						const [px, py, pz] = projetar(new THREE.Vector3(wx, Y_PISO_MUNDO + 0.002, wz));
+						if (pz >= -1 && pz <= 1 && px >= 4 && px < largura - 4 && py >= 4 && py < altura - 4) {
+							pontosPisoInternoTela.push([Math.round(px), Math.round(py)]);
+						}
+					}
+				}
+				return {
+					id: inst.spec.id,
+					visivel: inst.grupo.visible,
+					...st,
+					pontosPisoInternoTela,
+				};
+			});
+			return { t: Number(tempoEntrada.toFixed(4)), obras };
+		},
+
+		medirPassaporteAtual() {
+			const q = obterQuarto();
+			const tf = q?.vitrines?.instancias.tracefarm;
+			if (!q || !tf) return null;
+			const st = tf.obterEstadoPassaporte();
+			if (!st) return null;
+			return {
+				t: Number(q.obterEstado().tempoEntrada.toFixed(4)),
+				...st,
 			};
 		},
 
@@ -777,8 +850,8 @@ export function anexarTelemetriaVitrines(obterQuarto: () => InstanciaQuarto | nu
 			const q = obterQuarto();
 			if (!q || !q.vitrines) return;
 			q.vitrines.definirFuturas(futuras);
-			const { estado } = q.obterEstado();
-			q.aplicarEntrada(estado.t, true);
+			const { tempoEntrada } = q.obterEstado();
+			q.aplicarEntrada(tempoEntrada, true);
 		},
 
 		definirLuzPropriaAtiva(ativo: boolean, escalaGlobal = 1.0) {
@@ -795,8 +868,8 @@ export function anexarTelemetriaVitrines(obterQuarto: () => InstanciaQuarto | nu
 			const q = obterQuarto();
 			if (!q || !q.vitrines) return;
 			sabotagemAtual = modo;
-			const { estado } = q.obterEstado();
-			q.aplicarEntrada(estado.t, false);
+			const { tempoEntrada } = q.obterEstado();
+			q.aplicarEntrada(tempoEntrada, false);
 			aplicarSabotagemAtiva(q);
 			q.palco.desenharAgora();
 		},

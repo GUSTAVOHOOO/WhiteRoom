@@ -30,6 +30,7 @@ import {
 import { JANELA_LARGURA, PARAMETROS_QUARTO, PORTA_LARGURA } from './parametros';
 import {
 	criarConjuntoVitrinesQuarto,
+	DURACAO_ENTRADA_VITRINES_S,
 	type ConjuntoVitrinesQuarto,
 	type EstadoLuzVitrines,
 } from './vitrines';
@@ -74,6 +75,7 @@ export interface InstanciaQuarto {
 	readonly meshPiso: THREE.Mesh;
 	readonly vitrines: ConjuntoVitrinesQuarto | null;
 	readonly reutilizouPecas: boolean;
+	readonly duracaoEntradaS: number;
 	ativar: (pecasTransferidas: PecasReaproveitadas, opcoesAtivar?: OpcoesAtivarQuarto) => void;
 	aplicarEntrada: (tSeg: number, renderizar?: boolean) => EstadoCameraQuarto;
 	aplicarPoseFinal: (renderizar?: boolean) => EstadoCameraQuarto;
@@ -81,6 +83,7 @@ export interface InstanciaQuarto {
 	obterLuz: () => EstadoLuz;
 	obterEstado: () => {
 		estado: EstadoCameraQuarto;
+		tempoEntrada: number;
 		largura: number;
 		altura: number;
 		dpr: number;
@@ -264,16 +267,20 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	};
 
 	const dimsIniciais = palco.obterDimensoes();
+	const duracaoEntradaS = vitrines
+		? Math.max(PARAMETROS_QUARTO.duracaoEntradaS, DURACAO_ENTRADA_VITRINES_S)
+		: PARAMETROS_QUARTO.duracaoEntradaS;
 	let larguraAtual = dimsIniciais.largura;
 	let alturaAtual = dimsIniciais.altura;
 	let dprAtual = dimsIniciais.dpr;
-	let tempoAtual = opcoes?.iniciarNaPoseFinal === false ? 0 : PARAMETROS_QUARTO.duracaoEntradaS;
+	let tempoAtual = opcoes?.iniciarNaPoseFinal === false ? 0 : duracaoEntradaS;
 	let luzExternaSobrescrita = false;
 	let destruida = false;
 	let ultimoEstado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 
 	const sincronizarCena = (
 		estado: EstadoCameraQuarto,
+		tEntrada: number,
 		opacidadeHlrOverride?: number,
 		ocultarLinhas3D = false,
 	): void => {
@@ -289,7 +296,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		const dirSolAtiva = luzExternaSobrescrita ? undefined : estado.direcaoSol;
 		if (vitrines) {
 			const mudouSombraVitrines = vitrines.atualizarEntrada({
-				t: estado.t,
+				t: tEntrada,
 				expansaoQuarto: estado.expansaoQuarto,
 				bordaMinInterna: estado.bordaMinInterna,
 				bordaMaxInterna: estado.bordaMaxInterna,
@@ -424,13 +431,13 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			}
 
 			const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
-			sincronizarCena(estado);
+			sincronizarCena(estado, tempoAtual);
 		},
 		aoRestaurarContexto: () => {
 			if (destruida) return;
 			luz.aoRestaurarContexto();
 			const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
-			sincronizarCena(estado);
+			sincronizarCena(estado, tempoAtual);
 		},
 		destruir: () => {
 			destruir();
@@ -443,9 +450,9 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		if (ativada && (cw !== larguraAtual || ch !== alturaAtual)) {
 			palco.redimensionarAgora();
 		}
-		tempoAtual = Math.max(0, Math.min(PARAMETROS_QUARTO.duracaoEntradaS, tSeg));
+		tempoAtual = Math.max(0, Math.min(duracaoEntradaS, tSeg));
 		const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
-		sincronizarCena(estado);
+		sincronizarCena(estado, tempoAtual);
 		if (renderizar) {
 			palco.desenharAgora();
 		}
@@ -489,7 +496,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			hlrSujo = false;
 		}
 
-		tempoAtual = opcoesAtivar?.iniciarNaPoseFinal === false ? 0 : PARAMETROS_QUARTO.duracaoEntradaS;
+		tempoAtual = opcoesAtivar?.iniciarNaPoseFinal === false ? 0 : duracaoEntradaS;
 		palco.definirCena(cenaPalco, {
 			redimensionar: false,
 			politicaDpr: POLITICA_DPR_PADRAO,
@@ -513,13 +520,13 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	};
 
 	const aplicarPoseFinal = (renderizar = true): EstadoCameraQuarto =>
-		aplicarEntrada(PARAMETROS_QUARTO.duracaoEntradaS, renderizar);
+		aplicarEntrada(duracaoEntradaS, renderizar);
 
 	const definirLuz = (novoEstado: EstadoLuz, renderizar = true): void => {
 		luzExternaSobrescrita = true;
 		luz.aplicarEstadoLuz(novoEstado);
 		const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
-		sincronizarCena(estado);
+		sincronizarCena(estado, tempoAtual);
 		if (renderizar) {
 			palco.desenharAgora();
 		}
@@ -542,7 +549,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		if (destruida || palco.estaContextoPerdido()) return;
 		const ocultarLinhas = opacidadeHlrForcada !== undefined && opacidadeHlrForcada >= 0.99;
 		const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
-		sincronizarCena(estado, opacidadeHlrForcada, ocultarLinhas);
+		sincronizarCena(estado, tempoAtual, opacidadeHlrForcada, ocultarLinhas);
 		prepararMomentosAntesDoRender(cameraExterna);
 		renderer.render(scene, cameraExterna);
 	};
@@ -583,8 +590,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		if (!palco.estaContextoPerdido()) {
 			const autoUpdAntes = renderer.shadowMap.autoUpdate;
 			if (vitrines) {
-				const stFim = avaliar(PARAMETROS_QUARTO.duracaoEntradaS, larguraAtual, alturaAtual, dprAtual);
-				sincronizarCena(stFim, 0);
+				const stFim = avaliar(duracaoEntradaS, larguraAtual, alturaAtual, dprAtual);
+				sincronizarCena(stFim, duracaoEntradaS, 0);
 				vitrines.aquecerShaders(renderer, scene, camera, () => {
 					luz.marcarSombraSuja();
 					desenharCenaAtual();
@@ -592,7 +599,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			}
 			for (const tAquec of [0.25, 0]) {
 				const st = avaliar(tAquec, larguraAtual, alturaAtual, dprAtual);
-				sincronizarCena(st, 0);
+				sincronizarCena(st, tAquec, 0);
 				desenharCenaAtual();
 			}
 			renderer.shadowMap.autoUpdate = autoUpdAntes;
@@ -627,14 +634,14 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		// Inicializa dimensões, aquece shaders/texturas das Vitrines (0 compilações na descida) e desenha pose inicial
 		palco.redimensionarAgora();
 		if (vitrines && !palco.estaContextoPerdido()) {
-			const estadoAquecimento = avaliar(PARAMETROS_QUARTO.duracaoEntradaS, larguraAtual, alturaAtual, dprAtual);
-			sincronizarCena(estadoAquecimento);
+			const estadoAquecimento = avaliar(duracaoEntradaS, larguraAtual, alturaAtual, dprAtual);
+			sincronizarCena(estadoAquecimento, duracaoEntradaS);
 			vitrines.aquecerShaders(renderer, scene, camera, () => {
 				luz.marcarSombraSuja();
 				desenharCenaAtual();
 			});
 			const estadoReal = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
-			sincronizarCena(estadoReal);
+			sincronizarCena(estadoReal, tempoAtual);
 			luz.marcarSombraSuja();
 		}
 		palco.desenharAgora();
@@ -649,6 +656,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		meshPiso: geomQuarto.meshPiso,
 		vitrines,
 		reutilizouPecas,
+		duracaoEntradaS,
 		ativar,
 		aplicarEntrada,
 		aplicarPoseFinal,
@@ -656,6 +664,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		obterLuz: () => clonarEstadoLuz(luz.estado),
 		obterEstado: () => ({
 			estado: ultimoEstado,
+			tempoEntrada: tempoAtual,
 			largura: larguraAtual,
 			altura: alturaAtual,
 			dpr: dprAtual,

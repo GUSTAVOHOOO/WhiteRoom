@@ -63,7 +63,9 @@ export interface InstanciaVitrine {
 		rotY: number;
 		elevacaoBaseM?: number;
 		deslocYPassaporteM?: number;
+		escalaPassaporte?: number;
 		passaporteVisivel?: boolean;
+		passaporteProjSombra?: boolean;
 	}) => void;
 	aplicarFatorSombraContato: (fator: number) => void;
 	aplicarLuzPropria: (cor: THREE.Color, intensidade: number) => void;
@@ -74,6 +76,16 @@ export interface InstanciaVitrine {
 		fatorSombraContato: number;
 		sombraContatoVisivel: boolean;
 	};
+	obterEstadoPassaporte: () => {
+		visivel: boolean;
+		castShadow: boolean;
+		escala: number;
+		deslocYMetros: number;
+		yPivoMetros: number;
+		yMinMetros: number;
+		yTopoVidroMetros: number;
+		folgaSobreVidroMetros: number;
+	} | null;
 	obterCantosVidroMundo: () => THREE.Vector3[];
 	obterCantosTotalMundo: () => THREE.Vector3[];
 	obterCantosPedestalMundo: () => THREE.Vector3[];
@@ -497,12 +509,14 @@ export function criarVitrine(opts: {
 	let alturaPassaporteAcimaVidroM = 0;
 	let grupoPassaporteExterno: THREE.Group | null = null;
 	let yPassaporteRepousoM = 0;
+	let yMinLocalPassaporteM = 0;
 	if (miniMundo.objetoSimbolo) {
 		if (miniMundo.objetoSimboloForaDoVidro && spec.passaporte) {
 			miniMundo.objetoSimbolo.updateMatrixWorld(true);
 			const boxLocal = new THREE.Box3().setFromObject(miniMundo.objetoSimbolo);
 			const yMinLocal = Number.isFinite(boxLocal.min.y) ? boxLocal.min.y : -spec.passaporte.alturaM * 0.5;
 			const yMaxLocal = Number.isFinite(boxLocal.max.y) ? boxLocal.max.y : spec.passaporte.alturaM * 0.5;
+			yMinLocalPassaporteM = yMinLocal;
 			const yPivo = spec.alturaVidroM + spec.passaporte.vaoAcimaVidroM - yMinLocal;
 			alturaPassaporteAcimaVidroM = spec.passaporte.vaoAcimaVidroM + (yMaxLocal - yMinLocal);
 			yPassaporteRepousoM = alturaBaseTotalM + yPivo;
@@ -562,12 +576,22 @@ export function criarVitrine(opts: {
 	let elevacaoAtualM = 0;
 	let sombraContatoPermitida = true;
 	let fatorSombraContatoAtual = 1.0;
+	let passaporteProjSombraPermitida = true;
+	let deslocYPassaporteAtualM = 0;
+	let escalaPassaporteAtual = 1.0;
 
 	const sincronizarSombraContato = (): void => {
 		const ativa = sombraContatoPermitida && fatorSombraContatoAtual > 0.002;
 		meshSombraContato.visible = ativa;
 		matSombraContato.uniforms.uIntensidade.value = sombraContatoPermitida ? 1.0 : 0.0;
 		matSombraContato.uniforms.uFatorContato.value = fatorSombraContatoAtual;
+	};
+
+	const sincronizarSombraPassaporte = (): void => {
+		const ativo = sombraContatoPermitida && passaporteProjSombraPermitida;
+		miniMundo.objetoSimbolo?.traverse((obj) => {
+			if (obj instanceof THREE.Mesh) obj.castShadow = ativo;
+		});
 	};
 
 	const instancia: InstanciaVitrine = {
@@ -606,7 +630,9 @@ export function criarVitrine(opts: {
 			rotY,
 			elevacaoBaseM = 0,
 			deslocYPassaporteM = 0,
+			escalaPassaporte = 1,
 			passaporteVisivel = true,
+			passaporteProjSombra = true,
 		}) {
 			elevacaoAtualM = elevacaoBaseM;
 			grupo.position.set(xMundo, Y_PISO_MUNDO, zMundo);
@@ -614,10 +640,16 @@ export function criarVitrine(opts: {
 			grupoCorpo.position.set(0, elevacaoBaseM, 0);
 
 			if (grupoPassaporteExterno) {
+				const escalaClamped = Math.max(0.0001, Math.min(1, escalaPassaporte));
+				deslocYPassaporteAtualM = deslocYPassaporteM;
+				escalaPassaporteAtual = passaporteVisivel ? escalaClamped : 0;
+				passaporteProjSombraPermitida = passaporteVisivel && passaporteProjSombra;
 				grupoPassaporteExterno.visible = passaporteVisivel;
 				const yOffPass =
 					elevacaoBaseM > 0 ? elevacaoBaseM + deslocYPassaporteM : deslocYPassaporteM;
 				grupoPassaporteExterno.position.y = yPassaporteRepousoM + yOffPass;
+				grupoPassaporteExterno.scale.setScalar(escalaClamped);
+				sincronizarSombraPassaporte();
 			}
 
 			const cosR = Math.cos(rotY);
@@ -661,9 +693,7 @@ export function criarVitrine(opts: {
 			miniMundo.objeto.traverse((obj) => {
 				if (obj instanceof THREE.Mesh) obj.castShadow = ativa;
 			});
-			miniMundo.objetoSimbolo?.traverse((obj) => {
-				if (obj instanceof THREE.Mesh) obj.castShadow = ativa;
-			});
+			sincronizarSombraPassaporte();
 		},
 		obterEstadoContato() {
 			return {
@@ -671,6 +701,23 @@ export function criarVitrine(opts: {
 				alturaOpacaAcimaPisoM: Math.max(0, elevacaoAtualM + alturaBaseTotalM),
 				fatorSombraContato: fatorSombraContatoAtual,
 				sombraContatoVisivel: meshSombraContato.visible,
+			};
+		},
+		obterEstadoPassaporte() {
+			if (!grupoPassaporteExterno) return null;
+			const yPivoM = grupoPassaporteExterno.position.y;
+			const escala = escalaPassaporteAtual;
+			const yMinM = yPivoM + yMinLocalPassaporteM * Math.max(0.0001, escala);
+			const yTopoVidroM = elevacaoAtualM + alturaCorpoSemPassaporteM;
+			return {
+				visivel: grupoPassaporteExterno.visible,
+				castShadow: sombraContatoPermitida && passaporteProjSombraPermitida,
+				escala,
+				deslocYMetros: deslocYPassaporteAtualM,
+				yPivoMetros: yPivoM,
+				yMinMetros: yMinM,
+				yTopoVidroMetros: yTopoVidroM,
+				folgaSobreVidroMetros: yMinM - yTopoVidroM,
 			};
 		},
 		obterCantosVidroMundo() {

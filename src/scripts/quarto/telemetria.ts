@@ -156,7 +156,7 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 	});
 
 	const renderizarNoModoAtual = (quarto: InstanciaQuarto): void => {
-		const { estado, largura, altura } = quarto.obterEstado();
+		const { estado, tempoEntrada, largura, altura } = quarto.obterEstado();
 		if (modoCamera === 'ortho') {
 			const escala = calcularEscalaEnquadramento(largura, altura);
 			atualizarEnquadramentoCamera(cameraOrthoAux, largura, altura, escala);
@@ -178,7 +178,7 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 			cameraTopoAux.updateProjectionMatrix();
 			quarto.renderizarComCamera(cameraTopoAux, 0);
 		} else {
-			quarto.aplicarEntrada(estado.t, true);
+			quarto.aplicarEntrada(tempoEntrada, true);
 		}
 	};
 
@@ -484,7 +484,7 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 			}
 			const st = q.obterEstado();
 			return {
-				t: st.estado.t,
+				t: st.tempoEntrada,
 				largura: st.largura,
 				altura: st.altura,
 				dpr: st.dpr,

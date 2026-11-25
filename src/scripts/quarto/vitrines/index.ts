@@ -72,10 +72,15 @@ const JANELAS_SOBEM: Record<IdObra, readonly [number, number]> = {
 	pde: [1.09, 1.40],
 	tracefarm: [1.14, 1.42],
 };
-const PASSAPORTE_POUSO_INICIO_S = 1.28;
-const PASSAPORTE_POUSO_FIM_S = 1.46;
-// Altura extra de descida do Passaporte (acima do topo do quadro em 1440×900 e 390×844, dentro dos 5,71 m)
-const PASSAPORTE_ALTURA_DESCIDA_M = 2.25;
+// Pouso calmo do Passaporte: nasce crescendo sólido (sem transparência nem furar o vidro) e desce
+// 0,34 m (≤ 0,45 m) em 0,38 s (≥ 0,34 s) com curva C² (smootherstep), última coisa a parar em 1,62 s.
+const PASSAPORTE_POUSO_INICIO_S = 1.24;
+const PASSAPORTE_POUSO_FIM_S = 1.62;
+const PASSAPORTE_ALTURA_DESCIDA_M = 0.34;
+const PASSAPORTE_ESCALA_FRACAO = 0.42;
+const PASSAPORTE_SOMBRA_FRACAO = 0.55;
+
+export const DURACAO_ENTRADA_VITRINES_S = PASSAPORTE_POUSO_FIM_S;
 
 function criarListaHtmlObras(): HTMLElement | null {
 	if (typeof document === 'undefined' || !document.body) return null;
@@ -274,19 +279,26 @@ export function criarConjuntoVitrinesQuarto(
 			const visivelNaEntrada = pSubida > 0.002;
 			const elevacaoBaseM = -(1 - pSubida) * (inst.alturaCorpoSemPassaporteM + 0.02);
 
-			// Passaporte pousa por último
+			// Passaporte pousa por último: cresce sólido acima do vidro (0→1 em 0,16 s) enquanto desce
+			// suavemente 0,34 m em 0,38 s (C² contínuo), parando em 1,62 s sem sombra solta no ar.
 			let passaporteVisivel = false;
+			let passaporteProjSombra = false;
 			let deslocYPassaporteM = 0;
+			let escalaPassaporte = 1;
 			if (inst.spec.passaporte) {
-				const pPass =
-					opts.t <= PASSAPORTE_POUSO_INICIO_S
-						? 0
-						: smootherstep(
-								(opts.t - PASSAPORTE_POUSO_INICIO_S) /
-									(PASSAPORTE_POUSO_FIM_S - PASSAPORTE_POUSO_INICIO_S),
-							);
-				passaporteVisivel = pPass > 0.002;
-				deslocYPassaporteM = (1 - pPass) * PASSAPORTE_ALTURA_DESCIDA_M;
+				const uPass = Math.max(
+					0,
+					Math.min(
+						1,
+						(opts.t - PASSAPORTE_POUSO_INICIO_S) /
+							(PASSAPORTE_POUSO_FIM_S - PASSAPORTE_POUSO_INICIO_S),
+					),
+				);
+				const pDescida = smootherstep(uPass);
+				escalaPassaporte = smootherstep(uPass / PASSAPORTE_ESCALA_FRACAO);
+				passaporteVisivel = escalaPassaporte > 0.002;
+				passaporteProjSombra = pDescida >= PASSAPORTE_SOMBRA_FRACAO;
+				deslocYPassaporteM = (1 - pDescida) * PASSAPORTE_ALTURA_DESCIDA_M;
 			}
 
 			inst.grupo.visible = visivelNaEntrada;
@@ -307,12 +319,14 @@ export function criarConjuntoVitrinesQuarto(
 				rotY,
 				elevacaoBaseM,
 				deslocYPassaporteM,
+				escalaPassaporte,
 				passaporteVisivel,
+				passaporteProjSombra,
 			});
 
 			if (visivelNaEntrada) {
 				assinaturaPartes.push(
-					`${item.obraId}:${xMundo.toFixed(4)},${zMundo.toFixed(4)},${elevacaoBaseM.toFixed(3)},${deslocYPassaporteM.toFixed(3)},${passaporteVisivel ? 1 : 0}`,
+					`${item.obraId}:${xMundo.toFixed(4)},${zMundo.toFixed(4)},${elevacaoBaseM.toFixed(3)},${deslocYPassaporteM.toFixed(3)},${escalaPassaporte.toFixed(3)},${passaporteProjSombra ? 1 : 0}`,
 				);
 			}
 		}
