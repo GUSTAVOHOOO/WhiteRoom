@@ -51,380 +51,281 @@ export const EVENTO_HORA_RELOGIO = 'wr:relogio-hora';
 export const EVENTO_ARRASTE_RELOGIO = 'wr:relogio-arraste';
 export const EVENTO_DEFINIR_HORA_RELOGIO = 'wr:relogio-definir-hora';
 
-const ROTULOS_CLIMA: Record<NomeClimaHora, string> = {
+const ROTULOS: Record<NomeClimaHora, string> = {
 	manha: 'Manhã',
 	'meio-dia': 'Meio-dia',
 	'fim-de-tarde': 'Fim de tarde',
 	noite: 'Noite',
 };
 
-const PASSO_TECLADO_H = 0.25; // 15 min
-const PASSO_TECLADO_GRANDE_H = 1.0; // 1 h (Shift)
-const PASSO_PAGINA_H = 2.0; // PageUp / PageDown
-
-function limitarSlider(hora: number): number {
-	if (!Number.isFinite(hora)) return 12.5;
-	return Math.max(0, Math.min(24, hora));
-}
-
-function quantizarMinuto(hora: number): number {
-	return Math.round(limitarSlider(hora) * 60) / 60;
-}
+const qMin = (h: number): number => Math.round(Math.max(0, Math.min(24, Number.isFinite(h) ? h : 12.5)) * 60) / 60;
 
 /**
- * Inicializa o componente isolado `RelogioSol.astro`:
- * - Revela o controle (invisível sem JS via atributo `hidden`).
- * - Opera por ponteiro (arraste contínuo 0..24) e teclado (`role="slider"`).
- * - Emite `wr:relogio-hora` e `wr:relogio-arraste`; recebe `wr:relogio-definir-hora`.
- * - Não conhece palco, Three.js ou cena do Quarto.
+ * Inicializa `RelogioSol.astro` (desacoplado do palco 3D):
+ * invisível sem JS, arraste 0..24 por ponteiro e teclado, botão "Agora" e eventos customizados.
  */
-export function iniciarRelogioSol(
-	opcoes: OpcoesIniciarRelogioSol = {},
-): ControladorRelogioSol | null {
-	const raiz =
-		opcoes.raiz ?? document.querySelector<HTMLDetailsElement>('[data-relogio-sol]');
+export function iniciarRelogioSol(opcoes: OpcoesIniciarRelogioSol = {}): ControladorRelogioSol | null {
+	const raiz = opcoes.raiz ?? document.querySelector<HTMLDetailsElement>('[data-relogio-sol]');
 	if (!raiz) return null;
 
-	const detailsEl = raiz instanceof HTMLDetailsElement ? raiz : raiz.querySelector('details');
-	const gatilhoEl = raiz.querySelector<HTMLElement>('[data-relogio-gatilho]');
-	const painelEl = raiz.querySelector<HTMLElement>('[data-relogio-sol-painel]');
-	const sliderEl = raiz.querySelector<HTMLElement>('[data-relogio-slider]');
-	const indicadorEl = raiz.querySelector<HTMLElement>('[data-relogio-indicador]');
-	const textoGatilhoEl = raiz.querySelector<HTMLElement>('[data-relogio-hora-curta]');
-	const leituraHoraEl = raiz.querySelector<HTMLElement>('[data-relogio-hora-leitura]');
-	const leituraClimaEl = raiz.querySelector<HTMLElement>('[data-relogio-clima-leitura]');
-	const agoraBtn = raiz.querySelector<HTMLButtonElement>('[data-relogio-agora]');
-	const fecharBtn = raiz.querySelector<HTMLButtonElement>('[data-relogio-fechar]');
-	const pontoIconeEl = raiz.querySelector<SVGCircleElement>('[data-relogio-icone-ponto]');
+	const qs = <T extends Element>(sel: string) => raiz.querySelector<T>(sel);
+	const det = raiz instanceof HTMLDetailsElement ? raiz : qs<HTMLDetailsElement>('details');
+	const gat = qs<HTMLElement>('[data-relogio-gatilho]');
+	const sld = qs<HTMLElement>('[data-relogio-slider]');
+	const ind = qs<HTMLElement>('.wr-rs-ind');
+	const hCurta = qs<HTMLElement>('.wr-rs-curta');
+	const hLer = qs<HTMLElement>('.wr-rs-h');
+	const cLer = qs<HTMLElement>('.wr-rs-cl');
+	const bAgora = qs<HTMLButtonElement>('[data-relogio-agora]');
+	const bFechar = qs<HTMLButtonElement>('[data-relogio-fechar]');
+	const ptIco = qs<SVGCircleElement>('.wr-rs-ico circle');
+	if (!det || !gat || !sld) return null;
 
-	if (!detailsEl || !gatilhoEl || !painelEl || !sliderEl) return null;
-
-	// Torna visível somente com JS ativo ("sem JS invisível")
 	raiz.hidden = false;
 	raiz.dataset.relogioPronto = '1';
 
-	let horaSlider = quantizarMinuto(
-		opcoes.horaInicial !== undefined ? opcoes.horaInicial : obterHoraDoRelogio(),
-	);
+	let hora = qMin(opcoes.horaInicial ?? obterHoraDoRelogio());
 	let modo: ModoHoraRelogio = opcoes.modoInicial ?? (opcoes.horaInicial !== undefined ? 'manual' : 'real');
-	let arrastando = false;
-	let pointerIdAtivo: number | null = null;
-	let destruido = false;
-
+	let arr = false;
+	let pid: number | null = null;
+	let off = false;
 	const ac = new AbortController();
-	const { signal } = ac;
+	const opt = { signal: ac.signal };
 
-	const sincronizarExpanded = (): void => {
-		gatilhoEl.setAttribute('aria-expanded', detailsEl.open ? 'true' : 'false');
-	};
+	const syncExp = () => gat.setAttribute('aria-expanded', det.open ? 'true' : 'false');
 
-	const atualizarVisual = (): void => {
-		const hNorm = normalizarHora(horaSlider);
-		const horaTexto = formatarHora(hNorm);
-		const clima = classificarClimaHora(hNorm);
-		const rotuloClima = ROTULOS_CLIMA[clima];
-		const fracao = limitarSlider(horaSlider) / 24;
-		const ehNoite = clima === 'noite';
+	const pintar = () => {
+		const hn = normalizarHora(hora);
+		const txt = formatarHora(hn);
+		const cl = classificarClimaHora(hn);
+		const rot = ROTULOS[cl];
+		const f = Math.max(0, Math.min(1, hora / 24));
+		const noite = cl === 'noite';
 
 		raiz.dataset.relogioModo = modo;
-		raiz.dataset.relogioClima = clima;
-
-		if (textoGatilhoEl) textoGatilhoEl.textContent = horaTexto;
-		if (leituraHoraEl) leituraHoraEl.textContent = horaTexto;
-		if (leituraClimaEl) leituraClimaEl.textContent = rotuloClima;
-
-		if (indicadorEl) {
-			indicadorEl.style.left = `${(fracao * 100).toFixed(3)}%`;
-			indicadorEl.dataset.noite = ehNoite ? '1' : '0';
+		raiz.dataset.relogioClima = cl;
+		if (hCurta) hCurta.textContent = txt;
+		if (hLer) hLer.textContent = txt;
+		if (cLer) cLer.textContent = rot;
+		if (ind) {
+			ind.style.left = `${(f * 100).toFixed(3)}%`;
+			ind.dataset.noite = noite ? '1' : '0';
 		}
-
-		// Move o ponto solar/lunar no ícone de linha fina (semicírculo sobre horizonte)
-		if (pontoIconeEl) {
-			const ang = Math.PI - fracao * Math.PI;
-			const cx = 9 + Math.cos(ang) * 5.2;
-			const cy = 11.2 - Math.sin(ang) * 5.2;
-			pontoIconeEl.setAttribute('cx', cx.toFixed(2));
-			pontoIconeEl.setAttribute('cy', cy.toFixed(2));
-			pontoIconeEl.setAttribute('fill', ehNoite ? 'currentColor' : 'var(--color-papel, #fafaf8)');
+		if (ptIco) {
+			const ang = Math.PI * (1 - f);
+			ptIco.setAttribute('cx', (9 + Math.cos(ang) * 5.2).toFixed(2));
+			ptIco.setAttribute('cy', (11.2 - Math.sin(ang) * 5.2).toFixed(2));
+			ptIco.setAttribute('fill', noite ? 'currentColor' : 'var(--color-papel)');
 		}
-
-		sliderEl.setAttribute('aria-valuenow', Number(limitarSlider(horaSlider).toFixed(2)).toString());
-		sliderEl.setAttribute('aria-valuetext', `${horaTexto}, ${rotuloClima}`);
-		gatilhoEl.setAttribute(
-			'aria-label',
-			`Relógio de sol: ${horaTexto}, ${rotuloClima}${modo === 'real' ? ' (hora real)' : ''}`,
-		);
-
-		if (agoraBtn) {
-			agoraBtn.setAttribute('aria-pressed', modo === 'real' ? 'true' : 'false');
-			agoraBtn.dataset.ativo = modo === 'real' ? '1' : '0';
+		sld.setAttribute('aria-valuenow', String(Number(hora.toFixed(2))));
+		sld.setAttribute('aria-valuetext', `${txt}, ${rot}`);
+		gat.setAttribute('aria-label', `Relógio de sol: ${txt}, ${rot}${modo === 'real' ? ' (hora real)' : ''}`);
+		if (bAgora) {
+			bAgora.setAttribute('aria-pressed', modo === 'real' ? 'true' : 'false');
+			bAgora.dataset.ativo = modo === 'real' ? '1' : '0';
 		}
 	};
 
-	const emitirHora = (origem: OrigemHoraRelogio): void => {
-		const hNorm = normalizarHora(horaSlider);
-		const detalhe: DetalheEventoHoraRelogio = {
-			hora: hNorm,
-			horaTexto: formatarHora(hNorm),
-			clima: classificarClimaHora(hNorm),
-			modo,
-			origem,
-			arrastando,
-		};
-		raiz.dispatchEvent(new CustomEvent<DetalheEventoHoraRelogio>(EVENTO_HORA_RELOGIO, { detail: detalhe, bubbles: true }));
-	};
-
-	const emitirArraste = (ativo: boolean): void => {
-		const detalhe: DetalheEventoArrasteRelogio = {
-			ativo,
-			hora: normalizarHora(horaSlider),
-		};
+	const emitir = (origem: OrigemHoraRelogio) => {
+		const hn = normalizarHora(hora);
 		raiz.dispatchEvent(
-			new CustomEvent<DetalheEventoArrasteRelogio>(EVENTO_ARRASTE_RELOGIO, { detail: detalhe, bubbles: true }),
+			new CustomEvent<DetalheEventoHoraRelogio>(EVENTO_HORA_RELOGIO, {
+				bubbles: true,
+				detail: { hora: hn, horaTexto: formatarHora(hn), clima: classificarClimaHora(hn), modo, origem, arrastando: arr },
+			}),
 		);
 	};
 
-	const aplicarNovaHora = (
-		novaHora: number,
-		novoModo: ModoHoraRelogio,
-		origem: OrigemHoraRelogio,
-		silencioso = false,
-	): void => {
-		const quantizada = quantizarMinuto(novaHora);
-		const mudou = Math.abs(quantizada - horaSlider) > 1e-5 || novoModo !== modo;
-		horaSlider = quantizada;
-		modo = novoModo;
-		atualizarVisual();
-		if (!silencioso && (mudou || origem === 'agora' || !arrastando)) {
-			emitirHora(origem);
+	const emitirArr = (ativo: boolean) =>
+		raiz.dispatchEvent(
+			new CustomEvent<DetalheEventoArrasteRelogio>(EVENTO_ARRASTE_RELOGIO, {
+				bubbles: true,
+				detail: { ativo, hora: normalizarHora(hora) },
+			}),
+		);
+
+	const aplicar = (nh: number, nm: ModoHoraRelogio, orig: OrigemHoraRelogio, sil = false) => {
+		const q = qMin(nh);
+		const mudou = Math.abs(q - hora) > 1e-5 || nm !== modo;
+		hora = q;
+		modo = nm;
+		pintar();
+		if (!sil && (mudou || orig === 'agora' || !arr)) emitir(orig);
+	};
+
+	const abrir = () => {
+		if (!det.open) {
+			det.open = true;
+			syncExp();
 		}
 	};
+	const fechar = (focar = false) => {
+		if (!det.open) return;
+		det.open = false;
+		syncExp();
+		if (focar) gat.focus({ preventScroll: true });
+	};
+	const voltarAgora = () => aplicar(obterHoraDoRelogio(), 'real', 'agora');
 
-	const horaDoPonteiro = (clientX: number): number => {
-		const rect = sliderEl.getBoundingClientRect();
-		if (rect.width <= 1) return horaSlider;
-		const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-		return quantizarMinuto(frac * 24);
+	const horaDeX = (x: number): number => {
+		const r = sld.getBoundingClientRect();
+		return r.width > 1 ? qMin(Math.max(0, Math.min(1, (x - r.left) / r.width)) * 24) : hora;
 	};
 
-	const fechar = (devolverFoco = false): void => {
-		if (!detailsEl.open) return;
-		detailsEl.open = false;
-		sincronizarExpanded();
-		if (devolverFoco) {
-			gatilhoEl.focus({ preventScroll: true });
-		}
-	};
-
-	const abrir = (): void => {
-		if (!detailsEl.open) {
-			detailsEl.open = true;
-			sincronizarExpanded();
-		}
-	};
-
-	const voltarAgora = (): void => {
-		const hReal = obterHoraDoRelogio();
-		aplicarNovaHora(hReal, 'real', 'agora', false);
-	};
-
-	const encerrarArraste = (ev?: PointerEvent): void => {
-		if (!arrastando) return;
-		if (ev && pointerIdAtivo !== null && ev.pointerId !== pointerIdAtivo) return;
-		const pid = pointerIdAtivo;
-		arrastando = false;
-		pointerIdAtivo = null;
-		sliderEl.dataset.arrastando = '0';
-		if (pid !== null && sliderEl.hasPointerCapture?.(pid)) {
+	const fimArr = (ev?: PointerEvent) => {
+		if (!arr || (ev && pid !== null && ev.pointerId !== pid)) return;
+		const id = pid;
+		arr = false;
+		pid = null;
+		if (id !== null && sld.hasPointerCapture?.(id)) {
 			try {
-				sliderEl.releasePointerCapture(pid);
+				sld.releasePointerCapture(id);
 			} catch {
-				// ignora se já solto
+				// ok
 			}
 		}
-		emitirHora('arraste');
-		emitirArraste(false);
+		emitir('arraste');
+		emitirArr(false);
 	};
 
-	detailsEl.addEventListener(
+	det.addEventListener(
 		'toggle',
 		() => {
-			sincronizarExpanded();
-			if (detailsEl.open) {
-				// Fecha Menu de Obras se estiver aberto para não sobrepor popovers no celular
-				const menu = document.querySelector<HTMLDetailsElement>('[data-menu-obras][open]');
-				if (menu) menu.open = false;
+			syncExp();
+			if (det.open) {
+				const m = document.querySelector<HTMLDetailsElement>('[data-menu-obras][open]');
+				if (m) m.open = false;
 			}
 		},
-		{ signal },
+		opt,
 	);
-
-	gatilhoEl.addEventListener(
+	gat.addEventListener(
 		'keydown',
 		(ev) => {
-			if (ev.key === 'ArrowDown' || ev.key === 'Enter' || ev.key === ' ') {
-				if (!detailsEl.open) {
-					ev.preventDefault();
-					ev.stopPropagation();
-					abrir();
-					sliderEl.focus({ preventScroll: true });
-				}
+			if (!det.open && (ev.key === 'ArrowDown' || ev.key === 'Enter' || ev.key === ' ')) {
+				ev.preventDefault();
+				ev.stopPropagation();
+				abrir();
+				sld.focus({ preventScroll: true });
 			}
 		},
-		{ signal },
+		opt,
 	);
-
-	sliderEl.addEventListener(
+	sld.addEventListener(
 		'pointerdown',
 		(ev) => {
 			if (ev.pointerType === 'mouse' && ev.button !== 0) return;
 			ev.preventDefault();
 			ev.stopPropagation();
-			sliderEl.focus({ preventScroll: true });
-			arrastando = true;
-			pointerIdAtivo = ev.pointerId;
-			sliderEl.dataset.arrastando = '1';
+			sld.focus({ preventScroll: true });
+			arr = true;
+			pid = ev.pointerId;
 			try {
-				sliderEl.setPointerCapture(ev.pointerId);
+				sld.setPointerCapture(ev.pointerId);
 			} catch {
-				// ignora em ponteiros sintéticos sem captura
+				// ok
 			}
-			emitirArraste(true);
-			aplicarNovaHora(horaDoPonteiro(ev.clientX), 'manual', 'arraste', false);
+			emitirArr(true);
+			aplicar(horaDeX(ev.clientX), 'manual', 'arraste');
 		},
-		{ signal },
+		opt,
 	);
-
-	sliderEl.addEventListener(
+	sld.addEventListener(
 		'pointermove',
 		(ev) => {
-			if (!arrastando || (pointerIdAtivo !== null && ev.pointerId !== pointerIdAtivo)) return;
+			if (!arr || (pid !== null && ev.pointerId !== pid)) return;
 			ev.preventDefault();
 			ev.stopPropagation();
-			aplicarNovaHora(horaDoPonteiro(ev.clientX), 'manual', 'arraste', false);
+			aplicar(horaDeX(ev.clientX), 'manual', 'arraste');
 		},
-		{ signal },
+		opt,
 	);
-
-	sliderEl.addEventListener('pointerup', encerrarArraste, { signal });
-	sliderEl.addEventListener('pointercancel', encerrarArraste, { signal });
-	sliderEl.addEventListener('lostpointercapture', () => encerrarArraste(), { signal });
-
-	sliderEl.addEventListener(
+	sld.addEventListener('pointerup', fimArr, opt);
+	sld.addEventListener('pointercancel', fimArr, opt);
+	sld.addEventListener('lostpointercapture', () => fimArr(), opt);
+	sld.addEventListener(
 		'keydown',
 		(ev) => {
-			const passo = ev.shiftKey ? PASSO_TECLADO_GRANDE_H : PASSO_TECLADO_H;
-			let proximo: number | null = null;
-			if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') {
-				proximo = limitarSlider(horaSlider + passo);
-			} else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') {
-				proximo = limitarSlider(horaSlider - passo);
-			} else if (ev.key === 'PageUp') {
-				proximo = limitarSlider(horaSlider + PASSO_PAGINA_H);
-			} else if (ev.key === 'PageDown') {
-				proximo = limitarSlider(horaSlider - PASSO_PAGINA_H);
-			} else if (ev.key === 'Home') {
-				proximo = 0;
-			} else if (ev.key === 'End') {
-				proximo = 24;
-			}
-			if (proximo === null) return;
+			const p = ev.shiftKey ? 1 : 0.25;
+			const mapa: Record<string, number> = {
+				ArrowRight: hora + p,
+				ArrowUp: hora + p,
+				ArrowLeft: hora - p,
+				ArrowDown: hora - p,
+				PageUp: hora + 2,
+				PageDown: hora - 2,
+				Home: 0,
+				End: 24,
+			};
+			if (!(ev.key in mapa)) return;
 			ev.preventDefault();
 			ev.stopPropagation();
-			aplicarNovaHora(proximo, 'manual', 'teclado', false);
+			aplicar(mapa[ev.key], 'manual', 'teclado');
 		},
-		{ signal },
+		opt,
 	);
-
-	agoraBtn?.addEventListener(
-		'click',
-		(ev) => {
-			ev.stopPropagation();
-			voltarAgora();
-		},
-		{ signal },
-	);
-
-	fecharBtn?.addEventListener(
-		'click',
-		(ev) => {
-			ev.stopPropagation();
-			fechar(true);
-		},
-		{ signal },
-	);
-
-	// Fecha com Esc (captura para não acionar o voltar da Q4/Q5)
+	bAgora?.addEventListener('click', (ev) => {
+		ev.stopPropagation();
+		voltarAgora();
+	}, opt);
+	bFechar?.addEventListener('click', (ev) => {
+		ev.stopPropagation();
+		fechar(true);
+	}, opt);
 	window.addEventListener(
 		'keydown',
 		(ev) => {
-			if (ev.key !== 'Escape' || !detailsEl.open) return;
+			if (ev.key !== 'Escape' || !det.open) return;
 			ev.preventDefault();
 			ev.stopPropagation();
 			ev.stopImmediatePropagation();
 			fechar(true);
 		},
-		{ capture: true, signal },
+		{ capture: true, signal: ac.signal },
 	);
-
-	// Fecha ao clicar fora
 	document.addEventListener(
 		'pointerdown',
 		(ev) => {
-			if (!detailsEl.open) return;
-			const alvo = ev.target as Node | null;
-			if (alvo && raiz.contains(alvo)) return;
-			fechar(false);
+			if (det.open && !(ev.target instanceof Node && raiz.contains(ev.target))) fechar(false);
 		},
-		{ signal },
+		opt,
 	);
-
-	// Fecha ao perder foco para fora do componente
-	detailsEl.addEventListener(
+	det.addEventListener(
 		'focusout',
 		(ev) => {
-			if (!detailsEl.open) return;
-			const destino = ev.relatedTarget as Node | null;
-			if (destino && !detailsEl.contains(destino)) {
-				fechar(false);
-			}
+			if (det.open && ev.relatedTarget instanceof Node && !det.contains(ev.relatedTarget)) fechar(false);
 		},
-		{ signal },
+		opt,
 	);
-
-	// Recebe hora externa por evento (acoplamento desacoplado do palco)
-	const aoDefinirExterno = (ev: Event): void => {
-		const det = (ev as CustomEvent<DetalheDefinirHoraExterna>).detail;
-		if (!det || typeof det.hora !== 'number' || !Number.isFinite(det.hora)) return;
-		aplicarNovaHora(det.hora, det.modo ?? 'manual', 'externo', Boolean(det.silencioso));
+	const aoExt = (ev: Event) => {
+		const d = (ev as CustomEvent<DetalheDefinirHoraExterna>).detail;
+		if (d && typeof d.hora === 'number' && Number.isFinite(d.hora)) {
+			aplicar(d.hora, d.modo ?? 'manual', 'externo', Boolean(d.silencioso));
+		}
 	};
-	raiz.addEventListener(EVENTO_DEFINIR_HORA_RELOGIO, aoDefinirExterno, { signal });
-	window.addEventListener(EVENTO_DEFINIR_HORA_RELOGIO, aoDefinirExterno, { signal });
+	raiz.addEventListener(EVENTO_DEFINIR_HORA_RELOGIO, aoExt, opt);
+	window.addEventListener(EVENTO_DEFINIR_HORA_RELOGIO, aoExt, opt);
 
-	sincronizarExpanded();
-	atualizarVisual();
-	if (opcoes.emitirInicial) {
-		emitirHora('inicial');
-	}
+	syncExp();
+	pintar();
+	if (opcoes.emitirInicial) emitir('inicial');
 
 	return {
 		raiz,
-		definirHora(hora, opts) {
-			if (destruido) return;
-			aplicarNovaHora(hora, opts?.modo ?? 'manual', 'externo', Boolean(opts?.silencioso));
+		definirHora: (h, o) => {
+			if (!off) aplicar(h, o?.modo ?? 'manual', 'externo', Boolean(o?.silencioso));
 		},
-		voltarAgora() {
-			if (destruido) return;
-			voltarAgora();
+		voltarAgora: () => {
+			if (!off) voltarAgora();
 		},
-		obterHora: () => normalizarHora(horaSlider),
+		obterHora: () => normalizarHora(hora),
 		obterModo: () => modo,
 		abrir,
 		fechar,
 		destruir() {
-			if (destruido) return;
-			destruido = true;
-			encerrarArraste();
+			if (off) return;
+			off = true;
+			fimArr();
 			ac.abort();
 		},
 	};

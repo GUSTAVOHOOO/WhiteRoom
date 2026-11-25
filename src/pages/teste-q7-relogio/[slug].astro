@@ -92,7 +92,11 @@ export function getStaticPaths() {
 				type DetalheEventoArrasteRelogio,
 				type DetalheEventoHoraRelogio,
 			} from '../../scripts/interface/relogio-sol';
-			import { lerHoraDaQuery } from '../../scripts/quarto/hora-dia';
+			import {
+				avaliarHoraDia,
+				lerHoraDaQuery,
+				misturarChegadaHoraDia,
+			} from '../../scripts/quarto/hora-dia';
 
 			const obsHora = document.getElementById('obs-hora');
 			const obsClima = document.getElementById('obs-clima');
@@ -103,7 +107,8 @@ export function getStaticPaths() {
 			let arrasteAtivo = false;
 
 			const atualizarPainel = (d: DetalheEventoHoraRelogio): void => {
-				if (obsHora) obsHora.textContent = `${d.horaTexto} (${d.hora.toFixed(2)}h)`;
+				const st = misturarChegadaHoraDia(avaliarHoraDia(d.hora), 1.5);
+				if (obsHora) obsHora.textContent = `${d.horaTexto} (Az ${st.luz.azimuteGraus.toFixed(0)}° El ${st.luz.elevacaoGraus.toFixed(0)}°)`;
 				if (obsClima) obsClima.textContent = d.clima;
 				if (obsModo) obsModo.textContent = `${d.modo} / ${d.origem}`;
 				if (obsArraste) obsArraste.textContent = `${arrasteAtivo ? 'sim' : 'não'} (${eventos.length})`;

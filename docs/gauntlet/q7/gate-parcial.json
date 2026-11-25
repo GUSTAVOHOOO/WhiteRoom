@@ -1,0 +1,99 @@
+{
+  "geradoEm": "2026-11-25T15:59:44.619Z",
+  "duracaoS": 58.8,
+  "itens": {
+    "item1_build_console_geo": {
+      "status": "PASS",
+      "controleReprovou": true,
+      "metricas": {
+        "checkOk": true,
+        "buildOk": true,
+        "unitTestOk": true,
+        "testeNoDist": false,
+        "errosConsole": 0,
+        "geoReferenciasSrc": 0,
+        "geoChamadasRuntime": 0
+      }
+    },
+    "item3_continuidade_24h": {
+      "status": "PASS",
+      "controleReprovou": true,
+      "metricas": {
+        "diff1230VsP1Pct": 0,
+        "maxDeltaParedeHora": 14.44,
+        "deltaMeiaNoiteParede": 0.01,
+        "noiteParedeLum": 161.54,
+        "noiteParedeBMenosR": 19.45,
+        "noiteContrastePiso": 53.27,
+        "noiteSpreadVitrinesPct": 6.74
+      },
+      "diffPreQ7BasePct": 0,
+      "deltaSaltoSabotado": 64.44
+    },
+    "item4_relogio_e_arraste": {
+      "status": "PASS",
+      "controleReprovou": true,
+      "metricas": {
+        "semJsInvisivel": true,
+        "alvosCelular44pxOk": true,
+        "alvosCelular": {
+          "gatilho": {
+            "x": 187.203125,
+            "y": 9.5,
+            "width": 44,
+            "height": 44
+          },
+          "slider": {
+            "x": 29,
+            "y": 131,
+            "width": 332,
+            "height": 44
+          },
+          "agora": {
+            "x": 263.828125,
+            "y": 81,
+            "width": 51.171875,
+            "height": 44
+          },
+          "fechar": {
+            "x": 317,
+            "y": 81,
+            "width": 44,
+            "height": 44
+          }
+        },
+        "arrasteMudouHora": true,
+        "tecladoMudouHora": true,
+        "agoraRestaurouReal": true,
+        "recebeuHoraExterna": true,
+        "fechouComEsc": true,
+        "compilacoesShaderArraste": 0,
+        "rendersPosSoltar": 0,
+        "piorQuadroCpu4xMs": 9,
+        "mediaQuadroCpu4xMs": 7.56,
+        "bytesParte1Gz": 5240,
+        "bytesColaParte2EstGz": 480,
+        "bytesPrevistosGz": 5720,
+        "detalhesBytes": [
+          {
+            "arquivo": "_astro/_slug_.astro_astro_type_script_index_0_lang.C3LFthxq.js",
+            "raw": 10780,
+            "gz": 4573
+          },
+          {
+            "arquivo": "RelogioSol.html (delta na home)",
+            "raw": 2218,
+            "gz": 596
+          },
+          {
+            "arquivo": "RelogioSol.css (delta no global.css)",
+            "raw": 2469,
+            "gz": 551
+          }
+        ]
+      },
+      "relogiosNaBarraBase": 0
+    }
+  },
+  "tudoPassou": true
+}
