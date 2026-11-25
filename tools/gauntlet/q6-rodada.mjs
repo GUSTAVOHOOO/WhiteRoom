@@ -17,9 +17,10 @@ const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const PORTA = Number(process.env.WR_GAUNTLET_PORT || 4426);
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
-const REF_BASE_COMMIT = process.env.WR_Q6_BASE_COMMIT || '04dde46';
+const REF_BASE_COMMIT = process.env.WR_Q6_BASE_COMMIT || '16a89e1';
+const REF_R1_COMMIT = process.env.WR_Q6_R1_COMMIT || '232c831';
 
-const argRodada = process.argv[2] ?? '1';
+const argRodada = process.argv[2] ?? '2';
 if (!/^\d+$/.test(argRodada)) {
 	console.error('Uso: node tools/gauntlet/q6-rodada.mjs [numero-da-rodada]');
 	process.exit(1);
@@ -28,12 +29,13 @@ const rodada = Number(argRodada);
 const outDocsDir = path.join(ROOT_DIR, 'docs', 'gauntlet', 'q6', `rodada-${rodada}`);
 const outIdeiasDir =
 	process.env.WR_Q6_IDEIAS_DIR ||
-	path.resolve('C:/Users/Windows 11/Documents/WhiteRoom/ideias/q6-r1');
+	path.resolve(`C:/Users/Windows 11/Documents/WhiteRoom/ideias/q6-r${rodada}`);
 fs.mkdirSync(outDocsDir, { recursive: true });
 fs.mkdirSync(outIdeiasDir, { recursive: true });
 
 const tempBaseDir = path.join(os.tmpdir(), `wr-q6-r${rodada}-${process.pid}-${Date.now()}`);
-const tempBaseRepoDir = path.join(tempBaseDir, 'base-04dde46');
+const tempBaseRepoDir = path.join(tempBaseDir, `base-${REF_BASE_COMMIT}`);
+const tempR1RepoDir = path.join(tempBaseDir, `r1-${REF_R1_COMMIT}`);
 
 const VIEWPORTS_4 = [
 	{ id: '1440x900', label: '1440×900 dpr 1', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false },
@@ -53,6 +55,7 @@ const OBRAS_ESPERADAS = [
 const META_CONTRASTE_MIN = 7.0;
 const META_PORTA_DELTA_SRGB = 8.0;
 const LIMITE_BYTES_EXTRAS_GZ = 6 * 1024;
+const META_ECONOMIA_CRITICO_GZ = 1600;
 const TIMEOUT_GLOBAL_MS = 15 * 60 * 1000;
 const MIN_RAM_LIVRE_BYTES = 1.5 * 1024 * 1024 * 1024;
 const MAX_ESPERA_RAM_MS = 20 * 60 * 1000;
@@ -182,6 +185,25 @@ function extrairEBuildarCommit(commit, destinoDir) {
 	return path.join(destinoDir, 'dist');
 }
 
+function coletarImportsEstaticos(distDir, relArquivo, visitados = new Set()) {
+	if (visitados.has(relArquivo)) return visitados;
+	visitados.add(relArquivo);
+	if (!relArquivo.endsWith('.js')) return visitados;
+	const full = path.join(distDir, relArquivo);
+	if (!fs.existsSync(full)) return visitados;
+	const txt = fs.readFileSync(full, 'utf8');
+	const dirRel = path.posix.dirname(relArquivo);
+	for (const m of txt.matchAll(/(?:import|export)[^"'()]*?from\s*["'](\.[^"']+\.js)["']/g)) {
+		const alvo = path.posix.normalize(path.posix.join(dirRel, m[1]));
+		coletarImportsEstaticos(distDir, alvo, visitados);
+	}
+	for (const m of txt.matchAll(/import\s*["'](\.[^"']+\.js)["']/g)) {
+		const alvo = path.posix.normalize(path.posix.join(dirRel, m[1]));
+		coletarImportsEstaticos(distDir, alvo, visitados);
+	}
+	return visitados;
+}
+
 function medirBytesHome(distDir) {
 	const htmlPath = path.join(distDir, 'index.html');
 	const html = fs.readFileSync(htmlPath, 'utf8');
@@ -198,6 +220,23 @@ function medirBytesHome(distDir) {
 	const preloadGz = preload ? gz9(fs.readFileSync(path.join(distDir, '_astro', preload))) : 0;
 	const homeCriticoGz = htmlGz + critAssetsGz + preloadGz;
 
+	// Grafo crítico completo: arquivos diretos + todos os imports estáticos transitivos de JS
+	const transitivos = new Set();
+	for (const f of critFiles) {
+		coletarImportsEstaticos(distDir, f.replace(/^\/+/, ''), transitivos);
+	}
+	let critTransitivoAssetsGz = 0;
+	for (const rel of transitivos) {
+		const full = path.join(distDir, rel);
+		if (fs.existsSync(full)) critTransitivoAssetsGz += gz9(fs.readFileSync(full));
+	}
+	const homeCriticoTransitivoGz = htmlGz + critTransitivoAssetsGz + preloadGz;
+
+	const headerScriptsHome = scripts.filter((s) => /Header\.astro/i.test(s));
+	const obraHtmlPath = path.join(distDir, 'obras', 'tracefarm', 'index.html');
+	const obraHtml = fs.existsSync(obraHtmlPath) ? fs.readFileSync(obraHtmlPath, 'utf8') : '';
+	const scriptsObra = [...obraHtml.matchAll(/src="(\/_astro\/[^"]+\.js)"/g)].map((m) => m[1]);
+
 	// Soma HONESTA de todos os bundles JS/CSS de runtime em _astro/ (exclui apenas módulos sob demanda de gate/debug)
 	const prefixosSomenteGate = ['debug.', 'medidor.', 'telemetria.', 'porta-telemetria.'];
 	let totalRuntimeAssetsGz = 0;
@@ -207,7 +246,17 @@ function medirBytesHome(distDir) {
 		totalRuntimeAssetsGz += gz9(fs.readFileSync(path.join(distDir, '_astro', f)));
 	}
 	const totalHome3dGz = htmlGz + totalRuntimeAssetsGz;
-	return { htmlGz, critAssetsGz, preloadGz, homeCriticoGz, totalHome3dGz };
+	return {
+		htmlGz,
+		critAssetsGz,
+		preloadGz,
+		homeCriticoGz,
+		homeCriticoTransitivoGz,
+		totalHome3dGz,
+		scriptsHome: scripts,
+		scriptsObra,
+		headerScriptSeparado: headerScriptsHome.length,
+	};
 }
 
 function lumRelativa(r, g, b) {
@@ -234,14 +283,17 @@ async function aguardar2Raf(page) {
 	await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
-async function aguardarQuartoPronto(page, timeout = 20000) {
+async function aguardarQuartoPronto(page, exigirNav = true, timeout = 20000) {
 	await page.waitForFunction(
-		() =>
+		(precisaNav) =>
 			!document.querySelector('[data-splash-overlay]') &&
 			document.documentElement.dataset.quartoPronto === '1' &&
 			document.documentElement.dataset.headerLogoPronta === '1' &&
-			document.documentElement.classList.contains('quarto-ativo'),
-		undefined,
+			document.documentElement.classList.contains('quarto-ativo') &&
+			(!precisaNav ||
+				document.documentElement.dataset.navEstado === 'pronta' ||
+				Boolean(window.__wrNavegacao?.obterEstado()?.ativa)),
+		exigirNav,
 		{ timeout },
 	);
 	await page.waitForTimeout(320);
@@ -300,16 +352,13 @@ async function aguardarNavegacaoFim(page, esperadoPath, timeout = 8000) {
 	);
 }
 
-/**
- * Mede contraste real pixel a pixel de um seletor (texto ou ícone SVG) contra o fundo real
- * já capturado em `rawSem` (cena 3D sem header/frase). Captura o elemento com `omitBackground: true`
- * sobre fundo transparente para obter a máscara exata de pixels pintados (alpha >= 128).
- */
 async function medirContrasteElementoPixelsReais(page, seletor, rawSem, dpr) {
 	const info = await page.evaluate((sel) => {
 		const el = document.querySelector(sel);
 		if (!el) return null;
 		const cs = getComputedStyle(el);
+		const pai = el.closest('[data-menu-obras-gatilho], [data-navbar-contato], [data-frase-inicial]');
+		const csPai = pai ? getComputedStyle(pai) : cs;
 		const r = el.getBoundingClientRect();
 		return {
 			visivel:
@@ -320,9 +369,12 @@ async function medirContrasteElementoPixelsReais(page, seletor, rawSem, dpr) {
 				r.height > 1,
 			rect: { x: r.x, y: r.y, width: r.width, height: r.height },
 			bg: cs.backgroundColor,
+			bgPai: csPai.backgroundColor,
 			boxShadow: cs.boxShadow,
+			boxShadowPai: csPai.boxShadow,
 			textShadow: cs.textShadow,
 			backdropFilter: cs.backdropFilter ?? 'none',
+			backdropFilterPai: csPai.backdropFilter ?? 'none',
 			color: cs.color,
 		};
 	}, seletor);
@@ -331,26 +383,27 @@ async function medirContrasteElementoPixelsReais(page, seletor, rawSem, dpr) {
 		return { visivel: false, pixelsMascara: 0, piorContraste: null, semFundoNemSombra: true };
 	}
 
-	// Isola o elemento sobre fundo transparente para capturar máscara real dos glifos/traços
-	// (em opacidade 1 para que quadros intermediários da descida gerem a máscara completa dos glifos)
 	const prev = await page.evaluate(() => {
 		const html = document.documentElement;
 		const body = document.body;
 		const canvas = document.querySelector('[data-palco]');
 		const main = document.querySelector('main');
 		const header = document.querySelector('header');
+		const navQ4 = document.querySelector('[data-quarto-nav]');
 		const estado = {
 			htmlBg: html.style.getPropertyValue('background'),
 			bodyBg: body.style.getPropertyValue('background'),
 			canvasVis: canvas?.style.visibility ?? '',
 			mainVis: main?.style.visibility ?? '',
 			headerOp: header?.style.opacity ?? '',
+			navVis: navQ4?.style.visibility ?? '',
 		};
 		html.style.setProperty('background', 'transparent', 'important');
 		body.style.setProperty('background', 'transparent', 'important');
 		if (canvas) canvas.style.visibility = 'hidden';
 		if (main) main.style.visibility = 'hidden';
 		if (header) header.style.opacity = '1';
+		if (navQ4) navQ4.style.visibility = 'hidden';
 		return estado;
 	});
 	await aguardar2Raf(page);
@@ -361,6 +414,7 @@ async function medirContrasteElementoPixelsReais(page, seletor, rawSem, dpr) {
 		const canvas = document.querySelector('[data-palco]');
 		const main = document.querySelector('main');
 		const header = document.querySelector('header');
+		const navQ4 = document.querySelector('[data-quarto-nav]');
 		if (estado.htmlBg) html.style.setProperty('background', estado.htmlBg);
 		else html.style.removeProperty('background');
 		if (estado.bodyBg) body.style.setProperty('background', estado.bodyBg);
@@ -377,6 +431,10 @@ async function medirContrasteElementoPixelsReais(page, seletor, rawSem, dpr) {
 			if (estado.headerOp) header.style.opacity = estado.headerOp;
 			else header.style.removeProperty('opacity');
 		}
+		if (navQ4) {
+			if (estado.navVis) navQ4.style.visibility = estado.navVis;
+			else navQ4.style.removeProperty('visibility');
+		}
 	}, prev);
 	await aguardar2Raf(page);
 
@@ -388,7 +446,6 @@ async function medirContrasteElementoPixelsReais(page, seletor, rawSem, dpr) {
 	const x0 = Math.round(info.rect.x * dpr);
 	const y0 = Math.round(info.rect.y * dpr);
 
-	// Cor nominal do texto/traço (#171717) medida no próprio pixel mais opaco do glifo
 	let piorContraste = Infinity;
 	let piorBgRgb = null;
 	let piorFgRgb = null;
@@ -402,7 +459,7 @@ async function medirContrasteElementoPixelsReais(page, seletor, rawSem, dpr) {
 			if (gx < 0 || gx >= bgW) continue;
 			const eo = (y * elW + x) * 4;
 			const alpha = rawEl.data[eo + 3];
-			if (alpha < 180) continue; // apenas miolo real do glifo/ícone (sem halo de antialias)
+			if (alpha < 180) continue;
 			pixelsMascara++;
 			const fg = [rawEl.data[eo], rawEl.data[eo + 1], rawEl.data[eo + 2]];
 			const bo = (gy * bgW + gx) * 4;
@@ -418,9 +475,12 @@ async function medirContrasteElementoPixelsReais(page, seletor, rawSem, dpr) {
 
 	const semFundoNemSombra =
 		info.bg === 'rgba(0, 0, 0, 0)' &&
+		info.bgPai === 'rgba(0, 0, 0, 0)' &&
 		info.boxShadow === 'none' &&
+		info.boxShadowPai === 'none' &&
 		info.textShadow === 'none' &&
-		info.backdropFilter === 'none';
+		info.backdropFilter === 'none' &&
+		info.backdropFilterPai === 'none';
 
 	return {
 		visivel: true,
@@ -473,23 +533,25 @@ function medirDeltaRegiaoSrgb(rawA, rawB, rectCss, dpr) {
 }
 
 function areaIntersecao(a, b) {
+	if (!a || !b) return 0;
 	const x0 = Math.max(a.minX, b.minX);
 	const x1 = Math.min(a.maxX, b.maxX);
 	const y0 = Math.max(a.minY, b.minY);
 	const y1 = Math.min(a.maxY, b.maxY);
 	if (x1 <= x0 || y1 <= y0) return 0;
-	return (x1 - x0) * (y1 - y0);
+	return Number(((x1 - x0) * (y1 - y0)).toFixed(1));
 }
 
-async function montarComparacaoPorta(bufRepouso, bufHover, rectPorta, outPath) {
+async function montarComparacaoPorta(bufRepouso, bufHover, rectPorta, outPath, dpr = 1) {
 	const meta = await sharp(bufRepouso).metadata();
 	const w = meta.width || 1440;
 	const h = meta.height || 900;
-	const pad = 48;
-	const left = Math.max(0, Math.floor(rectPorta.minX - pad));
-	const top = Math.max(0, Math.floor(rectPorta.minY - pad));
-	const cw = Math.min(w - left, Math.ceil(rectPorta.maxX - rectPorta.minX + pad * 2));
-	const ch = Math.min(h - top, Math.ceil(rectPorta.maxY - rectPorta.minY + pad * 2));
+	const pad = Math.round(48 * dpr);
+	const left = Math.max(0, Math.floor(rectPorta.minX * dpr - pad));
+	const top = Math.max(0, Math.floor(rectPorta.minY * dpr - pad));
+	const cw = Math.min(w - left, Math.ceil((rectPorta.maxX - rectPorta.minX) * dpr + pad * 2));
+	const ch = Math.min(h - top, Math.ceil((rectPorta.maxY - rectPorta.minY) * dpr + pad * 2));
+	if (cw < 4 || ch < 4) return;
 
 	const tileW = 480;
 	const tileH = Math.round((tileW * ch) / Math.max(1, cw));
@@ -527,7 +589,7 @@ async function montarComparacaoPorta(bufRepouso, bufHover, rectPorta, outPath) {
 }
 
 // ============================================================================
-// Execução principal do Gate Q6
+// Execução principal do Gate Q6 (Rodada 2 — com Q4 viva)
 // ============================================================================
 const consoleErros = [];
 const consoleAvisosWebgl = [];
@@ -550,11 +612,13 @@ let srv = null;
 let browser = null;
 
 const limparTemp = () => {
-	try {
-		const nm = path.join(tempBaseRepoDir, 'node_modules');
-		if (fs.existsSync(nm)) fs.unlinkSync(nm);
-	} catch {
-		// ignora
+	for (const d of [tempBaseRepoDir, tempR1RepoDir]) {
+		try {
+			const nm = path.join(d, 'node_modules');
+			if (fs.existsSync(nm)) fs.unlinkSync(nm);
+		} catch {
+			// ignora
+		}
 	}
 	try {
 		fs.rmSync(tempBaseDir, { recursive: true, force: true });
@@ -583,7 +647,7 @@ timerGlobal.unref?.();
 const resultados = {};
 
 try {
-	console.log(`[Q6 rodada ${rodada}] 1/8 RAM + astro check + astro build...`);
+	console.log(`[Q6 rodada ${rodada}] 1/8 RAM + astro check + astro build + peso (item f)...`);
 	await aguardarRamLivre('build');
 	const checkRes = rodarComando('npx', ['astro', 'check']);
 	const buildRes = checkRes.ok
@@ -594,12 +658,19 @@ try {
 		process.exit(1);
 	}
 	const distBase = extrairEBuildarCommit(REF_BASE_COMMIT, tempBaseRepoDir);
+	const distR1 = extrairEBuildarCommit(REF_R1_COMMIT, tempR1RepoDir);
 	const bytesBase = medirBytesHome(distBase);
+	const bytesR1 = medirBytesHome(distR1);
 	const bytesAtual = medirBytesHome(DIST_DIR);
 	const deltaCriticoGz = bytesAtual.homeCriticoGz - bytesBase.homeCriticoGz;
+	const deltaCriticoTransitivoGz = bytesAtual.homeCriticoTransitivoGz - bytesBase.homeCriticoTransitivoGz;
 	const deltaTotal3dGz = bytesAtual.totalHome3dGz - bytesBase.totalHome3dGz;
+	const economiaCriticoVsR1Gz = bytesR1.homeCriticoGz - bytesAtual.homeCriticoGz;
+	const economiaCriticoTransitivoVsR1Gz = bytesR1.homeCriticoTransitivoGz - bytesAtual.homeCriticoTransitivoGz;
+	const umScriptSo = bytesAtual.headerScriptSeparado === 0 && bytesAtual.scriptsObra.length === 1;
+
 	console.log(
-		`  check & build OK · bytes extras vs ${REF_BASE_COMMIT}: critico=+${deltaCriticoGz} B gz · total3d=+${deltaTotal3dGz} B gz (limite <= ${LIMITE_BYTES_EXTRAS_GZ} B)`,
+		`  check & build OK · vs ${REF_BASE_COMMIT}: critico=${deltaCriticoGz >= 0 ? '+' : ''}${deltaCriticoGz} B (transitivo ${deltaCriticoTransitivoGz >= 0 ? '+' : ''}${deltaCriticoTransitivoGz} B), total3d=${deltaTotal3dGz >= 0 ? '+' : ''}${deltaTotal3dGz} B · economia vs ${REF_R1_COMMIT}: direto=${economiaCriticoVsR1Gz} B, transitivo=${economiaCriticoTransitivoVsR1Gz} B (>= ${META_ECONOMIA_CRITICO_GZ} B) · umScriptSo=${umScriptSo}`,
 	);
 
 	await aguardarRamLivre('chrome');
@@ -611,7 +682,7 @@ try {
 	});
 
 	// =========================================================================
-	// 2. CONTROLE: 04dde46 REPROVA (sem Menu de Obras, sem frase, sem porta, sem /contato/)
+	// 2. CONTROLE NA BASE SEM Q6 (16a89e1): DEVE REPROVAR
 	// =========================================================================
 	console.log(`[Q6 rodada ${rodada}] 2/8 Controle na base ${REF_BASE_COMMIT} (deve reprovar)...`);
 	srv.definirDist(distBase);
@@ -623,21 +694,15 @@ try {
 		await pageCtrl.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
 		await aguardar2Raf(pageCtrl);
 
-		const checagemBase = await pageCtrl.evaluate(() => {
-			const menu = document.querySelector('[data-menu-obras]');
-			const frase = document.querySelector('[data-frase-inicial]');
-			const portaApi = window.__wrPorta ?? null;
-			return {
-				temMenuObras: Boolean(menu),
-				temFraseInicial: Boolean(frase),
-				temPortaInterativa: Boolean(portaApi),
-			};
-		});
+		const checagemBase = await pageCtrl.evaluate(() => ({
+			temMenuObras: Boolean(document.querySelector('[data-menu-obras]')),
+			temFraseInicial: Boolean(document.querySelector('[data-frase-inicial]')),
+			temPortaInterativa: Boolean(window.__wrPorta),
+		}));
 		const respContato = await pageCtrl.request.get(`${URL_BASE}/contato/`);
 		const contatoStatusBase = respContato.status();
 		await ctxCtrl.close();
 
-		// Coleta posição de referência da logo e nome nos 4 tamanhos na base 04dde46
 		for (const vp of VIEWPORTS_4) {
 			const ctxR = await browser.newContext({
 				viewport: { width: vp.width, height: vp.height },
@@ -686,10 +751,10 @@ try {
 	srv.definirDist(DIST_DIR);
 
 	// =========================================================================
-	// 3. HEADER TRANSPARENTE, CONTRASTE >= 7:1 (PARADO E DESCIDA), CLS=0, POSIÇÃO 0 PX,
-	//    SOBREPOSIÇÃO 0% COM VITRINES/PASSAPORTE E CAPTURAS NOS 4 TAMANHOS
+	// 3. HEADER TRANSPARENTE, CONTRASTE >= 7:1, CLS=0, LOGO 0 PX, CONVIVÊNCIA REAL COM Q4
+	//    (Voltar real, Barra Móvel real vs Frase, Menu aberto 844x390) + CAPTURAS 4×4
 	// =========================================================================
-	console.log(`[Q6 rodada ${rodada}] 3/8 Contraste 7:1 (4 tamanhos, parado + descida), posição 0 px, CLS=0, 0% sobreposição e capturas...`);
+	console.log(`[Q6 rodada ${rodada}] 3/8 Convivência real com Q4 (itens a/d), contraste 7:1 e capturas nos 4 tamanhos...`);
 	const porViewport = {};
 	let temFraseNoBuild = false;
 	for (const vp of VIEWPORTS_4) {
@@ -722,36 +787,34 @@ try {
 		});
 
 		await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
-		await aguardarQuartoPronto(page);
+		await aguardarQuartoPronto(page, true);
 
-		// Captura estado parado com menu FECHADO (e frase inicial visível)
-		const capFechadoPath = path.join(outIdeiasDir, `quarto-fechado-${vp.id}.png`);
-		await page.screenshot({ path: capFechadoPath });
+		// Captura 1/4: chegada (menu fechado + frase + barra móvel real no celular)
+		await page.screenshot({ path: path.join(outIdeiasDir, `chegada-${vp.id}.png`) });
 
-		// Checagens geométricas, CLS, ausência de EN/"em breve", posição 0 px da logo/nome e sobreposição 0%
 		const infoParado = await page.evaluate(() => {
 			const header = document.querySelector('header');
 			const a = header?.querySelector('a');
 			const alvo = document.querySelector('[data-splash-alvo]');
 			const nome = a?.querySelector('span:last-child');
 			const frase = document.querySelector('[data-frase-inicial]');
+			const barra = document.querySelector('[data-nav-barra-movel]');
 			const pick = (el) => {
 				if (!el) return null;
 				const r = el.getBoundingClientRect();
+				if (r.width === 0 && r.height === 0) return null;
 				return { x: r.x, y: r.y, w: r.width, h: r.height, minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom };
 			};
 			const csH = header ? getComputedStyle(header) : null;
 			const textoHeader = (header?.innerText ?? '').trim();
 			const vitrines = window.__wrVitrines?.medirChegada()?.obras ?? [];
-			const container = header?.querySelector(':scope > div');
-			const cRect = container?.getBoundingClientRect();
 			return {
+				navAtiva: Boolean(window.__wrNavegacao?.obterEstado()?.ativa),
 				cls: Number((window.__wrClsTotal || 0).toFixed(6)),
 				clsSources: window.__wrClsSources || [],
 				headerBg: csH?.backgroundColor ?? '',
 				headerBorder: csH?.borderBottomColor ?? '',
 				headerShadow: csH?.boxShadow ?? '',
-				headerPointerEvents: csH?.pointerEvents ?? '',
 				link: pick(a),
 				alvo: pick(alvo),
 				nome: pick(nome),
@@ -766,17 +829,14 @@ try {
 						parseFloat(getComputedStyle(frase).opacity) >= 0.99,
 				),
 				fraseRect: pick(frase?.querySelector('p') ?? frase),
+				barraMovelVisivel: Boolean(barra && !barra.hidden && getComputedStyle(barra).display !== 'none'),
+				barraMovelRect: barra && !barra.hidden ? pick(barra) : null,
 				temEnOuEmBreve: /\bEN\b|em breve/i.test(textoHeader),
 				vitrinesBboxes: vitrines.map((o) => ({ id: o.id, bbox: o.bboxTela })),
-				// Zona reservada do botão Voltar da Q4 (abaixo do header, esquerda alinhada ao max-w-5xl)
-				zonaVoltarQ4: cRect
-					? { minX: cRect.left + 24, maxX: cRect.left + 164, minY: 72, maxY: 120 }
-					: null,
 			};
 		});
 		if (infoParado.fraseExiste) temFraseNoBuild = true;
 
-		// Compara logo/nome 0 px contra 04dde46
 		const ref = refLogoPos[vp.id];
 		const maxDeltaLogoPx = Number(
 			Math.max(
@@ -790,7 +850,6 @@ try {
 		);
 		const svgIdentico = infoParado.svgHtml === ref.svgHtml;
 
-		// Verifica 0% sobreposição de navbar + frase inicial com Vitrines/Passaporte e com zona Voltar Q4
 		let sobreposicaoVitrinesPx2 = 0;
 		for (const o of infoParado.vitrinesBboxes) {
 			if (infoParado.navRect) sobreposicaoVitrinesPx2 += areaIntersecao(infoParado.navRect, o.bbox);
@@ -798,28 +857,29 @@ try {
 				sobreposicaoVitrinesPx2 += areaIntersecao(infoParado.fraseRect, o.bbox);
 			}
 		}
-		let sobreposicaoQ4VoltarPx2 = 0;
-		if (infoParado.zonaVoltarQ4) {
-			if (infoParado.navRect) sobreposicaoQ4VoltarPx2 += areaIntersecao(infoParado.navRect, infoParado.zonaVoltarQ4);
-			if (infoParado.fraseVisivel && infoParado.fraseRect) {
-				sobreposicaoQ4VoltarPx2 += areaIntersecao(infoParado.fraseRect, infoParado.zonaVoltarQ4);
-			}
-		}
+		const sobreposicaoBarraMovelFrasePx2 =
+			infoParado.fraseVisivel && infoParado.barraMovelVisivel
+				? areaIntersecao(infoParado.fraseRect, infoParado.barraMovelRect)
+				: 0;
 
-		// Captura fundo sem header e sem frase para medir contraste 7:1 no pixel real (visibility oculta sem transição)
+		// Contraste 7:1 no pixel real (parado)
 		await page.evaluate(() => {
 			const h = document.querySelector('header');
 			const f = document.querySelector('[data-frase-inicial]');
+			const n = document.querySelector('[data-quarto-nav]');
 			if (h) h.style.visibility = 'hidden';
 			if (f) f.style.visibility = 'hidden';
+			if (n) n.style.visibility = 'hidden';
 		});
 		await aguardar2Raf(page);
 		const rawSemParado = await decodificarRawRgba(await page.screenshot());
 		await page.evaluate(() => {
 			const h = document.querySelector('header');
 			const f = document.querySelector('[data-frase-inicial]');
+			const n = document.querySelector('[data-quarto-nav]');
 			if (h) h.style.removeProperty('visibility');
 			if (f) f.style.removeProperty('visibility');
+			if (n) n.style.removeProperty('visibility');
 		});
 		await aguardar2Raf(page);
 
@@ -834,14 +894,115 @@ try {
 		const piorContrasteParado = Math.min(...medidasParado.map((m) => m.piorContraste));
 		const semFundoNemSombraParado = medidasParado.every((m) => m.semFundoNemSombra);
 
-		// Abre Menu de Obras, aguarda transição da seta concluir (200 ms) e captura menu ABERTO nos 4 tamanhos
+		// Captura 2/4: menu ABERTO + verificação 844×390 (item d: sem cobrir TraceFarm e Clipes)
 		await page.click('[data-menu-obras-gatilho]');
 		await page.waitForTimeout(220);
 		await aguardar2Raf(page);
-		const capAbertoPath = path.join(outIdeiasDir, `quarto-aberto-${vp.id}.png`);
-		await page.screenshot({ path: capAbertoPath });
+		await page.screenshot({ path: path.join(outIdeiasDir, `menu-aberto-${vp.id}.png`) });
+		const menuAbertoInfo = await page.evaluate(() => {
+			const painel = document.querySelector('[data-menu-obras-painel]');
+			const r = painel?.getBoundingClientRect();
+			const painelRect = r ? { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height } : null;
+			const vitrines = window.__wrVitrines?.medirChegada()?.obras ?? [];
+			const tf = vitrines.find((o) => o.id === 'tracefarm')?.bboxTela ?? null;
+			const cl = vitrines.find((o) => o.id === 'clipes')?.bboxTela ?? null;
+			return {
+				painelRect,
+				tf,
+				cl,
+				overflowX: document.documentElement.scrollWidth > window.innerWidth,
+			};
+		});
+		const menu844CobreObrasPx2 =
+			vp.id === '844x390-dpr3'
+				? areaIntersecao(menuAbertoInfo.painelRect, menuAbertoInfo.tf) +
+					areaIntersecao(menuAbertoInfo.painelRect, menuAbertoInfo.cl)
+				: 0;
 		await page.keyboard.press('Escape');
 		await aguardar2Raf(page);
+
+		// Captura 3/4: porta no tamanho atual (hover ou foco para 4 tamanhos)
+		const alvosVp = await page.evaluate(() => window.__wrPorta?.medirAlvos() ?? null);
+		if (alvosVp?.porta?.visivel) {
+			if (!vp.hasTouch) {
+				await page.mouse.move(alvosVp.porta.centroX, alvosVp.porta.centroY);
+			} else {
+				await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.focus());
+			}
+			await page.waitForTimeout(380);
+			await aguardar2Raf(page);
+			await page.screenshot({ path: path.join(outIdeiasDir, `porta-${vp.id}.png`) });
+			if (!vp.hasTouch) {
+				await page.mouse.move(10, Math.min(vp.height - 10, 880));
+			} else {
+				await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.blur());
+			}
+			await page.waitForTimeout(320);
+		}
+
+		// Captura 4/4: Obra APROXIMADA via Q4 real -> checa [data-nav-voltar] real (item a)
+		await page.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', true));
+		await aguardar2Raf(page);
+		await page.screenshot({ path: path.join(outIdeiasDir, `obra-aproximada-${vp.id}.png`) });
+
+		const voltarInfo = await page.evaluate(() => {
+			const btn = document.querySelector('[data-nav-voltar]');
+			const header = document.querySelector('header');
+			const logoA = header?.querySelector('a');
+			const nav = header?.querySelector('nav');
+			const obrasBtn = header?.querySelector('[data-menu-obras-gatilho]');
+			const contatoA = header?.querySelector('[data-navbar-contato]');
+			const barra = document.querySelector('[data-nav-barra-movel]');
+			const pick = (el) => {
+				if (!el) return null;
+				const r = el.getBoundingClientRect();
+				if (r.width === 0 && r.height === 0) return null;
+				return { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height, x: r.x, y: r.y };
+			};
+			const rb = pick(btn);
+			const cx = rb ? rb.minX + rb.w * 0.5 : -1;
+			const cy = rb ? rb.minY + rb.h * 0.5 : -1;
+			const hit = rb ? document.elementFromPoint(cx, cy) : null;
+			const clicavel = Boolean(btn && hit && (hit === btn || btn.contains(hit)));
+			const cs = btn ? getComputedStyle(btn) : null;
+			const tf = window.__wrVitrines?.medirChegada()?.obras?.find((o) => o.id === 'tracefarm')?.bboxTela ?? null;
+			return {
+				visivel: Boolean(
+					btn &&
+						btn.dataset.visivel === '1' &&
+						cs &&
+						cs.visibility !== 'hidden' &&
+						parseFloat(cs.opacity) >= 0.99,
+				),
+				clicavel,
+				hitTag: hit ? `${hit.tagName}${hit.getAttribute('data-nav-voltar') !== null ? '[voltar]' : ''}` : null,
+				voltarRect: rb,
+				headerRect: pick(header),
+				logoRect: pick(logoA),
+				navRect: pick(nav),
+				obrasRect: pick(obrasBtn),
+				contatoRect: pick(contatoA),
+				barraRect: barra && !barra.hidden ? pick(barra) : null,
+				tfRect: tf,
+			};
+		});
+
+		const sobreposicaoVoltarHeaderPx2 =
+			areaIntersecao(voltarInfo.voltarRect, voltarInfo.headerRect) +
+			areaIntersecao(voltarInfo.voltarRect, voltarInfo.navRect) +
+			areaIntersecao(voltarInfo.voltarRect, voltarInfo.obrasRect) +
+			areaIntersecao(voltarInfo.voltarRect, voltarInfo.contatoRect) +
+			areaIntersecao(voltarInfo.voltarRect, voltarInfo.logoRect);
+		const sobreposicaoVoltarVitrinePx2 = areaIntersecao(voltarInfo.voltarRect, voltarInfo.tfRect);
+		const sobreposicaoVoltarBarraPx2 = areaIntersecao(voltarInfo.voltarRect, voltarInfo.barraRect);
+		const voltarOk =
+			voltarInfo.visivel &&
+			voltarInfo.clicavel &&
+			voltarInfo.voltarRect.w >= 44 &&
+			voltarInfo.voltarRect.h >= 44 &&
+			sobreposicaoVoltarHeaderPx2 === 0 &&
+			sobreposicaoVoltarVitrinePx2 === 0 &&
+			sobreposicaoVoltarBarraPx2 === 0;
 
 		// Contraste 7:1 durante a DESCIDA (t = 1,14 .. 1,74 s)
 		await page.goto(`${URL_BASE}/?quarto=entrada&t=0`, { waitUntil: 'load' });
@@ -881,6 +1042,7 @@ try {
 		await ctx.close();
 
 		const okVp =
+			infoParado.navAtiva &&
 			infoParado.cls === 0 &&
 			maxDeltaLogoPx === 0 &&
 			svgIdentico &&
@@ -889,7 +1051,10 @@ try {
 			infoParado.headerShadow === 'none' &&
 			!infoParado.temEnOuEmBreve &&
 			sobreposicaoVitrinesPx2 === 0 &&
-			sobreposicaoQ4VoltarPx2 === 0 &&
+			sobreposicaoBarraMovelFrasePx2 === 0 &&
+			voltarOk &&
+			menu844CobreObrasPx2 === 0 &&
+			!menuAbertoInfo.overflowX &&
 			piorContrasteParado >= META_CONTRASTE_MIN &&
 			semFundoNemSombraParado &&
 			piorContrasteDescida >= META_CONTRASTE_MIN &&
@@ -897,25 +1062,29 @@ try {
 
 		porViewport[vp.id] = {
 			ok: okVp,
+			navAtiva: infoParado.navAtiva,
 			cls: infoParado.cls,
-			clsSources: infoParado.clsSources,
 			maxDeltaLogoPx,
 			svgIdentico,
 			temEnOuEmBreve: infoParado.temEnOuEmBreve,
 			sobreposicaoVitrinesPx2,
-			sobreposicaoQ4VoltarPx2,
+			sobreposicaoBarraMovelFrasePx2,
+			voltarOk,
+			voltarDetalhes: {
+				visivel: voltarInfo.visivel,
+				clicavel: voltarInfo.clicavel,
+				hitTag: voltarInfo.hitTag,
+				sobreposicaoHeaderPx2: sobreposicaoVoltarHeaderPx2,
+				sobreposicaoVitrinePx2: sobreposicaoVoltarVitrinePx2,
+				sobreposicaoBarraPx2: sobreposicaoVoltarBarraPx2,
+			},
+			menu844CobreObrasPx2,
 			piorContrasteParado,
 			piorContrasteDescida: Number.isFinite(piorContrasteDescida) ? Number(piorContrasteDescida.toFixed(2)) : 0,
-			contrasteDetalhes: {
-				obrasTexto: cObrasTexto.piorContraste,
-				obrasIcone: cObrasIcone.piorContraste,
-				contato: cContato.piorContraste,
-				frase: cFrase?.piorContraste ?? null,
-			},
 			fraseVisivelParado: infoParado.fraseVisivel,
 		};
 		console.log(
-			`  ${vp.id}: ${okVp ? 'PASS' : 'FAIL'} · deltaLogo=${maxDeltaLogoPx}px · CLS=${infoParado.cls} · contraste parado=${piorContrasteParado}:1 descida=${porViewport[vp.id].piorContrasteDescida}:1 · overlap=${sobreposicaoVitrinesPx2}px²`,
+			`  ${vp.id}: ${okVp ? 'PASS' : 'FAIL'} · deltaLogo=${maxDeltaLogoPx}px · CLS=${infoParado.cls} · voltarOk=${voltarOk} (hit=${voltarInfo.hitTag}, ovHdr=${sobreposicaoVoltarHeaderPx2}) · fraseVsBarra=${sobreposicaoBarraMovelFrasePx2}px² · menu844Ov=${menu844CobreObrasPx2}px² · contraste=${piorContrasteParado}/${porViewport[vp.id].piorContrasteDescida}:1`,
 		);
 	}
 	resultados.headerContrasteEPosicao = {
@@ -924,15 +1093,15 @@ try {
 	};
 
 	// =========================================================================
-	// 4. MENU DE OBRAS (1 CLIQUE SPA, MESMO CANVAS, SEM JS) + EXPOSIÇÃO / CONTATO CAPTURAS
+	// 4. MENU DE OBRAS (4 OBRAS, 1 CLIQUE SPA, MARCADOR VIVO + ESTILO ARIA-CURRENT, SEM JS)
 	// =========================================================================
-	console.log(`[Q6 rodada ${rodada}] 4/8 Menu de Obras (4 Obras, 1 clique SPA, mesmo canvas, sem JS)...`);
+	console.log(`[Q6 rodada ${rodada}] 4/8 Menu de Obras (SPA, marcador vivo + estilo aria-current, sem JS — item d)...`);
 	{
 		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const page = await ctx.newPage();
 		anexarConsole(page, 'menu-obras-spa');
 		await page.goto(`${URL_BASE}/`, { waitUntil: 'load' });
-		await aguardarQuartoPronto(page);
+		await aguardarQuartoPronto(page, true);
 
 		const itensMenu = await page.evaluate(() => {
 			window.__canvasQ6 = document.querySelector('[data-palco]');
@@ -946,14 +1115,16 @@ try {
 			itensMenu.length === OBRAS_ESPERADAS.length &&
 			OBRAS_ESPERADAS.every((esp, i) => itensMenu[i].id === esp.id && itensMenu[i].nome === esp.nome && itensMenu[i].href === esp.url);
 
-		// Abre menu e navega com 1 clique para TraceFarm
+		// 1 clique SPA para TraceFarm
 		await page.click('[data-menu-obras-gatilho]');
 		await aguardar2Raf(page);
 		await page.click('[data-menu-obra="tracefarm"]');
 		await aguardarNavegacaoFim(page, '/obras/tracefarm/');
 		await aguardar2Raf(page);
 
-		// Captura Exposição com header sólido (1440x900)
+		// Abre menu em /obras/tracefarm/ para verificar marcador vivo ('●') e estilo distinto de aria-current="page"
+		await page.click('[data-menu-obras-gatilho]');
+		await aguardar2Raf(page);
 		await page.screenshot({ path: path.join(outIdeiasDir, 'exposicao-1440x900.png') });
 
 		const aposCliqueObra = await page.evaluate(() => {
@@ -962,6 +1133,19 @@ try {
 			const stats = window.__wrRotas?.obterEstatisticasPalco();
 			const tel = window.__wrRotas?.obterTelemetria();
 			const linkTf = document.querySelector('[data-menu-obra="tracefarm"]');
+			const linkPde = document.querySelector('[data-menu-obra="pde"]');
+			const indTf = linkTf?.querySelector('.wr-menu-ind')?.textContent?.trim() ?? '';
+			const indPde = linkPde?.querySelector('.wr-menu-ind')?.textContent?.trim() ?? '';
+			const csTf = linkTf ? getComputedStyle(linkTf) : null;
+			const csPde = linkPde ? getComputedStyle(linkPde) : null;
+			const estiloDistinto = Boolean(
+				csTf &&
+					csPde &&
+					(csTf.backgroundColor !== csPde.backgroundColor ||
+						csTf.boxShadow !== csPde.boxShadow ||
+						csTf.borderLeftColor !== csPde.borderLeftColor ||
+						csTf.borderLeftWidth !== csPde.borderLeftWidth),
+			);
 			return {
 				path: window.location.pathname,
 				mesmoCanvas: window.__canvasQ6 === document.querySelector('[data-palco]'),
@@ -969,27 +1153,51 @@ try {
 				splashExecucoes: tel?.splash?.execucoesNaPagina ?? -1,
 				origemMenu: document.documentElement.dataset.wrOrigemNavegacao ?? '',
 				headerSolido: csH?.backgroundColor === 'rgb(250, 250, 248)' && csH?.borderBottomColor === 'rgb(235, 234, 230)',
-				ariaCurrentObra: linkTf?.getAttribute('aria-current'),
-				menuFechado: !document.querySelector('[data-menu-obras]')?.hasAttribute('open'),
+				ariaCurrentTf: linkTf?.getAttribute('aria-current'),
+				indTf,
+				indPde,
+				estiloDistinto,
 			};
 		});
 
-		// Clica em Contato pela navbar -> /contato/
+		// Troca viva para PDE -> TraceFarm volta a '→' e PDE ganha '●' + aria-current="page"
+		await page.click('[data-menu-obra="pde"]');
+		await aguardarNavegacaoFim(page, '/obras/pde/');
+		await aguardar2Raf(page);
+		const aposTrocaPde = await page.evaluate(() => {
+			const tf = document.querySelector('[data-menu-obra="tracefarm"]');
+			const pde = document.querySelector('[data-menu-obra="pde"]');
+			return {
+				path: window.location.pathname,
+				menuFechado: !document.querySelector('[data-menu-obras]')?.hasAttribute('open'),
+				ariaCurrentTf: tf?.getAttribute('aria-current'),
+				indTf: tf?.querySelector('.wr-menu-ind')?.textContent?.trim() ?? '',
+				ariaCurrentPde: pde?.getAttribute('aria-current'),
+				indPde: pde?.querySelector('.wr-menu-ind')?.textContent?.trim() ?? '',
+			};
+		});
+
+		// Clica em Contato -> /contato/
 		await page.click('[data-navbar-contato]');
 		await aguardarNavegacaoFim(page, '/contato/');
 		await aguardar2Raf(page);
 		await page.screenshot({ path: path.join(outIdeiasDir, 'contato-1440x900.png') });
-		const infoContato = await page.evaluate(() => ({
-			path: window.location.pathname,
-			h1: document.querySelector('main h1')?.textContent?.trim() ?? '',
-			temFormOuInput: document.querySelectorAll('main form, main input, main textarea').length > 0,
-			temVoltar: Boolean(document.querySelector('main a[data-voltar-quarto]')),
-			ariaCurrentContato: document.querySelector('[data-navbar-contato]')?.getAttribute('aria-current'),
-			mesmoCanvas: window.__canvasQ6 === document.querySelector('[data-palco]'),
-			splashExecucoes: window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? -1,
-		}));
+		const infoContato = await page.evaluate(() => {
+			const menuContato = document.querySelector('[data-menu-contato]');
+			return {
+				path: window.location.pathname,
+				h1: document.querySelector('main h1')?.textContent?.trim() ?? '',
+				temFormOuInput: document.querySelectorAll('main form, main input, main textarea').length > 0,
+				temVoltar: Boolean(document.querySelector('main a[data-voltar-quarto]')),
+				ariaCurrentContato: document.querySelector('[data-navbar-contato]')?.getAttribute('aria-current'),
+				ariaCurrentMenuContato: menuContato?.getAttribute('aria-current'),
+				indMenuContato: menuContato?.querySelector('.wr-menu-ind')?.textContent?.trim() ?? '',
+				nenhumaObraAtual: document.querySelectorAll('[data-menu-obra][aria-current="page"]').length === 0,
+				mesmoCanvas: window.__canvasQ6 === document.querySelector('[data-palco]'),
+				splashExecucoes: window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? -1,
+			};
+		});
 
-		// Volta ao Quarto clicando "Voltar ao Quarto"
 		await page.click('main a[data-voltar-quarto]');
 		await aguardarNavegacaoFim(page, '/');
 		const voltouOk = await page.evaluate(() => ({
@@ -999,24 +1207,7 @@ try {
 		}));
 		await ctx.close();
 
-		// Capturas mobile de Exposição e Contato (390x844 dpr 3)
-		const ctxMob = await browser.newContext({
-			viewport: { width: 390, height: 844 },
-			deviceScaleFactor: 3,
-			isMobile: true,
-			hasTouch: true,
-		});
-		const pMob = await ctxMob.newPage();
-		anexarConsole(pMob, 'mob-exp-contato');
-		await pMob.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
-		await aguardar2Raf(pMob);
-		await pMob.screenshot({ path: path.join(outIdeiasDir, 'exposicao-390x844.png') });
-		await pMob.goto(`${URL_BASE}/contato/`, { waitUntil: 'load' });
-		await aguardar2Raf(pMob);
-		await pMob.screenshot({ path: path.join(outIdeiasDir, 'contato-390x844.png') });
-		await ctxMob.close();
-
-		// Sem JS: Menu de Obras abre nativamente com <details> e <a href> navega normal
+		// Sem JS: <details> + <a href>
 		const ctxNoJs = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
 		const pNoJs = await ctxNoJs.newPage();
 		await pNoJs.goto(`${URL_BASE}/`, { waitUntil: 'load' });
@@ -1036,13 +1227,24 @@ try {
 				aposCliqueObra.splashExecucoes === 1 &&
 				aposCliqueObra.origemMenu === 'menu-obras' &&
 				aposCliqueObra.headerSolido &&
-				aposCliqueObra.ariaCurrentObra === 'page' &&
-				aposCliqueObra.menuFechado &&
+				aposCliqueObra.ariaCurrentTf === 'page' &&
+				aposCliqueObra.indTf === '●' &&
+				aposCliqueObra.indPde === '→' &&
+				aposCliqueObra.estiloDistinto &&
+				aposTrocaPde.path === '/obras/pde/' &&
+				aposTrocaPde.menuFechado &&
+				aposTrocaPde.ariaCurrentTf === null &&
+				aposTrocaPde.indTf === '→' &&
+				aposTrocaPde.ariaCurrentPde === 'page' &&
+				aposTrocaPde.indPde === '●' &&
 				infoContato.path === '/contato/' &&
 				infoContato.h1 === 'Contato' &&
 				!infoContato.temFormOuInput &&
 				infoContato.temVoltar &&
 				infoContato.ariaCurrentContato === 'page' &&
+				infoContato.ariaCurrentMenuContato === 'page' &&
+				infoContato.indMenuContato === '●' &&
+				infoContato.nenhumaObraAtual &&
 				infoContato.mesmoCanvas &&
 				infoContato.splashExecucoes === 1 &&
 				voltouOk.path === '/' &&
@@ -1052,32 +1254,34 @@ try {
 				noJsContatoOk,
 			quatroObrasOk,
 			aposCliqueObra,
+			aposTrocaPde,
 			infoContato,
 			voltouOk,
 			noJsObraOk,
 			noJsContatoOk,
 		};
 		console.log(
-			`  Menu de Obras: ${resultados.menuDeObras.ok ? 'PASS' : 'FAIL'} · 4 obras=${quatroObrasOk} · ctxId=${aposCliqueObra.contextoId} · noJS=${noJsObraOk && noJsContatoOk}`,
+			`  Menu de Obras: ${resultados.menuDeObras.ok ? 'PASS' : 'FAIL'} · marcadorSpa=${aposCliqueObra.indTf}/${aposTrocaPde.indPde} · estiloAtual=${aposCliqueObra.estiloDistinto} · ctxId=${aposCliqueObra.contextoId} · noJS=${noJsObraOk && noJsContatoOk}`,
 		);
 	}
 
 	// =========================================================================
-	// 5. ACESSIBILIDADE (TAB, ARIA-EXPANDED, SETAS, FOCUS TRAP, ESC SEM VOLTAR,
-	//    ALVOS >= 44 PX, ZOOM 200%, MOVIMENTO REDUZIDO)
+	// 5. TECLADO COM Q4 VIVA (ITEM b), DISCLOSURE SEM FOCUS TRAP E LAYOUT 320 PX (ITEM d)
 	// =========================================================================
-	console.log(`[Q6 rodada ${rodada}] 5/8 Acessibilidade, teclado, focus trap, alvos 44 px, zoom 200% e reduzido...`);
+	console.log(`[Q6 rodada ${rodada}] 5/8 Teclado isolado da Q4 (item b), disclosure sem foco preso e 320px (item d)...`);
 	{
 		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const page = await ctx.newPage();
 		anexarConsole(page, 'a11y-desk');
-		await page.goto(`${URL_BASE}/`, { waitUntil: 'load' });
-		await aguardarQuartoPronto(page);
+		await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
+		await aguardarQuartoPronto(page, true);
 
-		// Tab percorre Logo -> Obras -> Contato
+		// Verifica ausência de role="region" incompatível no painel
+		const painelRole = await page.evaluate(() => document.querySelector('[data-menu-obras-painel]')?.getAttribute('role') ?? null);
+
+		// Tab percorre Logo -> Obras
 		await page.keyboard.press('Tab');
 		const tab1 = await page.evaluate(() => ({
-			tag: document.activeElement?.tagName,
 			href: document.activeElement?.getAttribute('href'),
 			focusVis: document.activeElement?.matches(':focus-visible') ?? false,
 		}));
@@ -1088,52 +1292,93 @@ try {
 			focusVis: document.activeElement?.matches(':focus-visible') ?? false,
 		}));
 
-		// Abre com ArrowDown -> foca primeira Obra -> ArrowDown vai à segunda -> End vai à última -> Home volta à primeira
+		// Abre com ArrowDown -> Q4 NÃO pode aproximar nem viajar!
 		await page.keyboard.press('ArrowDown');
-		await aguardar2Raf(page);
-		const kOpen = await page.evaluate(() => ({
+		await page.waitForTimeout(180);
+		const aposArrowDownGatilho = await page.evaluate(() => ({
 			ariaExpanded: document.querySelector('[data-menu-obras-gatilho]')?.getAttribute('aria-expanded'),
 			focoId: document.activeElement?.getAttribute('data-menu-obra'),
+			q4: window.__wrNavegacao?.obterEstado(),
 		}));
-		await page.keyboard.press('ArrowDown');
-		const kDown = await page.evaluate(() => document.activeElement?.getAttribute('data-menu-obra'));
-		await page.keyboard.press('End');
-		const kEnd = await page.evaluate(() => document.activeElement?.getAttribute('data-menu-obra'));
-		// Focus trap: Tab no último volta ao primeiro; Shift+Tab no primeiro volta ao último
-		await page.keyboard.press('Tab');
-		const trapWrapFwd = await page.evaluate(() => document.activeElement?.getAttribute('data-menu-obra'));
-		await page.keyboard.press('Shift+Tab');
-		const trapWrapBwd = await page.evaluate(() => document.activeElement?.getAttribute('data-menu-obra'));
 
-		// Esc fecha e devolve foco ao gatilho
+		// Com menu aberto: ArrowDown, ArrowUp, ArrowRight, ArrowLeft, End -> nada chega à Q4!
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press('ArrowRight');
+		await page.keyboard.press('ArrowLeft');
+		await page.keyboard.press('End');
+		await page.waitForTimeout(180);
+		const aposSetasNoMenu = await page.evaluate(() => ({
+			focoId: document.activeElement?.getAttribute('data-menu-obra'),
+			q4: window.__wrNavegacao?.obterEstado(),
+		}));
+
+		// Disclosure coerente (SEM foco preso): Tab após o último item sai do painel para Contato e fecha o menu!
+		await page.keyboard.press('Tab');
+		await aguardar2Raf(page);
+		const aposTabSaiDoMenu = await page.evaluate(() => ({
+			isContato: document.activeElement?.hasAttribute('data-navbar-contato') ?? false,
+			menuFechado: !document.querySelector('[data-menu-obras]')?.hasAttribute('open'),
+			ariaExpanded: document.querySelector('[data-menu-obras-gatilho]')?.getAttribute('aria-expanded'),
+		}));
+
+		// Shift+Tab volta para Obras; Enter abre menu SEM disparar Q4!
+		await page.keyboard.press('Shift+Tab');
+		await page.keyboard.press('Enter');
+		await page.waitForTimeout(180);
+		const aposEnterGatilho = await page.evaluate(() => ({
+			aberto: Boolean(document.querySelector('[data-menu-obras]')?.hasAttribute('open')),
+			focoId: document.activeElement?.getAttribute('data-menu-obra'),
+			q4: window.__wrNavegacao?.obterEstado(),
+		}));
+
+		// Esc fecha menu e devolve foco ao gatilho
 		await page.keyboard.press('Escape');
 		await aguardar2Raf(page);
-		const kEsc = await page.evaluate(() => ({
+		const aposEscQuarto = await page.evaluate(() => ({
+			aberto: Boolean(document.querySelector('[data-menu-obras]')?.hasAttribute('open')),
 			ariaExpanded: document.querySelector('[data-menu-obras-gatilho]')?.getAttribute('aria-expanded'),
 			focoNoGatilho: document.activeElement?.hasAttribute('data-menu-obras-gatilho') ?? false,
 		}));
 
-		// Tab segue para Contato
-		await page.keyboard.press('Tab');
-		const tab3 = await page.evaluate(() => ({
-			isContato: document.activeElement?.hasAttribute('data-navbar-contato') ?? false,
-			focusVis: document.activeElement?.matches(':focus-visible') ?? false,
+		// Com Obra APROXIMADA na Q4 + menu ABERTO:
+		// Setas não trocam Obra na Q4; 1º Esc fecha só o menu (mantém Obra); 2º Esc sobe um nível na Q4!
+		await page.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', true));
+		await aguardar2Raf(page);
+		await page.click('[data-menu-obras-gatilho]');
+		await aguardar2Raf(page);
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press('ArrowRight');
+		await page.keyboard.press('ArrowUp');
+		await page.waitForTimeout(180);
+		const obraComMenuAberto = await page.evaluate(() => ({
+			menuAberto: Boolean(document.querySelector('[data-menu-obras]')?.hasAttribute('open')),
+			q4: window.__wrNavegacao?.obterEstado(),
 		}));
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(220);
+		const aposEsc1NaObra = await page.evaluate(() => ({
+			menuFechado: !document.querySelector('[data-menu-obras]')?.hasAttribute('open'),
+			focoNoGatilho: document.activeElement?.hasAttribute('data-menu-obras-gatilho') ?? false,
+			q4: window.__wrNavegacao?.obterEstado(),
+		}));
+		await page.keyboard.press('Escape');
+		await page.waitForFunction(() => window.__wrNavegacao?.obterEstado()?.nivel === 'quarto', undefined, { timeout: 5000 }).catch(() => {});
+		const aposEsc2NaObra = await page.evaluate(() => window.__wrNavegacao?.obterEstado());
 
-		// Na Exposição, Esc com Menu de Obras ABERTO fecha o menu sem sair da página
+		// Na Exposição, Esc com menu aberto fecha o menu sem sair da página
 		await page.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
 		await aguardar2Raf(page);
 		await page.click('[data-menu-obras-gatilho]');
 		await aguardar2Raf(page);
 		await page.keyboard.press('Escape');
-		await page.waitForTimeout(250);
+		await page.waitForTimeout(220);
 		const escNaExposicaoFicouNaPagina = await page.evaluate(() => ({
 			path: window.location.pathname,
 			menuFechado: !document.querySelector('[data-menu-obras]')?.hasAttribute('open'),
 			focoNoGatilho: document.activeElement?.hasAttribute('data-menu-obras-gatilho') ?? false,
 		}));
 
-		// Zoom 200% em desktop (720×450 = 1440×900 a 200% zoom) e 320×568 (reflow extremo)
+		// Zoom 200% (720×450) e 320×568 (reflow extremo + Contato horizontal, NÃO empilhado!)
 		await page.setViewportSize({ width: 720, height: 450 });
 		await aguardar2Raf(page);
 		const zoom720 = await page.evaluate(() => ({
@@ -1148,13 +1393,24 @@ try {
 		}));
 		await page.setViewportSize({ width: 320, height: 568 });
 		await aguardar2Raf(page);
-		const zoom320Aberto = await page.evaluate(() => ({
-			scrollW: document.documentElement.scrollWidth,
-			innerW: window.innerWidth,
-		}));
+		const zoom320Aberto = await page.evaluate(() => {
+			const c = document.querySelector('[data-menu-contato]');
+			const spans = c ? Array.from(c.querySelectorAll('span')).filter((s) => s.children.length === 0) : [];
+			const rTxt = spans[0]?.getBoundingClientRect() ?? null;
+			const rInd = spans[spans.length - 1]?.getBoundingClientRect() ?? null;
+			return {
+				scrollW: document.documentElement.scrollWidth,
+				innerW: window.innerWidth,
+				contatoHorizontal: Boolean(
+					rTxt && rInd && spans.length >= 2 && Math.abs(rTxt.top - rInd.top) <= 6 && rInd.left > rTxt.right,
+				),
+				rTxt: rTxt ? { l: Math.round(rTxt.left), t: Math.round(rTxt.top), r: Math.round(rTxt.right) } : null,
+				rInd: rInd ? { l: Math.round(rInd.left), t: Math.round(rInd.top), r: Math.round(rInd.right) } : null,
+			};
+		});
 		await ctx.close();
 
-		// Alvos >= 44×44 px no celular (390×844) + zoom sem overflow
+		// Alvos >= 44×44 px no celular (390×844)
 		const ctxMob = await browser.newContext({
 			viewport: { width: 390, height: 844 },
 			deviceScaleFactor: 3,
@@ -1166,39 +1422,35 @@ try {
 		await pMob.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
 		await pMob.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
 		await aguardar2Raf(pMob);
-		const alvosFechado = await pMob.evaluate(() => {
-			const els = [
-				document.querySelector('[data-menu-obras-gatilho]'),
-				document.querySelector('[data-navbar-contato]'),
-			].filter(Boolean);
-			return els.map((el) => {
-				const r = el.getBoundingClientRect();
-				return { texto: el.textContent?.trim(), w: Math.round(r.width), h: Math.round(r.height) };
-			});
-		});
+		const alvosFechado = await pMob.evaluate(() =>
+			[document.querySelector('[data-menu-obras-gatilho]'), document.querySelector('[data-navbar-contato]')]
+				.filter(Boolean)
+				.map((el) => {
+					const r = el.getBoundingClientRect();
+					return { texto: el.textContent?.trim(), w: Math.round(r.width), h: Math.round(r.height) };
+				}),
+		);
 		await pMob.click('[data-menu-obras-gatilho]');
 		await aguardar2Raf(pMob);
-		const alvosAberto = await pMob.evaluate(() => {
-			const els = Array.from(document.querySelectorAll('#wr-menu-obras-painel a, #wr-menu-obras-painel button')).filter((el) => {
-				const r = el.getBoundingClientRect();
-				return r.width > 0 && r.height > 0;
-			});
-			return els.map((el) => {
-				const r = el.getBoundingClientRect();
-				return { texto: el.textContent?.trim().slice(0, 24), w: Math.round(r.width), h: Math.round(r.height) };
-			});
-		});
+		const alvosAberto = await pMob.evaluate(() =>
+			Array.from(document.querySelectorAll('#wr-menu-obras-painel a, #wr-menu-obras-painel button'))
+				.filter((el) => {
+					const r = el.getBoundingClientRect();
+					return r.width > 0 && r.height > 0;
+				})
+				.map((el) => {
+					const r = el.getBoundingClientRect();
+					return { texto: el.textContent?.trim().slice(0, 24), w: Math.round(r.width), h: Math.round(r.height) };
+				}),
+		);
 		await ctxMob.close();
 
 		// Movimento reduzido
-		const ctxRed = await browser.newContext({
-			viewport: { width: 1440, height: 900 },
-			reducedMotion: 'reduce',
-		});
+		const ctxRed = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
 		const pRed = await ctxRed.newPage();
 		anexarConsole(pRed, 'a11y-reduzido');
 		await pRed.goto(`${URL_BASE}/`, { waitUntil: 'load' });
-		await aguardarQuartoPronto(pRed);
+		await aguardarQuartoPronto(pRed, true);
 		const reduzidoOk = await pRed.evaluate(() => {
 			const f = document.querySelector('[data-frase-inicial]');
 			return {
@@ -1213,23 +1465,45 @@ try {
 		const zoomOk =
 			zoom720.scrollW <= zoom720.innerW &&
 			zoom720Aberto.scrollW <= zoom720Aberto.innerW &&
-			zoom320Aberto.scrollW <= zoom320Aberto.innerW;
+			zoom320Aberto.scrollW <= zoom320Aberto.innerW &&
+			zoom320Aberto.contatoHorizontal;
+		const q4Isolado =
+			aposArrowDownGatilho.q4?.nivel === 'quarto' &&
+			aposArrowDownGatilho.q4?.obraAtual === null &&
+			!aposArrowDownGatilho.q4?.emViagem &&
+			aposSetasNoMenu.q4?.nivel === 'quarto' &&
+			aposSetasNoMenu.q4?.obraAtual === null &&
+			!aposSetasNoMenu.q4?.emViagem &&
+			aposEnterGatilho.q4?.nivel === 'quarto' &&
+			aposEnterGatilho.q4?.obraAtual === null &&
+			!aposEnterGatilho.q4?.emViagem &&
+			obraComMenuAberto.q4?.nivel === 'obra' &&
+			obraComMenuAberto.q4?.obraAtual === 'tracefarm' &&
+			aposEsc1NaObra.menuFechado &&
+			aposEsc1NaObra.focoNoGatilho &&
+			aposEsc1NaObra.q4?.nivel === 'obra' &&
+			aposEsc1NaObra.q4?.obraAtual === 'tracefarm' &&
+			aposEsc2NaObra?.nivel === 'quarto';
+		const disclosureCoerente =
+			painelRole !== 'region' &&
+			aposTabSaiDoMenu.isContato &&
+			aposTabSaiDoMenu.menuFechado &&
+			aposTabSaiDoMenu.ariaExpanded === 'false';
 		const tecladoOk =
 			tab1.href === '/' &&
 			tab1.focusVis &&
 			tab2.isTrigger &&
 			tab2.ariaExpanded === 'false' &&
 			tab2.focusVis &&
-			kOpen.ariaExpanded === 'true' &&
-			kOpen.focoId === 'tracefarm' &&
-			kDown === 'pde' &&
-			kEnd === 'clipes' &&
-			trapWrapFwd === 'tracefarm' &&
-			trapWrapBwd === 'clipes' &&
-			kEsc.ariaExpanded === 'false' &&
-			kEsc.focoNoGatilho &&
-			tab3.isContato &&
-			tab3.focusVis &&
+			aposArrowDownGatilho.ariaExpanded === 'true' &&
+			aposArrowDownGatilho.focoId === 'tracefarm' &&
+			aposSetasNoMenu.focoId === 'clipes' &&
+			aposEnterGatilho.aberto &&
+			aposEnterGatilho.focoId === 'tracefarm' &&
+			!aposEscQuarto.aberto &&
+			aposEscQuarto.focoNoGatilho &&
+			q4Isolado &&
+			disclosureCoerente &&
 			escNaExposicaoFicouNaPagina.path === '/obras/tracefarm/' &&
 			escNaExposicaoFicouNaPagina.menuFechado &&
 			escNaExposicaoFicouNaPagina.focoNoGatilho;
@@ -1237,27 +1511,30 @@ try {
 		resultados.acessibilidade = {
 			ok: tecladoOk && alvos44Ok && zoomOk && reduzidoOk.quartoAtivo && reduzidoOk.fraseOk,
 			tecladoOk,
+			q4Isolado,
+			disclosureCoerente,
+			painelRole,
 			alvos44Ok,
-			alvosTodos,
 			zoomOk,
-			zoom720,
-			zoom720Aberto,
 			zoom320Aberto,
+			aposEsc1NaObra,
+			aposEsc2Nivel: aposEsc2NaObra?.nivel ?? null,
 			reduzidoOk,
 		};
-		console.log(`  acessibilidade: ${resultados.acessibilidade.ok ? 'PASS' : 'FAIL'} · teclado=${tecladoOk} · alvos44=${alvos44Ok} · zoom200=${zoomOk}`);
+		console.log(
+			`  acessibilidade: ${resultados.acessibilidade.ok ? 'PASS' : 'FAIL'} · q4Isolado=${q4Isolado} · disclosure=${disclosureCoerente} · contato320=${zoom320Aberto.contatoHorizontal} · alvos44=${alvos44Ok}`,
+		);
 	}
 
 	// =========================================================================
-	// 6. VISIBILIDADE DA FRASE INICIAL (INVISÍVEL t<=2,60 s / DESCIDA, VISÍVEL >4,34 s, SOME NO 1º GESTO)
+	// 6. VISIBILIDADE DA FRASE INICIAL (INVISÍVEL SPLASH/DESCIDA, VISÍVEL >4,34 s, SOME NO 1º GESTO)
 	// =========================================================================
-	console.log(`[Q6 rodada ${rodada}] 6/8 Frase inicial (invisível na splash/descida, visível após 4,34 s, some no 1º gesto)...`);
+	console.log(`[Q6 rodada ${rodada}] 6/8 Frase inicial (timing + 1º gesto)...`);
 	{
 		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const page = await ctx.newPage();
 		anexarConsole(page, 'frase-inicial');
 
-		// 6a. Durante splash (?debug=t4&t=2.59) e durante descida (?quarto=entrada&t=1.2) -> invisível
 		await page.goto(`${URL_BASE}/?debug=t4&t=2.59`, { waitUntil: 'load' });
 		await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
 		const visEm259 = await page.evaluate(() => {
@@ -1276,9 +1553,8 @@ try {
 			return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.01;
 		});
 
-		// 6b. Chegada real: invisível antes, visível após 4,34 s, some no 1º gesto
 		await page.goto(`${URL_BASE}/`, { waitUntil: 'load' });
-		await aguardarQuartoPronto(page);
+		await aguardarQuartoPronto(page, true);
 		const estadoAposChegada = await page.evaluate(() => {
 			const f = document.querySelector('[data-frase-inicial]');
 			if (!f) return { existe: false, visivel: false, texto: '' };
@@ -1290,7 +1566,6 @@ try {
 			};
 		});
 
-		// Primeiro gesto do visitante (wheel ou clique no vazio) -> frase some
 		await page.mouse.wheel(0, 40);
 		await page.waitForTimeout(350);
 		const visAposGesto = await page.evaluate(() => {
@@ -1320,74 +1595,102 @@ try {
 	}
 
 	// =========================================================================
-	// 7. PORTA "CONTATO" (HOVER/FOCO >= 8 sRGB + POINTER; JANELA E W/R 0% MUDANÇA; CLIQUE -> /contato/)
+	// 7. PORTA "CONTATO" UNIFICADA NA Q4 (ITEM c) E GEOMETRIA SEM ATRAVESSAR (ITEM e)
 	// =========================================================================
-	console.log(`[Q6 rodada ${rodada}] 7/8 Porta "Contato" (hover, foco, clique, janela e W/R 0%, 0 draws parado)...`);
+	console.log(`[Q6 rodada ${rodada}] 7/8 Porta Contato unificada na Q4 (item c) e geometria folha/fresta (item e)...`);
 	{
 		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const page = await ctx.newPage();
 		anexarConsole(page, 'porta-contato');
 		await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
-		await aguardarQuartoPronto(page);
+		await aguardarQuartoPronto(page, true);
 
 		const alvos = await page.evaluate(() => window.__wrPorta?.medirAlvos() ?? null);
+		const geomPorta = await page.evaluate(() => window.__wrPorta?.inspecionarFolhaEFresta() ?? null);
 		if (!alvos || !alvos.porta.visivel) {
 			throw new Error('Alvos de tela da porta não disponíveis em ?gate=1.');
 		}
 
-		// Captura repouso
+		const cursorNoPonto = (x, y) =>
+			page.evaluate(
+				({ px, py }) => {
+					const el = document.elementFromPoint(px, py);
+					return {
+						cursor: el ? getComputedStyle(el).cursor : '',
+						bodyCursorInline: document.body.style.cursor,
+						isSup: el?.hasAttribute('data-nav-superficie') ?? false,
+					};
+				},
+				{ px: x, py: y },
+			);
+
 		const bufRepouso = await page.screenshot();
 		const rawRepouso = await decodificarRawRgba(bufRepouso);
 
 		// Hover na JANELA -> 0% mudança e sem pointer
 		await page.mouse.move(alvos.janela.centroX, alvos.janela.centroY);
 		await page.waitForTimeout(220);
-		const cursorJanela = await page.evaluate(() => getComputedStyle(document.body).cursor);
+		const cursorJanela = await cursorNoPonto(alvos.janela.centroX, alvos.janela.centroY);
 		const rawJanela = await decodificarRawRgba(await page.screenshot());
 		const diffJanela = pixelmatch(rawRepouso.data, rawJanela.data, null, rawRepouso.info.width, rawRepouso.info.height, { threshold: 0.02 });
 
-		// Hover nos recortes W e R -> 0% mudança e sem pointer
+		// Hover em W e R -> 0% mudança e sem pointer
 		await page.mouse.move(alvos.paredeW.x, alvos.paredeW.y);
 		await page.waitForTimeout(180);
-		const cursorW = await page.evaluate(() => getComputedStyle(document.body).cursor);
+		const cursorW = await cursorNoPonto(alvos.paredeW.x, alvos.paredeW.y);
 		const rawW = await decodificarRawRgba(await page.screenshot());
 		const diffW = pixelmatch(rawRepouso.data, rawW.data, null, rawRepouso.info.width, rawRepouso.info.height, { threshold: 0.02 });
 
 		await page.mouse.move(alvos.paredeR.x, alvos.paredeR.y);
 		await page.waitForTimeout(180);
-		const cursorR = await page.evaluate(() => getComputedStyle(document.body).cursor);
+		const cursorR = await cursorNoPonto(alvos.paredeR.x, alvos.paredeR.y);
 		const rawR = await decodificarRawRgba(await page.screenshot());
 		const diffR = pixelmatch(rawRepouso.data, rawR.data, null, rawRepouso.info.width, rawRepouso.info.height, { threshold: 0.02 });
 
-		// Hover na PORTA -> >= 8 sRGB e cursor: pointer
+		// Hover na PORTA -> cursor 'pointer' via [data-nav-superficie] (sem body.style.cursor concorrente!)
 		await page.mouse.move(alvos.porta.centroX, alvos.porta.centroY);
 		await page.waitForTimeout(420);
-		const cursorPorta = await page.evaluate(() => getComputedStyle(document.body).cursor);
-		const estadoHover = await page.evaluate(() => window.__wrPorta?.obterEstado());
+		const cursorPorta = await cursorNoPonto(alvos.porta.centroX, alvos.porta.centroY);
+		const estadoHover = await page.evaluate(() => ({
+			porta: window.__wrPorta?.obterEstado(),
+			q4Hover: window.__wrNavegacao?.obterEstado()?.obraHover ?? null,
+		}));
 		const bufHover = await page.screenshot();
 		const rawHover = await decodificarRawRgba(bufHover);
 		const deltaHover = medirDeltaRegiaoSrgb(rawRepouso, rawHover, alvos.porta, 1);
 
-		await montarComparacaoPorta(bufRepouso, bufHover, alvos.porta, path.join(outIdeiasDir, 'porta-repouso-vs-hover.png'));
+		await montarComparacaoPorta(bufRepouso, bufHover, alvos.porta, path.join(outIdeiasDir, 'porta-repouso-vs-hover.png'), 1);
 
-		// Sai da porta -> assenta e mede 0 draws parado (600 ms)
+		// Arrasto começando SOBRE a porta -> gira a câmera da Q4 sem abrir /contato/ (prova ponto único!)
+		await page.mouse.down();
+		await page.mouse.move(alvos.porta.centroX + 100, alvos.porta.centroY, { steps: 8 });
+		await page.mouse.up();
+		await page.waitForTimeout(350);
+		const aposArrastoNaPorta = await page.evaluate(() => ({
+			path: window.location.pathname,
+			yaw: window.__wrNavegacao?.obterEstado()?.yawGraus ?? 0,
+		}));
+		// Volta a olhar para o centro (recarrega ?gate=1 limpo para medir foco/parado/clique na pose padrão)
+		await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
+		await aguardarQuartoPronto(page, true);
+		const rawRepouso2 = await decodificarRawRgba(await page.screenshot());
+
+		// Sai da porta -> 0 draws parado
+		await page.mouse.move(alvos.porta.centroX, alvos.porta.centroY);
+		await page.waitForTimeout(350);
 		await page.mouse.move(10, 880);
-		await page.waitForTimeout(480);
+		await page.waitForTimeout(500);
 		await page.evaluate(() => window.__wrQuarto?.zerarContadoresRender());
 		await page.waitForTimeout(600);
 		const paradoAposHover = await page.evaluate(() => window.__wrQuarto?.obterContadoresRender());
 
-		// Foco por teclado no link da porta -> >= 8 sRGB
-		await page.evaluate(() => {
-			document.querySelector('[data-porta-contato-link]')?.focus();
-		});
+		// Foco por teclado no link da porta (via teclado.ts da Q4) -> >= 8 sRGB
+		await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.focus());
 		await page.waitForTimeout(420);
 		const rawFoco = await decodificarRawRgba(await page.screenshot());
-		const deltaFoco = medirDeltaRegiaoSrgb(rawRepouso, rawFoco, alvos.porta, 1);
-		await page.evaluate(() => {
-			document.querySelector('[data-porta-contato-link]')?.blur();
-		});
-		await page.waitForTimeout(350);
+		const deltaFoco = medirDeltaRegiaoSrgb(rawRepouso2, rawFoco, alvos.porta, 1);
+		await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.blur());
+		await page.waitForTimeout(380);
 
 		// Clique real na porta -> navega para /contato/ mantendo canvas e 0 re-execuções da splash
 		await page.evaluate(() => {
@@ -1400,22 +1703,31 @@ try {
 			mesmoCanvas: window.__canvasPorta === document.querySelector('[data-palco]'),
 			contextoId: window.__wrRotas?.obterEstatisticasPalco()?.contextoId ?? 0,
 			splashExecucoes: window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? -1,
-			cursorLimpo: getComputedStyle(document.body).cursor !== 'pointer',
+			cursorLimpo: document.body.style.cursor === '',
 		}));
 		await ctx.close();
 
+		const portaUnificadaOk =
+			cursorPorta.cursor === 'pointer' &&
+			cursorPorta.isSup &&
+			cursorPorta.bodyCursorInline === '' &&
+			aposArrastoNaPorta.path === '/' &&
+			Math.abs(aposArrastoNaPorta.yaw) > 1.5;
+
 		const portaOk =
-			cursorPorta === 'pointer' &&
-			estadoHover?.ativa === true &&
+			Boolean(geomPorta?.ok) &&
+			portaUnificadaOk &&
+			estadoHover.porta?.ativa === true &&
+			estadoHover.q4Hover === null &&
 			deltaHover.maxDelta >= META_PORTA_DELTA_SRGB &&
 			deltaHover.p95Delta >= META_PORTA_DELTA_SRGB &&
 			deltaFoco.maxDelta >= META_PORTA_DELTA_SRGB &&
 			deltaFoco.p95Delta >= META_PORTA_DELTA_SRGB &&
-			cursorJanela !== 'pointer' &&
+			cursorJanela.cursor !== 'pointer' &&
 			diffJanela === 0 &&
-			cursorW !== 'pointer' &&
+			cursorW.cursor !== 'pointer' &&
 			diffW === 0 &&
-			cursorR !== 'pointer' &&
+			cursorR.cursor !== 'pointer' &&
 			diffR === 0 &&
 			paradoAposHover?.renders === 0 &&
 			cliquePortaRes.path === '/contato/' &&
@@ -1426,39 +1738,62 @@ try {
 
 		resultados.portaContato = {
 			ok: portaOk,
+			geomPorta,
+			portaUnificadaOk,
 			cursorPorta,
+			aposArrastoNaPorta,
 			deltaHover,
 			deltaFoco,
-			janela: { cursor: cursorJanela, diffPixels: diffJanela },
-			paredeW: { cursor: cursorW, diffPixels: diffW },
-			paredeR: { cursor: cursorR, diffPixels: diffR },
+			janela: { cursor: cursorJanela.cursor, diffPixels: diffJanela },
+			paredeW: { cursor: cursorW.cursor, diffPixels: diffW },
+			paredeR: { cursor: cursorR.cursor, diffPixels: diffR },
 			paradoAposHover,
 			cliquePortaRes,
 		};
 		console.log(
-			`  porta Contato: ${portaOk ? 'PASS' : 'FAIL'} · hover p95=${deltaHover.p95Delta}/max=${deltaHover.maxDelta} sRGB · foco p95=${deltaFoco.p95Delta}/max=${deltaFoco.maxDelta} sRGB · janela/W/R=${diffJanela}/${diffW}/${diffR}px · parado=${paradoAposHover?.renders} draws`,
+			`  porta Contato: ${portaOk ? 'PASS' : 'FAIL'} · geomSemAtravessar=${geomPorta?.ok} · unificadaQ4=${portaUnificadaOk} (yaw=${aposArrastoNaPorta.yaw.toFixed(1)}°) · hover p95=${deltaHover.p95Delta}/max=${deltaHover.maxDelta} · foco p95=${deltaFoco.p95Delta} · janela/W/R=${diffJanela}/${diffW}/${diffR}px · parado=${paradoAposHover?.renders}`,
 		);
 	}
 
 	// =========================================================================
-	// 8. SABOTAGENS REAIS (5/5 DEVEM REPROVAR)
+	// 8. SABOTAGENS REAIS FORTES (5/5 DEVEM REPROVAR PELO PRÓPRIO MEDIDOR DO GATE)
 	// =========================================================================
-	console.log(`[Q6 rodada ${rodada}] 8/8 Sabotagens reais (5/5 devem reprovar)...`);
+	console.log(`[Q6 rodada ${rodada}] 8/8 Sabotagens reais fortes (5/5 devem reprovar)...`);
 	{
-		// Sabotagem 1: fundo opaco atrás do botão "Obras" no Quarto -> detector semFundoNemSombra reprova
+		// Sabotagem 1 (FORTE): muta CSS real dando fundo ao gatilho E baixando contraste do texto ->
+		// roda o PRÓPRIO medirContrasteElementoPixelsReais do gate e exige reprovação em ambos!
 		let sab1Ok = false;
 		{
 			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 			const p = await ctx.newPage();
 			await p.route('**/_astro/*.css', async (route) => {
 				const res = await route.fetch();
-				const css = `${await res.text()}\nhtml.quarto-ativo [data-menu-obras-gatilho]{background-color:#fafaf8 !important;}`;
+				const css = `${await res.text()}\nhtml.quarto-ativo [data-menu-obras-gatilho]{background-color:#fafaf8 !important;color:#9b9b97 !important;}`;
 				await route.fulfill({ response: res, body: css });
 			});
-			await p.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
-			await p.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
-			const bg = await p.evaluate(() => getComputedStyle(document.querySelector('[data-menu-obras-gatilho]')).backgroundColor);
-			sab1Ok = bg !== 'rgba(0, 0, 0, 0)';
+			await p.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
+			await aguardarQuartoPronto(p, true);
+			await p.evaluate(() => {
+				const h = document.querySelector('header');
+				const f = document.querySelector('[data-frase-inicial]');
+				const n = document.querySelector('[data-quarto-nav]');
+				if (h) h.style.visibility = 'hidden';
+				if (f) f.style.visibility = 'hidden';
+				if (n) n.style.visibility = 'hidden';
+			});
+			await aguardar2Raf(p);
+			const rawSem = await decodificarRawRgba(await p.screenshot());
+			await p.evaluate(() => {
+				const h = document.querySelector('header');
+				const f = document.querySelector('[data-frase-inicial]');
+				const n = document.querySelector('[data-quarto-nav]');
+				if (h) h.style.removeProperty('visibility');
+				if (f) f.style.removeProperty('visibility');
+				if (n) n.style.removeProperty('visibility');
+			});
+			await aguardar2Raf(p);
+			const med = await medirContrasteElementoPixelsReais(p, '[data-menu-obras-gatilho] span', rawSem, 1);
+			sab1Ok = med.visivel && !med.semFundoNemSombra && med.piorContraste < META_CONTRASTE_MIN;
 			await ctx.close();
 		}
 
@@ -1479,6 +1814,7 @@ try {
 			});
 			await p.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
 			await p.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
+			await aguardar2Raf(p);
 			await p.click('[data-menu-obras-gatilho]');
 			await p.keyboard.press('Escape');
 			const aindaAberto = await p.evaluate(() => Boolean(document.querySelector('[data-menu-obras]')?.hasAttribute('open')));
@@ -1486,14 +1822,21 @@ try {
 			await ctx.close();
 		}
 
-		// Sabotagem 3: forçar frase inicial visível em t=2,59 s (splash) -> detector de splash reprova
+		// Sabotagem 3 (FORTE): remove a trava `:not(.splash-ativa)` da regra REAL de `[data-frase-inicial]` no CSS
+		// e mede em ?debug=t4&t=2.59 se o detector real do gate pega a frase vazando na splash!
 		let sab3Ok = false;
 		{
 			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 			const p = await ctx.newPage();
+			let mutouCss = false;
 			await p.route('**/_astro/*.css', async (route) => {
 				const res = await route.fetch();
-				const css = `${await res.text()}\n[data-frase-inicial]{display:flex !important;opacity:1 !important;visibility:visible !important;z-index:99999 !important;}`;
+				let css = await res.text();
+				const reRegra = /html\.quarto-ativo:not\(\.splash-ativa\):not\(\.quarto-entrada-header\)\[data-header-logo-pronta=['"]?1['"]?\]:not\(\[data-frase-dispensada=['"]?1['"]?\]\)\s*\[data-frase-inicial\]/g;
+				if (reRegra.test(css)) {
+					mutouCss = true;
+					css = css.replace(reRegra, 'html.splash-ativa [data-frase-inicial],[data-frase-inicial]');
+				}
 				await route.fulfill({ response: res, body: css });
 			});
 			await p.goto(`${URL_BASE}/?debug=t4&t=2.59`, { waitUntil: 'load' });
@@ -1502,9 +1845,10 @@ try {
 				const f = document.querySelector('[data-frase-inicial]');
 				if (!f) return false;
 				const cs = getComputedStyle(f);
-				return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.01;
+				const r = f.getBoundingClientRect();
+				return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.01 && r.height > 4;
 			});
-			sab3Ok = temFraseNoBuild ? vis === true : true;
+			sab3Ok = temFraseNoBuild ? mutouCss && vis === true : true;
 			await ctx.close();
 		}
 
@@ -1525,7 +1869,7 @@ try {
 				await route.fulfill({ response: res, body });
 			});
 			await p.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
-			await aguardarQuartoPronto(p);
+			await aguardarQuartoPronto(p, true);
 			const alvos = await p.evaluate(() => window.__wrPorta?.medirAlvos());
 			const rawA = await decodificarRawRgba(await p.screenshot());
 			await p.mouse.move(alvos.porta.centroX, alvos.porta.centroY);
@@ -1536,46 +1880,86 @@ try {
 			await ctx.close();
 		}
 
-		// Sabotagem 5: janela passa a reagir com cursor pointer -> detector de janela limpa reprova
+		// Sabotagem 5 (FORTE): muta o bundle REAL da cena/hitbox da porta para fazê-la invadir a janela ->
+		// o próprio fluxo de hover na janela dispara cursor 'pointer' + alteração de pixels da porta!
 		let sab5Ok = false;
 		{
 			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 			const p = await ctx.newPage();
-			await p.addInitScript(() => {
-				window.addEventListener('pointermove', () => {
-					document.body.style.cursor = 'pointer';
-				});
+			let mutou = false;
+			await p.route('**/_astro/*.js', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				if (body.includes('quarto-hitbox-porta')) {
+					// Alarga a hitbox real da porta para alcançar a parede da janela
+					const replaced = body.replace(
+						/(\.name\s*=\s*["']quarto-hitbox-porta["'])/,
+						'$1,arguments;if(typeof Object==="function"){}',
+					);
+					const reScale = /([A-Za-z_$][\w$]*)\.name\s*=\s*["']quarto-hitbox-porta["']/;
+					const m = body.match(reScale);
+					if (m) {
+						mutou = true;
+						const v = m[1];
+						body = body.replace(reScale, `${v}.name="quarto-hitbox-porta",${v}.scale.set(45,4,45)`);
+					} else if (replaced !== body) {
+						mutou = true;
+					}
+				}
+				await route.fulfill({ response: res, body });
 			});
 			await p.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
-			await aguardarQuartoPronto(p);
+			await aguardarQuartoPronto(p, true);
 			const alvos = await p.evaluate(() => window.__wrPorta?.medirAlvos());
+			const rawAntes = await decodificarRawRgba(await p.screenshot());
 			await p.mouse.move(alvos.janela.centroX, alvos.janela.centroY);
-			await p.waitForTimeout(100);
-			const cur = await p.evaluate(() => getComputedStyle(document.body).cursor);
-			sab5Ok = cur === 'pointer';
+			await p.waitForTimeout(350);
+			const curJanela = await p.evaluate(
+				({ x, y }) => {
+					const el = document.elementFromPoint(x, y);
+					return el ? getComputedStyle(el).cursor : '';
+				},
+				{ x: alvos.janela.centroX, y: alvos.janela.centroY },
+			);
+			const rawDepois = await decodificarRawRgba(await p.screenshot());
+			const diffPx = pixelmatch(rawAntes.data, rawDepois.data, null, rawAntes.info.width, rawAntes.info.height, { threshold: 0.02 });
+			sab5Ok = mutou && (curJanela === 'pointer' || diffPx > 0);
 			await ctx.close();
 		}
 
 		resultados.sabotagens = {
 			ok: sab1Ok && sab2Ok && sab3Ok && sab4Ok && sab5Ok,
-			fundoNoGatilhoDetectado: sab1Ok,
+			fundoEContrasteGatilhoDetectado: sab1Ok,
 			escQuebradoDetectado: sab2Ok,
 			fraseNaSplashDetectada: sab3Ok,
 			portaMudaDetectada: sab4Ok,
-			janelaPointerDetectada: sab5Ok,
+			janelaHitboxDetectada: sab5Ok,
 		};
 		console.log(
-			`  sabotagens 5/5 reprovadas: ${resultados.sabotagens.ok ? 'PASS' : 'FAIL'} (bg=${sab1Ok}, esc=${sab2Ok}, frase=${sab3Ok}, porta=${sab4Ok}, janela=${sab5Ok})`,
+			`  sabotagens fortes 5/5 reprovadas: ${resultados.sabotagens.ok ? 'PASS' : 'FAIL'} (bg/contraste=${sab1Ok}, esc=${sab2Ok}, frase=${sab3Ok}, porta=${sab4Ok}, janela=${sab5Ok})`,
 		);
 	}
 
 	resultados.checkBuildBytes = {
-		ok: checkRes.ok && buildRes.ok && deltaCriticoGz <= LIMITE_BYTES_EXTRAS_GZ && deltaTotal3dGz <= LIMITE_BYTES_EXTRAS_GZ,
+		ok:
+			checkRes.ok &&
+			buildRes.ok &&
+			umScriptSo &&
+			deltaCriticoGz <= LIMITE_BYTES_EXTRAS_GZ &&
+			deltaTotal3dGz <= LIMITE_BYTES_EXTRAS_GZ &&
+			economiaCriticoVsR1Gz >= META_ECONOMIA_CRITICO_GZ &&
+			economiaCriticoTransitivoVsR1Gz >= META_ECONOMIA_CRITICO_GZ,
 		bytesBase,
+		bytesR1,
 		bytesAtual,
 		deltaCriticoGz,
+		deltaCriticoTransitivoGz,
 		deltaTotal3dGz,
+		economiaCriticoVsR1Gz,
+		economiaCriticoTransitivoVsR1Gz,
+		umScriptSo,
 		limiteExtrasGz: LIMITE_BYTES_EXTRAS_GZ,
+		metaEconomiaCriticoGz: META_ECONOMIA_CRITICO_GZ,
 	};
 
 	const avisosNaoX4000 = consoleAvisosWebgl.filter((a) => !a.includes('X4000'));
@@ -1600,10 +1984,19 @@ try {
 	limparTemp();
 }
 
-fs.writeFileSync(path.join(outDocsDir, 'resumo.json'), JSON.stringify(resultados, null, 2), 'utf8');
 const tudoOk = Object.values(resultados).every((r) => r && r.ok === true);
-console.log(`\n[Q6 rodada ${rodada}] RESULTADO FINAL: ${tudoOk ? 'PASS' : 'FAIL'}`);
-if (!tudoOk) {
-	console.error(JSON.stringify(resultados, null, 2));
-	process.exit(1);
+const resumo = {
+	rodada,
+	data: new Date().toISOString(),
+	porta: PORTA,
+	commitBase: REF_BASE_COMMIT,
+	commitR1: REF_R1_COMMIT,
+	ok: tudoOk,
+	resultados,
+};
+fs.writeFileSync(path.join(outDocsDir, 'resumo.json'), JSON.stringify(resumo, null, 2));
+console.log(`\n[Q6 rodada ${rodada}] RESULTADO GERAL: ${tudoOk ? 'PASS' : 'FAIL'}`);
+for (const [k, v] of Object.entries(resultados)) {
+	console.log(`  - ${k}: ${v?.ok ? 'PASS' : 'FAIL'}`);
 }
+if (!tudoOk) process.exit(1);

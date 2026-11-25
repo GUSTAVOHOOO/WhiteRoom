@@ -17,6 +17,21 @@ export interface AlvosTelaQuartoPorta {
 	readonly paredeR: { readonly x: number; readonly y: number; readonly visivel: boolean };
 }
 
+export interface AmostraGeometriaPorta {
+	readonly progresso: number;
+	readonly xMinFolha: number;
+	readonly xMaxFolha: number;
+	readonly zMinFolha: number;
+	readonly zMaxFolha: number;
+	readonly atravessa: boolean;
+	readonly conflitos: readonly string[];
+}
+
+export interface RelatorioGeometriaPorta {
+	readonly ok: boolean;
+	readonly amostras: readonly AmostraGeometriaPorta[];
+}
+
 export interface MedidasAberturas {
 	readonly portaLargura: number;
 	readonly portaAltura: number;
@@ -124,11 +139,122 @@ export function anexarTelemetriaPorta(
 		};
 	};
 
+	const inspecionarFolhaEFresta = (): RelatorioGeometriaPorta | null => {
+		const q = obterQuarto();
+		const portaInst = q?.obterPorta();
+		if (!q || !portaInst) return null;
+
+		const grupo = portaInst.grupo;
+		const pivo = grupo.children.find((c) => c.type === 'Group') ?? null;
+		const meshFolha = pivo?.children.find((c) => c.type === 'Mesh' && (c as import('three').Mesh).geometry?.type === 'BoxGeometry') as
+			| import('three').Mesh
+			| undefined;
+		const planosLuz = grupo.children.filter(
+			(c): c is import('three').Mesh => c.type === 'Mesh' && c !== portaInst.hitbox,
+		);
+		if (!pivo || !meshFolha) return null;
+
+		const prevRotY = pivo.rotation.y;
+		const prevHover = portaInst.estaAtiva();
+		const prevProg = portaInst.obterProgresso();
+		const vTmp = q.camera.position.clone();
+		const invGrupo = grupo.matrixWorld.clone();
+
+		const medirBoundsNoGrupo = (mesh: import('three').Mesh): { minX: number; maxX: number; minZ: number; maxZ: number } => {
+			mesh.geometry.computeBoundingBox();
+			const bb = mesh.geometry.boundingBox!;
+			let minX = Infinity;
+			let maxX = -Infinity;
+			let minZ = Infinity;
+			let maxZ = -Infinity;
+			for (const x of [bb.min.x, bb.max.x]) {
+				for (const y of [bb.min.y, bb.max.y]) {
+					for (const z of [bb.min.z, bb.max.z]) {
+						vTmp.set(x, y, z).applyMatrix4(mesh.matrixWorld).applyMatrix4(invGrupo);
+						if (vTmp.x < minX) minX = vTmp.x;
+						if (vTmp.x > maxX) maxX = vTmp.x;
+						if (vTmp.z < minZ) minZ = vTmp.z;
+						if (vTmp.z > maxZ) maxZ = vTmp.z;
+					}
+				}
+			}
+			return { minX, maxX, minZ, maxZ };
+		};
+
+		// Determina o ângulo máximo de abertura aplicando progresso=1 temporariamente
+		portaInst.definirHover(true);
+		portaInst.atualizarAnimacao(0, true);
+		const rotMax = pivo.rotation.y;
+
+		const amostras: AmostraGeometriaPorta[] = [];
+		const passos = [0, 0.25, 0.5, 0.75, 1];
+		for (const p of passos) {
+			pivo.rotation.y = rotMax * p;
+			grupo.updateMatrixWorld(true);
+			invGrupo.copy(grupo.matrixWorld).invert();
+			const bf = medirBoundsNoGrupo(meshFolha);
+			const conflitos: string[] = [];
+
+			for (let idx = 0; idx < planosLuz.length; idx++) {
+				const luz = planosLuz[idx];
+				const bl = medirBoundsNoGrupo(luz);
+				const nome = luz.name || `luz-${idx}`;
+				const ehPlanoFundoX = bl.maxX - bl.minX < 0.004;
+				const ehPlanoLateralZ = bl.maxZ - bl.minZ < 0.004;
+
+				if (ehPlanoFundoX) {
+					// Plano de luz de fundo (paralelo à parede YZ) deve ficar estritamente atrás da folha (-X)
+					if (bl.maxX > bf.minX - 0.002) {
+						conflitos.push(`${nome}:xLuz=${bl.maxX.toFixed(4)}>=xMinFolha=${bf.minX.toFixed(4)}`);
+					}
+				} else if (ehPlanoLateralZ) {
+					// Rebatimento lateral no batente (+Z ou -Z) não pode invadir a faixa Z da folha
+					if (bl.minZ < bf.maxZ + 0.001 && bl.maxZ > bf.minZ - 0.001) {
+						conflitos.push(`${nome}:zLuz=[${bl.minZ.toFixed(4)},${bl.maxZ.toFixed(4)}]invadeFolha`);
+					}
+				} else {
+					const overlapX = bl.minX < bf.maxX + 0.001 && bl.maxX > bf.minX - 0.001;
+					const overlapZ = bl.minZ < bf.maxZ + 0.001 && bl.maxZ > bf.minZ - 0.001;
+					if (overlapX && overlapZ) {
+						conflitos.push(`${nome}:overlapXZ`);
+					}
+				}
+			}
+
+			amostras.push({
+				progresso: p,
+				xMinFolha: Number(bf.minX.toFixed(4)),
+				xMaxFolha: Number(bf.maxX.toFixed(4)),
+				zMinFolha: Number(bf.minZ.toFixed(4)),
+				zMaxFolha: Number(bf.maxZ.toFixed(4)),
+				atravessa: conflitos.length > 0,
+				conflitos,
+			});
+		}
+
+		// Restaura estado original sem efeitos colaterais
+		portaInst.definirHover(prevHover);
+		portaInst.atualizarAnimacao(0, true);
+		pivo.rotation.y = prevRotY;
+		if (Math.abs(portaInst.obterProgresso() - prevProg) > 1e-4) {
+			portaInst.definirHover(prevProg > 0.5);
+			portaInst.atualizarAnimacao(0, true);
+			portaInst.definirHover(prevHover);
+		}
+		grupo.updateMatrixWorld(true);
+
+		return {
+			ok: amostras.every((a) => !a.atravessa),
+			amostras,
+		};
+	};
+
 	(
 		window as Window & {
 			__wrPorta?: {
 				medirAlvos: () => AlvosTelaQuartoPorta | null;
 				obterEstado: () => { ativa: boolean; visivel: boolean; progresso: number };
+				inspecionarFolhaEFresta: () => RelatorioGeometriaPorta | null;
 			};
 		}
 	).__wrPorta = {
@@ -141,5 +267,6 @@ export function anexarTelemetriaPorta(
 				progresso: p?.obterProgresso() ?? 0,
 			};
 		},
+		inspecionarFolhaEFresta,
 	};
 }
