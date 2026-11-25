@@ -626,7 +626,7 @@ function criarCamadaLine2(
 					float wrAx = abs( vUv.x ) * wrRaioQuad;
 					float wrAy = max( 0.0, abs( vUv.y ) - 1.0 ) * wrRaioQuad;
 					float wrDpr = max( uDpr, 1.0 );
-					float wrFw = min( 1.0 / wrDpr, 1.6 * uAaPadPx );
+					float wrFw = 0.8 * uAaPadPx;
 					float wrDistPx = length( vec2( wrAx, wrAy ) );
 					float wrCobRedondo = 1.0 - smoothstep( wrHalfW - 0.5 * wrFw, wrHalfW + 0.5 * wrFw, wrDistPx );
 					float wrCob;
@@ -1379,13 +1379,13 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 
 		corTemp.copy(corInicio).lerp(corQuarto, suavizacaoCor);
 
-		// Antisserrilhado analítico (SDF por pixel físico) ativo no traço grosso da passagem (t <= 0,48 s);
-		// recolhe simetricamente até 0 em t ∈ [0,48; 0,55] s (ainda com opacidade 1,0) e só então ativa
-		// o stencil MSAA (mutuamente exclusivos por construção: nenhum pixel da franja AA grava stencil
-		// nem fura o segmento vizinho na curva/olho do R ou nas demais linhas da sala).
-		const uAa = Math.max(0, Math.min(1, (fatorEspessura - 0.32) / 0.46));
-		const pesoAaAnalitico = uAa * uAa * (3 - 2 * uAa);
-		const aaPadPx = pesoAaAnalitico > 0.01 ? (1.25 / dprSeguro) * pesoAaAnalitico : 0;
+		// Antisserrilhado analítico (SDF por pixel físico) ativo no traço grosso da passagem; recolhe
+		// linearmente de forma suave até 0 em t ≈ 0,605 s (antes de suavizacaoCor > 0,02 em 0,629 s)
+		// sem empilhar inclinação com o pico de afinamento em 0,48 s, e só então ativa o stencil MSAA.
+		const aaPadPx =
+			fatorEspessura > 0.18
+				? (1.25 / dprSeguro) * Math.min(1, (fatorEspessura - 0.18) / 0.78)
+				: 0;
 		const usarStencil = aaPadPx === 0;
 		const biasMundo = 0.022 * fatorEspessura;
 
