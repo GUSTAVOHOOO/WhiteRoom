@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import refJpgUrl from '../../../../75bd2ea1-dad6-4791-aad9-9eb8a08a2b09.jpg?url';
 import {
 	criarAnimacaoControlavel,
 	DURACAO_SPLASH_S,
@@ -693,10 +694,8 @@ export function iniciarModoDebug(
 	}
 
 	// Modo interativo `/?debug`
-	const refJpgSrc = overlayEl.dataset.splashRefJpg ?? '';
-
 	const imgRef = document.createElement('img');
-	imgRef.src = refJpgSrc;
+	imgRef.src = refJpgUrl;
 	imgRef.alt = 'Referência JPG da logo WhiteRoom';
 	imgRef.draggable = false;
 	imgRef.style.position = 'fixed';
