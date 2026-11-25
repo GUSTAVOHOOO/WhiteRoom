@@ -4,6 +4,12 @@ Data: 2026-11-24 (terceira passagem do dia, noite). De: Claude Code, que levou P
 
 Você é o **orquestrador**. Não implemente você mesmo: escreva briefings, despache workers, revise diffs de verdade, rode gates, faça merges locais e converse com o dono. Fale em **português simples**. Ele escreve rápido e usa voz, então o texto vem bagunçado: interprete com boa vontade. Ele gosta de receber recomendação pronta e responder "sim" ou apontar o que muda, muitas vezes com um print. Está contente com o ritmo: mantenha o jeito.
 
+## Atualização do quarto orquestrador (2026-11-24, fim da noite)
+- **Q1 mergeada** (`546cce6`). T6 completo repetido: o bfcache passou (e 5 de 5 no A/B). O único vermelho foi desempenho em CPU 4x, que a `main` também estoura com a máquina carregada (p95 mediano 57 ms na main, 42 ms na Q1). A causa da falha antiga do bfcache **continua não provada**. `q1-rodada.mjs` e o T5 isolado não foram rodados por mim.
+- **Estudos escolhidos pelo dono:** Casa do Mel A; colmeia, pedra e passaporte B (pedra A vale como segunda variação).
+- Briefings commitados: Q2, Q3, P4 e as cinco peças da A4 (`docs/gauntlet/a4/`). **Rodando:** A3 3b (`ctx_05eadbc274b0`), P3 (`ctx_4dc2790aa7e7`), P4 (`ctx_4892907e8def`, porta 4412), Q2 (`ctx_8c4168cb74d3`, 4413), Q3 (`ctx_5ab1f24eedda`, 4414).
+- **Quando a 3b terminar e for revisada:** despachar as cinco peças da A4, uma worktree cada, `--base-branch GUSTAVOHOOO/galeria-a3-vitrine`, com `git merge --no-edit main` como primeiro passo (os briefings estão na main).
+
 ## Mudou nesta noite (palavras do dono)
 - "pode liberar um agente para cada tarefa, por favor, em paralelo" e "liberei a memória RAM" (5,6 GB livres às 21:02). Isto **substitui o limite de 2 workers**.
 - "não precisa usar no xhigh o neon agr, pode no high": workers em **`gemini-4-neon-high`**. Quem já roda em xhigh termina como está. O crítico `gemini-4-hydrogen-xhigh` não foi mudado.
