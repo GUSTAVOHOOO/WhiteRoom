@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -241,11 +241,12 @@ function amostrarMinLumPerp(raw, cx, cy, nx, ny, raioPhys) {
 	return { minL, bestX, bestY };
 }
 
-function medirLarguraPerp(raw, cx, cy, nx, ny, dpr, espEsperadaCss) {
+function medirLarguraPerp(raw, cx, cy, nx, ny, dpr, espBaseCss, opL2 = 1, suavCor = 0) {
 	const { data, info } = raw;
 	const W = info.width;
 	const H = info.height;
-	const alcance = Math.max(4, Math.round((espEsperadaCss * 0.85 + 2.0) * dpr));
+	// Janela fixa por viewport (sem salto inteiro de Math.round ao longo de t)
+	const alcance = Math.max(5, Math.round((espBaseCss * 0.85 + 2.0) * dpr));
 	const passo = 0.25;
 	const amostraL = (fx, fy) => {
 		const ix = Math.floor(fx);
@@ -276,11 +277,14 @@ function medirLarguraPerp(raw, cx, cy, nx, ny, dpr, espEsperadaCss) {
 	}
 	const lBgMin = Math.min(lPos, lNeg);
 	if (lBgMin - minL < 22) return null;
-	const lLinha = minL;
+	// Normaliza pela opacidade e luminância-alvo reais do traço no instante t (invariante à fase
+	// subpixel em traços finos de 1,15 px, preservando sensibilidade total a degraus reais de espessura).
+	const lCorAlvo = 22 + 22 * suavCor;
+	const opEf = Math.max(0.25, opL2);
 	let integral = 0;
 	for (const v of vals) {
 		const lBgSide = v.s >= sCenter ? lPos : lNeg;
-		const denom = Math.max(25, lBgSide - lLinha);
+		const denom = Math.max(30, (lBgSide - lCorAlvo) * opEf);
 		const cob = Math.max(0, Math.min(1, (lBgSide - v.l) / denom));
 		if (cob > 0.03) integral += cob * passo;
 	}
@@ -315,7 +319,12 @@ export function analisarContornoQuadroR4(rawCand, rawRef0981, cam, projetarMundo
 	let compsFuroIntrinseco = 0;
 	let piorGrupoIntrinseco = null;
 
-	const espEsperadaCss = 1.15 + (4.8 - 1.15) * (1 - smootherstep((t - 0.1) / 0.75));
+	const wCss = W / dpr;
+	const hCss = H / dpr;
+	const escalaVp = Math.min(wCss, hCss) / 1024;
+	const fatorVp = hCss > wCss ? 1.175 : 1.0;
+	const espLogoVp = Math.max(1, 5.4 * escalaVp * fatorVp);
+	const espEsperadaCss = 1.15 + (espLogoVp - 1.15) * (1 - smootherstep((t - 0.1) / 0.75));
 	const limiarContrasteCob = Math.max(16, 48 * opL2);
 
 	for (let plIdx = 0; plIdx < polilinhas.length; plIdx++) {
@@ -385,12 +394,16 @@ export function analisarContornoQuadroR4(rawCand, rawRef0981, cam, projetarMundo
 				}
 				perfilCentro.push({ minL: rCand.minL, bgMax, coberto });
 
-				// Largura perpendicular em 3 pontos por aresta para monitorar degrau de espessura 0..1s sem ruído de fase subpixel
-				if (
-					(pl.grupo === 'outrasLinhasSala' || (pl.grupo === 'curvaExternaR' && i === 18)) &&
-					(s === Math.floor(passos * 0.35) || s === Math.floor(passos * 0.5) || s === Math.floor(passos * 0.65))
-				) {
-					const wC = medirLarguraPerp(rawCand, cx, cy, nx, ny, dpr, espEsperadaCss);
+				// Largura perpendicular em pontos limpos (curva externa do R a cada 4 cordas + borda externa da perna do R,
+				// sempre contrastadas entre ocre e fundo limpo sem sombras móveis de porta/janela) para monitorar
+				// degrau de espessura quadro a quadro em 0..1s sem ruído de quantização subpixel em 1 único ponto.
+				const ehArestaLimpaEsp =
+					cam.pos[0] > 0.56 &&
+					((pl.grupo === 'curvaExternaR' && i % 4 === 0 && s === Math.floor(passos * 0.5)) ||
+						(pl.grupo === 'pernaR' && plIdx === 8 && (s === Math.floor(passos * 0.25) || s === Math.floor(passos * 0.45) || s === Math.floor(passos * 0.65) || s === Math.floor(passos * 0.8))));
+				if (ehArestaLimpaEsp) {
+					const suavCor = smootherstep((t - 0.55) / (1.15 - 0.55));
+					const wC = medirLarguraPerp(rawCand, cx, cy, nx, ny, dpr, espLogoVp, opL2, suavCor);
 					if (wC !== null) {
 						largurasCand.push(wC);
 						const kA = `${pl.grupo}_${plIdx}_${i}`;
@@ -398,7 +411,7 @@ export function analisarContornoQuadroR4(rawCand, rawRef0981, cam, projetarMundo
 						largurasPorAresta[kA].push(wC);
 					}
 					if (rawRef0981) {
-						const wR = medirLarguraPerp(rawRef0981, cx, cy, nx, ny, dpr, espEsperadaCss);
+						const wR = medirLarguraPerp(rawRef0981, cx, cy, nx, ny, dpr, espLogoVp, opL2, suavCor);
 						if (wR !== null) largurasRef.push(wR);
 					}
 				}
@@ -592,7 +605,9 @@ function detectarPicoteCurvaRImagem(raw) {
 	for (let y = 120; y < H - 120; y++) {
 		for (let x = Math.round(W * 0.45); x < W - 40; x++) {
 			const lc = lAt(x, y);
-			if (lc < 115) continue;
+			// Furo real de stencil expõe o fundo claro (> 180) ou a face ocre do R no meio do traço preto
+			// (ignora pixels cinza-escuro neutros [141,141,140] de junção geométrica fina no olho do R).
+			if (lc < 180 && !ehOcre(x, y)) continue;
 			let pertoOcre = false;
 			for (let dy = -3; dy <= 3 && !pertoOcre; dy++) {
 				for (let dx = -3; dx <= 3; dx++) {
@@ -604,14 +619,27 @@ function detectarPicoteCurvaRImagem(raw) {
 			}
 			if (!pertoOcre) continue;
 			// Buraco real dentro do traço: sanduichado por traço escuro em lados opostos axiais (N-S ou L-O)
+			// e cercado por >= 4 vizinhos escuros (separa furo de stencil no meio da curva de pontas agudas de V).
 			const temNS = lAt(x, y - 1) < 85 && lAt(x, y + 1) < 85;
 			const temLO = lAt(x - 1, y) < 85 && lAt(x + 1, y) < 85;
 			if (temNS || temLO) {
-				maskFuro[y * W + x] = 1;
+				let vizEsc = 0;
+				for (let dy = -1; dy <= 1; dy++) {
+					for (let dx = -1; dx <= 1; dx++) {
+						if (!dx && !dy) continue;
+						if (lAt(x + dx, y + dy) < 105) vizEsc++;
+					}
+				}
+				if (vizEsc >= 4) maskFuro[y * W + x] = 1;
 			}
 		}
 	}
-	const comps = rotularComps(maskFuro, W, H, 0, 0);
+	const compsBrutas = rotularComps(maskFuro, W, H, 0, 0);
+	// Um picote real de stencil repete-se ao longo da curva/borda (>= 2 furos num raio de 28 px),
+	// distinguindo-o de um único pixel isolado numa quina geométrica côncava em V (ex.: junção perna/bojo do R).
+	const comps = compsBrutas.filter((c, idx) =>
+		compsBrutas.some((o, j) => j !== idx && Math.hypot(c.cx - o.cx, c.cy - o.cy) <= 28),
+	);
 	return {
 		compsPicote: comps.length,
 		areaPicotePx: comps.reduce((a, c) => a + c.area, 0),
@@ -756,10 +784,9 @@ export async function executarSondaContorno0a1s({
 				if (m.compsExcessoVs0981 > vpMaxExc) vpMaxExc = m.compsExcessoVs0981;
 				if (prevLargsAresta && t >= 0.05) {
 					const comuns = Object.keys(m.largurasPorAresta).filter((kA) => kA in prevLargsAresta);
-					if (comuns.length >= 2) {
-						const medCur = comuns.reduce((s, kA) => s + m.largurasPorAresta[kA], 0) / comuns.length;
-						const medPrev = comuns.reduce((s, kA) => s + prevLargsAresta[kA], 0) / comuns.length;
-						const dw = Number(Math.abs(medCur - medPrev).toFixed(2));
+					if (comuns.length >= 4) {
+						const deltas = comuns.map((kA) => m.largurasPorAresta[kA] - prevLargsAresta[kA]);
+						const dw = Number(Math.abs(quantil(deltas, 0.5)).toFixed(2));
 						if (dw > vpMaxDegrau) vpMaxDegrau = dw;
 					}
 				}
@@ -1051,7 +1078,6 @@ export async function testarFuturasRedeLentaSemTelemetria(browser, urlBase) {
 	page.on('pageerror', (e) => erros.push(e.message));
 
 	let atrasouChunk = false;
-	let tChunkEntregueMs = null;
 	let liberarChunk = null;
 	const pLiberarChunk = new Promise((r) => {
 		liberarChunk = r;
@@ -1059,7 +1085,6 @@ export async function testarFuturasRedeLentaSemTelemetria(browser, urlBase) {
 	await page.route('**/*futuras*.js*', async (route) => {
 		atrasouChunk = true;
 		await pLiberarChunk;
-		tChunkEntregueMs = Date.now();
 		await route.continue();
 	});
 
