@@ -23,5 +23,8 @@ Veredito do próprio teste: amarelo, medida instável (dispersão das bases 46,1
 
 0 perdas de contexto; memória e relógio da GPU indisponíveis no iOS. Leitura: no iPhone 13, triângulos, chamadas e vidro quase não pesam; o que pesa é a resolução (dpr 3 custa 5 vezes o dpr 1). Quem decide os tetos é o Redmi.
 
+### P3, rotas: só o modo automático até agora
+APROVADO: 20 de 20 idas e voltas, mesmo contexto WebGL do começo ao fim, 0 perdas, pior quadro 46 ms, 0 quadros acima de 100 ms, splash não repetiu. Navigation API nativa, Chrome no iOS. Não cobre (eventos zerados): bfcache, aba oculta, rotação e o gesto de voltar. O roteiro guiado e a pergunta da tela branca faltam.
+
 ## Redmi Note 9S (Caio)
 Ainda sem resultado.
