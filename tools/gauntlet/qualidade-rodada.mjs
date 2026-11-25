@@ -17,12 +17,14 @@ const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const PORTA = Number(process.env.WR_GAUNTLET_PORT || 4425);
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
-const COMMIT_BASE = process.env.WR_BASE_COMMIT || 'ece59ee';
+const COMMIT_BASE = process.env.WR_BASE_COMMIT || '09fddc4';
+const COMMIT_R1 = process.env.WR_R1_COMMIT || 'ab459e9';
 
 const args = process.argv.slice(2);
 const argRodada = args.find((a) => /^\d+$/.test(a)) ?? '1';
 const rodada = Number(argRodada);
 const pularBuildInicial = args.includes('--sem-build');
+const etapaArg = args.find((a) => a.startsWith('--etapa='))?.slice('--etapa='.length) ?? null;
 
 const outDir = process.env.WR_OUT_DIR
 	? path.resolve(process.env.WR_OUT_DIR)
@@ -1003,6 +1005,125 @@ async function avaliarProdutoCelularEDesktop(browser, urlBase, opcoes = {}) {
 }
 
 /**
+ * Item 1 (R2): Sincronia canvas x gl.VIEWPORT e roundtrip 0,0000% em DPRs fracionários e altos
+ * (2,625, 2,75, 3 e 3,5).
+ */
+async function testarRoundtripDprFracionario(browser, urlBase, consoleMensagens, tag = 'head') {
+	const perfis = [
+		{ id: 'redmi-412x915-dpr2625', width: 412, height: 915, dpr: 2.625 },
+		{ id: 'redmi9s-393x873-dpr275', width: 393, height: 873, dpr: 2.75 },
+		{ id: 'iphone-390x844-dpr3', width: 390, height: 844, dpr: 3 },
+		{ id: 'alto-412x915-dpr35', width: 412, height: 915, dpr: 3.5 },
+	];
+
+	const resultados = {};
+
+	for (const pf of perfis) {
+		const ctx = await browser.newContext({
+			viewport: { width: pf.width, height: pf.height },
+			deviceScaleFactor: pf.dpr,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page = await ctx.newPage();
+		if (consoleMensagens) {
+			anexarConsole(page, `dpr-${tag}-${pf.id}`, consoleMensagens);
+		}
+		await page.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
+			timeout: 20000,
+		});
+		await aguardar2Raf(page);
+
+		const pAntes = path.join(tempDir, `rt-${tag}-${pf.id}-antes.png`);
+		const pDepois = path.join(tempDir, `rt-${tag}-${pf.id}-depois.png`);
+
+		const lerVp = () =>
+			page.evaluate(() => {
+				const c = document.querySelector('[data-palco]');
+				const gl = c?.getContext('webgl2');
+				const vp = gl ? Array.from(gl.getParameter(gl.VIEWPORT)) : [];
+				const sc = gl ? Array.from(gl.getParameter(gl.SCISSOR_BOX)) : [];
+				return {
+					w: c?.width ?? 0,
+					h: c?.height ?? 0,
+					dpr: window.__wrQuarto?.obterEstado?.().dpr ?? 0,
+					vp,
+					sc,
+					vpMatch: Boolean(c && vp.length === 4 && vp[0] === 0 && vp[1] === 0 && vp[2] === c.width && vp[3] === c.height),
+				};
+			});
+
+		const antes = await lerVp();
+		await page.screenshot({ path: pAntes });
+
+		// Ida ao movimento (dpr 2) + checa também fixarDimensoes(w, h, 1.5) para 915*1.5=1372.5 e (w, h, pf.dpr)
+		const etapas = await page.evaluate(async (p) => {
+			const q = window.__wrQuarto;
+			const ler = () => {
+				const c = document.querySelector('[data-palco]');
+				const gl = c?.getContext('webgl2');
+				const vp = gl ? Array.from(gl.getParameter(gl.VIEWPORT)) : [];
+				return {
+					w: c?.width ?? 0,
+					h: c?.height ?? 0,
+					vp,
+					vpMatch: Boolean(c && vp.length === 4 && vp[0] === 0 && vp[1] === 0 && vp[2] === c.width && vp[3] === c.height),
+				};
+			};
+			q.sinalizarMovimento(true);
+			const emMov2 = ler();
+
+			// Testa também o arredondamento em dpr 1.5 (ex.: 915*1.5=1372.5) e no dpr nativo exato (ex.: 3.5 -> 3202.5)
+			q.fixarDimensoes(p.width, p.height, 1.5);
+			const emDpr15 = ler();
+			let emDprNativo = null;
+			if (p.dpr > 3) {
+				q.fixarDimensoes(p.width, p.height, p.dpr);
+				emDprNativo = ler();
+			}
+			q.liberarDimensoes();
+			q.sinalizarMovimento(true);
+			q.sinalizarMovimento(false);
+			await new Promise((r) => setTimeout(r, 180));
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			const depois = ler();
+			return { emMov2, emDpr15, emDprNativo, depois };
+		}, pf);
+
+		await page.screenshot({ path: pDepois });
+		const diff = await compararPng(pAntes, pDepois, 0.01);
+		await ctx.close();
+
+		const vpTodosOk =
+			antes.vpMatch &&
+			etapas.emMov2.vpMatch &&
+			etapas.emDpr15.vpMatch &&
+			(!etapas.emDprNativo || etapas.emDprNativo.vpMatch) &&
+			etapas.depois.vpMatch &&
+			antes.w === etapas.depois.w &&
+			antes.h === etapas.depois.h;
+
+		resultados[pf.id] = {
+			antes,
+			emMov2: etapas.emMov2,
+			emDpr15: etapas.emDpr15,
+			...(etapas.emDprNativo ? { emDprNativo: etapas.emDprNativo } : {}),
+			depois: etapas.depois,
+			diffPct: diff.porcentagem,
+			diffPixels: diff.diffPixels,
+			vpTodosOk,
+			ok: vpTodosOk && diff.porcentagem === 0,
+		};
+	}
+
+	return {
+		perfis: resultados,
+		ok: Object.values(resultados).every((r) => r.ok),
+	};
+}
+
+/**
  * Testa invariantes extras no HEAD:
  * - Roundtrip puro dpr 3 -> 2 -> 3 (0,0000% diff em 1170x2532)
  * - 20 ciclos movimento <-> parado sem vazamento de memória WebGL nem perda de contexto
@@ -1409,7 +1530,83 @@ function somarTamanhoPasta(dir) {
 	return total;
 }
 
+async function rodarEtapaIsolada(etapa) {
+	const timerEtapa = setTimeout(() => {
+		console.error(`[Qualidade etapa=${etapa}] TIMEOUT (300 s) atingido.`);
+		process.exit(124);
+	}, 5 * 60 * 1000);
+	timerEtapa.unref();
+	const wtR1 = path.join(tempDir, 'wt-r1');
+	let browser = null;
+	let server = null;
+	const limparWt = () => {
+		if (fs.existsSync(wtR1)) {
+			const nm = path.join(wtR1, 'node_modules');
+			try {
+				if (fs.existsSync(nm)) fs.unlinkSync(nm);
+			} catch {
+				// ignora
+			}
+			rodarComando(`git worktree remove --force "${wtR1}"`);
+			fs.rmSync(wtR1, { recursive: true, force: true });
+		}
+	};
+	limparWt();
+	try {
+		if (!pularBuildInicial) {
+			await garantirRamLivre(`build HEAD (${etapa})`);
+			const chk = rodarComando('npm run check');
+			if (!chk.ok) throw new Error(`npm run check falhou:\n${chk.stdout}\n${chk.stderr}`);
+			const bld = rodarComando('npm run build');
+			if (!bld.ok) throw new Error(`npm run build falhou:\n${bld.stdout}\n${bld.stderr}`);
+		}
+
+		// Build do controle R1 (ab459e9)
+		console.log(`[Qualidade etapa=${etapa}] Montando controle R1 (${COMMIT_R1})...`);
+		const addR1 = rodarComando(`git worktree add --detach "${wtR1}" ${COMMIT_R1}`);
+		if (!addR1.ok) throw new Error(`Falha worktree R1: ${addR1.stderr}`);
+		linkarNodeModules(wtR1);
+		await garantirRamLivre(`build controle R1 (${etapa})`);
+		const bldR1 = rodarComando('npx astro build', wtR1);
+		if (!bldR1.ok) throw new Error(`Falha build R1: ${bldR1.stderr}`);
+
+		browser = await abrirBrowser();
+
+		const rodarContra = async (distPath, tag) => {
+			server = await subirServidorDist(distPath, PORTA);
+			try {
+				if (etapa === 'item1') {
+					return await testarRoundtripDprFracionario(browser, URL_BASE, null, tag);
+				}
+				throw new Error(`Etapa desconhecida: ${etapa}`);
+			} finally {
+				await fecharServidor(server);
+				server = null;
+			}
+		};
+
+		const resR1 = await rodarContra(path.join(wtR1, 'dist'), 'r1');
+		const resHead = await rodarContra(DIST_DIR, 'head');
+
+		console.log(`\n=== Etapa ${etapa} ===`);
+		console.log(`  Controle R1 (${COMMIT_R1}): ${resR1.ok ? 'PASS (INESPERADO!)' : 'FAIL (ESPERADO)'}`);
+		console.log(`  HEAD:                      ${resHead.ok ? 'PASS' : 'FAIL'}`);
+		console.log(JSON.stringify({ etapa, controleR1: resR1, head: resHead }, null, 2));
+		process.exitCode = !resR1.ok && resHead.ok ? 0 : 1;
+	} finally {
+		clearTimeout(timerEtapa);
+		await browser?.close().catch(() => {});
+		await fecharServidor(server).catch(() => {});
+		limparWt();
+		fs.rmSync(tempDir, { recursive: true, force: true });
+	}
+}
+
 async function main() {
+	if (etapaArg) {
+		await rodarEtapaIsolada(etapaArg);
+		return;
+	}
 	const inicioGlobal = Date.now();
 	const timerGlobal = setTimeout(() => {
 		console.error(`[Qualidade r${rodada}] TIMEOUT global (${TIMEOUT_GLOBAL_MS / 1000}s) atingido.`);

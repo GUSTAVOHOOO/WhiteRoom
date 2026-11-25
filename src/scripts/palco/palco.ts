@@ -163,6 +163,10 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		if (!contextoPerdido && mudou) {
 			renderer.setPixelRatio(dprAtual);
 			renderer.setSize(larguraAtual, alturaAtual, false);
+			const vw = (fisicoW + 1e-3) / dprAtual;
+			const vh = (fisicoH + 1e-3) / dprAtual;
+			renderer.setViewport(0, 0, vw, vh);
+			renderer.setScissor(0, 0, vw, vh);
 		}
 	};
 
@@ -398,8 +402,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			if (!dimensoesFixas) {
 				redimensionarAgora();
 			} else {
-				renderer.setPixelRatio(dprAtual);
-				renderer.setSize(larguraAtual, alturaAtual, false);
+				aplicarTamanhoRenderer(larguraAtual, alturaAtual, dprAtual, true);
 			}
 			cenaAtiva.aoRestaurarContexto?.();
 			cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
@@ -549,8 +552,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		contextoPerdido = false;
 		restauracoesContexto += 1;
 		configurarRendererPadrao(renderer);
-		renderer.setPixelRatio(dprAtual);
-		renderer.setSize(larguraAtual, alturaAtual, false);
+		aplicarTamanhoRenderer(larguraAtual, alturaAtual, dprAtual, true);
 		if (pausado) {
 			restauracaoPendente = true;
 			return;
