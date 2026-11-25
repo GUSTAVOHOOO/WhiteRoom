@@ -23,11 +23,13 @@ export interface ControladorLogoHeader {
 export function criarControladorLogoHeader(): ControladorLogoHeader {
 	const root = document.documentElement;
 	const headerEl = document.querySelector<HTMLElement>('header');
+	const linkEl = headerEl?.querySelector<HTMLAnchorElement>('a') ?? null;
 	const alvoEl = document.querySelector<HTMLElement>('[data-splash-alvo]');
 	const contornoEl = alvoEl?.querySelector<SVGPathElement>('[data-logo-camada="contorno"]') ?? null;
 	const facesEl = alvoEl?.querySelector<SVGGElement>('[data-logo-camada="faces"]') ?? null;
 
 	let comprimentoCache: number | null = null;
+	let animouEntrada = false;
 	const obterComprimento = (): number => {
 		if (comprimentoCache !== null) return comprimentoCache;
 		if (!contornoEl) return 0;
@@ -47,11 +49,24 @@ export function criarControladorLogoHeader(): ControladorLogoHeader {
 	};
 
 	const concluirImediatamente = (): void => {
+		const precisouLimparCamada = animouEntrada;
+		animouEntrada = false;
 		root.classList.remove('quarto-entrada-header');
 		if (headerEl) {
 			headerEl.style.removeProperty('opacity');
 			headerEl.style.removeProperty('pointer-events');
+			if (precisouLimparCamada) {
+				// Força o Chromium a descartar a camada compositada da animação de opacidade
+				// sobre fundo transparente, mantendo pintura idêntica ao estado parado e ao bfcache (0 CLS).
+				headerEl.style.visibility = 'hidden';
+				void headerEl.offsetHeight;
+				headerEl.style.removeProperty('visibility');
+			}
 			limparAtributoStyleSeVazio(headerEl);
+		}
+		if (linkEl) {
+			linkEl.style.removeProperty('pointer-events');
+			limparAtributoStyleSeVazio(linkEl);
 		}
 		if (alvoEl) {
 			alvoEl.style.removeProperty('visibility');
@@ -71,11 +86,15 @@ export function criarControladorLogoHeader(): ControladorLogoHeader {
 	};
 
 	const prepararEntrada = (): void => {
+		animouEntrada = true;
 		delete root.dataset.headerLogoPronta;
 		root.classList.add('quarto-entrada-header');
 		if (headerEl) {
 			headerEl.style.opacity = '0';
-			headerEl.style.pointerEvents = 'none';
+		}
+		if (linkEl) {
+			linkEl.style.removeProperty('pointer-events');
+			limparAtributoStyleSeVazio(linkEl);
 		}
 		if (alvoEl) {
 			alvoEl.style.visibility = 'visible';
@@ -110,7 +129,14 @@ export function criarControladorLogoHeader(): ControladorLogoHeader {
 		);
 		if (headerEl) {
 			headerEl.style.opacity = opHeader.toFixed(4);
-			headerEl.style.pointerEvents = opHeader > 0.5 ? '' : 'none';
+		}
+		if (linkEl) {
+			if (opHeader > 0.5) {
+				linkEl.style.pointerEvents = 'auto';
+			} else {
+				linkEl.style.removeProperty('pointer-events');
+				limparAtributoStyleSeVazio(linkEl);
+			}
 		}
 		if (alvoEl) {
 			alvoEl.style.visibility = 'visible';

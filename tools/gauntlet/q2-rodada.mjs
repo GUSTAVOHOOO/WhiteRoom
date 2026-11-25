@@ -43,6 +43,7 @@ const META_DIFF_Q1_PCT = 0.1;
 const META_TROCA_PX_FISICO = 0.5;
 const META_LUMINANCIA_DEGRAU_SRGB = 6.0;
 const META_PIOR_QUADRO_4X_MS = 50.0;
+const META_CONTRASTE_HEADER_MIN = 4.5;
 const META_ARTEFATOS_MAX_BYTES = 8 * 1024 * 1024;
 const HEADER_ALTURA_CSS_PX = 64;
 
@@ -239,6 +240,145 @@ async function aguardar2Raf(page) {
 
 function lumSrgb(r, g, b) {
 	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function lumRelativaWcag(r, g, b) {
+	const lin = (c) => {
+		const s = c / 255;
+		return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+	};
+	return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function razaoContrasteWcag(rgbA, rgbB) {
+	const la = lumRelativaWcag(rgbA[0], rgbA[1], rgbA[2]);
+	const lb = lumRelativaWcag(rgbB[0], rgbB[1], rgbB[2]);
+	const maior = Math.max(la, lb);
+	const menor = Math.min(la, lb);
+	return (maior + 0.05) / (menor + 0.05);
+}
+
+function medirPiorContrasteCaixa(rawSala, dpr, rect, rgbFrente = [23, 23, 23]) {
+	const w = rawSala.info.width;
+	const h = rawSala.info.height;
+	const x0 = Math.max(0, Math.floor(rect.x * dpr));
+	const y0 = Math.max(0, Math.floor(rect.y * dpr));
+	const x1 = Math.min(w - 1, Math.ceil((rect.x + rect.width) * dpr) - 1);
+	const y1 = Math.min(h - 1, Math.ceil((rect.y + rect.height) * dpr) - 1);
+	let pior = Infinity;
+	let piorRgb = [0, 0, 0];
+	let piorCoord = [0, 0];
+	let maisClaroLum = -1;
+	let maisClaroRgb = [0, 0, 0];
+	for (let y = y0; y <= y1; y++) {
+		for (let x = x0; x <= x1; x++) {
+			const off = (y * w + x) * 4;
+			const r = rawSala.data[off];
+			const g = rawSala.data[off + 1];
+			const b = rawSala.data[off + 2];
+			const c = razaoContrasteWcag(rgbFrente, [r, g, b]);
+			if (c < pior) {
+				pior = c;
+				piorRgb = [r, g, b];
+				piorCoord = [x, y];
+			}
+			const l = lumSrgb(r, g, b);
+			if (l > maisClaroLum) {
+				maisClaroLum = l;
+				maisClaroRgb = [r, g, b];
+			}
+		}
+	}
+	return {
+		piorContraste: Number((Number.isFinite(pior) ? pior : 0).toFixed(2)),
+		piorRgb,
+		piorCoord,
+		maisClaroRgb,
+	};
+}
+
+function medirTransparenciaFaixaHeader(rawCom, rawSem, dpr, headerRect, linkRect) {
+	const w = rawCom.info.width;
+	const h = rawCom.info.height;
+	const yMax = Math.min(h, Math.ceil((headerRect.y + headerRect.height) * dpr));
+	const margemPx = Math.ceil(2 * dpr);
+	const lx0 = Math.floor(linkRect.x * dpr) - margemPx;
+	const ly0 = Math.floor(linkRect.y * dpr) - margemPx;
+	const lx1 = Math.ceil((linkRect.x + linkRect.width) * dpr) + margemPx;
+	const ly1 = Math.ceil((linkRect.y + linkRect.height) * dpr) + margemPx;
+
+	let analisados = 0;
+	let diferentes = 0;
+	let maxCanal = 0;
+	for (let y = 0; y < yMax; y++) {
+		for (let x = 0; x < w; x++) {
+			if (x >= lx0 && x < lx1 && y >= ly0 && y < ly1) continue;
+			analisados++;
+			const off = (y * w + x) * 4;
+			const dr = Math.abs(rawCom.data[off] - rawSem.data[off]);
+			const dg = Math.abs(rawCom.data[off + 1] - rawSem.data[off + 1]);
+			const db = Math.abs(rawCom.data[off + 2] - rawSem.data[off + 2]);
+			const d = Math.max(dr, dg, db);
+			if (d > maxCanal) maxCanal = d;
+			if (d > 1) diferentes++;
+		}
+	}
+	return {
+		analisados,
+		diferentes,
+		porcentagem: analisados > 0 ? Number(((diferentes / analisados) * 100).toFixed(4)) : 0,
+		maxDeltaCanal: maxCanal,
+	};
+}
+
+function compararRectsHeader(a, b) {
+	let maxDelta = 0;
+	const deltas = {};
+	for (const chave of ['header', 'container', 'link', 'alvo', 'nome']) {
+		const ra = a[chave];
+		const rb = b[chave];
+		const d = Math.max(
+			Math.abs(ra.x - rb.x),
+			Math.abs(ra.y - rb.y),
+			Math.abs(ra.width - rb.width),
+			Math.abs(ra.height - rb.height),
+		);
+		deltas[chave] = Number(d.toFixed(3));
+		if (d > maxDelta) maxDelta = d;
+	}
+	return { maxDeltaPx: Number(maxDelta.toFixed(3)), deltas };
+}
+
+async function lerGeometriaEEstiloHeader(page) {
+	return page.evaluate(() => {
+		const pick = (el) => {
+			const r = el.getBoundingClientRect();
+			return { x: r.x, y: r.y, width: r.width, height: r.height };
+		};
+		const header = document.querySelector('header');
+		const container = document.querySelector('header > div');
+		const link = document.querySelector('header a');
+		const alvo = document.querySelector('[data-splash-alvo]');
+		const nome = link?.querySelector('span:last-child');
+		const csHeader = header ? getComputedStyle(header) : null;
+		const csLink = link ? getComputedStyle(link) : null;
+		return {
+			rects: {
+				header: pick(header),
+				container: pick(container),
+				link: pick(link),
+				alvo: pick(alvo),
+				nome: pick(nome),
+			},
+			svgHtml: alvo?.querySelector('svg')?.outerHTML ?? '',
+			estilos: {
+				headerBg: csHeader?.backgroundColor ?? '',
+				headerBorderBottomColor: csHeader?.borderBottomColor ?? '',
+				headerPointerEvents: csHeader?.pointerEvents ?? '',
+				linkPointerEvents: csLink?.pointerEvents ?? '',
+			},
+		};
+	});
 }
 
 async function decodificarRawRgba(pngPathOrBuf) {
@@ -580,10 +720,11 @@ try {
 				const pContainer = path.join(tempCapturasDir, `ref-header-div-${vp.id}.png`);
 				const pLink = path.join(tempCapturasDir, `ref-header-link-${vp.id}.png`);
 				const pAlvo = path.join(tempCapturasDir, `ref-header-alvo-${vp.id}.png`);
+				const geoMain = await lerGeometriaEEstiloHeader(page);
 				await page.locator('header > div').screenshot({ path: pContainer });
 				await page.locator('header a').screenshot({ path: pLink });
 				await page.locator('[data-splash-alvo]').screenshot({ path: pAlvo });
-				refHeaderMain[vp.id] = { container: pContainer, link: pLink, alvo: pAlvo };
+				refHeaderMain[vp.id] = { container: pContainer, link: pLink, alvo: pAlvo, ...geoMain };
 				await ctx.close();
 			}
 		} finally {
@@ -887,14 +1028,50 @@ try {
 			console.log(`  folha densa salva: ${folhaDensaResumo.paisagem} e ${folhaDensaResumo.retrato}`);
 		}
 
-		// === Critério 6: Header final 0,0000% contra o de hoje + CLS 0 + link/nome acessível desde o início ===
-		console.log(`[Q2 rodada ${rodada}] 8/11 Conferindo Header final 0,0000%, CLS 0 e acessibilidade...`);
+		// === Critério 6: Header final (fora do Quarto 0,0000% contra main; no Quarto transparente, posição idêntica, CLS 0, contraste >= 4,5:1) ===
+		console.log(`[Q2 rodada ${rodada}] 8/11 Conferindo Header fora do Quarto (0,0000%) e no Quarto (transparência, posição, CLS 0, contraste)...`);
 		{
 			const resultadosHeader = {};
 			for (const vp of [
 				{ id: '1280x800-dpr1', width: 1280, height: 800, dpr: 1, isMobile: false, hasTouch: false },
 				{ id: '390x844-dpr3', width: 390, height: 844, dpr: 3, isMobile: true, hasTouch: true },
 			]) {
+				// 6a. Fora do Quarto (/?splash=falha): continua 0,0000% idêntico pixel a pixel à main
+				const ctxFora = await browser.newContext({
+					viewport: { width: vp.width, height: vp.height },
+					deviceScaleFactor: vp.dpr,
+					isMobile: vp.isMobile,
+					hasTouch: vp.hasTouch,
+				});
+				const pageFora = await ctxFora.newPage();
+				anexarColetaConsole(pageFora, `header-fora-quarto-${vp.id}`, consoleMensagens);
+				await pageFora.goto(`${URL_BASE}/?splash=falha`, { waitUntil: 'networkidle' });
+				await pageFora.waitForFunction(() => !document.querySelector('[data-splash-overlay]'), undefined, { timeout: 10000 });
+				const calhaFora = await pageFora.evaluate((wAlvo) => {
+					const headerW = document.querySelector('header')?.getBoundingClientRect().width ?? document.documentElement.clientWidth;
+					return Math.max(0, Math.round(wAlvo - headerW));
+				}, vp.width);
+				if (calhaFora > 0) {
+					await pageFora.setViewportSize({ width: vp.width + calhaFora, height: vp.height });
+				}
+				await aguardar2Raf(pageFora);
+				const pForaContainer = path.join(tempCapturasDir, `q2-header-fora-div-${vp.id}.png`);
+				const pForaLink = path.join(tempCapturasDir, `q2-header-fora-link-${vp.id}.png`);
+				const pForaAlvo = path.join(tempCapturasDir, `q2-header-fora-alvo-${vp.id}.png`);
+				await pageFora.locator('header > div').screenshot({ path: pForaContainer });
+				await pageFora.locator('header a').screenshot({ path: pForaLink });
+				await pageFora.locator('[data-splash-alvo]').screenshot({ path: pForaAlvo });
+				await ctxFora.close();
+
+				const diffForaContainer = await compararPng(pForaContainer, refHeaderMain[vp.id].container);
+				const diffForaLink = await compararPng(pForaLink, refHeaderMain[vp.id].link);
+				const diffForaAlvo = await compararPng(pForaAlvo, refHeaderMain[vp.id].alvo);
+				const foraQuartoOk =
+					diffForaContainer.pixelsDiferentes === 0 &&
+					diffForaLink.pixelsDiferentes === 0 &&
+					diffForaAlvo.pixelsDiferentes === 0;
+
+				// 6b. No Quarto (/): transparência real, posição/desenho idênticos, CLS 0, a11y desde o início, pointer-events e contraste >= 4,5:1
 				const ctx = await browser.newContext({
 					viewport: { width: vp.width, height: vp.height },
 					deviceScaleFactor: vp.dpr,
@@ -940,12 +1117,18 @@ try {
 				await page.waitForTimeout(120);
 				await aguardar2Raf(page);
 
-				const pContainer = path.join(tempCapturasDir, `q2-header-div-${vp.id}.png`);
-				const pLink = path.join(tempCapturasDir, `q2-header-link-${vp.id}.png`);
-				const pAlvo = path.join(tempCapturasDir, `q2-header-alvo-${vp.id}.png`);
-				await page.locator('header > div').screenshot({ path: pContainer });
-				await page.locator('header a').screenshot({ path: pLink });
-				await page.locator('[data-splash-alvo]').screenshot({ path: pAlvo });
+				const geoQuarto = await lerGeometriaEEstiloHeader(page);
+				const bufComHeader = await page.screenshot();
+				await page.evaluate(() => {
+					const h = document.querySelector('header');
+					if (h) h.style.opacity = '0';
+				});
+				await aguardar2Raf(page);
+				const bufSemHeader = await page.screenshot();
+				await page.evaluate(() => {
+					const h = document.querySelector('header');
+					if (h) h.style.removeProperty('opacity');
+				});
 
 				const cls = await page.evaluate(() => ({
 					total: Number((window.__wrClsTotal || 0).toFixed(6)),
@@ -953,31 +1136,69 @@ try {
 				}));
 				await ctx.close();
 
-				const diffContainer = await compararPng(pContainer, refHeaderMain[vp.id].container);
-				const diffLink = await compararPng(pLink, refHeaderMain[vp.id].link);
-				const diffAlvo = await compararPng(pAlvo, refHeaderMain[vp.id].alvo);
+				const rawCom = await decodificarRawRgba(bufComHeader);
+				const rawSem = await decodificarRawRgba(bufSemHeader);
+				const transparencia = medirTransparenciaFaixaHeader(
+					rawCom,
+					rawSem,
+					vp.dpr,
+					geoQuarto.rects.header,
+					geoQuarto.rects.link,
+				);
+				const posCmp = compararRectsHeader(geoQuarto.rects, refHeaderMain[vp.id].rects);
+				const svgIdentico = geoQuarto.svgHtml === refHeaderMain[vp.id].svgHtml;
+				const contrasteLogo = medirPiorContrasteCaixa(rawSem, vp.dpr, geoQuarto.rects.alvo);
+				const contrasteNome = medirPiorContrasteCaixa(rawSem, vp.dpr, geoQuarto.rects.nome);
+				const piorContraste = Math.min(contrasteLogo.piorContraste, contrasteNome.piorContraste);
+
+				const cssTransparenteOk =
+					geoQuarto.estilos.headerBg === 'rgba(0, 0, 0, 0)' &&
+					geoQuarto.estilos.headerBorderBottomColor === 'rgba(0, 0, 0, 0)' &&
+					geoQuarto.estilos.headerPointerEvents === 'none' &&
+					geoQuarto.estilos.linkPointerEvents === 'auto';
+
+				const noQuartoOk =
+					cssTransparenteOk &&
+					transparencia.diferentes === 0 &&
+					posCmp.maxDeltaPx === 0 &&
+					svgIdentico &&
+					piorContraste >= META_CONTRASTE_HEADER_MIN &&
+					cls.total === 0 &&
+					a11yInicio.linkExisteDesdeInicio &&
+					a11yInicio.nomeAcessivel === 'WhiteRoom' &&
+					a11yInicio.mainNoDom;
+
 				resultadosHeader[vp.id] = {
-					ok:
-						diffContainer.pixelsDiferentes === 0 &&
-						diffLink.pixelsDiferentes === 0 &&
-						diffAlvo.pixelsDiferentes === 0 &&
-						cls.total === 0 &&
-						a11yInicio.linkExisteDesdeInicio &&
-						a11yInicio.nomeAcessivel === 'WhiteRoom' &&
-						a11yInicio.mainNoDom,
-					diffContainerPct: diffContainer.porcentagem,
-					diffLinkPct: diffLink.porcentagem,
-					diffAlvoPct: diffAlvo.porcentagem,
-					cls,
-					a11yInicio,
+					ok: foraQuartoOk && noQuartoOk,
+					foraDoQuarto: {
+						ok: foraQuartoOk,
+						diffContainerPct: diffForaContainer.porcentagem,
+						diffLinkPct: diffForaLink.porcentagem,
+						diffAlvoPct: diffForaAlvo.porcentagem,
+					},
+					noQuarto: {
+						ok: noQuartoOk,
+						cssTransparenteOk,
+						estilos: geoQuarto.estilos,
+						transparenciaFaixa: transparencia,
+						posicaoVsMain: posCmp,
+						svgIdentico,
+						contrasteLogo,
+						contrasteNome,
+						piorContraste,
+						cls,
+						a11yInicio,
+					},
 				};
 			}
 			headerEClsResumo = {
 				ok: Object.values(resultadosHeader).every((x) => x.ok),
 				porViewport: resultadosHeader,
 			};
+			const d = resultadosHeader['1280x800-dpr1'];
+			const m = resultadosHeader['390x844-dpr3'];
 			console.log(
-				`  header final vs main: desktop=${resultadosHeader['1280x800-dpr1'].diffContainerPct}% (CLS ${resultadosHeader['1280x800-dpr1'].cls.total}) · mobile=${resultadosHeader['390x844-dpr3'].diffContainerPct}% (CLS ${resultadosHeader['390x844-dpr3'].cls.total}) (${headerEClsResumo.ok ? 'OK' : 'FALHOU'})`,
+				`  header fora Quarto vs main: desk=${d.foraDoQuarto.diffContainerPct}% · mob=${m.foraDoQuarto.diffContainerPct}% | no Quarto: transp=${d.noQuarto.transparenciaFaixa.diferentes}/${m.noQuarto.transparenciaFaixa.diferentes}px · pos=${d.noQuarto.posicaoVsMain.maxDeltaPx}/${m.noQuarto.posicaoVsMain.maxDeltaPx}px · contr=${d.noQuarto.piorContraste}/${m.noQuarto.piorContraste}:1 · CLS=${d.noQuarto.cls.total}/${m.noQuarto.cls.total} (${headerEClsResumo.ok ? 'OK' : 'FALHOU'})`,
 			);
 		}
 
@@ -1667,11 +1888,16 @@ try {
 
 		// === Critério 10: Sabotagens que precisam reprovar ===
 		{
-			// Sabotagem 1: Logo do header com 1 px de desvio
+			// Sabotagem 1: Logo do header com 1 px de desvio (reprova fora do Quarto em pixel E no Quarto em posição)
 			const ctxS1 = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
 			const pageS1 = await ctxS1.newPage();
-			await pageS1.goto(`${URL_BASE}/?quarto`, { waitUntil: 'networkidle' });
-			await pageS1.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 15000 });
+			await pageS1.goto(`${URL_BASE}/?splash=falha`, { waitUntil: 'networkidle' });
+			await pageS1.waitForFunction(() => !document.querySelector('[data-splash-overlay]'), undefined, { timeout: 10000 });
+			const calhaS1 = await pageS1.evaluate(() => {
+				const headerW = document.querySelector('header')?.getBoundingClientRect().width ?? document.documentElement.clientWidth;
+				return Math.max(0, Math.round(1280 - headerW));
+			});
+			if (calhaS1 > 0) await pageS1.setViewportSize({ width: 1280 + calhaS1, height: 800 });
 			await pageS1.evaluate(() => {
 				const alvo = document.querySelector('[data-splash-alvo]');
 				if (alvo instanceof HTMLElement) alvo.style.transform = 'translateX(1px)';
@@ -1679,9 +1905,11 @@ try {
 			await aguardar2Raf(pageS1);
 			const pSab1 = path.join(tempCapturasDir, 'sab1-header-1px.png');
 			await pageS1.locator('header a').screenshot({ path: pSab1 });
+			const geoSab1 = await lerGeometriaEEstiloHeader(pageS1);
 			await ctxS1.close();
 			const diffSab1 = await compararPng(pSab1, refHeaderMain['1280x800-dpr1'].link);
-			const sab1Reprovou = diffSab1.pixelsDiferentes > 0;
+			const posSab1 = compararRectsHeader(geoSab1.rects, refHeaderMain['1280x800-dpr1'].rects);
+			const sab1Reprovou = diffSab1.pixelsDiferentes > 0 && posSab1.maxDeltaPx >= 1;
 
 			// Sabotagem 2: Quarto baixado só em 2,60 s (detector de carregamento tardio)
 			const tAnimSimuladoMs = 200;
@@ -1700,13 +1928,55 @@ try {
 			});
 			await ctxS3.close();
 
+			// Sabotagem 4: Fundo opaco de volta no header do Quarto precisa reprovar (CSS e pixel)
+			const ctxS4 = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+			const pageS4 = await ctxS4.newPage();
+			await pageS4.goto(`${URL_BASE}/?quarto`, { waitUntil: 'networkidle' });
+			await pageS4.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 15000 });
+			await aguardar2Raf(pageS4);
+			await pageS4.evaluate(() => {
+				const h = document.querySelector('header');
+				if (h) h.style.visibility = 'hidden';
+			});
+			await aguardar2Raf(pageS4);
+			const rawSemS4 = await decodificarRawRgba(await pageS4.screenshot());
+			await pageS4.evaluate(() => {
+				const h = document.querySelector('header');
+				if (h) {
+					h.style.removeProperty('visibility');
+					h.style.backgroundColor = '#fafaf8';
+					h.style.borderBottomColor = '#ebeae6';
+				}
+			});
+			await aguardar2Raf(pageS4);
+			const geoS4 = await lerGeometriaEEstiloHeader(pageS4);
+			const rawComS4 = await decodificarRawRgba(await pageS4.screenshot());
+			await ctxS4.close();
+			const transpS4 = medirTransparenciaFaixaHeader(rawComS4, rawSemS4, 1, geoS4.rects.header, geoS4.rects.link);
+			const sab4Reprovou =
+				geoS4.estilos.headerBg !== 'rgba(0, 0, 0, 0)' &&
+				geoS4.estilos.headerBorderBottomColor !== 'rgba(0, 0, 0, 0)' &&
+				transpS4.diferentes > 0;
+
 			sabotagensResumo = {
-				ok: sab1Reprovou && sab2Reprovou && sab3Reprovou,
-				header1pxDesvio: { pixelsDiferentes: diffSab1.pixelsDiferentes, reprovouComoEsperado: sab1Reprovou },
+				ok: sab1Reprovou && sab2Reprovou && sab3Reprovou && sab4Reprovou,
+				header1pxDesvio: {
+					pixelsDiferentes: diffSab1.pixelsDiferentes,
+					maxDeltaPx: posSab1.maxDeltaPx,
+					reprovouComoEsperado: sab1Reprovou,
+				},
 				quartoBaixadoSoEm260: { reprovouComoEsperado: sab2Reprovou },
 				splashRepetidaNaVolta: { reprovouComoEsperado: sab3Reprovou },
+				headerFundoDeVolta: {
+					headerBg: geoS4.estilos.headerBg,
+					headerBorderBottomColor: geoS4.estilos.headerBorderBottomColor,
+					pixelsDiferentesFaixa: transpS4.diferentes,
+					reprovouComoEsperado: sab4Reprovou,
+				},
 			};
-			console.log(`  sabotagens: 1px=${sab1Reprovou} · tardio=${sab2Reprovou} · bfRepetida=${sab3Reprovou} (${sabotagensResumo.ok ? 'OK' : 'FALHOU'})`);
+			console.log(
+				`  sabotagens: 1px=${sab1Reprovou} · tardio=${sab2Reprovou} · bfRepetida=${sab3Reprovou} · fundoDeVolta=${sab4Reprovou} (${sabotagensResumo.ok ? 'OK' : 'FALHOU'})`,
+			);
 		}
 	} finally {
 		await browser.close();

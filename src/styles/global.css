@@ -63,8 +63,22 @@ html.quarto-ativo:not(.splash-ativa) [data-palco] {
 	z-index: 0;
 }
 
+html.quarto-ativo header {
+	background-color: transparent;
+	border-bottom-color: transparent;
+	pointer-events: none;
+}
+
+html.quarto-ativo header a {
+	pointer-events: auto;
+}
+
 html.quarto-entrada-header header {
 	opacity: 0;
+	pointer-events: none;
+}
+
+html.quarto-entrada-header header a {
 	pointer-events: none;
 }
 

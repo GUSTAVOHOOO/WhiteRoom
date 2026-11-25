@@ -605,7 +605,7 @@ export function iniciarSplash(): void {
 		publicarEstado('fallback');
 
 		// Restaura a página HTML visível e rolável, com a logo pronta no header
-		root.classList.remove('quarto-ativo', 'quarto-entrada');
+		root.classList.remove('quarto-ativo', 'quarto-entrada', 'quarto-entrada-header');
 		canvasEl.style.opacity = '0';
 		canvasEl.style.visibility = 'hidden';
 		if (linhasEl) {
