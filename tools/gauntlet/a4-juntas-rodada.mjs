@@ -28,11 +28,15 @@ if (!Number.isInteger(rodada) || rodada < 1) {
 	process.exit(1);
 }
 
-const OUT_DIR = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a4', 'juntas', `rodada-${rodada}`);
+const OUT_DIR = process.env.SAIDA_JUNTAS
+	? path.resolve(ROOT_DIR, process.env.SAIDA_JUNTAS)
+	: path.join(ROOT_DIR, 'docs', 'gauntlet', 'a4', 'juntas', `rodada-${rodada}`);
 const DIR_ANTES = path.join(ROOT_DIR, 'node_modules', '.cache', 'a4-juntas-antes');
 const DIR_A3_R3 = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a3', 'rodada-3');
 const DIR_ESTUDOS_EXT = 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/estudos/tracefarm';
-const DIR_FOLHAS_EXT = `C:/Users/Windows 11/Documents/WhiteRoom/ideias/a4-juntas-r${rodada}`;
+const DIR_FOLHAS_EXT = process.env.SAIDA_JUNTAS
+	? path.join(OUT_DIR, 'folhas-ext')
+	: `C:/Users/Windows 11/Documents/WhiteRoom/ideias/a4-juntas-r${rodada}`;
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 function lerRamLivreGB() {
@@ -1516,6 +1520,7 @@ async function rodarGateLowPoly5Pecas() {
 			const avisos = rel.regras.filter((r) => r.status === 'AVISO').map((r) => `${r.id}: ${r.medido}`);
 			resultados.push({
 				peca: id,
+				versao: rel.versaoLimites,
 				veredito: rel.veredito,
 				pass: rel.regras.filter((r) => r.status === 'PASS').length,
 				fail: fails.length,
@@ -2660,7 +2665,7 @@ const tabelaGate = [
 	{ criterio: 'Sombra do Passaporte na copa amarela do ipê (caixa calculada, <= 10%)', ok: Boolean(web?.sombraPassaporteCopa.ok), medido: web ? `${web.sombraPassaporteCopa.pctAmareloEscurecido}% (box=${web.sombraPassaporteCopa.caixaCopaPx.minX},${web.sombraPassaporteCopa.caixaCopaPx.minY}..${web.sombraPassaporteCopa.caixaCopaPx.maxX},${web.sombraPassaporteCopa.caixaCopaPx.maxY})` : 'erro' },
 	{ criterio: 'Contraste com o chão em aproximacao (todas 5 peças ΔE >= 0,12 / separaSemContorno)', ok: contrasteChaoOk, medido: contrasteChaoResumo },
 	...gateLowPoly5.map((g) => ({
-		criterio: `avaliarPecaLowPoly (gate.mjs v0) — ${g.peca}`,
+		criterio: `avaliarPecaLowPoly (gate.mjs ${g.versao ?? 'v1'}) — ${g.peca}`,
 		ok: g.fail === 0,
 		medido: `${g.pass} PASS · ${g.fail} FAIL · ${g.aviso} AVISO${g.fails.length ? ` [${g.fails.join('; ')}]` : ''}`,
 	})),

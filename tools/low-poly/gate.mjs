@@ -12,14 +12,14 @@ function formatarNum(n, casas = 2) {
   return Number.isFinite(n) ? Number(n).toFixed(casas) : String(n);
 }
 
-function avaliarContratoFicha(modulo) {
+function avaliarContratoFicha(modulo, limites = LIMITES) {
   const problemas = [];
   const ficha = modulo.ficha;
   if (!ficha || typeof ficha !== 'object') {
     problemas.push('Módulo não exporta `ficha`');
   } else {
     if (!ficha.id || typeof ficha.id !== 'string') problemas.push('ficha.id ausente');
-    if (!ficha.tipo || !LIMITES.triangulosPorTipo[ficha.tipo]) {
+    if (!ficha.tipo || !limites.triangulosPorTipo[ficha.tipo]) {
       problemas.push(`ficha.tipo inválido: "${ficha.tipo}"`);
     }
     if (!['natureza', 'fabricado'].includes(ficha.categoria)) {
@@ -56,7 +56,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
   const modulo = await import(url);
 
   const limites = opcoes.limites ?? LIMITES;
-  const regraContrato = avaliarContratoFicha(modulo);
+  const regraContrato = avaliarContratoFicha(modulo, limites);
   if (regraContrato.status === 'FAIL') {
     return {
       versaoLimites: limites.versao,
@@ -73,30 +73,46 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
   const alturaH = ficha.alturaH ?? limites.unidade.alturaHPadrao;
   const objeto3d = modulo.criarPeca(semente);
 
+  const ehObjetoSimboloVetorial =
+    ficha.tipo === 'objeto-simbolo' &&
+    Array.isArray(ficha.excecoesMaterial) &&
+    ficha.excecoesMaterial.includes('texto-vetorial');
+  const cfgSimboloVet = limites.objetoSimboloTextoVetorial;
+
   const geom = analisarGeometria(objeto3d, { alturaH, limites });
   const pal = analisarPaletaECores(modulo.paleta, geom, {
     limites,
+    tipo: ficha.tipo,
     categoria: ficha.categoria,
     excecoesLuminosidade: ficha.excecoesLuminosidade ?? [],
+    excecoesCor: ficha.excecoesCor ?? [],
   });
   const sil = analisarSilhueta(objeto3d, geom, {
     limites,
     alturaH,
     gerarPngs: opcoes.gerarPngs ?? true,
+    detalheMinimoFacetaFracaoH: ehObjetoSimboloVetorial ? cfgSimboloVet?.detalheMinimoFacetaFracaoH : undefined,
   });
   const matCod = verificarMaterialECodigo(objeto3d, geom, ficha, codigoFonte);
   const det = verificarDeterminismo(modulo.criarPeca, semente, codigoFonte);
 
-  const faixaTri = limites.triangulosPorTipo[ficha.tipo];
+  const faixaTri = ehObjetoSimboloVetorial
+    ? { min: cfgSimboloVet.triangulosMin, max: cfgSimboloVet.triangulosMax }
+    : limites.triangulosPorTipo[ficha.tipo];
+  const maxChamadasPeca = ehObjetoSimboloVetorial
+    ? cfgSimboloVet.maxChamadasDesenhoPeca
+    : limites.miniMundo.maxChamadasDesenho;
   const regras = [regraContrato];
 
   // a. Triângulos, chamadas de desenho e degenerados
   const probTri = [];
   if (geom.triangulos < faixaTri.min || geom.triangulos > faixaTri.max) {
-    probTri.push(`triângulos (${geom.triangulos}) fora da faixa ${faixaTri.min}–${faixaTri.max} para ${ficha.tipo}`);
+    probTri.push(
+      `triângulos (${geom.triangulos}) fora da faixa ${faixaTri.min}–${faixaTri.max} para ${ficha.tipo}${ehObjetoSimboloVetorial ? ' (texto-vetorial)' : ''}`,
+    );
   }
-  if (geom.chamadasDesenho > limites.miniMundo.maxChamadasDesenho) {
-    probTri.push(`chamadas de desenho (${geom.chamadasDesenho}) excedem teto de ${limites.miniMundo.maxChamadasDesenho}`);
+  if (geom.chamadasDesenho > maxChamadasPeca) {
+    probTri.push(`chamadas de desenho (${geom.chamadasDesenho}) excedem teto de ${maxChamadasPeca}`);
   }
   if (geom.triangulosDegenerados > 0) {
     probTri.push(`${geom.triangulosDegenerados} triângulo(s) degenerado(s)`);
@@ -106,11 +122,12 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     regra: 'Orçamento de triângulos, chamadas de desenho e degenerados (6.2)',
     status: probTri.length > 0 ? 'FAIL' : 'PASS',
     medido: `${geom.triangulos} tris, ${geom.chamadasDesenho} draw call(s), ${geom.triangulosDegenerados} degenerado(s)`,
-    limite: `${faixaTri.min}–${faixaTri.max} tris (${ficha.tipo}); ≤ ${limites.miniMundo.maxChamadasDesenho} draw calls; 0 degenerados`,
+    limite: `${faixaTri.min}–${faixaTri.max} tris (${ficha.tipo}${ehObjetoSimboloVetorial ? '+texto-vetorial' : ''}); ≤ ${maxChamadasPeca} draw calls; 0 degenerados`,
     detalhes: {
       triangulos: geom.triangulos,
       chamadasDesenho: geom.chamadasDesenho,
       triangulosDegenerados: geom.triangulosDegenerados,
+      ehObjetoSimboloVetorial,
       problemas: probTri,
     },
   });
@@ -194,19 +211,42 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
   });
 
   // b2. Ângulos entre faces vizinhas (Regra 4)
+  const cfgOrg = limites.angulos.organicoEsculpido;
+  const declaraOrg =
+    Array.isArray(ficha.excecoesGeometria) &&
+    cfgOrg &&
+    ficha.excecoesGeometria.includes(cfgOrg.excecaoNome);
+  const orgValido =
+    declaraOrg &&
+    ficha.categoria === 'natureza' &&
+    cfgOrg.tiposPermitidos.includes(ficha.tipo);
+
+  const maxPctFaixaProibida = orgValido
+    ? cfgOrg.maxPorcentagemFaixaProibida
+    : ehObjetoSimboloVetorial
+      ? cfgSimboloVet.maxPorcentagemFaixaProibida
+      : limites.angulos.maxPorcentagemFaixaProibida;
+  const medNatMin = orgValido ? cfgOrg.medianaMinGraus : limites.angulos.medianaNaturezaMinGraus;
+  const medNatMax = orgValido ? cfgOrg.medianaMaxGraus : limites.angulos.medianaNaturezaMaxGraus;
+
   const probAng = [];
-  if (geom.angulos.porcentagemFaixaProibida > limites.angulos.maxPorcentagemFaixaProibida) {
+  if (declaraOrg && !orgValido) {
     probAng.push(
-      `${formatarNum(geom.angulos.porcentagemFaixaProibida, 1)}% das arestas entre 3° e 12° (limite ≤ ${limites.angulos.maxPorcentagemFaixaProibida}%)`,
+      `exceção "${cfgOrg.excecaoNome}" só é permitida em natureza nos tipos ${cfgOrg.tiposPermitidos.join('/')} (recebido: ${ficha.categoria}/${ficha.tipo})`,
+    );
+  }
+  if (geom.angulos.porcentagemFaixaProibida > maxPctFaixaProibida) {
+    probAng.push(
+      `${formatarNum(geom.angulos.porcentagemFaixaProibida, 1)}% das arestas entre 3° e 12° (limite ≤ ${maxPctFaixaProibida}%)`,
     );
   }
   if (ficha.categoria === 'natureza' && geom.angulos.arestasEntreFacetas > 0) {
     if (
-      geom.angulos.medianaGraus < limites.angulos.medianaNaturezaMinGraus ||
-      geom.angulos.medianaGraus > limites.angulos.medianaNaturezaMaxGraus
+      geom.angulos.medianaGraus < medNatMin ||
+      geom.angulos.medianaGraus > medNatMax
     ) {
       probAng.push(
-        `mediana ${formatarNum(geom.angulos.medianaGraus, 1)}° fora de ${limites.angulos.medianaNaturezaMinGraus}–${limites.angulos.medianaNaturezaMaxGraus}° (natureza)`,
+        `mediana ${formatarNum(geom.angulos.medianaGraus, 1)}° fora de ${medNatMin}–${medNatMax}° (natureza${orgValido ? ' orgânico esculpido' : ''})`,
       );
     }
   }
@@ -217,9 +257,9 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     medido: `${formatarNum(geom.angulos.porcentagemFaixaProibida, 1)}% em 3°–12°; mediana ${formatarNum(geom.angulos.medianaGraus, 1)}° (${geom.angulos.arestasEntreFacetas} arestas)`,
     limite:
       ficha.categoria === 'natureza'
-        ? `≤ ${limites.angulos.maxPorcentagemFaixaProibida}% em 3°–12°; mediana ${limites.angulos.medianaNaturezaMinGraus}–${limites.angulos.medianaNaturezaMaxGraus}°`
-        : `≤ ${limites.angulos.maxPorcentagemFaixaProibida}% em 3°–12° (mediana só para natureza)`,
-    detalhes: { ...geom.angulos, problemas: probAng },
+        ? `≤ ${maxPctFaixaProibida}% em 3°–12°; mediana ${medNatMin}–${medNatMax}°${orgValido ? ' (organico-esculpido)' : ''}`
+        : `≤ ${maxPctFaixaProibida}% em 3°–12°${ehObjetoSimboloVetorial ? ' (objeto-simbolo+texto-vetorial)' : ' (mediana só para natureza)'}`,
+    detalhes: { ...geom.angulos, maxPctFaixaProibida, medNatMin, medNatMax, orgValido, problemas: probAng },
   });
 
   // c. Tamanhos de faceta G/M/P (60/30/10) e razão maior/menor (Regra 5)
@@ -288,7 +328,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     regra: 'Luminosidade OKLCH dos materiais (Regra 11)',
     status: pal.luminosidade.status,
     medido: `L em [${formatarNum(pal.luminosidade.minL, 3)}, ${formatarNum(pal.luminosidade.maxL, 3)}] (${pal.luminosidade.violacoes.length} violação/ões)`,
-    limite: `${limites.paleta.luminosidadeMin} ≤ L ≤ ${limites.paleta.luminosidadeMax} (salvo exceção declarada: fresta, tela, nucleo-luz)`,
+    limite: `${limites.paleta.luminosidadeMin} ≤ L ≤ ${limites.paleta.luminosidadeMax} (salvo exceção declarada: fresta, tela, nucleo-luz ≤ 10% área, parede-caiada ≤ 0,955)`,
     detalhes: pal.luminosidade,
   });
 
@@ -322,7 +362,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     regra: 'Silhueta (preenchimento, componentes) e detalhe mínimo ≥ 0,5% H (Regra 6)',
     status: sil.status,
     medido: `frente Quarto: ${formatarNum((frenteQuartoDesk?.fracaoPreenchida ?? 0) * 100, 1)}% preenchida, ${frenteQuartoDesk?.componentesConexos ?? 0} comp.; menor detalhe sub-malha=${formatarNum(sil.detalheMinimo.menorSubMalhaFracaoH * 100, 2)}% H, faceta=${formatarNum(sil.detalheMinimo.menorFacetaFrontalFracaoH * 100, 2)}% H`,
-    limite: `preenchimento ≥ ${limites.silhueta.preenchimentoMin * 100}%; nenhum detalhe < ${limites.silhueta.detalheMinimoAbsolutoFracaoH * 100}% H`,
+    limite: `preenchimento ≥ ${limites.silhueta.preenchimentoMin * 100}%; sub-malha ≥ ${limites.silhueta.detalheMinimoAbsolutoFracaoH * 100}% H; faceta ≥ ${(sil.detalheMinimo.limiarFacetaFracaoH * 100).toFixed(2)}% H`,
     detalhes: {
       problemas: sil.problemas,
       avisos: sil.avisos,

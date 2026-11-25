@@ -33,7 +33,10 @@ export const ficha = {
 	fraseMinima: 'abrigo = volume limpo sobre base elevada + fresta ventilada + telhado leve largo + janela acesa',
 	decisaoManual:
 		'Dois volumes limpos (beneficiamento caiado claro #F2EEE4 e recepção em madeira terra recuada 1,2% H com porta) sobre laje elevada em 6 pilaretes com vazio inferior, fresta sob os caibros com 8 apoios à vista fechada internamente por miolo opaco recuado em madeira escura nas laterais/costas e quina direita sem degrau (zero fundo vazando e 0% brilho a 90°/180°), com filete quente #FFF4D2 restrito apenas à frente sob os caibros (Estudo A), telhado único quase plano (3,9°) em folha chanfrada de beiral constante (3% H) e janela alta em faixa de 3 folhas com peitoril mel-escuro e plano de luz #FFF4D2.',
-	excecoesLuminosidade: [{ hex: PALETA_V0.luz, motivo: 'nucleo-luz' }],
+	excecoesLuminosidade: [
+		{ hex: PALETA_V0.luz, motivo: 'nucleo-luz' },
+		{ hex: CORES_PALCO.casaCaiada, motivo: 'parede-caiada' },
+	],
 } as const;
 
 export const paleta = {

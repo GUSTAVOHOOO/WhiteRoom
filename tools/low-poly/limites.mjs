@@ -1,11 +1,13 @@
 /**
- * Limites v0 do guia low-poly da WhiteRoom.
- * Todos os limiares ficam centralizados aqui para calibração em A4/A5
- * nas 5 peças da TraceFarm (árvore, colmeia, pedra, abrigo, passaporte).
+ * Limites v1 do guia low-poly da WhiteRoom.
+ * Calibrados em A5 sobre as 5 peças aprovadas da TraceFarm
+ * (árvore, colmeia, pedra, abrigo e passaporte) com exceções estreitas,
+ * nomeadas e com limites próprios (nenhum afrouxamento geral).
  */
 export const LIMITES = {
-  versao: 'v0',
-  calibracaoPendente: ['arvore', 'colmeia', 'pedra', 'abrigo', 'passaporte'],
+  versao: 'v1',
+  calibradoEm: ['arvore', 'colmeia', 'pedra', 'abrigo', 'passaporte'],
+  calibracaoPendente: [],
 
   unidade: {
     // H = altura interna do vidro da Vitrine em unidades de mundo da peça
@@ -19,9 +21,10 @@ export const LIMITES = {
     'copa-p': { min: 20, max: 60 },
     'copa-g': { min: 80, max: 160 },
     'tronco': { min: 40, max: 120 },
+    'arvore': { min: 180, max: 420 }, // peça composta inteira (tronco com raízes + copas; Ipê = 340 tris)
     'tufo': { min: 4, max: 12 },
     'flor': { min: 8, max: 16 },
-    'colmeia': { min: 60, max: 140 },
+    'colmeia': { min: 60, max: 280 }, // 60–140 módulo simples; até 280 objeto médio chanfrado com cavidades/cavalete (Colmeia = 256 tris)
     'superficie-matematica': { min: 288, max: 800 },
     'fumaca': { min: 100, max: 400 },
     'construcao-pequena': { min: 300, max: 900 },
@@ -30,6 +33,16 @@ export const LIMITES = {
     'agua': { min: 150, max: 500 },
     'terreno': { min: 800, max: 2000 },
     'objeto-simbolo': { min: 150, max: 1200 },
+  },
+
+  // Classe estreita: objeto-simbolo com texto/marca vetorial extrudado (excecoesMaterial: ['texto-vetorial'])
+  objetoSimboloTextoVetorial: {
+    triangulosMin: 150,
+    triangulosMax: 6000, // completa (Passaporte = 5.260 tris); LOD simplificada no Quarto segue <= 1.200
+    triangulosSimplificadaMax: 1200,
+    maxChamadasDesenhoPeca: 3, // Passaporte = 3 calls (corpo + capa com 2 grupos de material)
+    maxPorcentagemFaixaProibida: 8, // 3°–12° em curvas tipográficas/selo circular (Passaporte = 5,01%)
+    detalheMinimoFacetaFracaoH: 0.0008, // 0,08% H em glifos/selo (Passaporte = 0,103% H; sub-malha segue >= 0,5% H)
   },
 
   miniMundo: {
@@ -45,17 +58,26 @@ export const LIMITES = {
   },
 
   chanfro: {
-    minFracaoH: 0.003, // 0,3% H (regra 3)
-    maxFracaoH: 0.008, // 0,8% H (regra 3)
+    // Conflito v0 (0,3% vs Regra 6 0,5% H) fechado em A5: faixa única 0,5–0,8% H
+    minFracaoH: 0.005, // 0,5% H (Regras 3 e 6)
+    maxFracaoH: 0.008, // 0,8% H (Regra 3)
   },
 
   angulos: {
     coplanarMaxGraus: 3, // < 3° funde como mesma faceta
     visivelMinGraus: 12, // > 12° visível; 3°–12° é faixa proibida
-    maxPorcentagemFaixaProibida: 5, // até 5% das arestas entre facetas
+    maxPorcentagemFaixaProibida: 5, // até 5% das arestas entre facetas (regra geral mantida)
     medianaNaturezaMinGraus: 20,
     medianaNaturezaMaxGraus: 45,
     binsHistogramaGraus: [0, 3, 12, 20, 30, 45, 60, 90, 180],
+    // Exceção estreita para natureza orgânica esculpida (excecoesGeometria: ['organico-esculpido'])
+    organicoEsculpido: {
+      excecaoNome: 'organico-esculpido',
+      tiposPermitidos: ['arvore', 'tronco', 'copa-g', 'copa-p'],
+      maxPorcentagemFaixaProibida: 20, // Ipê = 17,69%
+      medianaMinGraus: 25, // obriga dobras marcadas na maioria das arestas (Ipê = 37,34°)
+      medianaMaxGraus: 45,
+    },
   },
 
   tamanhos: {
@@ -85,7 +107,20 @@ export const LIMITES = {
     cromaMinimoParaMatiz: 0.01,
     luminosidadeMin: 0.28,
     luminosidadeMax: 0.94,
-    excecoesLuminosidadePermitidas: ['fresta', 'tela', 'nucleo-luz'],
+    excecoesLuminosidadePermitidas: ['fresta', 'tela', 'nucleo-luz', 'parede-caiada'],
+    // Limite próprio para nucleo-luz (PALETA_V0.luz na Regra 9/11: Casa 2,50%, Passaporte 0,23%)
+    nucleoLuzMaxFracaoArea: 0.10,
+    // Exceção estreita parede-caiada (Casa do Mel #F2EEE4: L=0,9495, C=0,0126)
+    paredeCaiadaTiposPermitidos: ['construcao-pequena'],
+    paredeCaiadaLMax: 0.955,
+    paredeCaiadaCMin: 0.005,
+    paredeCaiadaCMax: 0.025,
+    // Exceção estreita fenda-escura em ficha.excecoesCor (Colmeia #4a2c1d: terra-corte, L=0,3267, ΔL=0,1722, ΔH=1,8°, área=0,38%)
+    excecoesCorPermitidas: ['fenda-escura'],
+    fendaEscuraMaxDeltaL: 0.20,
+    fendaEscuraMaxDeltaHGraus: 12,
+    fendaEscuraMaxDeltaC: 0.01,
+    fendaEscuraMaxFracaoArea: 0.05,
     toleranciaCorIgualDeltaE: 0.004,
     variacaoFaceDeltaLMin: 0.02,
     variacaoFaceDeltaLMax: 0.035,

@@ -28,6 +28,7 @@ export const ficha = {
 		'colmeia = cavalete fino + fundo com pista de alvado + ninho alto + melgueira baixa + tampa plana',
 	decisaoManual:
 		'dobra de papel inclinada (~48°) na face frontal do ninho alinhada nos cantos superiores ao chanfro lateral (zero entalhe a 90°/270°), puxador rebaixado real, alvado em 0,54% H em terra-corte escurecida (sem exceção de fresta), junta fina escura entre ninho e melgueira e cavalete seco em terra-escura separando nitidamente do chão',
+	excecoesCor: [{ hex: COR_FRESTA_ALVADO, familia: 'terra-corte', motivo: 'fenda-escura' }],
 };
 
 export const paleta = {

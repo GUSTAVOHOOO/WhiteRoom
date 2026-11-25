@@ -293,7 +293,8 @@ export function analisarSilhueta(_objeto3d, geomInfo, opcoes = {}) {
     }
   }
 
-  // 2) Verifica facetas frontais pelo maior eixo projetado (se até o maior eixo < 0,5% H, é micro-faceta)
+  // 2) Verifica facetas frontais pelo maior eixo projetado (se até o maior eixo < piso, é micro-faceta)
+  const limiarFacetaFracaoH = opcoes.detalheMinimoFacetaFracaoH ?? lim.detalheMinimoAbsolutoFracaoH;
   const camerasAprox = lim.angulos.map((ang) => ({
     ang,
     ...criarCameraVista(centro, alturaH, cfgAprox, ang, lim.fovGraus),
@@ -317,7 +318,7 @@ export function analisarSilhueta(_objeto3d, geomInfo, opcoes = {}) {
     }
     if (vistaFrontal && Number.isFinite(melhorSpanFrontal)) {
       menorFacetaFrontalFracaoH = Math.min(menorFacetaFrontalFracaoH, melhorSpanFrontal);
-      if (melhorSpanFrontal < lim.detalheMinimoAbsolutoFracaoH) {
+      if (melhorSpanFrontal < limiarFacetaFracaoH) {
         qtdMicroFacetas++;
       }
     }
@@ -329,7 +330,7 @@ export function analisarSilhueta(_objeto3d, geomInfo, opcoes = {}) {
       quantidade: qtdMicroFacetas,
       menorSpanFracaoH: Number(menorFacetaFrontalFracaoH.toFixed(5)),
       menorSpanDesktopPx: Number((menorFacetaFrontalFracaoH * cfgAprox.alturaHPx).toFixed(2)),
-      limiarFracaoH: lim.detalheMinimoAbsolutoFracaoH,
+      limiarFracaoH: limiarFacetaFracaoH,
     });
   }
 
@@ -340,6 +341,7 @@ export function analisarSilhueta(_objeto3d, geomInfo, opcoes = {}) {
       ? Number(menorFacetaFrontalFracaoH.toFixed(5))
       : 0,
     limiarMinimoAbsolutoFracaoH: lim.detalheMinimoAbsolutoFracaoH,
+    limiarFacetaFracaoH,
     violacoes: violacoesDetalhe,
   };
 

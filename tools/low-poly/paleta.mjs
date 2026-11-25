@@ -66,22 +66,107 @@ function extrairEntradasPaleta(paleta) {
   return { familias, coresBase };
 }
 
-function correspondeExcecaoLuminosidade(lab, excecoes, motivosPermitidos) {
-  if (!Array.isArray(excecoes) || excecoes.length === 0) return null;
+function validarExcecaoParedeCaiada(exc, lch, opcoes, lim) {
+  if (!exc || exc.motivo !== 'parede-caiada') return { ok: true };
+  if (opcoes.categoria !== 'fabricado') {
+    return { ok: false, motivo: 'exceção "parede-caiada" só é permitida em peças fabricadas' };
+  }
+  const tipos = lim.paredeCaiadaTiposPermitidos ?? ['construcao-pequena'];
+  if (opcoes.tipo && !tipos.includes(opcoes.tipo)) {
+    return {
+      ok: false,
+      motivo: `exceção "parede-caiada" não permitida para tipo "${opcoes.tipo}" (permitidos: ${tipos.join(', ')})`,
+    };
+  }
+  if (lch.L > lim.paredeCaiadaLMax + 1e-4) {
+    return {
+      ok: false,
+      motivo: `"parede-caiada" com L=${lch.L.toFixed(4)} excede teto próprio L≤${lim.paredeCaiadaLMax}`,
+    };
+  }
+  if (lch.C < lim.paredeCaiadaCMin - 1e-4 || lch.C > lim.paredeCaiadaCMax + 1e-4) {
+    return {
+      ok: false,
+      motivo: `"parede-caiada" com C=${lch.C.toFixed(4)} fora da faixa mineral ${lim.paredeCaiadaCMin}–${lim.paredeCaiadaCMax}`,
+    };
+  }
+  return { ok: true };
+}
+
+function correspondeExcecaoLuminosidade(lab, lch, excecoes, motivosPermitidos, opcoes, lim) {
+  if (!Array.isArray(excecoes) || excecoes.length === 0) return { exc: null, erro: null };
   for (const exc of excecoes) {
     if (!exc || !exc.hex || !motivosPermitidos.includes(exc.motivo)) continue;
     const excLab = hexParaOklab(exc.hex);
     if (deltaEOklab(lab, excLab) <= 0.015) {
-      return exc;
+      if (exc.motivo === 'parede-caiada') {
+        const val = validarExcecaoParedeCaiada(exc, lch, opcoes, lim);
+        if (!val.ok) return { exc: null, erro: val.motivo };
+      }
+      return { exc, erro: null };
     }
   }
-  return null;
+  return { exc: null, erro: null };
+}
+
+function validarExcecoesCor(excecoesCor, familias, lim) {
+  const permitidas = lim.excecoesCorPermitidas ?? ['fenda-escura'];
+  const validas = [];
+  const problemas = [];
+  if (!Array.isArray(excecoesCor)) return { validas, problemas };
+
+  const mapaFamilias = new Map();
+  for (const fam of familias) {
+    if (!fam?.nome || !Array.isArray(fam.degraus) || fam.degraus.length === 0) continue;
+    const lchs = fam.degraus.map((hex) => ({ hex, ...hexParaOklch(hex) })).sort((a, b) => a.L - b.L);
+    mapaFamilias.set(fam.nome, { maisEscuro: lchs[0], lchs });
+  }
+
+  for (const exc of excecoesCor) {
+    if (!exc || !exc.hex || !permitidas.includes(exc.motivo)) {
+      problemas.push(`Exceção de cor inválida ou não permitida: "${exc?.motivo}"`);
+      continue;
+    }
+    if (exc.motivo === 'fenda-escura') {
+      const famInfo = mapaFamilias.get(exc.familia);
+      if (!famInfo) {
+        problemas.push(`"fenda-escura" (${exc.hex}) referencia família inexistente "${exc.familia}"`);
+        continue;
+      }
+      const lch = hexParaOklch(exc.hex);
+      const lab = hexParaOklab(exc.hex);
+      const baseEscuro = famInfo.maisEscuro;
+      const dL = baseEscuro.L - lch.L;
+      const dH = diferencaMatizGraus(lch.h, baseEscuro.h);
+      const dC = lch.C - baseEscuro.C;
+      const erros = [];
+      if (lch.L < lim.luminosidadeMin - 1e-4) {
+        erros.push(`L=${lch.L.toFixed(4)} < ${lim.luminosidadeMin} (nunca preto puro)`);
+      }
+      if (dL <= 0 || dL > lim.fendaEscuraMaxDeltaL + 1e-4) {
+        erros.push(`escurecimento ΔL=${dL.toFixed(4)} fora de (0, ${lim.fendaEscuraMaxDeltaL}] sobre ${baseEscuro.hex}`);
+      }
+      if (dH > lim.fendaEscuraMaxDeltaHGraus + 0.1) {
+        erros.push(`Δmatiz=${dH.toFixed(1)}° > ${lim.fendaEscuraMaxDeltaHGraus}° da família "${exc.familia}"`);
+      }
+      if (dC > lim.fendaEscuraMaxDeltaC + 1e-4) {
+        erros.push(`aumento de croma ΔC=+${dC.toFixed(4)} > +${lim.fendaEscuraMaxDeltaC}`);
+      }
+      if (erros.length > 0) {
+        problemas.push(`Exceção "fenda-escura" (${exc.hex}, família "${exc.familia}") inválida: ${erros.join('; ')}`);
+      } else {
+        validas.push({ ...exc, lab, lch, baseHex: baseEscuro.hex, deltaL: dL, deltaHGraus: dH });
+      }
+    }
+  }
+  return { validas, problemas };
 }
 
 export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
   const lim = (opcoes.limites ?? LIMITES).paleta;
   const limLuz = (opcoes.limites ?? LIMITES).iluminacaoAnexoA;
   const excecoesL = opcoes.excecoesLuminosidade ?? [];
+  const excecoesCor = opcoes.excecoesCor ?? [];
   const { familias, coresBase } = extrairEntradasPaleta(paleta);
 
   // 1. Regra 7: Contagem de cores-base, famílias e degraus
@@ -181,7 +266,14 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     minL = Math.min(minL, c.lch.L);
     maxL = Math.max(maxL, c.lch.L);
     if (c.lch.L < lim.luminosidadeMin - 1e-4 || c.lch.L > lim.luminosidadeMax + 1e-4) {
-      const exc = correspondeExcecaoLuminosidade(c.lab, excecoesL, lim.excecoesLuminosidadePermitidas);
+      const { exc, erro } = correspondeExcecaoLuminosidade(
+        c.lab,
+        c.lch,
+        excecoesL,
+        lim.excecoesLuminosidadePermitidas,
+        opcoes,
+        lim,
+      );
       if (exc) {
         excecoesUsadas.push({ origem: c.origem, hex: c.hex, L: Number(c.lch.L.toFixed(4)), motivo: exc.motivo });
       } else {
@@ -189,6 +281,7 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
           origem: `paleta:${c.origem}`,
           hex: c.hex,
           L: Number(c.lch.L.toFixed(4)),
+          ...(erro ? { erro } : {}),
         });
       }
     }
@@ -199,46 +292,99 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     const lab = linearSrgbParaOklab(f.corLinear[0], f.corLinear[1], f.corLinear[2]);
     const lch = linearSrgbParaOklch(f.corLinear[0], f.corLinear[1], f.corLinear[2]);
     const hex = linearSrgbParaHex(f.corLinear[0], f.corLinear[1], f.corLinear[2]);
-    return { indice: f.indice, lab, lch, hex };
+    return { indice: f.indice, area: f.area, lab, lch, hex };
   });
+
+  const areaTotalFacetas = coresFacetas.reduce((acc, cf) => acc + cf.area, 0);
+  let areaNucleoLuz = 0;
 
   const violacoesGeometriaVistas = new Set();
   for (const cf of coresFacetas) {
     minL = Math.min(minL, cf.lch.L);
     maxL = Math.max(maxL, cf.lch.L);
     if (cf.lch.L < lim.luminosidadeMin - 1e-4 || cf.lch.L > lim.luminosidadeMax + 1e-4) {
-      const exc = correspondeExcecaoLuminosidade(cf.lab, excecoesL, lim.excecoesLuminosidadePermitidas);
+      const { exc, erro } = correspondeExcecaoLuminosidade(
+        cf.lab,
+        cf.lch,
+        excecoesL,
+        lim.excecoesLuminosidadePermitidas,
+        opcoes,
+        lim,
+      );
       if (exc) {
         excecoesUsadas.push({ origem: `faceta:${cf.indice}`, hex: cf.hex, L: Number(cf.lch.L.toFixed(4)), motivo: exc.motivo });
+        if (exc.motivo === 'nucleo-luz') areaNucleoLuz += cf.area;
       } else if (!violacoesGeometriaVistas.has(cf.hex)) {
         violacoesGeometriaVistas.add(cf.hex);
         violacoesL.push({
           origem: `geometria:faceta-${cf.indice}`,
           hex: cf.hex,
           L: Number(cf.lch.L.toFixed(4)),
+          ...(erro ? { erro } : {}),
         });
       }
     }
+  }
+
+  const fracaoAreaNucleoLuz = areaTotalFacetas > 0 ? areaNucleoLuz / areaTotalFacetas : 0;
+  const maxFracNucleoLuz = lim.nucleoLuzMaxFracaoArea ?? 0.10;
+  if (areaNucleoLuz > 0 && fracaoAreaNucleoLuz > maxFracNucleoLuz + 1e-6) {
+    violacoesL.push({
+      origem: 'geometria:nucleo-luz-area',
+      hex: paleta?.luz ?? '#fff4d2',
+      L: Number(maxL.toFixed(4)),
+      erro: `área de "nucleo-luz" (${(fracaoAreaNucleoLuz * 100).toFixed(1)}%) excede limite ≤ ${(maxFracNucleoLuz * 100).toFixed(0)}%`,
+    });
   }
 
   const luminosidade = {
     status: violacoesL.length > 0 ? 'FAIL' : 'PASS',
     minL: Number.isFinite(minL) ? Number(minL.toFixed(4)) : 0,
     maxL: Number.isFinite(maxL) ? Number(maxL.toFixed(4)) : 0,
+    fracaoAreaNucleoLuz: Number(fracaoAreaNucleoLuz.toFixed(4)),
     violacoes: violacoesL,
     excecoesUsadas,
   };
 
   // 4. Regra 9: Variação por face dentro da faixa e por grupos de 2–4 faces (reprova ruído por triângulo)
   const coresBaseSemLuz = coresBase.filter((c) => !c.ehLuz);
+  const corLuzPaleta = coresBase.find((c) => c.ehLuz) ?? null;
+  const { validas: excecoesCorValidas, problemas: problemasExcecoesCor } = validarExcecoesCor(excecoesCor, familias, lim);
+
   let maxDeltaL = 0;
   let maxDeltaH = 0;
   let maxDeltaC = 0;
   let maxDeltaEBase = 0;
   let facetasVariadas = 0;
+  let areaFendaEscura = 0;
 
   for (const cf of coresFacetas) {
     if (coresBaseSemLuz.length === 0) break;
+
+    // 4a. Cor oficial paleta.luz exata quando declarada como nucleo-luz em excecoesLuminosidade
+    if (
+      corLuzPaleta &&
+      deltaEOklab(cf.lab, corLuzPaleta.lab) <= lim.toleranciaCorIgualDeltaE &&
+      correspondeExcecaoLuminosidade(cf.lab, cf.lch, excecoesL, ['nucleo-luz'], opcoes, lim).exc
+    ) {
+      continue;
+    }
+
+    // 4b. Parede caiada declarada e válida (exata)
+    const matchCaiada = correspondeExcecaoLuminosidade(cf.lab, cf.lch, excecoesL, ['parede-caiada'], opcoes, lim).exc;
+    if (matchCaiada && deltaEOklab(cf.lab, hexParaOklab(matchCaiada.hex)) <= lim.toleranciaCorIgualDeltaE) {
+      continue;
+    }
+
+    // 4c. Fenda escura declarada e válida dentro da família da paleta (exata)
+    const matchFenda = excecoesCorValidas.find(
+      (e) => e.motivo === 'fenda-escura' && deltaEOklab(cf.lab, e.lab) <= lim.toleranciaCorIgualDeltaE,
+    );
+    if (matchFenda) {
+      areaFendaEscura += cf.area;
+      continue;
+    }
+
     let melhor = coresBaseSemLuz[0];
     let menorDE = deltaEOklab(cf.lab, melhor.lab);
     for (let i = 1; i < coresBaseSemLuz.length; i++) {
@@ -291,8 +437,16 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
   const medianaIlha = mediana(tamanhosIlhas);
   const variacaoDetectada = facetasVariadas > 0 || geomInfo.facetasComCorDividida > 0;
 
-  const problemasVariacao = [];
+  const problemasVariacao = [...problemasExcecoesCor];
   const avisosVariacao = [];
+
+  const fracaoAreaFendaEscura = areaTotalFacetas > 0 ? areaFendaEscura / areaTotalFacetas : 0;
+  const maxFracFenda = lim.fendaEscuraMaxFracaoArea ?? 0.05;
+  if (areaFendaEscura > 0 && fracaoAreaFendaEscura > maxFracFenda + 1e-6) {
+    problemasVariacao.push(
+      `Área de "fenda-escura" (${(fracaoAreaFendaEscura * 100).toFixed(1)}%) excede limite ≤ ${(maxFracFenda * 100).toFixed(0)}% da peça`,
+    );
+  }
 
   if (geomInfo.facetasComCorDividida > 0) {
     problemasVariacao.push(

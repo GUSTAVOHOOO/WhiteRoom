@@ -16,6 +16,7 @@ export interface FichaPeca {
 	readonly alturaH: number;
 	readonly fraseMinima: string;
 	readonly decisaoManual: string;
+	readonly excecoesGeometria?: readonly string[];
 }
 
 /**
@@ -55,6 +56,7 @@ export const ficha: FichaPeca = {
 	fraseMinima: 'ipê = tronco torcido em V modelado com 5 raízes baixas separadas + 3 lascas assimétricas voltadas ao visitante',
 	decisaoManual:
 		'Girar a escultura dentro da peça para o azimute da aproximação/perto da Vitrine (~12,2°), modelar tronco + 5 raízes baixas separadas + forquilha em V numa única malha fechada com 3 planos torcidos claro/médio/escuro e 3º galho entrando por baixo da copa C sem ponta visível, ajustar a barriga para verde-mata legível (#466f49), trazer a crista para fora da sombra do Passaporte e quebrar as costas da copa principal em 4 planos desencontrados.',
+	excecoesGeometria: ['organico-esculpido'],
 };
 
 export const fichaTronco: FichaPeca = {
