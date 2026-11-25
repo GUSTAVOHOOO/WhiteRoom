@@ -999,6 +999,19 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 
 	let ultimaExpansao = 0;
 
+	const atualizarPosicoesInPlace = (
+		geom: LineSegmentsGeometry,
+		buf: Float32Array | number[],
+	): void => {
+		const attr = geom.getAttribute('instanceStart') as THREE.InterleavedBufferAttribute | undefined;
+		if (attr && attr.data && attr.data.array.length === buf.length) {
+			(attr.data.array as Float32Array).set(buf);
+			attr.data.needsUpdate = true;
+			return;
+		}
+		geom.setPositions(buf);
+	};
+
 	const atualizarGeometriasExpandidas = (expansao: number): void => {
 		if (Math.abs(expansao - ultimaExpansao) < 1e-7) return;
 		ultimaExpansao = expansao;
@@ -1040,7 +1053,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			bufFE[off++] = origTopoRInt[i + 1];
 			bufFE[off++] = nz;
 		}
-		camFE.geom.setPositions(bufFE);
+		atualizarPosicoesInPlace(camFE.geom, bufFE);
 
 		if (origPortaSplash.length >= 6) {
 			for (let i = 0; i < origPortaSplash.length; i += 3) {
@@ -1054,7 +1067,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 				bufPortaSplash[i + 1] = ny;
 				bufPortaSplash[i + 2] = nz;
 			}
-			camPortaSplash.geom.setPositions(bufPortaSplash);
+			atualizarPosicoesInPlace(camPortaSplash.geom, bufPortaSplash);
 		}
 
 		for (let i = 0; i < origFD.length; i += 3) {
@@ -1068,9 +1081,9 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			bufFD[i + 1] = ny;
 			bufFD[i + 2] = nz;
 		}
-		camFD.geom.setPositions(bufFD);
+		atualizarPosicoesInPlace(camFD.geom, bufFD);
 
-		camRodape.geom.setPositions(calcularRodape(expansao));
+		atualizarPosicoesInPlace(camRodape.geom, calcularRodape(expansao));
 	};
 
 	const atualizar: Linhas3DQuarto['atualizar'] = ({
