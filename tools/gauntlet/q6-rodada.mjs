@@ -1835,7 +1835,10 @@ try {
 				const reRegra = /html\.quarto-ativo:not\(\.splash-ativa\):not\(\.quarto-entrada-header\)\[data-header-logo-pronta=['"]?1['"]?\]:not\(\[data-frase-dispensada=['"]?1['"]?\]\)\s*\[data-frase-inicial\]/g;
 				if (reRegra.test(css)) {
 					mutouCss = true;
-					css = css.replace(reRegra, 'html.splash-ativa [data-frase-inicial],[data-frase-inicial]');
+					css = css.replace(
+						reRegra,
+						'html.splash-ativa [data-frase-inicial]{display:flex}html.splash-ativa [data-frase-inicial]',
+					);
 				}
 				await route.fulfill({ response: res, body: css });
 			});
