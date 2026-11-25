@@ -32,7 +32,7 @@ const projetos = (await getCollection('projetos')).sort((a, b) => a.data.ordem -
 			// Restauração pelo histórico (bfcache) preserva a página como estava, sem repetir a splash
 			window.addEventListener('pageshow', (event) => {
 				if (event.persisted) {
-					root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta');
+					root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta', 'quarto-entrada-header');
 					document.querySelector('[data-splash-overlay]')?.remove();
 				}
 			});
@@ -50,7 +50,7 @@ const projetos = (await getCollection('projetos')).sort((a, b) => a.data.ordem -
 			// Rede de segurança compatível com o limite de 10 s de carregamento: só age se o módulo do controlador nunca rodar
 			window.setTimeout(() => {
 				if (window.__wrSplashIniciada !== true) {
-					root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta', 'quarto-ativo');
+					root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta', 'quarto-ativo', 'quarto-entrada-header');
 					document.querySelector('[data-splash-overlay]')?.remove();
 					const palco = document.querySelector('[data-palco]');
 					if (palco instanceof HTMLElement) {

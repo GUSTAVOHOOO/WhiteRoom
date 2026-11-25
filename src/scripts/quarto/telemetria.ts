@@ -111,6 +111,7 @@ export interface ContextoTelemetriaQuarto {
 		cameraMoveuEmReduzido: boolean;
 	};
 	cancelarAnimacao: () => void;
+	aoSeek?: (tSeg: number) => void;
 	pularAnimacao: () => Promise<number>;
 }
 
@@ -188,6 +189,7 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 			if (!q) return;
 			q.aplicarEntrada(tSeg, false);
 			renderizarNoModoAtual(q);
+			ctx.aoSeek?.(tSeg);
 		},
 
 		aplicarPoseFinal() {
@@ -196,6 +198,7 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 			if (!q) return;
 			q.aplicarPoseFinal(false);
 			renderizarNoModoAtual(q);
+			ctx.aoSeek?.(99);
 		},
 
 		definirModoCamera(modo: 'persp' | 'ortho' | 'topo') {

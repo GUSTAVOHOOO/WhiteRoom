@@ -7,6 +7,10 @@ import {
 	type OpcoesSombraQuarto,
 	type PecasReaproveitadas,
 } from './index';
+import {
+	criarControladorLogoHeader,
+	DURACAO_TOTAL_CHEGADA_QUARTO_S,
+} from './logo-header';
 
 export interface OpcoesIniciarModoQuarto {
 	modo: 'parado' | 'entrada';
@@ -45,7 +49,7 @@ function lerTempoInicialUrl(): number | null {
 	if (raw === null || raw.trim() === '') return null;
 	const n = Number(raw.replace(',', '.'));
 	if (!Number.isFinite(n)) return null;
-	return Math.max(0, Math.min(PARAMETROS_QUARTO.duracaoEntradaS, n));
+	return Math.max(0, Math.min(DURACAO_TOTAL_CHEGADA_QUARTO_S + 0.1, n));
 }
 
 function criarSvgHlrTemporario(): SVGSVGElement {
@@ -157,7 +161,9 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		});
 	}
 
+	const logoHeader = criarControladorLogoHeader();
 	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';
+	let cameraPousou = iniciarNaPoseFinal;
 	let cameraMoveuEmReduzido = false;
 	let rafEntrada = 0;
 	let cancelarFade: (() => void) | null = null;
@@ -204,6 +210,15 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 			cancelarFade = null;
 		}
 
+		if (cameraPousou) {
+			limparOverlaySplash();
+			logoHeader.concluirImediatamente();
+			pulando = false;
+			concluida = true;
+			removerListenersEntrada();
+			return Promise.resolve(0);
+		}
+
 		const inicioMs = performance.now();
 		const durTotalMs = PARAMETROS_QUARTO.duracaoPularS * 1000;
 		const metadeMs = durTotalMs * 0.5;
@@ -213,6 +228,8 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 			cancelarFade = animarOpacidade(canvas, 1, 0.08, metadeMs, () => {
 				limparOverlaySplash();
 				quartoAtual?.aplicarPoseFinal(true);
+				cameraPousou = true;
+				logoHeader.concluirImediatamente();
 				cancelarFade = animarOpacidade(canvas, 0.08, 1, metadeMs, () => {
 					cancelarFade = null;
 					pulando = false;
@@ -284,6 +301,8 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		if (!ev.persisted || concluida) return;
 		cancelarAnimacao();
 		quartoAtual?.aplicarPoseFinal(true);
+		cameraPousou = true;
+		logoHeader.concluirImediatamente();
 		concluida = true;
 		removerListenersEntrada();
 	};
@@ -305,15 +324,21 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 
 	if (tempoUrl !== null) {
 		limparOverlaySplash();
-		quartoAtual.aplicarEntrada(tempoUrl, true);
-		concluida = tempoUrl >= PARAMETROS_QUARTO.duracaoEntradaS - 1e-4;
+		quartoAtual.aplicarEntrada(Math.min(tempoUrl, PARAMETROS_QUARTO.duracaoEntradaS), true);
+		logoHeader.aplicarTempo(tempoUrl);
+		cameraPousou = tempoUrl >= PARAMETROS_QUARTO.duracaoEntradaS - 1e-4;
+		concluida = tempoUrl >= DURACAO_TOTAL_CHEGADA_QUARTO_S - 1e-4;
 	} else if (opcoes.modo === 'parado') {
 		limparOverlaySplash();
 		quartoAtual.aplicarPoseFinal(true);
+		logoHeader.concluirImediatamente();
+		cameraPousou = true;
 		concluida = true;
 	} else if (movimentoReduzido || pularDireto) {
 		// Esmaecimento curto sobre o Quarto já pousado, sem movimentar a câmera
 		quartoAtual.aplicarPoseFinal(true);
+		cameraPousou = true;
+		logoHeader.concluirImediatamente();
 		const durMs =
 			(movimentoReduzido ? PARAMETROS_QUARTO.duracaoReduzidoS : PARAMETROS_QUARTO.duracaoPularS) *
 			1000;
@@ -331,7 +356,8 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 			});
 		}
 	} else {
-		// Entrada completa do Quarto (0 → 1,5 s) logo após a montagem da splash
+		// Entrada completa do Quarto (0 → 1,5 s) + desenho da logo do header em traço (1,14 → 1,74 s)
+		logoHeader.prepararEntrada();
 		quartoAtual.aplicarEntrada(0, true);
 		window.addEventListener('pointerdown', onPointerDown, true);
 		window.addEventListener('keydown', onKeyDown);
@@ -347,23 +373,32 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 			}
 			const dtS = Math.min(0.05, Math.max(0, (agora - ultimoTickMs) / 1000));
 			ultimoTickMs = agora;
-			tempoAcumuladoS = Math.min(PARAMETROS_QUARTO.duracaoEntradaS, tempoAcumuladoS + dtS);
+			tempoAcumuladoS = Math.min(DURACAO_TOTAL_CHEGADA_QUARTO_S, tempoAcumuladoS + dtS);
 
 			if (movimentoReduzido && tempoAcumuladoS > 0 && tempoAcumuladoS < PARAMETROS_QUARTO.duracaoEntradaS) {
 				cameraMoveuEmReduzido = true;
 			}
 
-			quartoAtual.aplicarEntrada(tempoAcumuladoS, true);
+			if (!cameraPousou) {
+				const tQuarto = Math.min(PARAMETROS_QUARTO.duracaoEntradaS, tempoAcumuladoS);
+				quartoAtual.aplicarEntrada(tQuarto, true);
+				if (tQuarto >= PARAMETROS_QUARTO.duracaoEntradaS - 1e-4) {
+					cameraPousou = true;
+				}
+			}
+
+			logoHeader.aplicarTempo(tempoAcumuladoS);
 
 			if (overlayEl && tempoAcumuladoS >= PARAMETROS_QUARTO.hlrFimS) {
 				limparOverlaySplash();
 			}
 
-			if (tempoAcumuladoS < PARAMETROS_QUARTO.duracaoEntradaS) {
+			if (tempoAcumuladoS < DURACAO_TOTAL_CHEGADA_QUARTO_S) {
 				rafEntrada = window.requestAnimationFrame(tickEntrada);
 			} else {
 				rafEntrada = 0;
 				limparOverlaySplash();
+				logoHeader.concluirImediatamente();
 				concluida = true;
 				removerListenersEntrada();
 			}
@@ -404,6 +439,9 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 				cancelarAnimacao: () => {
 					removerListenersEntrada();
 					cancelarAnimacao();
+				},
+				aoSeek: (tSeg) => {
+					logoHeader.aplicarTempo(tSeg);
 				},
 				pularAnimacao,
 			});

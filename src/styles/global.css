@@ -63,6 +63,11 @@ html.quarto-ativo:not(.splash-ativa) [data-palco] {
 	z-index: 0;
 }
 
+html.quarto-entrada-header header {
+	opacity: 0;
+	pointer-events: none;
+}
+
 @media (orientation: portrait) {
 	#wr-splash [data-splash-logo] {
 		width: 117.5%;
