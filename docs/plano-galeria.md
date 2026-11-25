@@ -3,7 +3,7 @@
 Ponto de partida para o orquestrador. O que foi decidido está em `docs/decisoes-galeria.md`, os termos em `GLOSSARY.md` e os porquês em `docs/adr/`. Este plano pode mudar: ideia melhor no meio do caminho é proposta ao dono.
 
 ## Regras do processo
-- Claude orquestra. Workers Antigravity `gemini-4-neon-high` implementam (ordem do dono em 2026-11-24, que trocou o `xhigh`; a coluna "Esforço" das tabelas vale só como indicação de dificuldade). Crítico `gemini-4-hydrogen-xhigh` novo por rodada. Contexto de worker até 45%. No máximo 2 workers, 1 dev server e 1 túnel ao mesmo tempo.
+- Claude orquestra. Workers Antigravity `gemini-4-neon-high` implementam (ordem do dono em 2026-11-24, que trocou o `xhigh`; a coluna "Esforço" das tabelas vale só como indicação de dificuldade). Crítico `gemini-4-hydrogen-xhigh` novo por rodada. Contexto de worker até 45%. Um agente por tarefa, em paralelo (ordem do dono em 2026-11-24, com a memória liberada); 1 túnel por vez.
 - O alvo do crítico é o estudo conceitual aprovado mais o guia low-poly.
 - O dono aprova o visual antes de cada merge. Commits e merges locais na `main`; nunca push.
 - `ideias/` fica fora do git e não aparece nas worktrees: passe o caminho absoluto nos briefings.
