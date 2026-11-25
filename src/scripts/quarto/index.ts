@@ -25,10 +25,8 @@ export {
 } from './parametros';
 export {
 	acionarDestinoPortaContato,
-	anexarInteracaoPorta,
 	criarPortaContato,
 	registrarGanchoPortaContato,
-	type ControladorInteracaoPorta,
 	type GanchoPortaContato,
 	type PortaInterativa,
 } from './porta';

@@ -10,7 +10,7 @@ import {
 	calcularPoseAproximacaoObra,
 	cfg,
 	configurarParametrosNavegacao,
-	escolherVitrinePorRaio,
+	escolherAlvoQuartoPorRaio,
 	LIM_PITCH,
 	LIM_YAW,
 	MU,
@@ -19,6 +19,7 @@ import {
 } from './poses';
 import { criarControladorTeclado } from './teclado';
 import type {
+	AlvoQuarto,
 	ControladorNavegacaoQuarto,
 	CurvaViagemCamera,
 	EstadoAvaliadoViagem,
@@ -98,6 +99,8 @@ export function criarNavegacaoQuarto(
 	let ultPre: IdObra | null = null;
 	let ultEntrar: IdObra | null = null;
 	let contEntrar = 0;
+	const porta = quarto.obterPorta();
+	let portaAnimando = false;
 
 	let ultC: readonly [CurvaViagemCamera, string, string] | null = null;
 	const cachePoses = new Map<string, PoseCameraNavegacao>();
@@ -187,6 +190,7 @@ export function criarNavegacaoQuarto(
 	const precisa = (): boolean =>
 		st.s === 'laco-nao-para' ||
 		curva !== null ||
+		portaAnimando ||
 		(st.n === 'quarto' &&
 			(arrast ||
 				Math.abs(aplicarLimiteMacio(yawR, LIM_YAW) - yaw) > 1e-3 ||
@@ -195,6 +199,27 @@ export function criarNavegacaoQuarto(
 		if (dest || pausada || document.hidden || raf) return;
 		ultTick = performance.now();
 		raf = requestAnimationFrame(tick);
+	};
+	const atualizarPorta = (hover?: boolean, foco?: boolean): void => {
+		if (!porta) return;
+		let mudou = false;
+		if (hover !== undefined && porta.definirHover(hover)) mudou = true;
+		if (foco !== undefined && porta.definirFoco(foco)) mudou = true;
+		if (!mudou) return;
+		if (reduzido) {
+			portaAnimando = false;
+			if (porta.atualizarAnimacao(0, true)) desenhar();
+			return;
+		}
+		portaAnimando = true;
+		agendar();
+	};
+	const limparPorta = (): void => {
+		portaAnimando = false;
+		if (!porta) return;
+		porta.definirHover(false);
+		porta.definirFoco(false);
+		porta.atualizarAnimacao(0, true);
 	};
 	const setDest = (n: NivelQuarto, o: IdObra | null): void => {
 		st.n = n;
@@ -234,6 +259,11 @@ export function criarNavegacaoQuarto(
 			raf = requestAnimationFrame(tick);
 			return;
 		}
+		let desenhouPorta = false;
+		if (portaAnimando && porta) {
+			portaAnimando = porta.atualizarAnimacao(dt, false);
+			desenhouPorta = true;
+		}
 		if (st.n === 'quarto') {
 			const ay = aplicarLimiteMacio(yawR, LIM_YAW);
 			const ap = aplicarLimiteMacio(pitR, LIM_PITCH);
@@ -246,6 +276,7 @@ export function criarNavegacaoQuarto(
 				pit += dp * k;
 				aplicarOlharNaChegadaEm(poseBase, yaw, pit, poseAtual);
 				aplicarEDesenhar();
+				desenhouPorta = false;
 				const c = mov ? calcularObraMaisCentralNoQuadro(st.c, st.a) : null;
 				if (c && c !== st.e) st.e = c;
 				if (!mov || c || st.f !== null || st.h !== null) syncUi();
@@ -254,7 +285,17 @@ export function criarNavegacaoQuarto(
 					return;
 				}
 			}
-			if (arrast) {
+			if (desenhouPorta) {
+				desenhar();
+				desenhouPorta = false;
+			}
+			if (arrast || portaAnimando) {
+				raf = requestAnimationFrame(tick);
+				return;
+			}
+		} else if (desenhouPorta) {
+			desenhar();
+			if (portaAnimando) {
 				raf = requestAnimationFrame(tick);
 				return;
 			}
@@ -305,6 +346,7 @@ export function criarNavegacaoQuarto(
 		syncVg();
 		yawR = pitR = yaw = pit = 0;
 		st.h = null;
+		atualizarPorta(false, undefined);
 		setDest(nNiv, nOb);
 
 		if (imed) {
@@ -423,6 +465,16 @@ export function criarNavegacaoQuarto(
 		else void aproximar(id, false, true);
 	};
 
+	const acionarPorta = (): void => {
+		limparPorta();
+		porta?.acionar();
+	};
+
+	const ativarAlvo = (alvo: AlvoQuarto): void => {
+		if (alvo === 'porta') acionarPorta();
+		else ativarObra(alvo);
+	};
+
 	const historico = criarControladorHistorico((n, o) => {
 		if (n === 'obra' && o && instDe(o)) {
 			if (st.n === 'obra' && st.o === o && !st.v) return;
@@ -444,15 +496,19 @@ export function criarNavegacaoQuarto(
 		() => {
 			arrast = false;
 		},
-		(id) => {
-			if (st.h === id) return;
-			st.h = id;
-			if (id) notPre(id);
+		(alvo) => {
+			const hoverPorta = alvo === 'porta';
+			const idObra = hoverPorta ? null : alvo;
+			atualizarPorta(hoverPorta, undefined);
+			if (st.h === idObra) return;
+			st.h = idObra;
+			if (idObra) notPre(idObra);
 			syncDest();
 			syncUi();
 		},
-		ativarObra,
+		ativarAlvo,
 		(d, pan) => void trocar(d, pan),
+		porta,
 	);
 
 	const teclado = criarControladorTeclado(
@@ -471,6 +527,11 @@ export function criarNavegacaoQuarto(
 		ativarObra,
 		() => void voltarAoQuarto(),
 		(d) => void trocar(d, false),
+		(ativo) => {
+			atualizarPorta(undefined, ativo);
+			if (ativo) ui.anunciar('Porta Contato.');
+		},
+		acionarPorta,
 	);
 
 	const reaplicar = (): void => {
@@ -567,6 +628,7 @@ export function criarNavegacaoQuarto(
 		emFade = arrast = false;
 		syncVg();
 		st.h = st.f = null;
+		limparPorta();
 		quarto.definirOuvintePosSincronizacao(null);
 		vitrines.definirDestaque(null);
 		gestos.limpar();
@@ -586,8 +648,8 @@ export function criarNavegacaoQuarto(
 			if (g[0] === 2) ativarObra(g[1]);
 			else if (g[0] === 1) void trocar(g[1], g[2]);
 			else {
-				const hit = escolherVitrinePorRaio(g[1], g[2], ui.sup.getBoundingClientRect(), st.c, st.a);
-				if (hit) ativarObra(hit);
+				const hit = escolherAlvoQuartoPorRaio(g[1], g[2], ui.sup.getBoundingClientRect(), st.c, st.a, porta);
+				if (hit) ativarAlvo(hit);
 			}
 		}
 	}

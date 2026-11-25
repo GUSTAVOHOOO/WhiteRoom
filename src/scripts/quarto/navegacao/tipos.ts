@@ -3,6 +3,9 @@ import type { IdObra, InstanciaVitrine } from '../vitrines';
 
 export type NivelQuarto = 'quarto' | 'obra';
 
+/** Ponto único de alvo interativo no Quarto: vitrines das Obras e porta "Contato". */
+export type AlvoQuarto = IdObra | 'porta';
+
 export type ModoSabotagemNavegacao =
 	| 'nenhuma'
 	| 'vitrine-no-caminho'

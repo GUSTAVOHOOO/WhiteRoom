@@ -18,6 +18,7 @@ export interface PortaInterativa {
 	estaAtiva: () => boolean;
 	estaVisivel: () => boolean;
 	obterProgresso: () => number;
+	acionar: () => void;
 	sincronizarEntrada: (opts: {
 		t: number;
 		expansaoQuarto: number;
@@ -231,6 +232,7 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 		estaAtiva: () => hoverAtivo || focoAtivo,
 		estaVisivel: () => grupo.visible && opEntrada > 0.5,
 		obterProgresso: () => progresso,
+		acionar: acionarDestinoPortaContato,
 		sincronizarEntrada({ t, expansaoQuarto, bordaMinInterna, zPortaCentro }) {
 			grupo.position.set(bordaMinInterna, 0, zPortaCentro);
 			if (expansaoQuarto < 0.01 || t < PORTA_ENTRADA_INICIO_S) {
@@ -279,189 +281,6 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 			for (const g of geoms) g.dispose();
 			for (const m of mats) m.dispose();
 			for (const t of texs) t.dispose();
-		},
-	};
-}
-
-export interface ControladorInteracaoPorta {
-	destruir: () => void;
-}
-
-/**
- * Anexa interação de ponteiro e teclado na porta "Contato" enquanto o Quarto está ativo.
- * Na integração com a Q4 (`navegacao/gestos.ts`), pode ser substituído consumindo `quarto.obterPorta()`.
- */
-export function anexarInteracaoPorta(opts: {
-	obterQuarto: () => import('./quarto').InstanciaQuarto | null;
-	reduzido: () => boolean;
-}): ControladorInteracaoPorta {
-	const raycaster = new THREE.Raycaster();
-	const ndc = new THREE.Vector2();
-	const boxTmp = new THREE.Box3();
-	const hitBoxTmp = new THREE.Vector3();
-
-	let rafAnim = 0;
-	let ultimoTickMs = 0;
-	let cursorAtivo = false;
-	let downNaPorta = false;
-	let downX = 0;
-	let downY = 0;
-	let destruido = false;
-
-	const aplicarCursor = (ativo: boolean): void => {
-		if (cursorAtivo === ativo) return;
-		cursorAtivo = ativo;
-		if (ativo) {
-			document.body.style.cursor = 'pointer';
-		} else if (document.body.style.cursor === 'pointer') {
-			document.body.style.removeProperty('cursor');
-			if (document.body.getAttribute('style') === '') document.body.removeAttribute('style');
-		}
-	};
-
-	const quartoInterativo = (): boolean => {
-		const r = document.documentElement.classList;
-		return r.contains('quarto-ativo') && !r.contains('splash-ativa') && !r.contains('quarto-entrada-header');
-	};
-
-	const ehUi = (target: EventTarget | null): boolean =>
-		target instanceof Element &&
-		Boolean(target.closest('header, [data-menu-obras-painel], [data-splash-overlay], a, button, summary'));
-
-	const agendar = (): void => {
-		if (destruido) return;
-		const q = opts.obterQuarto();
-		const porta = q?.obterPorta();
-		if (!q || !porta) return;
-		if (opts.reduzido()) {
-			if (rafAnim) {
-				window.cancelAnimationFrame(rafAnim);
-				rafAnim = 0;
-			}
-			if (porta.atualizarAnimacao(0, true) && quartoInterativo()) q.palco.desenharAgora();
-			return;
-		}
-		if (rafAnim) return;
-		ultimoTickMs = performance.now();
-		const passo = (agora: number): void => {
-			rafAnim = 0;
-			if (destruido) return;
-			const qA = opts.obterQuarto();
-			const pA = qA?.obterPorta();
-			if (!qA || !pA || !quartoInterativo()) return;
-			const dtS = Math.min(0.05, Math.max(0.001, (agora - ultimoTickMs) / 1000));
-			ultimoTickMs = agora;
-			const cont = pA.atualizarAnimacao(dtS, false);
-			qA.palco.desenharAgora();
-			if (cont) rafAnim = window.requestAnimationFrame(passo);
-		};
-		rafAnim = window.requestAnimationFrame(passo);
-	};
-
-	const acertaPorta = (cx: number, cy: number): boolean => {
-		if (!quartoInterativo()) return false;
-		const q = opts.obterQuarto();
-		const porta = q?.obterPorta();
-		if (!q || !porta || !porta.estaVisivel()) return false;
-		const rect = q.palco.canvas.getBoundingClientRect();
-		if (rect.width <= 0 || rect.height <= 0) return false;
-		ndc.set(((cx - rect.left) / rect.width) * 2 - 1, -(((cy - rect.top) / rect.height) * 2 - 1));
-		q.camera.updateMatrixWorld(true);
-		raycaster.setFromCamera(ndc, q.camera);
-		const hits = raycaster.intersectObject(porta.hitbox, false);
-		if (hits.length === 0) return false;
-		const dPorta = hits[0].distance;
-		if (q.vitrines) {
-			for (const inst of q.vitrines.obterAtivas()) {
-				if (!inst.grupo.visible) continue;
-				boxTmp.setFromObject(inst.grupoCorpo);
-				if (raycaster.ray.intersectBox(boxTmp, hitBoxTmp) && hitBoxTmp.distanceTo(q.camera.position) < dPorta - 0.01) {
-					return false;
-				}
-			}
-		}
-		return true;
-	};
-
-	const limparHover = (): void => {
-		aplicarCursor(false);
-		const p = opts.obterQuarto()?.obterPorta();
-		if (p && p.definirHover(false)) agendar();
-	};
-
-	const onMove = (ev: PointerEvent): void => {
-		if (!quartoInterativo() || ehUi(ev.target)) return limparHover();
-		const ok = acertaPorta(ev.clientX, ev.clientY);
-		aplicarCursor(ok);
-		const p = opts.obterQuarto()?.obterPorta();
-		if (p && p.definirHover(ok)) agendar();
-	};
-	const onDown = (ev: PointerEvent): void => {
-		downNaPorta = false;
-		if ((ev.pointerType === 'mouse' && ev.button !== 0) || !quartoInterativo() || ehUi(ev.target)) return;
-		if (acertaPorta(ev.clientX, ev.clientY)) {
-			downNaPorta = true;
-			downX = ev.clientX;
-			downY = ev.clientY;
-		}
-	};
-	const onUp = (ev: PointerEvent): void => {
-		if (!downNaPorta) return;
-		downNaPorta = false;
-		if (!quartoInterativo() || ehUi(ev.target)) return;
-		if (Math.hypot(ev.clientX - downX, ev.clientY - downY) <= 6 && acertaPorta(ev.clientX, ev.clientY)) {
-			limparHover();
-			acionarDestinoPortaContato();
-		}
-	};
-	const onLeave = (): void => {
-		downNaPorta = false;
-		limparHover();
-	};
-	const onFocus = (ativo: boolean) => (ev: FocusEvent): void => {
-		if (!(ev.target instanceof Element) || !ev.target.matches('[data-porta-contato-link]')) return;
-		if (ativo && !quartoInterativo()) return;
-		const p = opts.obterQuarto()?.obterPorta();
-		if (p && p.definirFoco(ativo)) agendar();
-	};
-	const onFocusIn = onFocus(true);
-	const onFocusOut = onFocus(false);
-	const onNavFim = (): void => {
-		downNaPorta = false;
-		aplicarCursor(false);
-		const p = opts.obterQuarto()?.obterPorta();
-		if (p) {
-			p.definirHover(false);
-			p.definirFoco(false);
-			p.atualizarAnimacao(0, true);
-		}
-	};
-
-	window.addEventListener('pointermove', onMove, { passive: true });
-	window.addEventListener('pointerdown', onDown, { passive: true });
-	window.addEventListener('pointerup', onUp, { passive: true });
-	window.addEventListener('pointercancel', onLeave, { passive: true });
-	document.addEventListener('mouseleave', onLeave);
-	document.addEventListener('focusin', onFocusIn);
-	document.addEventListener('focusout', onFocusOut);
-	window.addEventListener('wr:navegacao-fim', onNavFim);
-	window.addEventListener('pagehide', onLeave);
-
-	return {
-		destruir() {
-			if (destruido) return;
-			destruido = true;
-			if (rafAnim) window.cancelAnimationFrame(rafAnim);
-			aplicarCursor(false);
-			window.removeEventListener('pointermove', onMove);
-			window.removeEventListener('pointerdown', onDown);
-			window.removeEventListener('pointerup', onUp);
-			window.removeEventListener('pointercancel', onLeave);
-			document.removeEventListener('mouseleave', onLeave);
-			document.removeEventListener('focusin', onFocusIn);
-			document.removeEventListener('focusout', onFocusOut);
-			window.removeEventListener('wr:navegacao-fim', onNavFim);
-			window.removeEventListener('pagehide', onLeave);
 		},
 	};
 }

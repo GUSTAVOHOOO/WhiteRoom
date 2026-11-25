@@ -1,8 +1,9 @@
 import type * as THREE from 'three';
+import type { PortaInterativa } from '../porta';
 import type { ParametrosNavegacaoQuarto } from '../quarto';
 import type { IdObra } from '../vitrines/medidas';
 import type { InstanciaVitrine } from '../vitrines/vitrine';
-import type { AreaUtilQuarto, PoseCameraNavegacao } from './tipos';
+import type { AlvoQuarto, AreaUtilQuarto, PoseCameraNavegacao } from './tipos';
 
 export const Y_PISO = -0.5;
 export const LIM_YAW = 35;
@@ -263,14 +264,19 @@ export function calcularPoseAproximacaoObra(
 	return { p: posF, a: alvF, f: fov };
 }
 
-export function escolherVitrinePorRaio(
+/**
+ * Raycast único do Quarto: testa as Vitrines (OBB) e, opcionalmente, a porta "Contato"
+ * pelo mesmo raio e mesma ordem de profundidade (Vitrine na frente oclui a porta).
+ */
+export function escolherAlvoQuartoPorRaio(
 	x: number,
 	y: number,
 	rect: DOMRect,
 	cam: THREE.PerspectiveCamera,
 	ativas: readonly InstanciaVitrine[],
-): IdObra | null {
-	if (rect.width <= 0 || rect.height <= 0 || !ativas.length) return null;
+	porta?: PortaInterativa | null,
+): AlvoQuarto | null {
+	if (rect.width <= 0 || rect.height <= 0) return null;
 	_ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
 	_ray.setFromCamera(_ndc, cam);
 	const { origin: orig, direction: dir } = _ray.ray;
@@ -305,7 +311,24 @@ export function escolherVitrinePorRaio(
 			mId = inst.spec.id;
 		}
 	}
+	if (porta && porta.estaVisivel()) {
+		const hits = _ray.intersectObject(porta.hitbox, false);
+		if (hits.length > 0 && hits[0].distance < mT) {
+			return 'porta';
+		}
+	}
 	return mId;
+}
+
+export function escolherVitrinePorRaio(
+	x: number,
+	y: number,
+	rect: DOMRect,
+	cam: THREE.PerspectiveCamera,
+	ativas: readonly InstanciaVitrine[],
+): IdObra | null {
+	const alvo = escolherAlvoQuartoPorRaio(x, y, rect, cam, ativas, null);
+	return alvo === 'porta' ? null : alvo;
 }
 
 export function calcularObraMaisCentralNoQuadro(

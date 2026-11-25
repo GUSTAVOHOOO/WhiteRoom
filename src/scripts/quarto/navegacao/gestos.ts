@@ -1,7 +1,7 @@
-import type { IdObra } from '../vitrines';
+import type { PortaInterativa } from '../porta';
 import { ouvir } from './interface';
-import { escolherVitrinePorRaio } from './poses';
-import type { EstadoInternoNav, PonteiroPreCarga } from './tipos';
+import { escolherAlvoQuartoPorRaio } from './poses';
+import type { AlvoQuarto, EstadoInternoNav, PonteiroPreCarga } from './tipos';
 
 export interface ControladorGestosQuarto {
 	ok: () => void;
@@ -15,9 +15,10 @@ export function criarControladorGestos(
 	st: EstadoInternoNav,
 	arr: (dx: number, dy: number) => void,
 	sol: () => void,
-	hov: (id: IdObra | null) => void,
-	clk: (id: IdObra) => void,
+	hov: (alvo: AlvoQuarto | null) => void,
+	clk: (alvo: AlvoQuarto) => void,
 	trocar: (d: 1 | -1, pan: boolean) => void,
+	porta?: PortaInterativa | null,
 ): ControladorGestosQuarto {
 	const ativos = new Set<number>();
 	let pinca = false;
@@ -44,7 +45,7 @@ export function criarControladorGestos(
 		}
 	};
 
-	const cursor = (hover: IdObra | null = null): void => {
+	const cursor = (hover: AlvoQuarto | null = null): void => {
 		sup.style.cursor =
 			arrId !== null && !arrTouch && st.n === 'quarto'
 				? 'grabbing'
@@ -69,8 +70,16 @@ export function criarControladorGestos(
 		cancelar();
 	};
 
-	const hitDe = (e: PointerEvent): IdObra | null =>
-		escolherVitrinePorRaio(e.clientX, e.clientY, sup.getBoundingClientRect(), st.c, st.a);
+	// Ponto único de raycast do Quarto: inclui a porta "Contato" somente no nível geral ('quarto')
+	const hitDe = (e: PointerEvent): AlvoQuarto | null =>
+		escolherAlvoQuartoPorRaio(
+			e.clientX,
+			e.clientY,
+			sup.getBoundingClientRect(),
+			st.c,
+			st.a,
+			st.n === 'quarto' ? porta : null,
+		);
 
 	const emPassagem = (): boolean => document.documentElement.dataset.wrPassagem === '1';
 	const bloqueado = (): boolean => emPassagem() || Boolean(document.querySelector('[data-menu-obras][open]'));
@@ -98,7 +107,10 @@ export function criarControladorGestos(
 		if (pinca || ativos.size >= 2) return;
 		const tc = e.pointerType === 'touch';
 		if (arrId === e.pointerId) {
-			if (Math.hypot(e.clientX - ix, e.clientY - iy) > (tc ? 10 : 6)) moveu = true;
+			if (!moveu && Math.hypot(e.clientX - ix, e.clientY - iy) > (tc ? 10 : 6)) {
+				moveu = true;
+				hov(null);
+			}
 			if (!tc && st.n === 'quarto' && !st.v) {
 				const dx = e.clientX - ux;
 				const dy = e.clientY - uy;

@@ -1,13 +1,11 @@
 import { ErroSemWebGL, obterPalco } from '../palco';
 import {
-	anexarInteracaoPorta,
 	criarQuarto,
 	JANELA_ALTURA,
 	JANELA_LARGURA,
 	PARAMETROS_QUARTO,
 	PORTA_ALTURA,
 	PORTA_LARGURA,
-	type ControladorInteracaoPorta,
 	type InstanciaQuarto,
 	type LinhasHlrReaproveitadas,
 	type OpcoesSombraQuarto,
@@ -25,17 +23,6 @@ import type {
 import type { IdObra } from './vitrines';
 
 let quartoAtivoGlobal: InstanciaQuarto | null = null;
-let interacaoPortaGlobal: ControladorInteracaoPorta | null = null;
-
-function garantirInteracaoPorta(): void {
-	if (interacaoPortaGlobal) return;
-	interacaoPortaGlobal = anexarInteracaoPorta({
-		obterQuarto: () => quartoAtivoGlobal,
-		reduzido: () =>
-			typeof window.matchMedia === 'function' &&
-			window.matchMedia('(prefers-reduced-motion: reduce)').matches,
-	});
-}
 
 export function obterQuartoAtivo(): InstanciaQuarto | null {
 	return quartoAtivoGlobal;
@@ -216,7 +203,6 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		});
 	}
 	quartoAtivoGlobal = quartoAtual;
-	garantirInteracaoPorta();
 
 	const logoHeader = criarControladorLogoHeader();
 	type ModNav = typeof import('./navegacao/navegacao');
