@@ -28,7 +28,7 @@ Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id ru
 |---|---|
 | A1, A2, **Q1** | Mergeadas (Q1 em `546cce6`) |
 | P1, P2, A3 | Aprovadas, não mergear. A3 rodada 3b em `972fc67`, revisada por mim; o dono aprovou a composição antes dela |
-| **Q3, Vitrines no Quarto** | Rodada 2 **terminou** (`551cbad`, 12/12 segundo o worker): **eu ainda não revisei**. É o seu primeiro trabalho |
+| **Q3, Vitrines no Quarto** | Rodada 2 (`551cbad`) **revisada pelo quinto orquestrador**; o dono está vendo as duas entradas em `127.0.0.1:4414/comparar/` |
 | **Q2, a chegada** | Rodando (`ctx_8c4168cb74d3`, porta 4413), nos gates finais às 22:36 |
 | **A4 pedra**, rodada 2 | Rodando (`ctx_63f637f00131`, 4416) |
 | **A4 ipê**, rodada 2 | Rodando (`ctx_72dc15d55dd5`, 4411) |
@@ -42,6 +42,8 @@ Não mexa nas worktrees de quem está rodando até o `worker_done`.
 - Abri a chegada da rodada 1 (`rodada-1/chegada-1440x900.png`) na tela do dono e perguntei se a sala com as Vitrines está no caminho certo. **Ele ainda não respondeu.** Eu achei muito boa.
 - A rodada 2 acrescentou a forma "sobem do piso" (`?vitrines=sobem`, padrão e recomendada pelo worker) ao lado de `?vitrines=esmaecem`. **O dono escolhe vendo as duas** (`rodada-2/comparar-entrada.png`, e de preferência num servidor local); a outra sai do código. Confira também as 0 compilações entre 0,9 e 1,6 s e a telemetria sob demanda.
 - Depois do sim dele: merge. Conflito provável e pequeno com a Q2 em `modo-quarto.ts` (as duas separaram a telemetria) e em `quarto.ts`. **Nada da Q3 foi mergeado.**
+
+**Revisão da rodada 2 (quinto orquestrador):** sobem é melhor e não trava na descida (4 voltas A/B, 0 quadros acima de 25 ms depois de t = 0; a esmaecem tem 1 de 33 a 42 ms em t = 1). Falta, na rodada 3: (1) a sombra de contato chega antes do pedestal e vira uma caixa escura dentro do vidro em 1,20 a 1,28 s; (2) tirar a forma não escolhida, `usarEsmaecimento` e o comentário de sabotagem em `vitrine.ts`; (3) criar as 3 Vitrines futuras só com `?futuras`; (4) o passaporte cai de 2,25 m em 0,18 s: ver se o dono gosta. Na troca, as Vitrines somam cerca de 130 ms (150 para 280 ms): a Q2 tem de aquecer isso no carregamento.
 
 ### Q2: o que revisar
 Muda a aparência da home: mostre ao dono antes do merge (servidor local e a folha densa de 2,40 a 4,40 s). Mergeie a que ele aprovar primeiro e faça a outra trazer a `main`. Com as duas juntas, a home passa a ter Vitrines: repita os gates das duas e a medida de engasgo.
