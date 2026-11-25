@@ -32,7 +32,7 @@ Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id ru
 | **Q2, a chegada** | Pronta (`c6857de`, 11/11) e revisada: na troca e na descida não há mais quadro acima de 25 ms; a parada ficou toda antes da montagem. O dono ainda vai ver em `127.0.0.1:4413` (meu). Dono escolheu header transparente (enviado à integração) |
 | **Q2+Q3, a home com Vitrines** | Integração em `galeria-q23-home` (`ctx_5f1a946d26dd`, 4419, `docs/gauntlet/q23/briefing.md`): só a entrada A, contato, passaporte calmo, pré-aquecimento. A rodada seguinte recebe o laudo do analista |
 | **A4 pedra**, rodada 3 | Rodada 2 (`6c2a78b`) revisada: boa em três quartos, ruim de perfil e nas pequenas, gate afrouxado. Rodada 3 com construtor novo (`ctx_d62a634a57b5`, 4416, `briefing-r3.md`) |
-| **A4 ipê**, rodada 3 | Rodada 2 (`8e7157f`) revisada: copas ótimas na vista do estudo (32°), mas a Vitrine vê a 12° e lá elas se separam; tronco fraco, barriga quase preta, sombra do passaporte na crista. Rodada 3 com construtor novo (`ctx_bafd28a7c46b`, 4411, `briefing-r3.md`) |
+| **A4 ipê** | **Pronto e aceito**: rodada 3 (2b9c294), virado para o visitante, tronco em V; IoU 0,92 no estudo, 0,88 na aproximação e 0,85 no perto. Resíduo aceito: colar das raízes um pouco solto |
 | **A4 passaporte** | **Pronto e aceito**: rodada 3 (95f80fd), canto reto, folha amarela visível |
 | A4 Casa do Mel / colmeia | Prontas e revisadas (`1b989cf` / `7538ae6`) |
 | P3, rotas / P4, carga | Prontas (`0c333b0` / `0fc0efd`), esperando o teste nos celulares. Da P4 rodada 2 eu vi só o resultado, não o diff |
