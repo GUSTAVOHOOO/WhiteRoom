@@ -336,7 +336,7 @@ html.splash-ativa [data-splash-alvo] {
 [data-btn-ver-3d][hidden],
 [data-aviso-sem-webgl][hidden],
 html.quarto-ativo [data-btn-ver-3d],
-.wr-nav-simples,
+.wr-simples-canto,
 .wr-menu-modo-mob {
 	display: none;
 }
@@ -347,13 +347,27 @@ main :is(a, [data-btn-ver-3d]):focus-visible {
 	outline: 2px solid var(--color-carbono);
 	outline-offset: 2px;
 }
-@media (min-width: 640px) {
-	html.quarto-ativo .wr-nav-simples {
+@media (min-width: 769px) {
+	html.quarto-ativo:not(.splash-ativa):not(.quarto-entrada-header) .wr-simples-canto {
+		position: fixed;
+		right: max(1.5rem, calc((100vw - 64rem) / 2 + 1.5rem));
+		bottom: 0.75rem;
+		z-index: 20;
 		display: inline-flex;
 		white-space: nowrap;
 	}
+	html[data-wr-passagem='1'] .wr-simples-canto {
+		pointer-events: none;
+		opacity: 0;
+	}
 }
-@media (max-width: 639.98px) {
+@media (max-height: 440px) and (min-aspect-ratio: 7/4) {
+	html.quarto-ativo:not(.splash-ativa):not(.quarto-entrada-header) .wr-simples-canto {
+		right: calc(1.5rem + 32px);
+		bottom: 0.25rem;
+	}
+}
+@media (max-width: 768.98px) {
 	html.quarto-ativo .wr-menu-modo-mob {
 		display: block;
 		margin-top: 0.5rem;

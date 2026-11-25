@@ -85,7 +85,7 @@ async function ativar3d(btn: HTMLButtonElement): Promise<void> {
 	sincronizar();
 	anunciar('Quarto em 3D ativado.');
 	qs<HTMLElement>(
-		matchMedia?.('(min-width: 640px)').matches ? '[data-btn-modo-simples="barra"]' : '[data-menu-obras-gatilho]',
+		matchMedia?.('(min-width: 769px)').matches ? '[data-btn-modo-simples="canto"]' : '[data-menu-obras-gatilho]',
 	)?.focus({ preventScroll: true });
 }
 

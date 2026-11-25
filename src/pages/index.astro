@@ -1,4 +1,5 @@
 ---
+import AlternadorModo from '../components/AlternadorModo.astro';
 import FraseInicial from '../components/FraseInicial.astro';
 import Splash from '../components/Splash.astro';
 import { FRASE_INICIAL } from '../data/frase-inicial';
@@ -15,6 +16,7 @@ const textoFrase = FRASE_INICIAL.trim();
 
 	<Splash />
 	<FraseInicial />
+	<AlternadorModo local="canto" />
 
 	<main id="wr-conteudo" data-wr-pagina="quarto" class="relative z-10 mx-auto max-w-5xl px-6 py-16 sm:py-24">
 		<div class="border-t border-parede pt-10">

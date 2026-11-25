@@ -720,7 +720,7 @@ try {
 			}));
 
 			// Clicar "Versão simples" -> pausa palco (0 desenhos em 1,5 s), revela header sólido e <main>
-			await page.click('[data-btn-modo-simples="barra"]');
+			await page.click('[data-btn-modo-simples="canto"]');
 			await raf2(page);
 			const qAntesPausa = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
 			await dormir(1500);
@@ -792,7 +792,7 @@ try {
 			}));
 
 			// Ativar simples de novo e RECARREGAR -> permanece em versão simples sem splash!
-			await page.click('[data-btn-modo-simples="barra"]');
+			await page.click('[data-btn-modo-simples="canto"]');
 			await raf2(page);
 			await page.reload({ waitUntil: 'load' });
 			await dormir(400);
@@ -979,7 +979,7 @@ try {
 			await dormir(100);
 			const estadoChegada = await pRed.evaluate(() => {
 				const q = window.__wrQuarto?.obterEstado();
-				const btn = document.querySelector('[data-btn-modo-simples="barra"]');
+				const btn = document.querySelector('[data-btn-modo-simples="canto"]');
 				const cs = btn ? getComputedStyle(btn) : null;
 				const r = btn?.getBoundingClientRect();
 				const fd = window.__wrQ8Fade ?? { inicio: null, fim: null };
@@ -1158,76 +1158,76 @@ try {
 				// Captura modo 3D (chegada)
 				await page.screenshot({ path: path.join(outIdeiasDir, `quarto-${vp.id}.png`) });
 
-				const naBarra = vp.width >= 640;
-				const medirChegada3d = await page.evaluate((emBarra) => {
+				const noCanto = vp.width >= 769;
+				const medirChegada3d = await page.evaluate((emCanto) => {
 					const pick = (el) => {
 						if (!el) return null;
 						const r = el.getBoundingClientRect();
 						if (r.width === 0 && r.height === 0) return null;
 						return { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height };
 					};
-					const btnBarra = document.querySelector('[data-btn-modo-simples="barra"]');
+					const btnCanto = document.querySelector('[data-btn-modo-simples="canto"]');
 					const btnMenu = document.querySelector('[data-btn-modo-simples="menu"]');
 					const frase = document.querySelector('[data-frase-inicial]');
 					const barra = document.querySelector('[data-nav-barra-movel]');
 					const vitrines = window.__wrVitrines?.medirChegada()?.obras ?? [];
 					const plaquetas = vitrines.map((o) => window.__wrPorta?.medirPecaEPlaqueta?.(o.id)?.bboxPlaqueta ?? null);
-					const csBarra = btnBarra ? getComputedStyle(btnBarra) : null;
+					const csCanto = btnCanto ? getComputedStyle(btnCanto) : null;
 					return {
-						btnBarraVisivel: Boolean(btnBarra && csBarra && csBarra.display !== 'none' && pick(btnBarra)),
-						btnBarraRect: btnBarra && csBarra?.display !== 'none' ? pick(btnBarra) : null,
+						btnCantoVisivel: Boolean(btnCanto && csCanto && csCanto.display !== 'none' && pick(btnCanto)),
+						btnCantoRect: btnCanto && csCanto?.display !== 'none' ? pick(btnCanto) : null,
 						btnMenuExiste: Boolean(btnMenu),
 						fraseRect: frase ? pick(frase.querySelector('p') ?? frase) : null,
 						barraMovelRect: barra && !barra.hidden ? pick(barra) : null,
 						vitrines: vitrines.map((o) => ({ id: o.id, bbox: o.bboxTela })),
 						plaquetas,
 						overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
-						emBarra,
+						emCanto,
 					};
-				}, naBarra);
+				}, noCanto);
 
-				// Verifica sobreposição com TraceFarm aproximada + Voltar
-				await page.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', true));
-				await dormir(250);
-				await raf2(page);
-				const medirAprox3d = await page.evaluate(() => {
-					const pick = (el) => {
-						if (!el) return null;
-						const r = el.getBoundingClientRect();
-						if (r.width === 0 && r.height === 0) return null;
-						return { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height };
-					};
-					const btnBarra = document.querySelector('[data-btn-modo-simples="barra"]');
-					const csB = btnBarra ? getComputedStyle(btnBarra) : null;
-					const voltar = document.querySelector('[data-nav-voltar]');
-					const barra = document.querySelector('[data-nav-barra-movel]');
-					const tf = window.__wrVitrines?.medirChegada()?.obras?.find((o) => o.id === 'tracefarm')?.bboxTela ?? null;
-					const pl = window.__wrPorta?.medirPecaEPlaqueta?.('tracefarm')?.bboxPlaqueta ?? null;
-					return {
-						btnBarraRect: btnBarra && csB?.display !== 'none' ? pick(btnBarra) : null,
-						voltarRect: pick(voltar),
-						barraRect: barra && !barra.hidden ? pick(barra) : null,
-						tfRect: tf,
-						plRect: pl,
-					};
-				});
-
-				// Calcula sobreposições do botão na barra (se >= 640px)
+				// Verifica sobreposição com TODAS as 4 Obras aproximadas + Voltar + barra móvel
 				let ov3dTotal = 0;
 				let btnAlvo = null;
-				if (naBarra) {
-					btnAlvo = medirChegada3d.btnBarraRect;
+				if (noCanto) {
+					btnAlvo = medirChegada3d.btnCantoRect;
 					for (const v of medirChegada3d.vitrines) ov3dTotal += areaIntersecao(btnAlvo, v.bbox);
 					for (const p of medirChegada3d.plaquetas) ov3dTotal += areaIntersecao(btnAlvo, p);
 					ov3dTotal += areaIntersecao(btnAlvo, medirChegada3d.fraseRect);
 					ov3dTotal += areaIntersecao(btnAlvo, medirChegada3d.barraMovelRect);
-					ov3dTotal += areaIntersecao(medirAprox3d.btnBarraRect, medirAprox3d.voltarRect);
-					ov3dTotal += areaIntersecao(medirAprox3d.btnBarraRect, medirAprox3d.barraRect);
-					ov3dTotal += areaIntersecao(medirAprox3d.btnBarraRect, medirAprox3d.tfRect);
-					ov3dTotal += areaIntersecao(medirAprox3d.btnBarraRect, medirAprox3d.plRect);
-					await page.click('[data-btn-modo-simples="barra"]');
+					for (const obraSpec of OBRAS_ESPERADAS) {
+						await page.evaluate((id) => window.__wrNavegacao?.aproximarObra(id, true), obraSpec.id);
+						await dormir(160);
+						await raf2(page);
+						const mAprox = await page.evaluate((id) => {
+							const pick = (el) => {
+								if (!el) return null;
+								const r = el.getBoundingClientRect();
+								if (r.width === 0 && r.height === 0) return null;
+								return { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height };
+							};
+							const btn = document.querySelector('[data-btn-modo-simples="canto"]');
+							const csB = btn ? getComputedStyle(btn) : null;
+							const voltar = document.querySelector('[data-nav-voltar]');
+							const barra = document.querySelector('[data-nav-barra-movel]');
+							const ob = window.__wrVitrines?.medirChegada()?.obras?.find((o) => o.id === id)?.bboxTela ?? null;
+							const pl = window.__wrPorta?.medirPecaEPlaqueta?.(id)?.bboxPlaqueta ?? null;
+							return {
+								btnRect: btn && csB?.display !== 'none' ? pick(btn) : null,
+								voltarRect: pick(voltar),
+								barraRect: barra && !barra.hidden ? pick(barra) : null,
+								obRect: ob,
+								plRect: pl,
+							};
+						}, obraSpec.id);
+						ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.voltarRect);
+						ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.barraRect);
+						ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.obRect);
+						ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.plRect);
+					}
+					await page.click('[data-btn-modo-simples="canto"]');
 				} else {
-					// Mobile retrato (< 640px): abre Menu de Obras e mede botão no rodapé do menu
+					// Compacto / celular retrato / zoom 200% (<= 768px): botão no rodapé do Menu de Obras
 					await page.click('[data-menu-obras-gatilho]');
 					await raf2(page);
 					btnAlvo = await page.evaluate(() => {
@@ -1249,7 +1249,7 @@ try {
 
 				const alvo44Ok = Boolean(btnAlvo && btnAlvo.w >= 44 && btnAlvo.h >= 44 && stSimples.btnVer3dVisivel);
 				const okVp =
-					(naBarra ? medirChegada3d.btnBarraVisivel : !medirChegada3d.btnBarraVisivel && medirChegada3d.btnMenuExiste) &&
+					(noCanto ? medirChegada3d.btnCantoVisivel : !medirChegada3d.btnCantoVisivel && medirChegada3d.btnMenuExiste) &&
 					ov3dTotal === 0 &&
 					!medirChegada3d.overflowX &&
 					alvo44Ok &&
@@ -1263,7 +1263,7 @@ try {
 
 				porViewport[vp.id] = {
 					ok: okVp,
-					onde: naBarra ? 'barra' : 'menu-obras',
+					onde: noCanto ? 'canto-inferior' : 'menu-obras',
 					ov3dTotal,
 					btnAlvo: btnAlvo ? { w: Math.round(btnAlvo.w), h: Math.round(btnAlvo.h) } : null,
 					btnVer3dRect: stSimples.btnVer3dRect,
