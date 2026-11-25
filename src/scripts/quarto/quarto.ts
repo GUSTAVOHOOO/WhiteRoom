@@ -313,7 +313,6 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			}
 			texturasAquecidas = true;
 		}
-		luz.garantirAlvoMomentos(renderer);
 	};
 
 	const sincronizarCena = (
@@ -679,10 +678,33 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 					});
 				}
 			}
-			etapas.push(() => {
-				texturasAquecidas = true;
-				luz.garantirAlvoMomentos(renderer);
-			});
+			etapas.push(
+				() => {
+					texturasAquecidas = true;
+					luz.marcarSombraSuja();
+					luz.atualizarPiramideMomentos(renderer, scene, camera);
+					luz.marcarSombraSuja();
+				},
+				() => {
+					const rt = new THREE.WebGLRenderTarget(4, 4);
+					const rtAnt = renderer.getRenderTarget();
+					const autoAnt = renderer.shadowMap.autoUpdate;
+					const mTmp = new THREE.Mesh(geomQuarto.meshPiso.geometry, matW);
+					mTmp.receiveShadow = true;
+					mTmp.castShadow = true;
+					scene.add(mTmp);
+					sincronizarCena(avaliar(duracaoEntradaS, larguraAtual, alturaAtual, dprAtual), duracaoEntradaS, 0);
+					renderer.shadowMap.autoUpdate = false;
+					renderer.setRenderTarget(rt);
+					renderer.render(scene, camera);
+					renderer.setRenderTarget(rtAnt);
+					scene.remove(mTmp);
+					rt.dispose();
+					sincronizarCena(avaliar(0, larguraAtual, alturaAtual, dprAtual), 0, 0);
+					renderer.shadowMap.autoUpdate = autoAnt;
+					luz.marcarSombraSuja();
+				},
+			);
 			const rodarEtapas = (): void => {
 				let i = 0;
 				const passo = (): void => {

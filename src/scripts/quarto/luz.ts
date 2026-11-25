@@ -48,7 +48,6 @@ export interface ControladorLuzQuarto {
 	}) => ParametrosSombraQuarto;
 	precisaAtualizarMomentos: () => boolean;
 	compilarMomentosAsync: (renderer: THREE.WebGLRenderer) => Promise<void>;
-	garantirAlvoMomentos: (renderer: THREE.WebGLRenderer) => void;
 	atualizarPiramideMomentos: (
 		renderer: THREE.WebGLRenderer,
 		scene: THREE.Scene,
@@ -440,9 +439,6 @@ export function criarControladorLuzQuarto(
 		atualizar,
 		precisaAtualizarMomentos: () => momentosPendentes,
 		compilarMomentosAsync: (renderer) => mapaMomentos?.compilarAsync(renderer) ?? Promise.resolve(),
-		garantirAlvoMomentos: (renderer) => {
-			mapaMomentos?.garantirAlvo(renderer);
-		},
 		atualizarPiramideMomentos,
 		marcarSombraSuja,
 		aoRestaurarContexto,
