@@ -1,6 +1,7 @@
 ---
 import { Image } from 'astro:assets';
 import { getCollection } from 'astro:content';
+import NavegacaoQuarto from '../components/NavegacaoQuarto.astro';
 import Splash from '../components/Splash.astro';
 import Base from '../layouts/Base.astro';
 
@@ -63,6 +64,7 @@ const projetos = (await getCollection('projetos')).sort((a, b) => a.data.ordem -
 	</script>
 
 	<Splash />
+	<NavegacaoQuarto />
 
 	<main class="relative z-10 mx-auto max-w-5xl px-6 py-24">
 		<h1 class="text-5xl font-bold">WhiteRoom</h1>

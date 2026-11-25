@@ -44,6 +44,8 @@ export interface ConjuntoVitrinesQuarto {
 	obterFuturas: () => boolean;
 	definirLuzVitrines: (novoEstado: EstadoLuzVitrines) => void;
 	obterLuzVitrines: () => EstadoLuzVitrines;
+	definirDestaque: (obraId: IdObra | null) => boolean;
+	obterDestaque: () => IdObra | null;
 	aquecerShaders: (
 		renderer: THREE.WebGLRenderer,
 		scene: THREE.Scene,
@@ -114,7 +116,11 @@ function sincronizarListaHtmlObras(
 		li.dataset.obraDinamica = '1';
 		li.dataset.obraId = inst.spec.id;
 		li.dataset.tipo = inst.spec.tipo;
-		li.textContent = inst.spec.nome;
+		const btn = document.createElement('button');
+		btn.type = 'button';
+		btn.dataset.obraBotao = inst.spec.id;
+		btn.textContent = inst.spec.nome;
+		li.appendChild(btn);
 		lista.appendChild(li);
 	}
 }
@@ -132,6 +138,8 @@ export function criarConjuntoVitrinesQuarto(
 	let futurasAtivas = Boolean(opcoes.futuras);
 	let sombraForcadaSuja = true;
 	let ultimaAssinaturaHtml = '';
+	let obraDestacada: IdObra | null = null;
+	const ACRESCIMO_LUZ_DESTAQUE = 0.34;
 
 	interface CachePosicaoVitrine {
 		readonly obraId: IdObra;
@@ -210,8 +218,16 @@ export function criarConjuntoVitrinesQuarto(
 			const inst = instancias[pos.obraId];
 			if (!inst) continue;
 			const cfg = estadoLuzVitrines.porObra[pos.obraId];
-			inst.aplicarLuzPropria(cfg.cor, cfg.intensidade * escala);
+			const bonus = obraDestacada === pos.obraId ? ACRESCIMO_LUZ_DESTAQUE : 0.0;
+			inst.aplicarLuzPropria(cfg.cor, cfg.intensidade * escala + bonus);
 		}
+	};
+
+	const definirDestaque = (obraId: IdObra | null): boolean => {
+		if (obraDestacada === obraId) return false;
+		obraDestacada = obraId;
+		aplicarLuzEmTodas();
+		return true;
 	};
 
 	const obterAtivas = (): InstanciaVitrine[] => {
@@ -547,6 +563,8 @@ export function criarConjuntoVitrinesQuarto(
 		obterFuturas: () => futurasAtivas,
 		definirLuzVitrines,
 		obterLuzVitrines: () => clonarEstadoLuzVitrines(estadoLuzVitrines),
+		definirDestaque,
+		obterDestaque: () => obraDestacada,
 		aquecerShaders,
 		atualizarEntrada,
 		atualizarQuadroMiniMundos,

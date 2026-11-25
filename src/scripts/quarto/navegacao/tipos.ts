@@ -1,0 +1,108 @@
+import type * as THREE from 'three';
+import type { IdObra } from '../vitrines';
+
+export type NivelQuarto = 'quarto' | 'obra';
+
+export type ModoSabotagemNavegacao =
+	| 'nenhuma'
+	| 'vitrine-no-caminho'
+	| 'roda-sem-trava'
+	| 'voltar-pula-nivel'
+	| 'laco-nao-para';
+
+export interface PoseCameraNavegacao {
+	posicao: THREE.Vector3;
+	alvo: THREE.Vector3;
+	fovGraus: number;
+}
+
+export interface EstadoAvaliadoViagem {
+	posicao: THREE.Vector3;
+	alvo: THREE.Vector3;
+	velPos: THREE.Vector3;
+	velAlvo: THREE.Vector3;
+	fovGraus: number;
+}
+
+export interface AreaUtilQuarto {
+	esquerdaPx: number;
+	topoPx: number;
+	larguraPx: number;
+	alturaPx: number;
+	larguraTotalPx: number;
+	alturaTotalPx: number;
+}
+
+export interface MedidaEnquadramentoObra {
+	margemEsqPct: number;
+	margemDirPct: number;
+	margemTopoPct: number;
+	margemBasePct: number;
+	margemMinPct: number;
+	anguloFrenteGraus: number;
+	inteiraNaAreaUtil: boolean;
+}
+
+export interface CurvaViagemCamera {
+	readonly origem: PoseCameraNavegacao;
+	readonly destino: PoseCameraNavegacao;
+	readonly velInicioPos: THREE.Vector3;
+	readonly velInicioAlvo: THREE.Vector3;
+	readonly pontoMeio: THREE.Vector3 | null;
+	readonly duracaoS: number;
+	avaliarEm: (tSeg: number, saida: EstadoAvaliadoViagem) => EstadoAvaliadoViagem;
+}
+
+export interface ResumoViagemCamera {
+	origemId: string;
+	destinoId: string;
+	duracaoS: number;
+	amostras: number;
+	folgaMinimaMetros: number;
+	folgaMinimaEmT: number;
+	obstaculoMaisProximo: string;
+	passouFolga025m: boolean;
+	saltoVelocidadeInicioU: number;
+	maxSegundaDiferencaPosU: number;
+}
+
+export interface EstadoNavegacaoQuarto {
+	ativa: boolean;
+	nivel: NivelQuarto;
+	obraAtual: IdObra | null;
+	obraEnquadrada: IdObra | null;
+	obraHover: IdObra | null;
+	obraFocoTeclado: IdObra | null;
+	emMovimento: boolean;
+	emViagem: boolean;
+	movimentoReduzido: boolean;
+	yawGraus: number;
+	pitchGraus: number;
+	ultimoEntrarObra: IdObra | null;
+	contagemEntrar: number;
+}
+
+export interface OpcoesNavegacaoQuarto {
+	/** Gancho da Q5: chamado ao clicar de novo ou pressionar Enter com a Obra já aproximada. */
+	aoEntrar?: (obra: IdObra) => void;
+	movimentoReduzido?: boolean;
+}
+
+export interface ControladorNavegacaoQuarto {
+	obterEstado: () => EstadoNavegacaoQuarto;
+	aproximarObra: (obraId: IdObra, opcoes?: { imediato?: boolean }) => Promise<ResumoViagemCamera | null>;
+	voltarAoQuarto: (opcoes?: { imediato?: boolean }) => Promise<ResumoViagemCamera | null>;
+	trocarObraPorDirecao: (direcao: 1 | -1) => Promise<ResumoViagemCamera | null>;
+	atualizarVitrines: () => void;
+	definirSabotagem: (modo: ModoSabotagemNavegacao) => void;
+	obterSabotagem: () => ModoSabotagemNavegacao;
+	obterUltimaViagem: () => ResumoViagemCamera | null;
+	obterPoseAtual: () => {
+		posicao: [number, number, number];
+		alvo: [number, number, number];
+		velPos: [number, number, number];
+		fovGraus: number;
+	};
+	definirAoEntrar: (cb: ((obra: IdObra) => void) | undefined) => void;
+	destruir: () => void;
+}

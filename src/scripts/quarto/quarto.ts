@@ -90,6 +90,9 @@ export interface InstanciaQuarto {
 	};
 	redimensionar: (largura: number, altura: number, dpr?: number) => void;
 	renderizarComCamera: (cameraExterna: THREE.Camera, opacidadeHlrForcada?: number) => void;
+	definirOuvintePosSincronizacao: (
+		ouvinte: ((largura: number, altura: number, dpr: number) => void) | null,
+	) => void;
 	destruir: () => void;
 }
 
@@ -276,6 +279,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	let luzExternaSobrescrita = false;
 	let destruida = false;
 	let ultimoEstado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
+	let ouvintePosSincronizacao: ((largura: number, altura: number, dpr: number) => void) | null =
+		null;
 
 	const sincronizarCena = (
 		estado: EstadoCameraQuarto,
@@ -441,12 +446,14 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 
 			const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 			sincronizarCena(estado, tempoAtual);
+			ouvintePosSincronizacao?.(larguraAtual, alturaAtual, dprAtual);
 		},
 		aoRestaurarContexto: () => {
 			if (destruida) return;
 			luz.aoRestaurarContexto();
 			const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 			sincronizarCena(estado, tempoAtual);
+			ouvintePosSincronizacao?.(larguraAtual, alturaAtual, dprAtual);
 		},
 		destruir: () => {
 			destruir();
@@ -694,6 +701,9 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		}),
 		redimensionar,
 		renderizarComCamera,
+		definirOuvintePosSincronizacao: (ouvinte) => {
+			ouvintePosSincronizacao = ouvinte;
+		},
 		destruir,
 	};
 }

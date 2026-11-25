@@ -11,6 +11,10 @@ import {
 	criarControladorLogoHeader,
 	DURACAO_TOTAL_CHEGADA_QUARTO_S,
 } from './logo-header';
+import {
+	criarNavegacaoQuarto,
+	type ControladorNavegacaoQuarto,
+} from './navegacao';
 
 export interface InfoConclusaoQuarto {
 	renderer: import('three').WebGLRenderer;
@@ -171,9 +175,17 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	}
 
 	const logoHeader = criarControladorLogoHeader();
+	let navegacaoAtual: ControladorNavegacaoQuarto | null = null;
+	const iniciarNavegacaoSePronta = (): void => {
+		if (navegacaoAtual || !quartoAtual || tempoUrl !== null) return;
+		navegacaoAtual = criarNavegacaoQuarto(quartoAtual, {
+			movimentoReduzido,
+		});
+	};
 	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';
 	let conclusaoNotificada = false;
 	const notificarConclusao = (): void => {
+		iniciarNavegacaoSePronta();
 		if (conclusaoNotificada || !opcoes.aoConcluir || !quartoAtual) return;
 		conclusaoNotificada = true;
 		const infoSombra = quartoAtual.luz.obterInfoSombra();
@@ -330,6 +342,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		logoHeader.concluirImediatamente();
 		concluida = true;
 		removerListenersEntrada();
+		notificarConclusao();
 	};
 
 	const removerListenersEntrada = (): void => {
@@ -455,12 +468,25 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	}
 
 	if (deveCarregarTelemetria()) {
-		void Promise.all([import('./telemetria'), import('./vitrines/telemetria')]).then(
-			([{ anexarTelemetriaQuarto }, { anexarTelemetriaVitrines }]) => {
+		void Promise.all([
+			import('./telemetria'),
+			import('./vitrines/telemetria'),
+			import('./navegacao/telemetria'),
+		]).then(
+			([
+				{ anexarTelemetriaQuarto },
+				{ anexarTelemetriaVitrines },
+				{ anexarTelemetriaNavegacao },
+			]) => {
 				anexarTelemetriaQuarto({
 					obterQuarto: () => quartoAtual,
 					definirQuarto: (novo) => {
+						navegacaoAtual?.destruir();
+						navegacaoAtual = null;
 						quartoAtual = novo;
+						if (concluida && tempoUrl === null) {
+							iniciarNavegacaoSePronta();
+						}
 					},
 					obterSvgHlr: () => svgHlr,
 					obterFlagsAnimacao: () => ({
@@ -478,6 +504,10 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 					pularAnimacao,
 				});
 				anexarTelemetriaVitrines(() => quartoAtual);
+				anexarTelemetriaNavegacao({
+					obterQuarto: () => quartoAtual,
+					obterNavegacao: () => navegacaoAtual,
+				});
 				document.documentElement.dataset.quartoPronto = '1';
 			},
 		);
