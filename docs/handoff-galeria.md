@@ -7,8 +7,8 @@ Você é o **orquestrador**. Não implemente você mesmo: escreva briefings, des
 ## Atualização do quarto orquestrador (2026-11-24, fim da noite)
 - **Q1 mergeada** (`546cce6`). T6 completo repetido: o bfcache passou (e 5 de 5 no A/B). O único vermelho foi desempenho em CPU 4x, que a `main` também estoura com a máquina carregada (p95 mediano 57 ms na main, 42 ms na Q1). A causa da falha antiga do bfcache **continua não provada**. `q1-rodada.mjs` e o T5 isolado não foram rodados por mim.
 - **Estudos escolhidos pelo dono:** Casa do Mel A; colmeia, pedra e passaporte B (pedra A vale como segunda variação).
-- Briefings commitados: Q2, Q3, P4 e as cinco peças da A4 (`docs/gauntlet/a4/`). **Rodando:** A3 3b (`ctx_05eadbc274b0`), P3 (`ctx_4dc2790aa7e7`), P4 (`ctx_4892907e8def`, porta 4412), Q2 (`ctx_8c4168cb74d3`, 4413), Q3 (`ctx_5ab1f24eedda`, 4414).
-- **Quando a 3b terminar e for revisada:** despachar as cinco peças da A4, uma worktree cada, `--base-branch GUSTAVOHOOO/galeria-a3-vitrine`, com `git merge --no-edit main` como primeiro passo (os briefings estão na main).
+- Briefings commitados: Q2, Q3, P4 e as cinco peças da A4 (`docs/gauntlet/a4/`). **Rodando:** P3 (`ctx_4dc2790aa7e7`), P4 (`ctx_4892907e8def`, porta 4412), Q2 (`ctx_8c4168cb74d3`, 4413), Q3 (`ctx_5ab1f24eedda`, 4414).
+- **A3 3b revisada e boa** (`972fc67`, luz da rodada 2 de volta). **Cinco pecas da A4 rodando** (21:30), base na branch da A3 + main: ipe `ctx_0769dda2ca2c` (4411), colmeia `ctx_25d89fb51eaf` (4415), pedra `ctx_6e1dc4f95cb7` (4416), casa `ctx_257e5830f6fd` (4417), passaporte `ctx_aef7c86cf398` (4418). No fim, revisao das cinco juntas.
 
 ## Mudou nesta noite (palavras do dono)
 - "pode liberar um agente para cada tarefa, por favor, em paralelo" e "liberei a memória RAM" (5,6 GB livres às 21:02). Isto **substitui o limite de 2 workers**.
