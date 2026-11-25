@@ -14,8 +14,8 @@ export interface OpcoesColmeia {
 	sabotagem?: 'tampa-inclinada' | 'caixas-iguais' | 'alvado-claro';
 }
 
-/** Cor escura declarada para a fresta do alvado (Regra 11: exceção `fresta`) */
-export const COR_FRESTA_ALVADO = '#201510';
+/** Cor da família terra-corte escurecida para a fenda do alvado (OKLCH L=0,327, h=47°; exceção `fresta`) */
+export const COR_FRESTA_ALVADO = '#4a2c1d';
 
 export const ficha = {
 	id: 'tracefarm/colmeia/01',
@@ -27,8 +27,9 @@ export const ficha = {
 	fraseMinima:
 		'colmeia = cavalete fino + fundo com pista de alvado + ninho alto + melgueira baixa + tampa plana',
 	decisaoManual:
-		'dobra de papel inclinada (~48°) na quina superior frontal do ninho com duas asas triangulares marcadas terminando logo acima do puxador, puxador rebaixado real, fenda escura do alvado em fresta declarada, junta fina escura entre ninho e melgueira e chanfro seletivo mantendo secas as pernas do cavalete',
+		'dobra de papel inclinada (~48°) na quina superior frontal do ninho com duas asas triangulares marcadas terminando logo acima do puxador, puxador rebaixado real, fenda fina do alvado (0,34% H, exceção fresta) em terra-corte escurecida, junta fina escura entre ninho e melgueira e chanfro seletivo mantendo secas as pernas do cavalete',
 	excecoesLuminosidade: [{ hex: COR_FRESTA_ALVADO, motivo: 'fresta' as const }],
+	excecoesDetalhe: [{ nome: 'alvado', alturaFracH: 0.0034, motivo: 'fresta' as const }],
 };
 
 export const paleta = {
@@ -400,10 +401,10 @@ function criarNinhoEsculpido(opcoes: {
 	const cDobraZ = dyDobra * 1.1; // atan2(1.10, 1.0) = 47,7° da vertical (dentro de 45–55°!)
 	const xVinco = lx * 0.225;
 
-	// Fenda escura do alvado: baixa (0,68% H), comprida (63% da largura) e fundo recuado vertical
-	// perto da frente (0,24% H) para ler como linha escura fechada tanto de frente quanto de 3/4!
+	// Fenda do alvado: metade da altura anterior (0,34% H, exceção `fresta`), comprida (63% da largura)
+	// e fundo recuado vertical em terra-corte escurecida (#4a2c1d) para ler como fenda limpa sem virar barra preta!
 	const xS = lx * 0.315;
-	const yS = h(0.0068);
+	const yS = h(0.0034);
 	const dS = h(0.0024);
 
 	const verts: Vec3[] = [];
