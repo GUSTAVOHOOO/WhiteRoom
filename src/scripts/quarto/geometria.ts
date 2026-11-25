@@ -135,14 +135,16 @@ export function criarControladorGeometriaQuarto(opts: {
 	const origFD = new Float32Array(posFDAttr.array as Float32Array);
 
 	// 1. Selo ocre sobre a emenda vertical z = +0,365 entre malha-r-corpo e malha-r-quina
+	// Usa polygonOffset positivo (atrás de Line2 = 0 e à frente de matR = +1,5) e altura recuada
+	// para nunca morder o contorno preto na quina superior ou inferior do R.
 	const matSeloOcreR = new THREE.MeshBasicMaterial({
 		color: 0xcd9016,
 		polygonOffset: true,
-		polygonOffsetFactor: -1.5,
-		polygonOffsetUnits: -1.5,
+		polygonOffsetFactor: 1.0,
+		polygonOffsetUnits: 1.0,
 	});
 	descartaveisMat.push(matSeloOcreR);
-	const geomSeloR = new THREE.PlaneGeometry(0.014, 0.996);
+	const geomSeloR = new THREE.PlaneGeometry(0.012, 0.98);
 	geomSeloR.rotateY(Math.PI / 2);
 	geomSeloR.translate(0.5, 0, BORDA_INTERNA);
 	descartaveisGeom.push(geomSeloR);
@@ -150,7 +152,7 @@ export function criarControladorGeometriaQuarto(opts: {
 	meshSeloR.name = 'quarto-selo-ocre-r';
 	meshSeloR.castShadow = false;
 	meshSeloR.receiveShadow = false;
-	meshSeloR.visible = false;
+	meshSeloR.visible = true;
 	const conteudoR = pecas.r.getObjectByName('peca-r-conteudo') ?? pecas.r;
 	conteudoR.add(meshSeloR);
 
@@ -241,7 +243,7 @@ export function criarControladorGeometriaQuarto(opts: {
 		);
 
 		const selosAtivos = t > 0.018;
-		meshSeloR.visible = selosAtivos;
+		meshSeloR.visible = true;
 		grupoSelosTopo.visible = selosAtivos;
 		if (selosAtivos) {
 			const xEsqCentro = -BORDA_INTERNA - expansao - ESPESSURA_PAREDE * 0.5;

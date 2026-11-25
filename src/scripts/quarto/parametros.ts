@@ -44,10 +44,10 @@ export const PARAMETROS_QUARTO = {
 	tanRaioSolarPcss: 0.0155,
 
 	// Janelas temporais da transição (suaves por smootherstep)
-	line2FadeInFimS: 0.045,
-	hlrFadeOutInicioS: 0.045,
-	hlrFimS: 0.115,
-	line2AfinaInicioS: 0.08,
+	line2FadeInFimS: 0.024,
+	hlrFadeOutInicioS: 0.016,
+	hlrFimS: 0.045,
+	line2AfinaInicioS: 0.1,
 	line2AfinaFimS: 0.85,
 	line2SuavizaInicioS: 0.55,
 	line2SuavizaFimS: 1.15,

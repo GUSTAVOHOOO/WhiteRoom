@@ -362,6 +362,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		linhas3d.atualizar({
 			largura: larguraAtual,
 			altura: alturaAtual,
+			dpr: dprAtual,
 			escalaCubo,
 			opacidadeContorno: ocultarLinhas3D ? 0 : estado.opacidadeLine2,
 			fatorEspessura: estado.fatorEspessuraLine2,
@@ -369,6 +370,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			opacidadeRodape: opRodape,
 			mostrarPosMascara: !estado.mascaraDireitaRAtiva,
 			expansaoQuarto: estado.expansaoQuarto,
+			modoQuarto: estado.misturaMateriais,
 		});
 
 		if (svgLinhasHlr) {
