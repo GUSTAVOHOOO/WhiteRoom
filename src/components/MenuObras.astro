@@ -1,0 +1,81 @@
+---
+import { OBRAS_LANCAMENTO } from '../data/obras';
+
+interface Props {
+	caminhoAtual: string;
+}
+
+const { caminhoAtual } = Astro.props;
+
+const normalizar = (p: string): string => {
+	if (!p || p === '/' || p === '/index.html') return '/';
+	return p.endsWith('/') ? p : `${p}/`;
+};
+
+const rotaAtual = normalizar(caminhoAtual);
+---
+
+<details data-menu-obras class="relative">
+	<summary
+		data-menu-obras-gatilho
+		aria-expanded="false"
+		aria-controls="wr-menu-obras-painel"
+		class="wr-nav-item inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-sm px-2.5 text-sm font-medium text-carbono select-none"
+	>
+		<span>Obras</span>
+		<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" data-menu-seta>
+			<path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"></path>
+		</svg>
+	</summary>
+
+	<div id="wr-menu-obras-painel" data-menu-obras-painel role="region" aria-label="Menu de Obras">
+		<div class="wr-menu-cabeca">
+			<span class="text-xs font-semibold tracking-widest uppercase">Menu de Obras</span>
+			<button
+				type="button"
+				data-menu-obras-fechar
+				aria-label="Fechar Menu de Obras"
+				class="wr-nav-item inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-sm text-sm font-medium text-carbono"
+			>
+				Fechar
+			</button>
+		</div>
+
+		<ul data-menu-obras-lista>
+			{
+				OBRAS_LANCAMENTO.map((obra) => {
+					const ativa = rotaAtual === normalizar(obra.url);
+					return (
+						<li>
+							<a
+								href={obra.url}
+								data-menu-obra={obra.id}
+								data-origem-navegacao="menu-obras"
+								aria-current={ativa ? 'page' : undefined}
+								class="wr-menu-link"
+							>
+								<span class="flex items-center justify-between gap-3">
+									<span class="text-sm font-semibold tracking-tight text-carbono">{obra.nome}</span>
+									<span aria-hidden="true" class="wr-menu-ind text-xs">{ativa ? '●' : '→'}</span>
+								</span>
+								<span class="wr-menu-sub text-xs">{obra.subtitulo}</span>
+							</a>
+						</li>
+					);
+				})
+			}
+		</ul>
+
+		<div class="wr-menu-contato-mob">
+			<a
+				href="/contato/"
+				data-menu-contato
+				aria-current={rotaAtual === '/contato/' ? 'page' : undefined}
+				class="wr-menu-link flex-row items-center justify-between"
+			>
+				<span class="text-sm font-semibold text-carbono">Contato</span>
+				<span aria-hidden="true" class="wr-menu-ind text-xs">→</span>
+			</a>
+		</div>
+	</div>
+</details>

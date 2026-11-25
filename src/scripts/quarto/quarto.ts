@@ -28,6 +28,7 @@ import {
 	type UniformesMaterialPisoQuarto,
 } from './materiais';
 import { JANELA_LARGURA, PARAMETROS_QUARTO, PORTA_LARGURA } from './parametros';
+import { criarPortaContato, type PortaInterativa } from './porta';
 import {
 	criarConjuntoVitrinesQuarto,
 	DURACAO_ENTRADA_VITRINES_S,
@@ -81,6 +82,7 @@ export interface InstanciaQuarto {
 	aplicarPoseFinal: (renderizar?: boolean) => EstadoCameraQuarto;
 	definirLuz: (novoEstado: EstadoLuz, renderizar?: boolean) => void;
 	obterLuz: () => EstadoLuz;
+	obterPorta: () => PortaInterativa | null;
 	obterEstado: () => {
 		estado: EstadoCameraQuarto;
 		tempoEntrada: number;
@@ -252,6 +254,9 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		scene.add(vitrines.grupo);
 	}
 
+	const porta: PortaInterativa = criarPortaContato(luz.estado);
+	scene.add(porta.grupo);
+
 	// HLR SVG opcional (criado sob demanda somente se houver svg e t < hlrFimS)
 	let svgLinhasHlr = opcoes?.svgLinhasHlr ?? null;
 	let cameraOrthoHlr: THREE.OrthographicCamera | null = opcoes?.linhasHlrReaproveitadas?.camera ?? null;
@@ -337,6 +342,13 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		if (vitrines) {
 			aplicarUniformesLuz(vitrines.uniformesLuz, payloadLuz);
 		}
+		porta.sincronizarEntrada({
+			t: tEntrada,
+			expansaoQuarto: estado.expansaoQuarto,
+			bordaMinInterna: estado.bordaMinInterna,
+			zPortaCentro: estado.zPortaCentro,
+			estadoLuz: luz.estado,
+		});
 
 		const sWR = 1 + estado.expansaoQuarto;
 		const invS2 = 1 / (sWR * sWR);
@@ -602,6 +614,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		linhasHlr = null;
 		linhas3d.destruir();
 		vitrines?.destruir();
+		porta.destruir();
 		geomQuarto.destruir();
 		luz.destruir();
 
@@ -610,6 +623,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		if (pecas.r.parent === scene) scene.remove(pecas.r);
 		scene.remove(linhas3d.grupo);
 		if (vitrines) scene.remove(vitrines.grupo);
+		scene.remove(porta.grupo);
 		scene.remove(luz.direcional);
 		scene.remove(luz.direcional.target);
 
@@ -633,6 +647,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 					desenharCenaAtual();
 				});
 			}
+			porta.aquecer(renderer, scene, camera);
 			for (const tAquec of [0.25, 0]) {
 				const st = avaliar(tAquec, larguraAtual, alturaAtual, dprAtual);
 				sincronizarCena(st, tAquec, 0);
@@ -676,9 +691,12 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 				luz.marcarSombraSuja();
 				desenharCenaAtual();
 			});
+			porta.aquecer(renderer, scene, camera);
 			const estadoReal = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 			sincronizarCena(estadoReal, tempoAtual);
 			luz.marcarSombraSuja();
+		} else if (!palco.estaContextoPerdido()) {
+			porta.aquecer(renderer, scene, camera);
 		}
 		palco.desenharAgora();
 	}
@@ -698,6 +716,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		aplicarPoseFinal,
 		definirLuz,
 		obterLuz: () => clonarEstadoLuz(luz.estado),
+		obterPorta: () => porta,
 		obterEstado: () => ({
 			estado: ultimoEstado,
 			tempoEntrada: tempoAtual,

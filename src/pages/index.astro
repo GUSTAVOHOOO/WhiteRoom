@@ -1,4 +1,5 @@
 ---
+import FraseInicial from '../components/FraseInicial.astro';
 import Splash from '../components/Splash.astro';
 import { OBRAS_LANCAMENTO } from '../data/obras';
 import Base from '../layouts/Base.astro';
@@ -76,6 +77,7 @@ import Base from '../layouts/Base.astro';
 	</script>
 
 	<Splash />
+	<FraseInicial />
 
 	<main id="wr-conteudo" data-wr-pagina="quarto" class="relative z-10 mx-auto max-w-5xl px-6 py-24">
 		<h1 tabindex="-1" class="text-5xl font-bold outline-none">WhiteRoom</h1>
@@ -93,5 +95,16 @@ import Base from '../layouts/Base.astro';
 				))
 			}
 		</ul>
+
+		<p class="mt-12">
+			<a
+				href="/contato/"
+				data-porta-contato-link="1"
+				aria-label="Porta Contato — abrir página de contato"
+				class="inline-flex min-h-11 items-center border border-parede px-4 py-2 text-sm font-medium text-carbono no-underline hover:border-carbono focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-carbono"
+			>
+				Porta: Contato
+			</a>
+		</p>
 	</main>
 </Base>

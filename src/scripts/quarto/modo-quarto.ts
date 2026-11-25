@@ -1,7 +1,13 @@
 import { ErroSemWebGL, obterPalco } from '../palco';
 import {
+	anexarInteracaoPorta,
 	criarQuarto,
+	JANELA_ALTURA,
+	JANELA_LARGURA,
 	PARAMETROS_QUARTO,
+	PORTA_ALTURA,
+	PORTA_LARGURA,
+	type ControladorInteracaoPorta,
 	type InstanciaQuarto,
 	type LinhasHlrReaproveitadas,
 	type OpcoesSombraQuarto,
@@ -13,6 +19,17 @@ import {
 } from './logo-header';
 
 let quartoAtivoGlobal: InstanciaQuarto | null = null;
+let interacaoPortaGlobal: ControladorInteracaoPorta | null = null;
+
+function garantirInteracaoPorta(): void {
+	if (interacaoPortaGlobal) return;
+	interacaoPortaGlobal = anexarInteracaoPorta({
+		obterQuarto: () => quartoAtivoGlobal,
+		reduzido: () =>
+			typeof window.matchMedia === 'function' &&
+			window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+	});
+}
 
 export function obterQuartoAtivo(): InstanciaQuarto | null {
 	return quartoAtivoGlobal;
@@ -34,6 +51,7 @@ export function prepararQuartoOcioso(): InstanciaQuarto | null {
 			iniciarNaPoseFinal: true,
 		});
 		quartoAtivoGlobal = quarto;
+		garantirInteracaoPorta();
 		palco.pausar();
 		document.documentElement.dataset.quartoPronto = '1';
 		return quarto;
@@ -203,6 +221,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		});
 	}
 	quartoAtivoGlobal = quartoAtual;
+	garantirInteracaoPorta();
 
 	const logoHeader = criarControladorLogoHeader();
 	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';
@@ -514,32 +533,41 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	}
 
 	if (deveCarregarTelemetria()) {
-		void Promise.all([import('./telemetria'), import('./vitrines/telemetria')]).then(
-			([{ anexarTelemetriaQuarto }, { anexarTelemetriaVitrines }]) => {
-				anexarTelemetriaQuarto({
-					obterQuarto: () => quartoAtual,
-					definirQuarto: (novo) => {
-						quartoAtual = novo;
-					},
-					obterSvgHlr: () => svgHlr,
-					obterFlagsAnimacao: () => ({
-						concluida,
-						movimentoReduzido,
-						cameraMoveuEmReduzido,
-					}),
-					cancelarAnimacao: () => {
-						removerListenersEntrada();
-						cancelarAnimacao();
-					},
-					aoSeek: (tSeg) => {
-						logoHeader.aplicarTempo(tSeg);
-					},
-					pularAnimacao,
-				});
-				anexarTelemetriaVitrines(() => quartoAtual);
-				document.documentElement.dataset.quartoPronto = '1';
-			},
-		);
+		void Promise.all([
+			import('./telemetria'),
+			import('./vitrines/telemetria'),
+			import('./porta-telemetria'),
+		]).then(([{ anexarTelemetriaQuarto }, { anexarTelemetriaVitrines }, { anexarTelemetriaPorta }]) => {
+			anexarTelemetriaQuarto({
+				obterQuarto: () => quartoAtual,
+				definirQuarto: (novo) => {
+					quartoAtual = novo;
+					quartoAtivoGlobal = novo;
+				},
+				obterSvgHlr: () => svgHlr,
+				obterFlagsAnimacao: () => ({
+					concluida,
+					movimentoReduzido,
+					cameraMoveuEmReduzido,
+				}),
+				cancelarAnimacao: () => {
+					removerListenersEntrada();
+					cancelarAnimacao();
+				},
+				aoSeek: (tSeg) => {
+					logoHeader.aplicarTempo(tSeg);
+				},
+				pularAnimacao,
+			});
+			anexarTelemetriaVitrines(() => quartoAtual);
+			anexarTelemetriaPorta(() => quartoAtual, {
+				portaLargura: PORTA_LARGURA,
+				portaAltura: PORTA_ALTURA,
+				janelaLargura: JANELA_LARGURA,
+				janelaAltura: JANELA_ALTURA,
+			});
+			document.documentElement.dataset.quartoPronto = '1';
+		});
 	} else {
 		document.documentElement.dataset.quartoPronto = '1';
 	}
