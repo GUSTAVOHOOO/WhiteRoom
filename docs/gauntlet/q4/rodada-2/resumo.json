@@ -1,0 +1,1062 @@
+{
+  "rodada": 2,
+  "commitRef": "0981091",
+  "checkBuild": {
+    "checkOk": true,
+    "buildOk": true
+  },
+  "bytes": {
+    "refHomeGz": 257333,
+    "atualHomeGz": 269602,
+    "deltaHomeGz": 12269,
+    "telemetriaLazyGz": 11350,
+    "detalhesAtual": {
+      "index.html": 5455,
+      "Splash.astro_astro_type_script_index_0_lang.uDLiR76A.js": 32608,
+      "animacao.Bn05ivOA.js": 4296,
+      "camera.DmxIdatv.js": 2138,
+      "index.CRfMvDoN.css": 4731,
+      "modo-quarto.C5w0UjZb.js": 40028,
+      "navegacao.B1-_DDSr.js": 10356,
+      "pecas.BqTRaNmD.js": 169990
+    },
+    "ok": true
+  },
+  "viagens": {
+    "1440x900": {
+      "quatroObras": {
+        "qtdViagens": 20,
+        "folgaMinMetros": 0.42,
+        "maxSegDifU": 0.00145,
+        "enquadramentos": [
+          {
+            "id": "tracefarm",
+            "nome": "TraceFarm",
+            "margemEsqPct": 34.98,
+            "margemDirPct": 34.98,
+            "margemTopoPct": 6.59,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 1.156
+          },
+          {
+            "id": "clipes",
+            "nome": "Clipes",
+            "margemEsqPct": 29.67,
+            "margemDirPct": 29.67,
+            "margemTopoPct": 6.59,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 1.025
+          },
+          {
+            "id": "pde",
+            "nome": "PDE Solver Studio",
+            "margemEsqPct": 34.62,
+            "margemDirPct": 34.62,
+            "margemTopoPct": 6.63,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.9
+          },
+          {
+            "id": "setac2",
+            "nome": "SETAC² 2026",
+            "margemEsqPct": 39.47,
+            "margemDirPct": 39.47,
+            "margemTopoPct": 6.55,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.924
+          }
+        ],
+        "interrupcoes": [
+          {
+            "fracao": 0.15,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "clipes",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.45,
+            "passou": true
+          },
+          {
+            "fracao": 0.45,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "clipes",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.475,
+            "passou": true
+          },
+          {
+            "fracao": 0.8,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "pde",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.596,
+            "passou": true
+          }
+        ],
+        "ok": true
+      },
+      "seteVitrines": {
+        "qtdViagens": 56,
+        "folgaMinMetros": 0.409,
+        "maxSegDifU": 0.0019,
+        "enquadramentos": [
+          {
+            "id": "tracefarm",
+            "nome": "TraceFarm",
+            "margemEsqPct": 34.98,
+            "margemDirPct": 34.98,
+            "margemTopoPct": 6.59,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 1.156
+          },
+          {
+            "id": "clipes",
+            "nome": "Clipes",
+            "margemEsqPct": 29.67,
+            "margemDirPct": 29.67,
+            "margemTopoPct": 6.59,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 1.025
+          },
+          {
+            "id": "pde",
+            "nome": "PDE Solver Studio",
+            "margemEsqPct": 34.62,
+            "margemDirPct": 34.62,
+            "margemTopoPct": 6.63,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.9
+          },
+          {
+            "id": "setac2",
+            "nome": "SETAC² 2026",
+            "margemEsqPct": 39.47,
+            "margemDirPct": 39.47,
+            "margemTopoPct": 6.55,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.924
+          },
+          {
+            "id": "rastreabilidade",
+            "nome": "5ª Obra",
+            "margemEsqPct": 34.93,
+            "margemDirPct": 34.93,
+            "margemTopoPct": 6.61,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.562
+          },
+          {
+            "id": "sobre",
+            "nome": "Sobre",
+            "margemEsqPct": 35.81,
+            "margemDirPct": 35.81,
+            "margemTopoPct": 6.66,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.892
+          },
+          {
+            "id": "contato",
+            "nome": "Contato",
+            "margemEsqPct": 37.73,
+            "margemDirPct": 37.73,
+            "margemTopoPct": 6.59,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.676
+          }
+        ],
+        "interrupcoes": [
+          {
+            "fracao": 0.15,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "clipes",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.45,
+            "passou": true
+          },
+          {
+            "fracao": 0.45,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "clipes",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.475,
+            "passou": true
+          },
+          {
+            "fracao": 0.8,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "pde",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.596,
+            "passou": true
+          }
+        ],
+        "ok": true
+      }
+    },
+    "1920x1080": {
+      "quatroObras": {
+        "qtdViagens": 20,
+        "folgaMinMetros": 0.413,
+        "maxSegDifU": 0.00151,
+        "enquadramentos": [
+          {
+            "id": "tracefarm",
+            "nome": "TraceFarm",
+            "margemEsqPct": 36.3,
+            "margemDirPct": 36.3,
+            "margemTopoPct": 6.58,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 1.14
+          },
+          {
+            "id": "clipes",
+            "nome": "Clipes",
+            "margemEsqPct": 31.46,
+            "margemDirPct": 31.46,
+            "margemTopoPct": 6.58,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 1.012
+          },
+          {
+            "id": "pde",
+            "nome": "PDE Solver Studio",
+            "margemEsqPct": 35.98,
+            "margemDirPct": 35.98,
+            "margemTopoPct": 6.61,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.894
+          },
+          {
+            "id": "setac2",
+            "nome": "SETAC² 2026",
+            "margemEsqPct": 40.4,
+            "margemDirPct": 40.4,
+            "margemTopoPct": 6.54,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.944
+          }
+        ],
+        "interrupcoes": [
+          {
+            "fracao": 0.15,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "clipes",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.464,
+            "passou": true
+          },
+          {
+            "fracao": 0.45,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "clipes",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.487,
+            "passou": true
+          },
+          {
+            "fracao": 0.8,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "pde",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.413,
+            "passou": true
+          }
+        ],
+        "ok": true
+      },
+      "seteVitrines": {
+        "qtdViagens": 56,
+        "folgaMinMetros": 0.407,
+        "maxSegDifU": 0.00185,
+        "enquadramentos": [
+          {
+            "id": "tracefarm",
+            "nome": "TraceFarm",
+            "margemEsqPct": 36.3,
+            "margemDirPct": 36.3,
+            "margemTopoPct": 6.58,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 1.14
+          },
+          {
+            "id": "clipes",
+            "nome": "Clipes",
+            "margemEsqPct": 31.46,
+            "margemDirPct": 31.46,
+            "margemTopoPct": 6.58,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 1.012
+          },
+          {
+            "id": "pde",
+            "nome": "PDE Solver Studio",
+            "margemEsqPct": 35.98,
+            "margemDirPct": 35.98,
+            "margemTopoPct": 6.61,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.894
+          },
+          {
+            "id": "setac2",
+            "nome": "SETAC² 2026",
+            "margemEsqPct": 40.4,
+            "margemDirPct": 40.4,
+            "margemTopoPct": 6.54,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.944
+          },
+          {
+            "id": "rastreabilidade",
+            "nome": "5ª Obra",
+            "margemEsqPct": 36.26,
+            "margemDirPct": 36.26,
+            "margemTopoPct": 6.59,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.564
+          },
+          {
+            "id": "sobre",
+            "nome": "Sobre",
+            "margemEsqPct": 37.06,
+            "margemDirPct": 37.06,
+            "margemTopoPct": 6.64,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.88
+          },
+          {
+            "id": "contato",
+            "nome": "Contato",
+            "margemEsqPct": 38.81,
+            "margemDirPct": 38.81,
+            "margemTopoPct": 6.58,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.679
+          }
+        ],
+        "interrupcoes": [
+          {
+            "fracao": 0.15,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "clipes",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.464,
+            "passou": true
+          },
+          {
+            "fracao": 0.45,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "clipes",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.487,
+            "passou": true
+          },
+          {
+            "fracao": 0.8,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "pde",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.413,
+            "passou": true
+          }
+        ],
+        "ok": true
+      }
+    },
+    "390x844": {
+      "quatroObras": {
+        "qtdViagens": 20,
+        "folgaMinMetros": 0.429,
+        "maxSegDifU": 0.00135,
+        "enquadramentos": [
+          {
+            "id": "tracefarm",
+            "nome": "TraceFarm",
+            "margemEsqPct": 6.5,
+            "margemDirPct": 6.5,
+            "margemTopoPct": 10.59,
+            "margemBasePct": 10.57,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 1.078
+          },
+          {
+            "id": "clipes",
+            "nome": "Clipes",
+            "margemEsqPct": 6.5,
+            "margemDirPct": 6.5,
+            "margemTopoPct": 20.67,
+            "margemBasePct": 20.69,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.956
+          },
+          {
+            "id": "pde",
+            "nome": "PDE Solver Studio",
+            "margemEsqPct": 6.5,
+            "margemDirPct": 6.5,
+            "margemTopoPct": 11.49,
+            "margemBasePct": 11.47,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.879
+          },
+          {
+            "id": "setac2",
+            "nome": "SETAC² 2026",
+            "margemEsqPct": 16.3,
+            "margemDirPct": 16.3,
+            "margemTopoPct": 6.51,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 1.275
+          }
+        ],
+        "interrupcoes": [
+          {
+            "fracao": 0.15,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "clipes",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.502,
+            "passou": true
+          },
+          {
+            "fracao": 0.45,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "clipes",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.521,
+            "passou": true
+          },
+          {
+            "fracao": 0.8,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "pde",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.429,
+            "passou": true
+          }
+        ],
+        "ok": true
+      },
+      "seteVitrines": {
+        "qtdViagens": 56,
+        "folgaMinMetros": 0.423,
+        "maxSegDifU": 0.00189,
+        "enquadramentos": [
+          {
+            "id": "tracefarm",
+            "nome": "TraceFarm",
+            "margemEsqPct": 6.5,
+            "margemDirPct": 6.5,
+            "margemTopoPct": 10.59,
+            "margemBasePct": 10.57,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 1.078
+          },
+          {
+            "id": "clipes",
+            "nome": "Clipes",
+            "margemEsqPct": 6.5,
+            "margemDirPct": 6.5,
+            "margemTopoPct": 20.67,
+            "margemBasePct": 20.69,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.956
+          },
+          {
+            "id": "pde",
+            "nome": "PDE Solver Studio",
+            "margemEsqPct": 6.5,
+            "margemDirPct": 6.5,
+            "margemTopoPct": 11.49,
+            "margemBasePct": 11.47,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.879
+          },
+          {
+            "id": "setac2",
+            "nome": "SETAC² 2026",
+            "margemEsqPct": 16.3,
+            "margemDirPct": 16.3,
+            "margemTopoPct": 6.51,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 1.275
+          },
+          {
+            "id": "rastreabilidade",
+            "nome": "5ª Obra",
+            "margemEsqPct": 6.5,
+            "margemDirPct": 6.5,
+            "margemTopoPct": 10.73,
+            "margemBasePct": 10.71,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.994
+          },
+          {
+            "id": "sobre",
+            "nome": "Sobre",
+            "margemEsqPct": 6.5,
+            "margemDirPct": 6.5,
+            "margemTopoPct": 8.41,
+            "margemBasePct": 8.38,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.833
+          },
+          {
+            "id": "contato",
+            "nome": "Contato",
+            "margemEsqPct": 10.68,
+            "margemDirPct": 10.68,
+            "margemTopoPct": 6.52,
+            "margemBasePct": 6.5,
+            "margemMinPct": 6.5,
+            "anguloFrenteGraus": 0,
+            "inteiraNaAreaUtil": true,
+            "folgaPoseMetros": 0.768
+          }
+        ],
+        "interrupcoes": [
+          {
+            "fracao": 0.15,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "clipes",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.502,
+            "passou": true
+          },
+          {
+            "fracao": 0.45,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "clipes",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.521,
+            "passou": true
+          },
+          {
+            "fracao": 0.8,
+            "origemId": "quarto",
+            "destinoInterrompidoId": "tracefarm",
+            "novoDestinoId": "pde",
+            "saltoPosU": 0,
+            "saltoVelU": 0,
+            "folgaMinimaMetros": 0.429,
+            "passou": true
+          }
+        ],
+        "ok": true
+      }
+    },
+    "resumo": {
+      "folgaMinimaGlobalMetros": 0.407,
+      "maxSegundaDiferencaGlobalU": 0.0019,
+      "faixaMargemMinPct": [
+        6.5,
+        6.5
+      ],
+      "piorAnguloFrenteGraus": 0,
+      "ok": true
+    }
+  },
+  "gestosReais": {
+    "arrastoOlhar": {
+      "yaw": 20.753,
+      "pitch": -3.234,
+      "ok": true
+    },
+    "hoverEClique": {
+      "hoverInfo": {
+        "visivel": true,
+        "texto": "TraceFarm",
+        "cursor": "pointer"
+      },
+      "obraAposClique1": "tracefarm",
+      "q5GanchoOk": true,
+      "ok": true
+    },
+    "rodaEInercia40": {
+      "obraAposPulso": "clipes",
+      "obraApos40": "pde",
+      "ok": true
+    },
+    "cliquesRapidosUltimaVence": {
+      "ok": true
+    },
+    "voltarNavegador10x": {
+      "voltasOk": 10,
+      "reloadEmpilhadoOk": true,
+      "saiuDoSiteOk": true,
+      "ok": true
+    },
+    "abaEscondidaMeioViagem": {
+      "rendersEscondida": 0,
+      "ok": true
+    },
+    "celular": {
+      "barraInicial": {
+        "visivel": true,
+        "nome": "TraceFarm"
+      },
+      "obraAposSwipe": "clipes",
+      "obraAposSetaAnt": "tracefarm",
+      "obraAposToque": "tracefarm",
+      "pointerCancelOk": true,
+      "doisDedosOk": true,
+      "touchAction": "pinch-zoom",
+      "rotacaoMeioViagemOk": true,
+      "ok": true
+    },
+    "ok": true
+  },
+  "chegada": {
+    "paridade": {
+      "1440x900": {
+        "diffT0Pct": 0,
+        "diffFimForaHtmlPct": 0,
+        "ok": true
+      },
+      "390x844": {
+        "diffT0Pct": 0,
+        "diffFimForaHtmlPct": 0,
+        "ok": true
+      }
+    },
+    "puloToque": {
+      "estadoAposPulo": {
+        "ativa": true,
+        "nivel": "quarto",
+        "obraAtual": null,
+        "obraEnquadrada": "tracefarm",
+        "obraHover": null,
+        "obraFocoTeclado": null,
+        "emMovimento": false,
+        "emViagem": false,
+        "movimentoReduzido": false,
+        "yawGraus": 0,
+        "pitchGraus": 0,
+        "ultimoEntrarObra": null,
+        "contagemEntrar": 0
+      },
+      "ok": true
+    },
+    "ok": true
+  },
+  "desempenhoMemoria": {
+    "paradoQuarto": {
+      "renders": 0,
+      "passesSombra": 0
+    },
+    "paradoObra": {
+      "renders": 0,
+      "passesSombra": 0
+    },
+    "zeroParadoOk": true,
+    "glStatsDesk": {
+      "compileShader": 0,
+      "linkProgram": 0,
+      "texUploads": 0,
+      "ativo": true
+    },
+    "glStatsMob": {
+      "compileShader": 0,
+      "linkProgram": 0,
+      "texUploads": 0,
+      "ativo": true
+    },
+    "zeroGlOk": true,
+    "cpu4x": {
+      "deskQuartoTraceFarm": {
+        "alvo": "tracefarm",
+        "maxMs": 16.7,
+        "medMs": 8.3,
+        "quadros": 105
+      },
+      "deskTraceFarmPde": {
+        "alvo": "pde",
+        "maxMs": 24.9,
+        "medMs": 8.3,
+        "quadros": 124
+      },
+      "mobQuartoTraceFarm": {
+        "alvo": "tracefarm",
+        "maxMs": 16.8,
+        "medMs": 8.3,
+        "quadros": 104
+      },
+      "piorQuadro4xMs": 24.9,
+      "ok": true
+    },
+    "memoria50Viagens": {
+      "antes": {
+        "gpu": {
+          "geometries": 44,
+          "textures": 7,
+          "programs": 15
+        },
+        "heap": 9765935
+      },
+      "depois": {
+        "gpu": {
+          "geometries": 44,
+          "textures": 7,
+          "programs": 15
+        },
+        "heap": 10458045
+      },
+      "heapDeltaMb": 0.66,
+      "ok": true
+    },
+    "ok": true
+  },
+  "acessibilidade": {
+    "listaUnicaOk": true,
+    "ordemTab": [
+      "tracefarm",
+      "clipes",
+      "pde",
+      "setac2"
+    ],
+    "focoVisivelOk": true,
+    "enterAproximaOk": true,
+    "escDevolveFocoOk": true,
+    "ariaLiveOk": true,
+    "alvos44": {
+      "desktopVoltar": {
+        "x": 1126.25,
+        "y": 10,
+        "width": 81.75,
+        "height": 44,
+        "top": 10,
+        "right": 1208,
+        "bottom": 54,
+        "left": 1126.25
+      },
+      "mobile": {
+        "voltar": {
+          "w": 82,
+          "h": 44,
+          "ok": true
+        },
+        "ant": {
+          "w": 44,
+          "h": 44,
+          "ok": true
+        },
+        "prox": {
+          "w": 44,
+          "h": 44,
+          "ok": true
+        },
+        "nome": {
+          "w": 112,
+          "h": 44,
+          "ok": true
+        }
+      },
+      "ok": true
+    },
+    "zoom200": {
+      "inteira": true,
+      "margemMin": 6.5,
+      "semSobreposicaoLogo": true,
+      "ok": true
+    },
+    "movimentoReduzido": {
+      "flagReduzido": true,
+      "minOpacidade": 0.114,
+      "temPoseIntermediaria": false,
+      "ok": true
+    },
+    "ok": true
+  },
+  "sabotagens": {
+    "vitrineNoCaminho": {
+      "folgaMinM": -0.461,
+      "reprovouComoEsperado": true
+    },
+    "rodaSemTrava": {
+      "obraFinal": "pde",
+      "reprovouComoEsperado": true
+    },
+    "lacoNaoPara": {
+      "rendersParado": 55,
+      "reprovouComoEsperado": true
+    },
+    "voltarPulaNivel": {
+      "saiuDiretoSite": true,
+      "reprovouComoEsperado": true
+    },
+    "ok": true
+  },
+  "correcoesCriticoR2": {
+    "caso1ArrastoSoltoFora": {
+      "soltarHeaderOk": true,
+      "cursorPosHeader": "pointer",
+      "emMovPosHeader": false,
+      "deltaYawHoverPosHeader": 0,
+      "soltarVoltarOk": true,
+      "soltarForaOk": true,
+      "blurOk": true,
+      "lostCaptureOk": true,
+      "ok": true
+    },
+    "caso2EtiquetaEDestaqueSoNoQuarto": {
+      "etiquetaQuartoOk": true,
+      "etiquetaHoverObraOculta": true,
+      "etiquetaFocoObraOculta": true,
+      "diffHoverObraPct": 0,
+      "diffFocoObraPct": 0,
+      "movel": {
+        "barraVisivel": true,
+        "nome": "TraceFarm",
+        "etiquetaOculta": true
+      },
+      "ok": true
+    },
+    "caso3EnterVoltarDevolveFoco": {
+      "obraAntes": "setac2",
+      "nivel": "quarto",
+      "tag": "BUTTON",
+      "obraFocada": "setac2",
+      "etiquetaVisivel": true,
+      "etiquetaTexto": "SETAC² 2026",
+      "ok": true
+    },
+    "caso4ArrastoComFocoSemAlocacao": {
+      "amostrasCantos": 0,
+      "bytesCantos": 0,
+      "focoPermaneceu": true,
+      "ok": true
+    },
+    "caso5NavegacaoSobDemanda": {
+      "modoQuartoGz": 40028,
+      "navegacaoGz": 10356,
+      "arquivosModoQuarto": [
+        "modo-quarto.C5w0UjZb.js"
+      ],
+      "arquivosNavegacao": [
+        "navegacao.B1-_DDSr.js"
+      ],
+      "tetoModoQuartoGz": 43630,
+      "modoQuartoCabeTeto": true,
+      "chunkSeparado": true,
+      "foraDoT0": true,
+      "prontoNaDescida": true,
+      "toqueAntesDeCarregarOk": true,
+      "falhaGraciosaOk": true,
+      "ok": true
+    },
+    "ok": true
+  },
+  "controle47877f8": {
+    "commit": "47877f8",
+    "caso1Reprovou": true,
+    "caso2Reprovou": true,
+    "caso3Reprovou": true,
+    "caso4Reprovou": true,
+    "caso5Reprovou": true,
+    "detalhes": {
+      "caso1ArrastoSoltoFora": {
+        "soltarHeaderOk": false,
+        "cursorPosHeader": "grabbing",
+        "emMovPosHeader": true,
+        "deltaYawHoverPosHeader": 39.06,
+        "soltarVoltarOk": true,
+        "soltarForaOk": false,
+        "blurOk": true,
+        "lostCaptureOk": false,
+        "ok": false
+      },
+      "caso2EtiquetaEDestaqueSoNoQuarto": {
+        "etiquetaQuartoOk": true,
+        "etiquetaHoverObraOculta": false,
+        "etiquetaFocoObraOculta": false,
+        "diffHoverObraPct": 2.2664,
+        "diffFocoObraPct": 2.302,
+        "movel": {
+          "barraVisivel": true,
+          "nome": "TraceFarm",
+          "etiquetaOculta": true
+        },
+        "ok": false
+      },
+      "caso3EnterVoltarDevolveFoco": {
+        "obraAntes": "setac2",
+        "nivel": "quarto",
+        "tag": "BODY",
+        "obraFocada": null,
+        "etiquetaVisivel": false,
+        "etiquetaTexto": "SETAC² 2026",
+        "ok": false
+      },
+      "caso4ArrastoComFocoSemAlocacao": {
+        "amostrasCantos": 4,
+        "bytesCantos": 1104,
+        "focoPermaneceu": true,
+        "ok": false
+      },
+      "caso5NavegacaoSobDemanda": {
+        "modoQuartoGz": 48362,
+        "navegacaoGz": 0,
+        "arquivosModoQuarto": [
+          "modo-quarto.B9tTwr9j.js"
+        ],
+        "arquivosNavegacao": [],
+        "tetoModoQuartoGz": 43630,
+        "modoQuartoCabeTeto": false,
+        "chunkSeparado": false,
+        "foraDoT0": false,
+        "prontoNaDescida": false,
+        "toqueAntesDeCarregarOk": false,
+        "falhaGraciosaOk": false,
+        "ok": false
+      },
+      "ok": false
+    },
+    "ok": true
+  },
+  "artefatos": {
+    "totalBytes": 4600082,
+    "totalMb": 4.39,
+    "limiteMb": 8,
+    "ok": true
+  },
+  "console": {
+    "erros": [],
+    "avisosWebgl": [],
+    "pageErrors": [],
+    "ok": true
+  },
+  "passGeral": true,
+  "resumoPass": {
+    "checkBuildConsole": true,
+    "viagens4e7Nos3Tamanhos": true,
+    "gestosHistoricoRotacaoAba": true,
+    "chegadaIdenticaEPuloToque": true,
+    "paradoZeroGlCpu4x50Viagens": true,
+    "bytesHomeAte12KbGz": true,
+    "acessibilidade": true,
+    "sabotagens4de4": true,
+    "correcoesCriticoR2": true,
+    "controle47877f8Reprovou5de5": true,
+    "artefatosAte8Mb": true
+  }
+}

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { obterPalco, POLITICA_DPR_PADRAO, type CenaPalco, type Palco } from '../palco';
 import { atualizarEnquadramentoCamera, calcularEscalaEnquadramento, criarCameraCubo } from '../splash/cena/camera';
-import { CORES } from '../splash/cena/constantes';
+import { AZIMUTE_RAD, CORES } from '../splash/cena/constantes';
 import { criarLinhasHLR, type LinhasHLR } from '../splash/cena/linhas';
 import { criarPecasCubo, type PecasCubo } from '../splash/cena/pecas';
 import {
@@ -27,7 +27,7 @@ import {
 	type UniformesMaterialParedeQuarto,
 	type UniformesMaterialPisoQuarto,
 } from './materiais';
-import { JANELA_LARGURA, PARAMETROS_QUARTO, PORTA_LARGURA } from './parametros';
+import { BORDA_INTERNA, JANELA_LARGURA, PARAMETROS_QUARTO, PORTA_LARGURA } from './parametros';
 import { criarPortaContato, type PortaInterativa } from './porta';
 import {
 	criarConjuntoVitrinesQuarto,
@@ -67,6 +67,30 @@ export interface OpcoesAtivarQuarto {
 	linhasHlrReaproveitadas?: LinhasHlrReaproveitadas;
 }
 
+export type PrimitivasThreeNavegacao = readonly [
+	typeof THREE.Vector2,
+	typeof THREE.Vector3,
+	typeof THREE.Quaternion,
+	typeof THREE.Euler,
+	typeof THREE.PerspectiveCamera,
+	typeof THREE.Raycaster,
+	typeof THREE.MathUtils,
+];
+
+export type ParametrosNavegacaoQuarto = readonly [
+	bMin: number,
+	bMax: number,
+	uM: number,
+	dFoco: number,
+	pitch: number,
+	fovP: number,
+	fovR: number,
+	folga: number,
+	az: number,
+	T: PrimitivasThreeNavegacao,
+	avaliarPoseFinal: (largura: number, altura: number, dpr?: number) => EstadoCameraQuarto,
+];
+
 export interface InstanciaQuarto {
 	readonly palco: Palco;
 	readonly scene: THREE.Scene;
@@ -77,6 +101,7 @@ export interface InstanciaQuarto {
 	readonly vitrines: ConjuntoVitrinesQuarto | null;
 	readonly reutilizouPecas: boolean;
 	readonly duracaoEntradaS: number;
+	readonly parametrosNavegacao: ParametrosNavegacaoQuarto;
 	ativar: (pecasTransferidas: PecasReaproveitadas, opcoesAtivar?: OpcoesAtivarQuarto) => void;
 	aplicarEntrada: (tSeg: number, renderizar?: boolean) => EstadoCameraQuarto;
 	aplicarPoseFinal: (renderizar?: boolean) => EstadoCameraQuarto;
@@ -92,6 +117,10 @@ export interface InstanciaQuarto {
 	};
 	redimensionar: (largura: number, altura: number, dpr?: number) => void;
 	renderizarComCamera: (cameraExterna: THREE.Camera, opacidadeHlrForcada?: number) => void;
+	definirOuvintePosSincronizacao: (
+		ouvinte: ((largura: number, altura: number, dpr: number) => void) | null,
+	) => void;
+	definirAoDestruir: (ouvinte: (() => void) | null) => void;
 	destruir: () => void;
 }
 
@@ -288,6 +317,9 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	let luzExternaSobrescrita = false;
 	let destruida = false;
 	let ultimoEstado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
+	let ouvintePosSincronizacao: ((largura: number, altura: number, dpr: number) => void) | null =
+		null;
+	let ouvinteDestruir: (() => void) | null = null;
 
 	const sincronizarCena = (
 		estado: EstadoCameraQuarto,
@@ -466,12 +498,14 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 
 			const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 			sincronizarCena(estado, tempoAtual);
+			ouvintePosSincronizacao?.(larguraAtual, alturaAtual, dprAtual);
 		},
 		aoRestaurarContexto: () => {
 			if (destruida) return;
 			luz.aoRestaurarContexto();
 			const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 			sincronizarCena(estado, tempoAtual);
+			ouvintePosSincronizacao?.(larguraAtual, alturaAtual, dprAtual);
 		},
 		destruir: () => {
 			destruir();
@@ -604,6 +638,9 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	const destruir = (): void => {
 		if (destruida) return;
 		destruida = true;
+		const cbDest = ouvinteDestruir;
+		ouvinteDestruir = null;
+		cbDest?.();
 		descartarMateriaisSplashPendentes();
 
 		if (palco.obterCenaAtiva() === cenaPalco) {
@@ -701,6 +738,28 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		palco.desenharAgora();
 	}
 
+	const parametrosNavegacao: ParametrosNavegacaoQuarto = [
+		-BORDA_INTERNA - PARAMETROS_QUARTO.expansaoFinal,
+		BORDA_INTERNA,
+		PARAMETROS_QUARTO.alturaOlhosFinal / PARAMETROS_QUARTO.alturaOlhosMetros,
+		PARAMETROS_QUARTO.distanciaFocoFinal,
+		PARAMETROS_QUARTO.pitchFinalGraus,
+		PARAMETROS_QUARTO.fovFinalPaisagemGraus,
+		PARAMETROS_QUARTO.fovFinalRetratoGraus,
+		PARAMETROS_QUARTO.folgaFinal,
+		AZIMUTE_RAD,
+		[
+			THREE.Vector2,
+			THREE.Vector3,
+			THREE.Quaternion,
+			THREE.Euler,
+			THREE.PerspectiveCamera,
+			THREE.Raycaster,
+			THREE.MathUtils,
+		],
+		(w, h, dpr = 1) => avaliar(PARAMETROS_QUARTO.duracaoEntradaS, w, h, dpr),
+	];
+
 	return {
 		palco,
 		scene,
@@ -711,6 +770,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		vitrines,
 		reutilizouPecas,
 		duracaoEntradaS,
+		parametrosNavegacao,
 		ativar,
 		aplicarEntrada,
 		aplicarPoseFinal,
@@ -726,6 +786,12 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		}),
 		redimensionar,
 		renderizarComCamera,
+		definirOuvintePosSincronizacao: (ouvinte) => {
+			ouvintePosSincronizacao = ouvinte;
+		},
+		definirAoDestruir: (ouvinte) => {
+			ouvinteDestruir = ouvinte;
+		},
 		destruir,
 	};
 }

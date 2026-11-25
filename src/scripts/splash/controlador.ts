@@ -1,4 +1,5 @@
 import gsap from 'gsap';
+import { entrarNaObra, prebuscarObra, registrarControlavelQuarto } from '../rotas';
 import { criarBarraCarregamento, type BarraCarregamento, type MetricasBarra } from './barra';
 import type { AnimacaoSplash, CriarAnimacao } from './contrato';
 
@@ -176,6 +177,18 @@ async function importarModulo3D(
 	return modulo.criarAnimacao;
 }
 
+let desregistrarControlavelQuarto: (() => void) | null = null;
+
+function ligarControlavelQuarto(
+	ctrl: import('../quarto/modo-quarto').ControladorModoQuarto,
+): void {
+	desregistrarControlavelQuarto?.();
+	desregistrarControlavelQuarto = registrarControlavelQuarto({
+		pausar: () => ctrl.pausar(),
+		retomar: (lista) => ctrl.retomar(lista),
+	});
+}
+
 export function iniciarSplash(): void {
 	window.__wrSplashIniciada = true;
 
@@ -189,7 +202,12 @@ export function iniciarSplash(): void {
 		root.classList.remove('splash-ativa', 'splash-reduzida', 'quarto-entrada-header');
 		void import('../quarto/modo-quarto')
 			.then(({ iniciarModoQuarto }) => {
-				iniciarModoQuarto({ modo: 'parado' });
+				const ctrl = iniciarModoQuarto({
+					modo: 'parado',
+					aoEntrar: (obra) => entrarNaObra(obra),
+					aoEnquadrar: (obra) => prebuscarObra(obra),
+				});
+				ligarControlavelQuarto(ctrl);
 			})
 			.catch(() => {
 				root.classList.remove('quarto-ativo');
@@ -208,7 +226,12 @@ export function iniciarSplash(): void {
 	if (modoQuartoParam !== null && !quartoEntrada) {
 		overlayEl?.remove();
 		void import('../quarto/modo-quarto').then(({ iniciarModoQuarto }) => {
-			iniciarModoQuarto({ modo: 'parado' });
+			const ctrl = iniciarModoQuarto({
+				modo: 'parado',
+				aoEntrar: (obra) => entrarNaObra(obra),
+				aoEnquadrar: (obra) => prebuscarObra(obra),
+			});
+			ligarControlavelQuarto(ctrl);
 		});
 		return;
 	}
@@ -475,7 +498,7 @@ export function iniciarSplash(): void {
 		void promessaComLimite
 			.then(({ iniciarModoQuarto }) => {
 				try {
-					iniciarModoQuarto({
+					const ctrl = iniciarModoQuarto({
 						modo: 'entrada',
 						pecasReaproveitadas: transferencia,
 						linhasHlrReaproveitadas: transferencia?.linhasHlr,
@@ -485,11 +508,14 @@ export function iniciarSplash(): void {
 						overlayEl,
 						reduzido: opcoesQuarto.reduzido,
 						pularImediato: opcoesQuarto.pularImediato,
+						aoEntrar: (obra) => entrarNaObra(obra),
+						aoEnquadrar: (obra) => prebuscarObra(obra),
 						aoConcluir: (infoQuarto) => {
 							liberarSplash();
 							medidor?.finalizarEExibir(infoQuarto);
 						},
 					});
+					ligarControlavelQuarto(ctrl);
 					if (!transferencia && preaquecido) {
 						preaquecido.destruir();
 					}

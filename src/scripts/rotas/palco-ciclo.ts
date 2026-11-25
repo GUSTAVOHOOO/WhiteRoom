@@ -1,18 +1,42 @@
 import type { Palco } from '../palco/tipos';
 import { encerrarSplashAtivaSeHouver } from './splash-estado';
-import type { ControlavelQuarto } from './tipos';
+import type { ControlavelQuarto, IdObra } from './tipos';
 
 const SIMBOLO_PALCO = Symbol.for('wr.palco');
 
 type ModuloModoQuarto = typeof import('../quarto/modo-quarto');
 
 const controlaveisExtras = new Set<ControlavelQuarto>();
+let ganchosQuartoOcioso: {
+	aoEntrar?: (obra: IdObra) => void;
+	aoEnquadrar?: (obra: IdObra) => void;
+} = {};
+let desregistrarOcioso: (() => void) | null = null;
 let promessaModuloQuarto: Promise<ModuloModoQuarto> | null = null;
 let promessaPreparoOcioso: Promise<boolean> | null = null;
 let quartoPrecarregadoOcioso = false;
 let semWebGL = false;
 let timerOcioso: number | null = null;
 let idleCallbackId: number | null = null;
+
+export function configurarGanchosQuartoOcioso(ganchos: {
+	aoEntrar: (obra: IdObra) => void;
+	aoEnquadrar: (obra: IdObra) => void;
+}): void {
+	ganchosQuartoOcioso = ganchos;
+}
+
+function garantirControlavelOcioso(mod: ModuloModoQuarto): boolean {
+	if (mod.obterModoQuartoAtivo()) return true;
+	const ctrl = mod.prepararQuartoOcioso(ganchosQuartoOcioso);
+	if (!ctrl) return false;
+	desregistrarOcioso?.();
+	desregistrarOcioso = registrarControlavelQuarto({
+		pausar: () => ctrl.pausar(),
+		retomar: (lista) => ctrl.retomar(lista),
+	});
+	return true;
+}
 
 function obterPalcoDoCanvas(): Palco | null {
 	const canvas = document.querySelector<HTMLCanvasElement>('[data-palco]');
@@ -61,7 +85,7 @@ export function agendarPreloadQuartoOcioso(estaNaObraAinda: () => boolean): void
 		if (!estaNaObraAinda() || semWebGL || promessaPreparoOcioso) return;
 		promessaPreparoOcioso = carregarModuloQuarto()
 			.then((mod) => {
-				if (mod.obterQuartoAtivo() || mod.prepararQuartoOcioso()) {
+				if (garantirControlavelOcioso(mod)) {
 					quartoPrecarregadoOcioso = true;
 					return true;
 				}
@@ -95,7 +119,7 @@ export function agendarPreloadQuartoOcioso(estaNaObraAinda: () => boolean): void
 	else window.addEventListener('load', agendar, { once: true });
 }
 
-export function pausarQuarto(): void {
+export function pausarInteracaoQuarto(): void {
 	for (const ctrl of controlaveisExtras) {
 		try {
 			ctrl.pausar();
@@ -103,6 +127,10 @@ export function pausarQuarto(): void {
 			// protege troca de rota contra falha em assinante externo
 		}
 	}
+}
+
+export function pausarQuarto(): void {
+	pausarInteracaoQuarto();
 
 	const palco = obterPalcoDoCanvas();
 	if (palco) {
@@ -147,12 +175,9 @@ export async function garantirERetomarQuarto(
 			try {
 				const mod = await carregarModuloQuarto();
 				if (signal?.aborted) return false;
-				if (!mod.obterQuartoAtivo()) {
-					const inst = mod.prepararQuartoOcioso();
-					if (!inst) {
-						semWebGL = true;
-						return false;
-					}
+				if (!garantirControlavelOcioso(mod)) {
+					semWebGL = true;
+					return false;
 				}
 			} catch {
 				if (!signal?.aborted) semWebGL = true;
