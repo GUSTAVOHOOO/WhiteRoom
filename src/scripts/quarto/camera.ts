@@ -41,6 +41,7 @@ export interface EstadoCameraQuarto {
 	viewOffsetX: number;
 	viewOffsetY: number;
 	opacidadeHlr: number;
+	opacidadeConstrucao: number;
 	opacidadeLine2: number;
 	fatorEspessuraLine2: number;
 	suavizacaoCorLine2: number;
@@ -228,6 +229,14 @@ export function avaliar(
 					(t - PARAMETROS_QUARTO.hlrFadeOutInicioS) /
 						(PARAMETROS_QUARTO.hlrFimS - PARAMETROS_QUARTO.hlrFadeOutInicioS),
 				);
+	const opacidadeConstrucao =
+		t <= PARAMETROS_QUARTO.construcaoFadeOutInicioS
+			? 1
+			: 1 -
+				smootherstep(
+					(t - PARAMETROS_QUARTO.construcaoFadeOutInicioS) /
+						(PARAMETROS_QUARTO.construcaoFimS - PARAMETROS_QUARTO.construcaoFadeOutInicioS),
+				);
 	const line2FadeIn = smootherstep(t / PARAMETROS_QUARTO.line2FadeInFimS);
 	const suavizacaoCorLine2 = smootherstep(
 		(t - PARAMETROS_QUARTO.line2SuavizaInicioS) /
@@ -275,6 +284,7 @@ export function avaliar(
 		viewOffsetX,
 		viewOffsetY,
 		opacidadeHlr,
+		opacidadeConstrucao,
 		opacidadeLine2,
 		fatorEspessuraLine2,
 		suavizacaoCorLine2,

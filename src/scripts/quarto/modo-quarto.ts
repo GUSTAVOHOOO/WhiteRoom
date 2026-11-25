@@ -419,7 +419,11 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 
 			logoHeader.aplicarTempo(tempoAcumuladoS);
 
-			if (overlayEl && tempoAcumuladoS >= PARAMETROS_QUARTO.hlrFimS) {
+			if (
+				overlayEl &&
+				tempoAcumuladoS >=
+					Math.max(PARAMETROS_QUARTO.hlrFimS, PARAMETROS_QUARTO.construcaoFimS)
+			) {
 				limparOverlaySplash();
 			}
 

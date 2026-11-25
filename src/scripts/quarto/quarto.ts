@@ -385,16 +385,27 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		});
 
 		if (svgLinhasHlr) {
-			const opHlr = opacidadeHlrOverride ?? estado.opacidadeHlr;
-			if (opHlr > 0.002) {
+			const opContorno = opacidadeHlrOverride ?? estado.opacidadeHlr;
+			const opConstrucao = opacidadeHlrOverride ?? estado.opacidadeConstrucao;
+			if (opContorno > 0.002 || opConstrucao > 0.002) {
 				const hlr = garantirHlr();
 				svgLinhasHlr.classList.remove('hidden');
 				svgLinhasHlr.style.display = 'block';
 				svgLinhasHlr.style.visibility = 'visible';
-				svgLinhasHlr.style.opacity = opHlr.toFixed(4);
+				svgLinhasHlr.style.opacity = '1';
 				if (hlr && (hlrSujo || estado.expansaoQuarto > 1e-6)) {
 					hlr.atualizar();
 					hlrSujo = false;
+				}
+				const pathContorno = svgLinhasHlr.querySelector<SVGPathElement>('[data-hlr-camada="contorno"]');
+				const pathConstrucao = svgLinhasHlr.querySelector<SVGPathElement>('[data-hlr-camada="construcao"]');
+				if (pathContorno) {
+					pathContorno.style.opacity = opContorno.toFixed(4);
+					pathContorno.style.display = opContorno > 0.002 ? '' : 'none';
+				}
+				if (pathConstrucao) {
+					pathConstrucao.style.opacity = opConstrucao.toFixed(4);
+					pathConstrucao.style.display = opConstrucao > 0.002 ? '' : 'none';
 				}
 			} else {
 				svgLinhasHlr.style.opacity = '0';
