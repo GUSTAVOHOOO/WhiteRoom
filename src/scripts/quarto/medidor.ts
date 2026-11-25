@@ -12,6 +12,8 @@ export interface ResultadoMedidor {
 	descida: ResumoFaseMedidor;
 	dprDispositivo: number;
 	dprWebgl: number;
+	dprMovimento?: number;
+	degrauQualidade?: string;
 	canvasCss: { largura: number; altura: number };
 	canvasFisico: { largura: number; altura: number };
 	gpuInformada: string;
@@ -29,6 +31,8 @@ export interface InfoFinalQuartoMedidor {
 	tamanhoMapaSombra: number;
 	momentosAtivos: boolean;
 	dprWebgl: number;
+	dprMovimento?: number;
+	degrauQualidade?: string;
 }
 
 export interface ControladorMedidor {
@@ -85,11 +89,16 @@ function lerGpuInformada(renderer: THREE.WebGLRenderer): string {
 }
 
 function formatarTextoCopia(r: ResultadoMedidor): string {
+	const dprInfo =
+		r.dprMovimento !== undefined && r.dprMovimento !== r.dprWebgl
+			? `DPR: dispositivo ${r.dprDispositivo} · WebGL ${r.dprWebgl} (movimento ${r.dprMovimento})`
+			: `DPR: dispositivo ${r.dprDispositivo} · WebGL ${r.dprWebgl}`;
 	const linhas = [
 		`WhiteRoom — Medidor Q2 (${r.modoSombra === 'leve' ? 'sombra leve: 2048 sem momentos' : 'padrão'})`,
 		`Montagem: ${r.montagem.fpsMedio} fps · pior quadro ${r.montagem.piorQuadroMs} ms (${r.montagem.quadros} quadros)`,
 		`Descida:  ${r.descida.fpsMedio} fps · pior quadro ${r.descida.piorQuadroMs} ms (${r.descida.quadros} quadros)`,
-		`DPR: dispositivo ${r.dprDispositivo} · WebGL ${r.dprWebgl}`,
+		dprInfo,
+		...(r.degrauQualidade ? [`Qualidade: degrau ${r.degrauQualidade}`] : []),
 		`Canvas: ${r.canvasCss.largura}×${r.canvasCss.altura} CSS px · ${r.canvasFisico.largura}×${r.canvasFisico.altura} px físicos`,
 		`GPU: ${r.gpuInformada}`,
 		`Mapa de sombra: ${r.tamanhoMapaSombra}×${r.tamanhoMapaSombra}`,
@@ -277,7 +286,8 @@ export function iniciarMedidorChegada(opcoes: {
 			</div>
 			<dl style="display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 16px;font-size:15px;line-height:1.35;">
 				<dt style="color:#575752;">DPR</dt>
-				<dd style="margin:0;font-weight:600;font-variant-numeric:tabular-nums;">tela ${resultado.dprDispositivo} · WebGL ${resultado.dprWebgl}</dd>
+				<dd data-medidor-dpr style="margin:0;font-weight:600;font-variant-numeric:tabular-nums;">tela ${resultado.dprDispositivo} · WebGL ${resultado.dprWebgl}${resultado.dprMovimento !== undefined && resultado.dprMovimento !== resultado.dprWebgl ? ` (mov. ${resultado.dprMovimento})` : ''}</dd>
+				${resultado.degrauQualidade ? `<dt style="color:#575752;">Qualidade</dt><dd data-medidor-degrau style="margin:0;font-weight:600;">${escaparHtml(resultado.degrauQualidade)}</dd>` : ''}
 				<dt style="color:#575752;">Canvas</dt>
 				<dd style="margin:0;font-weight:600;font-variant-numeric:tabular-nums;">${resultado.canvasCss.largura}×${resultado.canvasCss.altura} CSS · ${resultado.canvasFisico.largura}×${resultado.canvasFisico.altura} px</dd>
 				<dt style="color:#575752;">GPU</dt>
@@ -339,6 +349,10 @@ export function iniciarMedidorChegada(opcoes: {
 			descida: resumirDeltas(deltasDescida),
 			dprDispositivo: Number((window.devicePixelRatio || 1).toFixed(2)),
 			dprWebgl: Number(info.dprWebgl.toFixed(2)),
+			...(info.dprMovimento !== undefined
+				? { dprMovimento: Number(info.dprMovimento.toFixed(2)) }
+				: {}),
+			...(info.degrauQualidade ? { degrauQualidade: info.degrauQualidade } : {}),
 			canvasCss: {
 				largura: Math.round(info.canvas.clientWidth || window.innerWidth),
 				altura: Math.round(info.canvas.clientHeight || window.innerHeight),

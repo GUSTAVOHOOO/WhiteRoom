@@ -107,6 +107,7 @@ export function criarNavegacaoQuarto(
 
 	const poseBase = obterPoseChegada(st.w, st.ht, dpr);
 	const poseAtual: PoseCameraNavegacao = { p: poseBase.p.clone(), a: poseBase.a.clone(), f: poseBase.f };
+	const poseAnt: PoseCameraNavegacao = { p: new V3(), a: new V3(), f: poseAtual.f };
 	const velP = new V3();
 	const velA = new V3();
 	const avalSc: EstadoAvaliadoViagem = { p: new V3(), a: new V3(), vp: new V3(), va: new V3(), f: poseAtual.f };
@@ -125,6 +126,19 @@ export function criarNavegacaoQuarto(
 	let pausadoEm = 0;
 	let resV: (() => void) | null = null;
 	let pendPop: (() => void) | null = null;
+	let movSinal = false;
+	let parados = 0;
+
+	const setMov = (ativo: boolean): void => {
+		if (movSinal === ativo) return;
+		movSinal = ativo;
+		try {
+			quarto.sinalizarMovimento(ativo, ativo ? undefined : { imediato: true });
+		} catch (err) {
+			movSinal = false;
+			throw err;
+		}
+	};
 
 	const syncVg = (): void => {
 		st.v = curva !== null || emFade;
@@ -160,6 +174,18 @@ export function criarNavegacaoQuarto(
 	const desenhar = (): void => {
 		if (!dest && !pausada && !document.hidden) quarto.palco.desenharAgora();
 	};
+	const checarParada = (ativo: boolean, forcar = false): void => {
+		if (ativo) {
+			const { p, a, f } = poseAtual;
+			const px =
+				(((p.distanceTo(poseAnt.p) + a.distanceTo(poseAnt.a)) / Math.max(0.1, p.distanceTo(a))) *
+					(0.5 / Math.tan(MU.degToRad(f * 0.5))) +
+					Math.abs(f - poseAnt.f) / f) *
+				st.ht;
+			if ((parados = px < 0.5 ? parados + 1 : 0) >= 3 || forcar) setMov(false);
+		}
+		copiar(poseAnt, poseAtual);
+	};
 	const aplicarEDesenhar = (): void => {
 		const c = st.c;
 		c.fov = poseAtual.f;
@@ -186,17 +212,28 @@ export function criarNavegacaoQuarto(
 			cancelAnimationFrame(raf);
 			raf = 0;
 		}
+		parados = 0;
+		setMov(false);
 	};
-	const precisa = (): boolean =>
+	const precisaCam = (): boolean =>
 		st.s === 'laco-nao-para' ||
 		curva !== null ||
-		portaAnimando ||
 		(st.n === 'quarto' &&
 			(arrast ||
 				Math.abs(aplicarLimiteMacio(yawR, LIM_YAW) - yaw) > 1e-3 ||
 				Math.abs(aplicarLimiteMacio(pitR, LIM_PITCH) - pit) > 1e-3));
+	const precisa = (): boolean => precisaCam() || portaAnimando;
 	const agendar = (): void => {
-		if (dest || pausada || document.hidden || raf) return;
+		if (dest || pausada || document.hidden) return;
+		parados = 0;
+		copiar(poseAnt, poseAtual);
+		try {
+			if (precisaCam()) setMov(true);
+		} catch (err) {
+			abortarMov();
+			throw err;
+		}
+		if (raf) return;
 		ultTick = performance.now();
 		raf = requestAnimationFrame(tick);
 	};
@@ -233,76 +270,90 @@ export function criarNavegacaoQuarto(
 		syncUi();
 	};
 
+	const abortarMov = (): void => {
+		arrast = false;
+		portaAnimando = false;
+		parar();
+		const p = pendPop;
+		pendPop = null;
+		try {
+			cancelarV();
+		} finally {
+			p?.();
+		}
+	};
+
 	const tick = (agora: number): void => {
 		raf = 0;
 		if (dest || pausada || document.hidden) return;
-		const dt = Math.min(0.05, Math.max(0.001, (agora - ultTick) / 1000));
-		ultTick = agora;
-		if (curva) {
-			const t = Math.max(0, (agora - iniV) / 1000);
-			if (t >= curva.dur) {
-				evalCurva(curva.dur, false);
-				curva = null;
-				syncVg();
-				assentar();
-				const r = resV;
-				resV = null;
-				r?.();
-				const p = pendPop;
-				pendPop = null;
-				p?.();
-				if (precisa()) agendar();
-				return;
+		let erro = true;
+		try {
+			const dt = Math.min(0.05, Math.max(0.001, (agora - ultTick) / 1000));
+			ultTick = agora;
+			let desenhouPorta = false;
+			if (portaAnimando && porta) {
+				portaAnimando = porta.atualizarAnimacao(dt, false);
+				desenhouPorta = true;
 			}
-			evalCurva(t, true);
-			aplicarEDesenhar();
-			raf = requestAnimationFrame(tick);
-			return;
-		}
-		let desenhouPorta = false;
-		if (portaAnimando && porta) {
-			portaAnimando = porta.atualizarAnimacao(dt, false);
-			desenhouPorta = true;
-		}
-		if (st.n === 'quarto') {
-			const ay = aplicarLimiteMacio(yawR, LIM_YAW);
-			const ap = aplicarLimiteMacio(pitR, LIM_PITCH);
-			const dy = ay - yaw;
-			const dp = ap - pit;
-			const mov = Math.abs(dy) > 1e-3 || Math.abs(dp) > 1e-3;
-			if (mov || yaw !== ay || pit !== ap) {
-				const k = mov ? 1 - Math.exp(-dt * 9.5) : 1;
-				yaw += dy * k;
-				pit += dp * k;
-				aplicarOlharNaChegadaEm(poseBase, yaw, pit, poseAtual);
-				aplicarEDesenhar();
-				desenhouPorta = false;
-				const c = mov ? calcularObraMaisCentralNoQuadro(st.c, st.a) : null;
-				if (c && c !== st.e) st.e = c;
-				if (!mov || c || st.f !== null || st.h !== null) syncUi();
-				if (mov) {
+			if (curva) {
+				const t = Math.max(0, (agora - iniV) / 1000);
+				if (t >= curva.dur) {
+					evalCurva(curva.dur, false);
+					curva = null;
+					syncVg();
+					if (!precisaCam()) setMov(false);
+					assentar();
+					const r = resV;
+					resV = null;
+					r?.();
+					const p = pendPop;
+					pendPop = null;
+					p?.();
+					if (precisa()) agendar();
+					else setMov(false);
+				} else {
+					evalCurva(t, true);
+					checarParada(movSinal && t >= curva.dur * 0.5);
+					aplicarEDesenhar();
 					raf = requestAnimationFrame(tick);
-					return;
 				}
+			} else {
+				let segCam = false;
+				if (st.n === 'quarto') {
+					const ay = aplicarLimiteMacio(yawR, LIM_YAW);
+					const ap = aplicarLimiteMacio(pitR, LIM_PITCH);
+					const dy = ay - yaw;
+					const dp = ap - pit;
+					const mov = Math.abs(dy) > 1e-3 || Math.abs(dp) > 1e-3;
+					if (mov || yaw !== ay || pit !== ap) {
+						const k = mov ? 1 - Math.exp(-dt * 9.5) : 1;
+						yaw += dy * k;
+						pit += dp * k;
+						aplicarOlharNaChegadaEm(poseBase, yaw, pit, poseAtual);
+						checarParada(movSinal && !arrast, !mov);
+						aplicarEDesenhar();
+						desenhouPorta = false;
+						const c = mov ? calcularObraMaisCentralNoQuadro(st.c, st.a) : null;
+						if (c && c !== st.e) st.e = c;
+						if (!mov || c || st.f !== null || st.h !== null) syncUi();
+						segCam = mov;
+					}
+					if (!segCam && arrast) {
+						parados = 0;
+						segCam = true;
+					}
+				}
+				if (desenhouPorta) desenhar();
+				if (!segCam && st.s === 'laco-nao-para') {
+					desenhar();
+					segCam = true;
+				}
+				if (!segCam) setMov(false);
+				if (segCam || portaAnimando) raf = requestAnimationFrame(tick);
 			}
-			if (desenhouPorta) {
-				desenhar();
-				desenhouPorta = false;
-			}
-			if (arrast || portaAnimando) {
-				raf = requestAnimationFrame(tick);
-				return;
-			}
-		} else if (desenhouPorta) {
-			desenhar();
-			if (portaAnimando) {
-				raf = requestAnimationFrame(tick);
-				return;
-			}
-		}
-		if (st.s === 'laco-nao-para') {
-			desenhar();
-			raf = requestAnimationFrame(tick);
+			erro = false;
+		} finally {
+			if (erro) abortarMov();
 		}
 	};
 
@@ -495,6 +546,7 @@ export function criarNavegacaoQuarto(
 		},
 		() => {
 			arrast = false;
+			if (!raf && !precisaCam()) setMov(false);
 		},
 		(alvo) => {
 			const hoverPorta = alvo === 'porta';
@@ -551,24 +603,29 @@ export function criarNavegacaoQuarto(
 		ui.inv();
 
 		if (curva) {
-			const dec = Math.max(0, (performance.now() - iniV) / 1000);
-			evalCurva(Math.min(curva.dur, dec), true);
-			const instD = st.n === 'obra' ? instDe(st.o) : null;
-			curva = planejarViagemCamera(
-				poseAtual,
-				instD ? poseCache(instD) : poseBase,
-				st.a,
-				st.n === 'obra',
-				velP,
-				velA,
-				Math.max(0.4, curva.dur - dec),
-				st.s,
-			);
-			syncVg();
-			iniV = performance.now();
-			aplicarEDesenhar();
-			syncUi();
-			agendar();
+			try {
+				const dec = Math.max(0, (performance.now() - iniV) / 1000);
+				evalCurva(Math.min(curva.dur, dec), true);
+				const instD = st.n === 'obra' ? instDe(st.o) : null;
+				curva = planejarViagemCamera(
+					poseAtual,
+					instD ? poseCache(instD) : poseBase,
+					st.a,
+					st.n === 'obra',
+					velP,
+					velA,
+					Math.max(0.4, curva.dur - dec),
+					st.s,
+				);
+				syncVg();
+				iniV = performance.now();
+				aplicarEDesenhar();
+				syncUi();
+				agendar();
+			} catch (err) {
+				abortarMov();
+				throw err;
+			}
 			return;
 		}
 
@@ -679,9 +736,12 @@ export function criarNavegacaoQuarto(
 			if (dest) return;
 			dest = true;
 			pausada = false;
-			cancelarV();
-			desligarTodos(true);
-			delete document.documentElement.dataset.navEstado;
+			try {
+				cancelarV();
+			} finally {
+				desligarTodos(true);
+				delete document.documentElement.dataset.navEstado;
+			}
 		},
 		_t: [
 			() => [

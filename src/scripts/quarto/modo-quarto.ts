@@ -48,6 +48,8 @@ export interface InfoConclusaoQuarto {
 	tamanhoMapaSombra: number;
 	momentosAtivos: boolean;
 	dprWebgl: number;
+	dprMovimento: number;
+	degrauQualidade: string;
 }
 
 export interface OpcoesIniciarModoQuarto {
@@ -172,12 +174,14 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	const iniciarNaPoseFinal =
 		(opcoes.modo === 'parado' && tempoUrl === null) ||
 		(opcoes.modo === 'entrada' && (movimentoReduzido || pularDireto));
+	const entradaAnimada = tempoUrl === null && opcoes.modo === 'entrada' && !iniciarNaPoseFinal;
 
 	let quartoAtual: InstanciaQuarto | null;
 	if (opcoes.quartoPreaquecido && opcoes.pecasReaproveitadas) {
 		quartoAtual = opcoes.quartoPreaquecido;
 		quartoAtual.ativar(opcoes.pecasReaproveitadas, {
 			iniciarNaPoseFinal,
+			iniciarEmMovimento: entradaAnimada,
 			svgLinhasHlr: svgHlr,
 			linhasHlrReaproveitadas: opcoes.linhasHlrReaproveitadas,
 		});
@@ -189,6 +193,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			linhasHlrReaproveitadas: opcoes.linhasHlrReaproveitadas,
 			opcoesSombra: opcoes.opcoesSombra,
 			iniciarNaPoseFinal,
+			iniciarEmMovimento: entradaAnimada,
 		});
 	}
 	const logoHeader = criarControladorLogoHeader();
@@ -375,13 +380,16 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		iniciarNav();
 		if (conclusaoNotificada || !opcoes.aoConcluir || !quartoAtual) return;
 		conclusaoNotificada = true;
-		const infoSombra = quartoAtual.luz.obterInfoSombra();
+		const { tamanhoMapa: tamanhoMapaSombra, momentosAtivos } = quartoAtual.luz.obterInfoSombra();
+		const { dprMovimento, degrau: degrauQualidade } = palco.obterQualidade();
 		opcoes.aoConcluir({
 			renderer: palco.renderer,
 			canvas,
-			tamanhoMapaSombra: infoSombra.tamanhoMapa,
-			momentosAtivos: infoSombra.momentosAtivos,
+			tamanhoMapaSombra,
+			momentosAtivos,
 			dprWebgl: palco.obterDimensoes().dpr,
+			dprMovimento,
+			degrauQualidade,
 		});
 	};
 	let cameraPousou = iniciarNaPoseFinal;
@@ -405,6 +413,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		pararAnimEntrada();
 		canvas.style.opacity = '1';
 		limparOverlaySplash();
+		quartoAtual?.sinalizarMovimento(false);
 		const r = resolverPularAtual;
 		resolverPularAtual = null;
 		r?.(0);
@@ -416,7 +425,10 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		pulando = false;
 		concluida = true;
 		removerListenersEntrada();
-		notificarConclusao();
+		desregistrarPausa();
+		iniciarNav();
+		if (quartoAtual) quartoAtual.sinalizarMovimento(false, { aoAssentarParado: notificarConclusao });
+		else notificarConclusao();
 	};
 
 	const pularAnimacao = (): Promise<number> => {
@@ -507,14 +519,17 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 
 	const durCenaS = quartoAtual.duracaoEntradaS;
 
+	const concluirEntradaAgora = (): void => {
+		cancelarAnimacao();
+		quartoAtual?.aplicarPoseFinal(true);
+		cameraPousou = true;
+		finalizarEntrada();
+	};
+
 	if (!concluida && tempoUrl === null && opcoes.modo !== 'parado') {
 		const w = window as Window & { __wrEncerrarEntradaQuarto?: () => void };
 		encerrarEntradaLocal = () => {
-			if (concluida) return;
-			cancelarAnimacao();
-			quartoAtual?.aplicarPoseFinal(true);
-			cameraPousou = true;
-			finalizarEntrada();
+			if (!concluida) concluirEntradaAgora();
 		};
 		w.__wrEncerrarEntradaQuarto = encerrarEntradaLocal;
 	}
@@ -562,11 +577,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		addEventListener(
 			'pageshow',
 			(ev) => {
-				if (!ev.persisted || concluida) return;
-				cancelarAnimacao();
-				quartoAtual?.aplicarPoseFinal(true);
-				cameraPousou = true;
-				finalizarEntrada();
+				if (ev.persisted && !concluida) concluirEntradaAgora();
 			},
 			{ signal: sEnt },
 		);
@@ -585,7 +596,10 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			if (!cameraPousou) {
 				const tQ = Math.min(durCenaS, tempoAcumS);
 				quartoAtual.aplicarEntrada(tQ, true);
-				if (tQ >= durCenaS - 1e-4) cameraPousou = true;
+				if (tQ >= durCenaS - 1e-4) {
+					cameraPousou = true;
+					quartoAtual.sinalizarMovimento(false, { imediato: true });
+				}
 			}
 			logoHeader.aplicarTempo(tempoAcumS);
 			if (overlayEl && tempoAcumS >= PARAMETROS_QUARTO.hlrFimS) limparOverlaySplash();
