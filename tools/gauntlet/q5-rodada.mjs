@@ -1464,6 +1464,11 @@ try {
 				slug,
 			);
 
+		// Dispensa a frase inicial (Q6) por gesto real de teclado antes das fotos de referência,
+		// garantindo o mesmo estado visual antes da ida e após a volta sem mascarar o canvas nem mudar o limite 0,0%
+		await page.keyboard.press('Tab');
+		await page.waitForTimeout(320);
+
 		// Captura referência nativa em 900×600 com foco em setac2 (para validar rotação mantida na volta) e depois 1440×900 por Obra (foco igual dos dois lados, sem máscara)
 		await page.setViewportSize({ width: 900, height: 600 });
 		await page.waitForTimeout(250);
