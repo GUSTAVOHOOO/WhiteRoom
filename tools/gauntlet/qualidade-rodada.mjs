@@ -18,6 +18,7 @@ const PORTA = Number(process.env.WR_GAUNTLET_PORT || 4425);
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
 const COMMIT_BASE = process.env.WR_BASE_COMMIT || '462981d';
+const COMMIT_BASE_DESKTOP = process.env.WR_BASE_DESKTOP_COMMIT || '2b0bbc9';
 const COMMIT_R1 = process.env.WR_R1_COMMIT || 'ab459e9';
 const COMMIT_R2 = process.env.WR_R2_COMMIT || '754fee1';
 const COMMIT_R3 = process.env.WR_R3_COMMIT || '301997d';
@@ -3931,12 +3932,13 @@ function linkarNodeModules(worktreeDir) {
 
 async function rodarControleESabotagens(browser, capturasHeadDir) {
 	const wtControle = path.join(tempDir, 'wt-controle');
+	const wtDesktop = path.join(tempDir, 'wt-desktop-base');
 	const wtR1 = path.join(tempDir, 'wt-r1');
 	const wtR2 = path.join(tempDir, 'wt-r2');
 	const wtR3 = path.join(tempDir, 'wt-r3');
 	const wtSabotagem = path.join(tempDir, 'wt-sabotagem');
 	const limparWorktrees = () => {
-		for (const wt of [wtControle, wtR1, wtR2, wtR3, wtSabotagem]) {
+		for (const wt of [wtControle, wtDesktop, wtR1, wtR2, wtR3, wtSabotagem]) {
 			if (fs.existsSync(wt)) {
 				const nm = path.join(wt, 'node_modules');
 				try {
@@ -3978,29 +3980,9 @@ async function rodarControleESabotagens(browser, capturasHeadDir) {
 
 		const srvCtrl = await subirServidorDist(distCtrl, PORTA);
 		try {
-			const dirCtrlCap = path.join(tempDir, 'ctrl-capturas');
-			fs.mkdirSync(dirCtrlCap, { recursive: true });
 			const resCtrl = await avaliarProdutoCelularEDesktop(browser, URL_BASE, {
-				testarDesktop: true,
-				salvarCapturasDir: dirCtrlCap,
+				testarDesktop: false,
 			});
-
-			// Compara desktop HEAD vs base (deve ser 0,0000%!)
-			const diff1440 = await compararPng(
-				path.join(capturasHeadDir, 'desktop-1440x900.png'),
-				path.join(dirCtrlCap, 'desktop-1440x900.png'),
-				0.01,
-			);
-			const diff1920 = await compararPng(
-				path.join(capturasHeadDir, 'desktop-1920x1080-dpr125.png'),
-				path.join(dirCtrlCap, 'desktop-1920x1080-dpr125.png'),
-				0.01,
-			);
-			diffDesktopVsBase = {
-				'1440x900': diff1440.porcentagem,
-				'1920x1080-dpr125': diff1920.porcentagem,
-				ok: diff1440.porcentagem === 0 && diff1920.porcentagem === 0,
-			};
 
 			const reprovouComoEsperado =
 				!resCtrl.celularEntrada.ok &&
@@ -4018,6 +4000,48 @@ async function rodarControleESabotagens(browser, capturasHeadDir) {
 			};
 		} finally {
 			await fecharServidor(srvCtrl);
+		}
+
+		// 1a-desk. Base visual desktop pós-Q6 sem frase inicial (2b0bbc9): prova 0,0000% diff em desktop
+		console.log(`[Qualidade r${rodada}] Base visual desktop (${COMMIT_BASE_DESKTOP}): validando desktop intacto (0,0000%)...`);
+		const addDesk = rodarComando(`git worktree add --detach "${wtDesktop}" ${COMMIT_BASE_DESKTOP}`);
+		if (!addDesk.ok) {
+			throw new Error(`Falha ao criar worktree base desktop ${COMMIT_BASE_DESKTOP}: ${addDesk.stderr}`);
+		}
+		linkarNodeModules(wtDesktop);
+		await garantirRamLivre('build da base visual desktop');
+		const buildDesk = rodarComando('npx astro build', wtDesktop);
+		if (!buildDesk.ok) {
+			throw new Error(`Falha ao buildar base desktop ${COMMIT_BASE_DESKTOP}: ${buildDesk.stderr}`);
+		}
+		const srvDesk = await subirServidorDist(path.join(wtDesktop, 'dist'), PORTA);
+		try {
+			const dirDeskCap = path.join(tempDir, 'ctrl-desktop-capturas');
+			fs.mkdirSync(dirDeskCap, { recursive: true });
+			await avaliarProdutoCelularEDesktop(browser, URL_BASE, {
+				testarDesktop: true,
+				salvarCapturasDir: dirDeskCap,
+			});
+
+			// Compara desktop HEAD vs base pós-Q6 (deve ser 0,0000%!)
+			const diff1440 = await compararPng(
+				path.join(capturasHeadDir, 'desktop-1440x900.png'),
+				path.join(dirDeskCap, 'desktop-1440x900.png'),
+				0.01,
+			);
+			const diff1920 = await compararPng(
+				path.join(capturasHeadDir, 'desktop-1920x1080-dpr125.png'),
+				path.join(dirDeskCap, 'desktop-1920x1080-dpr125.png'),
+				0.01,
+			);
+			diffDesktopVsBase = {
+				commitBaseDesktop: COMMIT_BASE_DESKTOP,
+				'1440x900': diff1440.porcentagem,
+				'1920x1080-dpr125': diff1920.porcentagem,
+				ok: diff1440.porcentagem === 0 && diff1920.porcentagem === 0,
+			};
+		} finally {
+			await fecharServidor(srvDesk);
 		}
 
 		// 1b. Controle R1 (ab459e9): prova que a ponta da Rodada 1 reprova nos 3 casos novos (Itens 1, 2 e 3)
