@@ -29,6 +29,7 @@ export const LIMITES = {
     'silo': { min: 200, max: 1000 }, // estrutura rural vertical (Silo Fase 4 = 548 tris)
     'galpao': { min: 200, max: 1000 }, // estrutura rural ampla
     'estrutura': { min: 200, max: 1000 }, // estrutura geral chanfrada
+    'textil': { min: 60, max: 400 }, // fabricado têxtil ou esculpido dobrado (saco de grãos, lona)
     'construcao-pequena': { min: 300, max: 900 }, // Casa do Mel = 392 tris
     'maquina': { min: 80, max: 600 }, // equipamento / máquina chanfrada
     'veiculo': { min: 200, max: 1200 }, // veículo low-poly chanfrado (Caminhão Fase 4 = 856 tris)
@@ -53,7 +54,7 @@ export const LIMITES = {
     },
     estrutura: {
       nome: 'estrutura',
-      tipos: ['colmeia', 'cerca', 'construcao-pequena', 'silo', 'galpao', 'estrutura'],
+      tipos: ['colmeia', 'cerca', 'construcao-pequena', 'silo', 'galpao', 'estrutura', 'textil'],
       detalheMinimo2DFracaoH: 0.005, // 0,50% H (igual ao v0; Colmeia 0,504%, Cerca 0,507%, Silo 0,517%, Casa 0,605%)
       detalheMinimoRaizArea3DFracaoH: 0.0028, // 0,28% H (Colmeia 0,301%, Silo 0,484%, Cerca 0,521%)
       detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Casa 0,160%, Colmeia 0,220%)
@@ -158,6 +159,20 @@ export const LIMITES = {
     minFracaoAreaCascaPrincipal: 0.04, // cascas principais >= 4% da área da peça (ignora tipografia e ferragens miúdas)
     minFracaoQuinasExternas: 0.15, // >= 15% do comprimento das quinas externas 70–115° nas cascas principais (reais: Colmeia 19,1%, Casa 29,1%, Passaporte 35,9%)
     minFracaoAreaCascasComChanfro: 0.50, // >= 50% da área das cascas principais deve ter chanfro na faixa (reais: Passaporte 63,1%, Colmeia 67,5%, Casa 71,8%)
+  },
+
+  dobraTextil: {
+    // Régua de dobra para fabricado têxtil/esculpido (saco de grãos, lona) em vez de chanfro de quina rígida
+    tiposPermitidos: ['textil'],
+    minFacetas: 24, // bloqueia caixas lisas de 6 facetas
+    anguloDobraMinGraus: 15, // faixa de dobra esculpida 15°–65°
+    anguloDobraMaxGraus: 65,
+    minFracaoArestasDobra: 0.50, // >= 50% das arestas entre facetas são dobras 15°–65° (caixa = 0%)
+    maxFracaoArestasQuinaRigida: 0.25, // <= 25% das arestas em 70°–115° (caixa = 100%)
+    medianaMinGraus: 20, // mediana entre 20° e 55° (caixa = 90°)
+    medianaMaxGraus: 55,
+    razaoMaiorMenorMin: 2.5, // variação de escala de faceta >= 2,5x
+    maxPorcentagemFaixaProibida: 10, // <= 10% em 3°–12° (bloqueia esfera/tubo mole)
   },
 
   lodSimplificada: {

@@ -34,6 +34,60 @@ function avaliarChanfroDistribuido(chanfros, limChanfro) {
   return problemas;
 }
 
+function avaliarDobraTextil(geom, limTextil, limChanfro) {
+  const minFac = limTextil.minFacetas ?? 24;
+  const angMin = limTextil.anguloDobraMinGraus ?? 15;
+  const angMax = limTextil.anguloDobraMaxGraus ?? 65;
+  const minFracDobra = limTextil.minFracaoArestasDobra ?? 0.50;
+  const maxFracRigida = limTextil.maxFracaoArestasQuinaRigida ?? 0.25;
+  const medMin = limTextil.medianaMinGraus ?? 20;
+  const medMax = limTextil.medianaMaxGraus ?? 55;
+  const razaoMin = limTextil.razaoMaiorMenorMin ?? 2.5;
+  const quinaMin = limChanfro?.anguloVizinhosMinGraus ?? 70;
+  const quinaMax = limChanfro?.anguloVizinhosMaxGraus ?? 115;
+
+  const arestas = geom.arestasEntreFacetas ?? [];
+  const totalAr = arestas.length;
+  const qtdDobra = arestas.filter((a) => a.anguloGraus >= angMin && a.anguloGraus <= angMax).length;
+  const qtdRigida = arestas.filter((a) => a.anguloGraus >= quinaMin && a.anguloGraus <= quinaMax).length;
+  const fracDobra = totalAr > 0 ? qtdDobra / totalAr : 0;
+  const fracRigida = totalAr > 0 ? qtdRigida / totalAr : 0;
+  const med = geom.angulos?.medianaGraus ?? 0;
+  const razao = geom.tamanhos?.razaoMaiorMenor ?? 0;
+  const totalFac = geom.facetas?.length ?? 0;
+
+  const problemas = [];
+  if (totalFac < minFac) {
+    problemas.push(`apenas ${totalFac} faceta(s) em têxtil esculpido (mínimo ≥ ${minFac})`);
+  }
+  if (fracDobra < minFracDobra - 1e-6) {
+    problemas.push(
+      `apenas ${formatarNum(fracDobra * 100, 1)}% das arestas são dobras ${angMin}–${angMax}° (mínimo ≥ ${formatarNum(minFracDobra * 100, 0)}%)`,
+    );
+  }
+  if (fracRigida > maxFracRigida + 1e-6) {
+    problemas.push(
+      `${formatarNum(fracRigida * 100, 1)}% das arestas são quinas rígidas ${quinaMin}–${quinaMax}° (teto ≤ ${formatarNum(maxFracRigida * 100, 0)}% em têxtil)`,
+    );
+  }
+  if (med < medMin || med > medMax) {
+    problemas.push(`mediana de dobra ${formatarNum(med, 1)}° fora de ${medMin}–${medMax}°`);
+  }
+  if (razao < razaoMin) {
+    problemas.push(`razão maior/menor (${formatarNum(razao, 2)}x) < ${razaoMin}x em têxtil esculpido`);
+  }
+  return {
+    problemas,
+    detalhes: {
+      totalFacetas: totalFac,
+      fracaoArestasDobra: Number(fracDobra.toFixed(4)),
+      fracaoArestasQuinaRigida: Number(fracRigida.toFixed(4)),
+      medianaGraus: Number(med.toFixed(2)),
+      razaoMaiorMenor: Number(razao.toFixed(2)),
+    },
+  };
+}
+
 function extrairClustersCor(geomInfo, maxDeltaE = 0.04) {
   const clusters = [];
   const areaTotal = geomInfo.tamanhos?.areaTotal || 0;
@@ -369,26 +423,53 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     },
   });
 
-  // b1.6. Chanfro distribuído por quina externa em fabricados fechados (Regra 3: 0,50–0,80% H)
+  // b1.6. Chanfro distribuído em fabricados rígidos OU régua de dobra em fabricado têxtil/esculpido (Regra 3)
   const limChanfro = limites.chanfro ?? {};
+  const limTextil = limites.dobraTextil ?? { tiposPermitidos: ['textil'] };
+  const tiposTextil = limTextil.tiposPermitidos ?? ['textil'];
+  const ehTipoTextil = tiposTextil.includes(ficha.tipo);
+  const ehFabricadoTextil = ficha.categoria === 'fabricado' && ehTipoTextil;
   const minFaixasChanfro = limChanfro.minFaixasNaFaixa ?? 4;
   const minFracQuinas = limChanfro.minFracaoQuinasExternas ?? 0.15;
   const minFracAreaCascas = limChanfro.minFracaoAreaCascasComChanfro ?? 0.50;
-  const aplicaChanfro = ficha.categoria === 'fabricado' && fechada && geom.arestasBorda === 0;
-  const probChanfro = aplicaChanfro ? avaliarChanfroDistribuido(geom.chanfros, limChanfro) : [];
+  const aplicaChanfro = ficha.categoria === 'fabricado' && !ehFabricadoTextil && fechada && geom.arestasBorda === 0;
+  const aplicaDobraTextil = ehFabricadoTextil && fechada && geom.arestasBorda === 0;
+  let probChanfro = [];
+  let detalhesTextil = null;
+  if (ehTipoTextil && ficha.categoria !== 'fabricado') {
+    probChanfro.push(`tipo "${ficha.tipo}" exige categoria "fabricado" (recebido: "${ficha.categoria}")`);
+  } else if (aplicaDobraTextil) {
+    const resTex = avaliarDobraTextil(geom, limTextil, limChanfro);
+    probChanfro = resTex.problemas;
+    detalhesTextil = resTex.detalhes;
+  } else if (aplicaChanfro) {
+    probChanfro = avaliarChanfroDistribuido(geom.chanfros, limChanfro);
+  }
   regras.push({
     id: 'chanfro-fabricado',
-    regra: 'Chanfro distribuído por quina externa em fabricados 0,50–0,80% H (Regra 3)',
+    regra: ehFabricadoTextil
+      ? 'Régua de dobra em fabricado têxtil/esculpido (Regra 3)'
+      : 'Chanfro distribuído por quina externa em fabricados 0,50–0,80% H (Regra 3)',
     status: probChanfro.length > 0 ? 'FAIL' : 'PASS',
-    medido: aplicaChanfro
-      ? `${geom.chanfros.faixasNaFaixa} faixa(s), ${formatarNum(geom.chanfros.fracaoComprimentoQuinasNaFaixa * 100, 1)}% quinas externas, ${formatarNum(geom.chanfros.fracaoAreaCascasComChanfro * 100, 1)}% área das cascas principais (med=${formatarNum(geom.chanfros.medianaInsetNaFaixaFracaoH * 100, 2)}% H)`
-      : 'não aplicável (natureza ou malha aberta)',
-    limite: aplicaChanfro
-      ? `≥ ${minFaixasChanfro} faixas em ${(limChanfro.minFracaoH * 100).toFixed(2)}–${(limChanfro.maxFracaoH * 100).toFixed(2)}% H; ≥ ${formatarNum(minFracQuinas * 100, 0)}% quinas externas 70–115°; ≥ ${formatarNum(minFracAreaCascas * 100, 0)}% área das cascas principais`
-      : 'aplicável a fabricado fechado',
+    medido: ehFabricadoTextil
+      ? detalhesTextil
+        ? `${detalhesTextil.totalFacetas} facetas, ${formatarNum(detalhesTextil.fracaoArestasDobra * 100, 1)}% dobras 15–65°, ${formatarNum(detalhesTextil.fracaoArestasQuinaRigida * 100, 1)}% quinas 70–115°, med=${detalhesTextil.medianaGraus}°, razão=${detalhesTextil.razaoMaiorMenor}x`
+        : probChanfro.join('; ')
+      : aplicaChanfro
+        ? `${geom.chanfros.faixasNaFaixa} faixa(s), ${formatarNum(geom.chanfros.fracaoComprimentoQuinasNaFaixa * 100, 1)}% quinas externas, ${formatarNum(geom.chanfros.fracaoAreaCascasComChanfro * 100, 1)}% área das cascas principais (med=${formatarNum(geom.chanfros.medianaInsetNaFaixaFracaoH * 100, 2)}% H)`
+        : probChanfro.length > 0
+          ? probChanfro.join('; ')
+          : 'não aplicável (natureza ou malha aberta)',
+    limite: ehFabricadoTextil
+      ? `≥ ${limTextil.minFacetas ?? 24} facetas; ≥ ${formatarNum((limTextil.minFracaoArestasDobra ?? 0.5) * 100, 0)}% dobras ${limTextil.anguloDobraMinGraus ?? 15}–${limTextil.anguloDobraMaxGraus ?? 65}°; ≤ ${formatarNum((limTextil.maxFracaoArestasQuinaRigida ?? 0.25) * 100, 0)}% quinas rígidas; mediana ${limTextil.medianaMinGraus ?? 20}–${limTextil.medianaMaxGraus ?? 55}°; razão ≥ ${limTextil.razaoMaiorMenorMin ?? 2.5}x`
+      : aplicaChanfro
+        ? `≥ ${minFaixasChanfro} faixas em ${(limChanfro.minFracaoH * 100).toFixed(2)}–${(limChanfro.maxFracaoH * 100).toFixed(2)}% H; ≥ ${formatarNum(minFracQuinas * 100, 0)}% quinas externas 70–115°; ≥ ${formatarNum(minFracAreaCascas * 100, 0)}% área das cascas principais`
+        : 'aplicável a fabricado fechado',
     detalhes: {
       aplicaChanfro,
+      aplicaDobraTextil,
       problemas: probChanfro,
+      ...(detalhesTextil ? { dobraTextil: detalhesTextil } : {}),
       ...geom.chanfros,
     },
   });
@@ -406,9 +487,11 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
 
   const maxPctFaixaProibida = orgValido
     ? cfgOrg.maxPorcentagemFaixaProibida
-    : ehTextoVetorial
-      ? cfgTextoVet.maxPorcentagemFaixaProibida
-      : limites.angulos.maxPorcentagemFaixaProibida;
+    : ehFabricadoTextil
+      ? (limTextil.maxPorcentagemFaixaProibida ?? 10)
+      : ehTextoVetorial
+        ? cfgTextoVet.maxPorcentagemFaixaProibida
+        : limites.angulos.maxPorcentagemFaixaProibida;
   const medNatMin = orgValido ? cfgOrg.medianaMinGraus : limites.angulos.medianaNaturezaMinGraus;
   const medNatMax = orgValido ? cfgOrg.medianaMaxGraus : limites.angulos.medianaNaturezaMaxGraus;
 
