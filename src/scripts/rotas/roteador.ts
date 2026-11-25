@@ -235,56 +235,6 @@ export function criarRoteador(): Roteador {
 		cachePrebusca.set(chave, valor);
 	};
 
-	let tipografiaAquecida = false;
-	const agendarAquecimentoTipografia = (): void => {
-		if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
-		const tentar = (): void => {
-			if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
-			if (
-				document.documentElement.dataset.quartoPronto !== '1' ||
-				document.documentElement.dataset.headerLogoPronta !== '1' ||
-				document.querySelector('[data-splash-overlay]')
-			) {
-				window.setTimeout(tentar, 400);
-				return;
-			}
-			const executar = (): void => {
-				if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
-				const primeira = Array.from(obrasPrebuscadas)[0];
-				const pre = primeira ? cachePrebusca.get(normalizarCaminho(urlParaObra(primeira as IdObra))) : undefined;
-				const aquecer = (mainModelo: HTMLElement | null): void => {
-					if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
-					tipografiaAquecida = true;
-					const box = document.createElement('div');
-					box.setAttribute('aria-hidden', 'true');
-					box.style.cssText = 'position:fixed;top:-9999px;width:768px;visibility:hidden;pointer-events:none';
-					const titulosObras = Array.from(document.querySelectorAll('[data-quarto-obras] h2'))
-						.map((el) => el.textContent ?? '')
-						.join(' ');
-					if (mainModelo) {
-						for (const filho of Array.from(mainModelo.childNodes)) {
-							box.append(filho.cloneNode(true));
-						}
-						const h1 = box.querySelector('h1');
-						if (h1 && titulosObras) h1.textContent = `${h1.textContent ?? ''} ${titulosObras}`;
-						const prox = box.querySelector('a[data-proxima-obra]');
-						if (prox && titulosObras) prox.textContent = `${prox.textContent ?? ''} ${titulosObras}`;
-					}
-					const amostra = document.createElement('p');
-					amostra.textContent = `Página aberta: ${titulosObras} — WhiteRoom`;
-					box.append(amostra);
-					document.body.append(box);
-					void box.offsetHeight;
-					box.remove();
-				};
-				if (pre) void pre.then((pag) => aquecer(pag?.main ?? null));
-				else aquecer(null);
-			};
-			window.setTimeout(executar, 250);
-		};
-		window.setTimeout(tentar, 400);
-	};
-
 	const cancelarNavegacaoAtiva = (): void => {
 		limparTimerAborto();
 		if (abortAtual && !abortAtual.signal.aborted) abortAtual.abort();
@@ -703,8 +653,6 @@ export function criarRoteador(): Roteador {
 		if (modoAtivo === 'navigation-api') {
 			agendarPreloadQuartoOcioso(() => !ehRotaQuarto(caminhoAtual));
 		}
-	} else if (modoAtivo === 'navigation-api') {
-		agendarAquecimentoTipografia();
 	}
 
 	if (modoAtivo === 'navigation-api' && navApi) {

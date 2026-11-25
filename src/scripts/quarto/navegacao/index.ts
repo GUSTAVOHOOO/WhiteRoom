@@ -118,6 +118,7 @@ export function criarNavegacaoQuarto(
 	let iniV = 0;
 	let emFade = false;
 	let raf = 0;
+	let tmAq: number | null = null;
 	let ultTick = 0;
 	let pausadoEm = 0;
 	let resV: (() => void) | null = null;
@@ -182,6 +183,10 @@ export function criarNavegacaoQuarto(
 		if (raf) {
 			cancelAnimationFrame(raf);
 			raf = 0;
+		}
+		if (tmAq !== null) {
+			clearTimeout(tmAq);
+			tmAq = null;
 		}
 	};
 	const precisa = (): boolean =>
@@ -577,8 +582,14 @@ export function criarNavegacaoQuarto(
 
 	st.e = st.a[0]?.spec.id ?? null;
 	ligarTodos(vitrines.elementoHtmlObras, false);
-	syncUi();
-	for (let i = 0; i < st.a.length; i++) poseCache(st.a[i]);
+	if (pre && (pre[0].length || pre[2])) {
+		syncUi();
+	} else {
+		tmAq = setTimeout(() => {
+			tmAq = null;
+			if (!dest && !pausada) syncUi();
+		}, 32);
+	}
 	if (pre) {
 		const [pts, eraP, g] = pre;
 		if (pts.length) gestos.pre(pts, eraP);
