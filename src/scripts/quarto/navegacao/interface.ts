@@ -208,9 +208,10 @@ export function criarControladorInterface(
 			}
 		}
 
-		// Etiqueta discreta junto da Obra no computador (ao passar o mouse ou focar por Tab)
+		// Etiqueta discreta junto da Obra somente no nível 'quarto' (nunca duplica plaqueta/barra na Obra aproximada)
 		if (etiquetaEl && etiquetaTextoEl) {
-			const deveMostrar = Boolean(obraEtiqueta) && !emViagem && (!movel || etiquetaPorFoco);
+			const deveMostrar =
+				nivel === 'quarto' && Boolean(obraEtiqueta) && !emViagem && (!movel || etiquetaPorFoco);
 			if (deveMostrar && obraEtiqueta) {
 				const areaUtil = obterAreaUtil(largura, altura);
 				const ancora = projetarAncoraEtiquetaTela(obraEtiqueta, camera, areaUtil);

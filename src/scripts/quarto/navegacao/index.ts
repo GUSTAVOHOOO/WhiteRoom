@@ -207,7 +207,10 @@ export function criarNavegacaoQuarto(
 	};
 
 	const sincronizarDestaque3d = (): void => {
-		const alvoDestaque = curvaAtiva !== null ? null : (obraFocoTeclado ?? obraHover);
+		const alvoDestaque =
+			nivelAtual === 'quarto' && curvaAtiva === null && !emEsmaecimento
+				? (obraFocoTeclado ?? obraHover)
+				: null;
 		if (vitrines.definirDestaque(alvoDestaque)) {
 			desenharUmQuadro();
 		}
@@ -402,6 +405,7 @@ export function criarNavegacaoQuarto(
 		yawAtualGraus = 0;
 		pitchAtualGraus = 0;
 		arrastandoOlhar = false;
+		obraHover = null;
 
 		if (imediato) {
 			pararLaco();
@@ -445,6 +449,7 @@ export function criarNavegacaoQuarto(
 				.then(() => {
 					emEsmaecimento = false;
 					gestos.notificarViagemAssentou();
+					sincronizarDestaque3d();
 					sincronizarUi();
 					if (sabotagemAtual === 'laco-nao-para') agendarQuadro();
 					return obterResumoUltimaViagem();
