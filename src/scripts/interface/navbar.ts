@@ -181,15 +181,23 @@ export function iniciarNavbar(): void {
 		summaryEl.addEventListener('keydown', (ev) => {
 			if (ev.key === 'ArrowDown') {
 				ev.preventDefault();
+				ev.stopPropagation();
 				abrirMenu(true);
 			} else if (ev.key === 'ArrowUp') {
 				ev.preventDefault();
+				ev.stopPropagation();
 				abrirMenu(false);
 				const itens = obterFocaveisVisiveis(painelEl);
 				itens[itens.length - 1]?.focus({ preventScroll: true });
-			} else if ((ev.key === 'Enter' || ev.key === ' ') && !detailsEl.open) {
+			} else if (ev.key === 'Enter' || ev.key === ' ') {
+				ev.stopPropagation();
+				if (!detailsEl.open) {
+					ev.preventDefault();
+					abrirMenu(true);
+				}
+			} else if (detailsEl.open && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
 				ev.preventDefault();
-				abrirMenu(true);
+				ev.stopPropagation();
 			} else if (ev.key === 'Tab' && detailsEl.open) {
 				const itens = obterFocaveisVisiveis(painelEl);
 				if (itens.length > 0) {
@@ -208,6 +216,17 @@ export function iniciarNavbar(): void {
 			if (!detailsEl.open) return;
 			const itens = obterFocaveisVisiveis(painelEl);
 			if (itens.length === 0) return;
+
+			if (ev.key === 'Enter' || ev.key === ' ') {
+				ev.stopPropagation();
+				return;
+			}
+
+			if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+				ev.preventDefault();
+				ev.stopPropagation();
+				return;
+			}
 
 			if (ev.key === 'Tab') {
 				const primeiro = itens[0];
@@ -231,28 +250,33 @@ export function iniciarNavbar(): void {
 
 			if (ev.key === 'ArrowDown') {
 				ev.preventDefault();
+				ev.stopPropagation();
 				const proximo = idx < 0 ? 0 : (idx + 1) % links.length;
 				links[proximo]?.focus({ preventScroll: true });
 			} else if (ev.key === 'ArrowUp') {
 				ev.preventDefault();
+				ev.stopPropagation();
 				const anterior = idx <= 0 ? links.length - 1 : idx - 1;
 				links[anterior]?.focus({ preventScroll: true });
 			} else if (ev.key === 'Home') {
 				ev.preventDefault();
+				ev.stopPropagation();
 				links[0]?.focus({ preventScroll: true });
 			} else if (ev.key === 'End') {
 				ev.preventDefault();
+				ev.stopPropagation();
 				links[links.length - 1]?.focus({ preventScroll: true });
 			}
 		});
 
-		// Captura Esc antes do roteador (Q5) para fechar o menu sem voltar de página
+		// Captura Esc antes da Q4 e do roteador (Q5) para fechar o menu antes de subir um nível
 		window.addEventListener(
 			'keydown',
 			(ev) => {
 				if (ev.key !== 'Escape' || !detailsEl.open) return;
 				ev.preventDefault();
 				ev.stopPropagation();
+				ev.stopImmediatePropagation();
 				fecharMenu(true);
 			},
 			true,

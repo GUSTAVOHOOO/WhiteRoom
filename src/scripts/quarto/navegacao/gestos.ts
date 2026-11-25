@@ -73,9 +73,10 @@ export function criarControladorGestos(
 		escolherVitrinePorRaio(e.clientX, e.clientY, sup.getBoundingClientRect(), st.c, st.a);
 
 	const emPassagem = (): boolean => document.documentElement.dataset.wrPassagem === '1';
+	const bloqueado = (): boolean => emPassagem() || Boolean(document.querySelector('[data-menu-obras][open]'));
 
 	const onDown = (ev: Event): void => {
-		if (emPassagem()) return;
+		if (bloqueado()) return;
 		const e = ev as PointerEvent;
 		if (e.pointerType === 'mouse' && e.button !== 0) return;
 		ativos.add(e.pointerId);
@@ -92,7 +93,7 @@ export function criarControladorGestos(
 	};
 
 	const onMove = (ev: Event): void => {
-		if (emPassagem()) return;
+		if (bloqueado()) return;
 		const e = ev as PointerEvent;
 		if (pinca || ativos.size >= 2) return;
 		const tc = e.pointerType === 'touch';
@@ -152,7 +153,7 @@ export function criarControladorGestos(
 	};
 
 	const onWheel = (ev: Event): void => {
-		if (emPassagem()) return;
+		if (bloqueado()) return;
 		const e = ev as WheelEvent;
 		e.preventDefault();
 		const mag = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;

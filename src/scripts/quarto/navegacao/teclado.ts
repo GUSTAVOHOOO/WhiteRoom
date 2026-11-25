@@ -39,9 +39,10 @@ export function criarControladorTeclado(
 	};
 
 	const emPassagem = (): boolean => document.documentElement.dataset.wrPassagem === '1';
+	const menuAberto = (): boolean => Boolean(document.querySelector('[data-menu-obras][open]'));
 
 	const onKey = (ev: Event): void => {
-		if (emPassagem()) return;
+		if (emPassagem() || menuAberto()) return;
 		const e = ev as KeyboardEvent;
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
 		const t = e.target;
