@@ -48,25 +48,11 @@ export interface EstadoSplashRotas {
 
 export interface TelemetriaRotas {
 	readonly modoAtivo: ModoRoteador;
-	readonly navigationApiDisponivel: boolean;
 	readonly navegacoesIniciadas: number;
-	readonly navegacoesConcluidas: number;
-	readonly navegacoesCanceladas: number;
-	readonly fallbacksCargaNormal: number;
-	readonly respostas404: number;
 	readonly caminhoAtual: string;
-	readonly obraAtual: string | null;
 	readonly paginaMontada: boolean;
-	readonly montagens: number;
-	readonly limpezas: number;
 	readonly recursosAtivos: number;
-	readonly ultimoTitulo: string;
-	readonly ultimoLang: string;
-	readonly ultimoAnuncio: string;
-	readonly ultimoFoco: string;
-	readonly ultimoHasUAVisualTransition: boolean;
 	readonly quartoPrecarregadoOcioso: boolean;
 	readonly obrasPrebuscadas: readonly string[];
-	readonly ultimoErro: string | null;
 	readonly splash: EstadoSplashRotas;
 }

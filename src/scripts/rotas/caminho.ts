@@ -47,26 +47,17 @@ export function ehCaminhoForaDoRoteador(pathname: string): boolean {
 	const limpo = normalizarCaminho(pathname);
 	if (limpo.startsWith('/prototipo-t1/')) return true;
 	if (limpo.endsWith('.html')) return false;
-	const semBarraFinal = limpo.endsWith('/') ? limpo.slice(0, -1) : limpo;
-	return REGEX_EXTENSAO_NAO_HTML.test(semBarraFinal);
+	return REGEX_EXTENSAO_NAO_HTML.test(limpo.replace(/\/$/, ''));
 }
 
 export function assinaturaModoEspecial(search: string): string {
 	if (!search) return '';
 	const params = new URLSearchParams(search);
-	const partes: string[] = [];
-	for (const chave of PARAMS_MODO_ESPECIAL) {
-		if (params.has(chave)) {
-			partes.push(`${chave}=${params.get(chave) ?? ''}`);
-		}
-	}
-	return partes.join('&');
+	return PARAMS_MODO_ESPECIAL.filter((k) => params.has(k))
+		.map((k) => `${k}=${params.get(k) ?? ''}`)
+		.join('&');
 }
 
 export function prefereMovimentoReduzido(): boolean {
-	return (
-		typeof window !== 'undefined' &&
-		typeof window.matchMedia === 'function' &&
-		window.matchMedia('(prefers-reduced-motion: reduce)').matches
-	);
+	return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }

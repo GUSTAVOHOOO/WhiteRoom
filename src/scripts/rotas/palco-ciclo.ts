@@ -1,4 +1,5 @@
 import type { Palco } from '../palco/tipos';
+import { encerrarSplashAtivaSeHouver } from './splash-estado';
 import type { ControlavelQuarto } from './tipos';
 
 const SIMBOLO_PALCO = Symbol.for('wr.palco');
@@ -10,7 +11,6 @@ let promessaModuloQuarto: Promise<ModuloModoQuarto> | null = null;
 let promessaPreparoOcioso: Promise<boolean> | null = null;
 let quartoPrecarregadoOcioso = false;
 let semWebGL = false;
-let pausadoPorRota = false;
 let timerOcioso: number | null = null;
 let idleCallbackId: number | null = null;
 
@@ -54,40 +54,25 @@ export function cancelarPreloadOciosoPendente(): void {
 	}
 }
 
-/**
- * Em link direto para Obra, baixa Three + Quarto + Vitrines somente depois que o texto
- * (<h1>) já foi pintado na tela e o navegador fica ocioso. Mantém tudo pausado (0 draws/s)
- * até a volta ao Quarto.
- */
 export function agendarPreloadQuartoOcioso(estaNaObraAinda: () => boolean): void {
 	if (semWebGL || promessaPreparoOcioso || obterPalcoDoCanvas()) return;
 
-	const executarPreload = (): void => {
+	const executar = (): void => {
 		if (!estaNaObraAinda() || semWebGL || promessaPreparoOcioso) return;
 		promessaPreparoOcioso = carregarModuloQuarto()
 			.then((mod) => {
-				if (mod.obterQuartoAtivo()) {
+				if (mod.obterQuartoAtivo() || mod.prepararQuartoOcioso()) {
 					quartoPrecarregadoOcioso = true;
 					return true;
 				}
-				const inst = mod.prepararQuartoOcioso();
-				if (!inst) {
-					semWebGL = true;
-					return false;
-				}
-				quartoPrecarregadoOcioso = true;
-				return true;
-			})
-			.catch(() => {
 				semWebGL = true;
 				return false;
-			});
+			})
+			.catch(() => ((semWebGL = true), false));
 	};
 
-	const agendarNoOcioso = (): void => {
-		// Aguarda 2 quadros + janela curta após o load para que <h1> pinte e cliques imediatos
-		// (como Próxima Obra) não disputem a thread principal com a compilação WebGL ociosa.
-		window.requestAnimationFrame(() => {
+	const agendar = (): void => {
+		window.requestAnimationFrame(() =>
 			window.requestAnimationFrame(() => {
 				if (!estaNaObraAinda()) return;
 				timerOcioso = window.setTimeout(() => {
@@ -97,30 +82,20 @@ export function agendarPreloadQuartoOcioso(estaNaObraAinda: () => boolean): void
 						requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
 					};
 					if (typeof w.requestIdleCallback === 'function') {
-						idleCallbackId = w.requestIdleCallback(
-							() => {
-								idleCallbackId = null;
-								executarPreload();
-							},
-							{ timeout: 600 },
-						);
+						idleCallbackId = w.requestIdleCallback(() => ((idleCallbackId = null), executar()), { timeout: 600 });
 					} else {
-						executarPreload();
+						executar();
 					}
 				}, 450);
-			});
-		});
+			}),
+		);
 	};
 
-	if (document.readyState === 'complete') {
-		agendarNoOcioso();
-	} else {
-		window.addEventListener('load', agendarNoOcioso, { once: true });
-	}
+	if (document.readyState === 'complete') agendar();
+	else window.addEventListener('load', agendar, { once: true });
 }
 
 export function pausarQuarto(): void {
-	pausadoPorRota = true;
 	for (const ctrl of controlaveisExtras) {
 		try {
 			ctrl.pausar();
@@ -135,17 +110,11 @@ export function pausarQuarto(): void {
 		palco.canvas.style.opacity = '0';
 	} else {
 		const canvas = document.querySelector<HTMLCanvasElement>('[data-palco]');
-		if (canvas) {
-			canvas.style.opacity = '0';
-		}
+		if (canvas) canvas.style.opacity = '0';
 	}
 
-	document.documentElement.classList.remove(
-		'quarto-ativo',
-		'splash-ativa',
-		'splash-reduzida',
-		'quarto-entrada-header',
-	);
+	encerrarSplashAtivaSeHouver();
+	document.documentElement.classList.remove('quarto-ativo');
 }
 
 /**
@@ -198,11 +167,8 @@ export async function garantirERetomarQuarto(
 		return false;
 	}
 
-	pausadoPorRota = false;
-	const root = document.documentElement;
-	root.classList.remove('splash-ativa', 'splash-reduzida', 'quarto-entrada-header');
-	document.querySelector('[data-splash-overlay]')?.remove();
-	root.classList.add('quarto-ativo');
+	encerrarSplashAtivaSeHouver();
+	document.documentElement.classList.add('quarto-ativo');
 
 	palco.canvas.style.visibility = 'visible';
 	palco.canvas.style.opacity = iniciarOculto ? '0' : '1';
@@ -230,23 +196,13 @@ export function restaurarVisualQuartoAposCancelamento(noQuarto: boolean): void {
 	if (noQuarto) {
 		if (semWebGL) return;
 		if (palco && palco.obterCenaAtiva()) {
-			pausadoPorRota = false;
 			document.documentElement.classList.add('quarto-ativo');
 			palco.canvas.style.visibility = 'visible';
 			palco.canvas.style.opacity = '1';
-			if (palco.estaPausado()) {
-				palco.retomar();
-			} else {
-				palco.desenharAgora();
-			}
+			if (palco.estaPausado()) palco.retomar();
+			else palco.desenharAgora();
 		}
-	} else {
-		if (palco && !palco.estaPausado()) {
-			pausarQuarto();
-		}
+	} else if (palco && !palco.estaPausado()) {
+		pausarQuarto();
 	}
-}
-
-export function estaPausadoPorRota(): boolean {
-	return pausadoPorRota;
 }

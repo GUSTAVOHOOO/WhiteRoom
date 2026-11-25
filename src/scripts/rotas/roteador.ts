@@ -75,13 +75,10 @@ export interface EstatisticasPalcoRota {
 	readonly geometries: number;
 	readonly textures: number;
 	readonly programs: number;
-	readonly renderCalls: number;
-	readonly renderFrame: number;
 }
 
 export interface Roteador {
 	readonly modoAtivo: ModoRoteador;
-	readonly navigationApiDisponivel: boolean;
 	entrarNaObra: (id: IdObra) => void;
 	navegarPara: (urlDestino: string) => void;
 	voltarUmNivel: () => void;
@@ -119,28 +116,25 @@ function extrairPaginaDeDoc(doc: Document, status: number): PaginaExtraida {
 	};
 }
 
+function extrairDeHtml(html: string, status: number): PaginaExtraida {
+	return extrairPaginaDeDoc(new DOMParser().parseFromString(html, 'text/html'), status);
+}
+
 function criarMain404Seguro(pathname: string): HTMLElement {
 	const main = document.createElement('main');
 	main.id = 'wr-conteudo';
 	main.dataset.wrPagina = '404';
-	main.className = 'relative z-10 mx-auto max-w-3xl px-6 py-16';
 	const h1 = document.createElement('h1');
 	h1.tabIndex = -1;
-	h1.className = 'text-4xl font-bold';
 	h1.textContent = 'Página não encontrada';
-	const p = document.createElement('p');
-	p.className = 'mt-4';
-	p.append('O endereço solicitado não existe neste espaço. (');
 	const code = document.createElement('code');
 	code.dataset.wrCaminho404 = '';
 	code.textContent = pathname;
-	p.append(code, ')');
 	const a = document.createElement('a');
 	a.href = '/';
 	a.dataset.voltarQuarto = '1';
-	a.className = 'mt-8 inline-flex items-center border border-carbono px-5 py-2.5 text-sm';
 	a.textContent = 'Voltar ao Quarto';
-	main.append(h1, p, a);
+	main.append(h1, code, a);
 	return main;
 }
 
@@ -153,8 +147,7 @@ export function criarRoteador(): Roteador {
 	let caminhoAtual = normalizarCaminho(window.location.pathname);
 	let searchAtual = window.location.search;
 	const modoEspecialInicial = ehRotaQuarto(caminhoAtual) ? assinaturaModoEspecial(searchAtual) : '';
-	let obraAtual = extrairSlugObra(caminhoAtual);
-	let ultimaObraVisitada = obraAtual;
+	let ultimaObraVisitada = extrairSlugObra(caminhoAtual);
 
 	const anuncioEl = document.getElementById('wr-anuncio');
 	const cachePrebusca = new Map<string, Promise<PaginaExtraida | null>>();
@@ -165,19 +158,78 @@ export function criarRoteador(): Roteador {
 	let abortAtual: AbortController | null = null;
 	let passagemAtual: ControlePassagem | null = null;
 	let ignorarProximaInterceptacao = false;
-
 	let navegacoesIniciadas = 0;
-	let navegacoesConcluidas = 0;
-	let navegacoesCanceladas = 0;
-	let fallbacksCargaNormal = 0;
-	let respostas404 = 0;
-	let ultimoAnuncio = '';
-	let ultimoFoco = '';
-	let ultimoHasUAVisualTransition = false;
-	let ultimoErro: string | null = null;
 
 	const obterMainDom = (): HTMLElement | null =>
 		document.getElementById('wr-conteudo') ?? document.querySelector<HTMLElement>('main');
+
+	const guardarCache = (chave: string, valor: Promise<PaginaExtraida | null>): void => {
+		if (cachePrebusca.size >= 8) {
+			const primeira = cachePrebusca.keys().next().value;
+			if (primeira) cachePrebusca.delete(primeira);
+		}
+		cachePrebusca.set(chave, valor);
+	};
+
+	let tipografiaAquecida = false;
+	const agendarAquecimentoTipografia = (): void => {
+		if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
+		const tentar = (): void => {
+			if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
+			if (
+				document.documentElement.dataset.quartoPronto !== '1' ||
+				document.querySelector('[data-splash-overlay]')
+			) {
+				window.setTimeout(tentar, 400);
+				return;
+			}
+			const executar = (): void => {
+				if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
+				const primeira = Array.from(obrasPrebuscadas)[0];
+				const pre = primeira ? cachePrebusca.get(normalizarCaminho(urlParaObra(primeira as IdObra))) : undefined;
+				const aquecer = (mainModelo: HTMLElement | null): void => {
+					if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
+					tipografiaAquecida = true;
+					const box = document.createElement('div');
+					box.setAttribute('aria-hidden', 'true');
+					box.style.cssText = 'position:fixed;top:-9999px;width:768px;visibility:hidden;pointer-events:none';
+					const titulosObras = Array.from(document.querySelectorAll('[data-quarto-obras] h2'))
+						.map((el) => el.textContent ?? '')
+						.join(' ');
+					if (mainModelo) {
+						for (const filho of Array.from(mainModelo.childNodes)) {
+							box.append(filho.cloneNode(true));
+						}
+						const h1 = box.querySelector('h1');
+						if (h1 && titulosObras) h1.textContent = `${h1.textContent ?? ''} ${titulosObras}`;
+					}
+					const amostra = document.createElement('p');
+					amostra.textContent = `Página aberta: ${titulosObras} — WhiteRoom`;
+					box.append(amostra);
+					document.body.append(box);
+					void box.offsetHeight;
+					box.remove();
+				};
+				if (pre) void pre.then((pag) => aquecer(pag?.main ?? null));
+				else aquecer(null);
+			};
+			const w = window as Window & {
+				requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+			};
+			if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(executar, { timeout: 1200 });
+			else window.setTimeout(executar, 120);
+		};
+		window.setTimeout(tentar, 600);
+	};
+
+	const cancelarNavegacaoAtiva = (): void => {
+		if (abortAtual && !abortAtual.signal.aborted) abortAtual.abort();
+		abortAtual = null;
+		if (passagemAtual) {
+			passagemAtual.cancelar();
+			passagemAtual = null;
+		}
+	};
 
 	const prebuscarObra = (id: IdObra): void => {
 		if (redeEconomica()) return;
@@ -187,21 +239,10 @@ export function criarRoteador(): Roteador {
 
 		obrasPrebuscadas.add(id);
 		const promessa = fetch(url, { headers: { 'X-WR-Prebusca': '1' } })
-			.then(async (res) => {
-				if (!res.ok) {
-					cachePrebusca.delete(chave);
-					return null;
-				}
-				const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-				return extrairPaginaDeDoc(doc, 200);
-			})
+			.then(async (res) => (res.ok ? extrairDeHtml(await res.text(), 200) : (cachePrebusca.delete(chave), null)))
 			.catch(() => (cachePrebusca.delete(chave), null));
 
-		if (cachePrebusca.size >= 8) {
-			const primeira = cachePrebusca.keys().next().value;
-			if (primeira) cachePrebusca.delete(primeira);
-		}
-		cachePrebusca.set(chave, promessa);
+		guardarCache(chave, promessa);
 	};
 
 	const cicloPagina = criarCicloPagina(prebuscarObra);
@@ -214,7 +255,6 @@ export function criarRoteador(): Roteador {
 			);
 			if (link) {
 				link.focus({ preventScroll: true });
-				ultimoFoco = `a[data-obra-link="${link.dataset.obraLink ?? ''}"]`;
 				return;
 			}
 		}
@@ -222,7 +262,6 @@ export function criarRoteador(): Roteador {
 		const alvo = mainEl.querySelector<HTMLElement>('h1') ?? mainEl;
 		if (!alvo.hasAttribute('tabindex')) alvo.setAttribute('tabindex', '-1');
 		alvo.focus({ preventScroll: true });
-		ultimoFoco = alvo.tagName.toLowerCase();
 	};
 
 	const restaurarPaginaAtual = (forcarFoco: boolean): void => {
@@ -252,14 +291,9 @@ export function criarRoteador(): Roteador {
 		const res = await fetch(destino.href, { signal, headers: { 'X-WR-Rota': '1' } });
 		const html = await res.text();
 		if (signal.aborted) throw new DOMException('Abort', 'AbortError');
-		const doc = new DOMParser().parseFromString(html, 'text/html');
-		const extraida = extrairPaginaDeDoc(doc, res.status);
+		const extraida = extrairDeHtml(html, res.status);
 		if (res.status === 200 && extraida.main) {
-			if (cachePrebusca.size >= 8) {
-				const primeira = cachePrebusca.keys().next().value;
-				if (primeira) cachePrebusca.delete(primeira);
-			}
-			cachePrebusca.set(chave, Promise.resolve(extraida));
+			guardarCache(chave, Promise.resolve(extraida));
 		}
 		return extraida;
 	};
@@ -270,10 +304,7 @@ export function criarRoteador(): Roteador {
 			if (res.ok) {
 				const html = await res.text();
 				if (signal.aborted) throw new DOMException('Abort', 'AbortError');
-				const extraida = extrairPaginaDeDoc(
-					new DOMParser().parseFromString(html, 'text/html'),
-					404,
-				);
+				const extraida = extrairDeHtml(html, 404);
 				if (extraida.main) return extraida;
 			}
 		} catch (erro) {
@@ -283,7 +314,7 @@ export function criarRoteador(): Roteador {
 			status: 404,
 			titulo: 'Página não encontrada — WhiteRoom',
 			lang: 'pt-BR',
-			descricao: 'O endereço solicitado não foi encontrado na WhiteRoom Software House.',
+			descricao: 'O endereço solicitado não foi encontrado.',
 			main: criarMain404Seguro(pathname),
 		};
 	};
@@ -296,15 +327,7 @@ export function criarRoteador(): Roteador {
 		transicaoSistema: boolean,
 	): Promise<void> => {
 		const destinoCaminho = normalizarCaminho(destino.pathname);
-
-		if (abortAtual && !abortAtual.signal.aborted) {
-			navegacoesCanceladas += 1;
-			abortAtual.abort();
-		}
-		if (passagemAtual) {
-			passagemAtual.cancelar();
-			passagemAtual = null;
-		}
+		cancelarNavegacaoAtiva();
 
 		// Voltar no meio da Passagem retorna à mesma página já montada no DOM
 		if (destinoCaminho === caminhoAtual && destino.search === searchAtual) {
@@ -320,17 +343,9 @@ export function criarRoteador(): Roteador {
 		const controlador = new AbortController();
 		abortAtual = controlador;
 		navegacoesIniciadas += 1;
-		ultimoErro = null;
 
-		let contouCancel = false;
 		const abortarLocal = (): void => {
-			if (!controlador.signal.aborted) {
-				if (!contouCancel) {
-					contouCancel = true;
-					navegacoesCanceladas += 1;
-				}
-				controlador.abort();
-			}
+			if (!controlador.signal.aborted) controlador.abort();
 			passagemAtual?.cancelar();
 		};
 
@@ -377,10 +392,8 @@ export function criarRoteador(): Roteador {
 			}
 		};
 
-		const cairParaCargaNormal = (motivo: string): void => {
+		const cairParaCargaNormal = (): void => {
 			sinalExterno.removeEventListener('abort', abortarLocal);
-			fallbacksCargaNormal += 1;
-			ultimoErro = motivo;
 			navegacaoEmCurso = false;
 			passagem.cancelar();
 			liberarRevelacao();
@@ -403,12 +416,12 @@ export function criarRoteador(): Roteador {
 				passagem.promessaTroca,
 			]);
 			pagina = carregado;
-		} catch (erro) {
+		} catch {
 			if (foiCancelada()) {
 				encerrarAbortado();
 				return;
 			}
-			cairParaCargaNormal(erro instanceof Error ? erro.message : 'erro-de-rede');
+			cairParaCargaNormal();
 			return;
 		}
 
@@ -419,7 +432,6 @@ export function criarRoteador(): Roteador {
 
 		const statusResposta = pagina.status;
 		if (statusResposta === 404) {
-			respostas404 += 1;
 			if (!pagina.main) {
 				try {
 					pagina = await carregarDocumento404(destino.pathname, controlador.signal);
@@ -429,7 +441,7 @@ export function criarRoteador(): Roteador {
 				}
 			}
 		} else if (!pagina.main) {
-			cairParaCargaNormal('destino-sem-main');
+			cairParaCargaNormal();
 			return;
 		}
 
@@ -476,22 +488,25 @@ export function criarRoteador(): Roteador {
 		const metaDesc = document.querySelector('meta[name="description"]');
 		if (pagina.descricao != null && metaDesc) metaDesc.setAttribute('content', pagina.descricao);
 
-		// 4. Monta a nova página e libera a fase 2; foca no próximo quadro para evitar reflow síncrono na troca
+		// 4. Monta a nova página e libera a fase 2; foca e anuncia no próximo quadro para desacoplar da primeira pintura
 		caminhoAtual = destinoCaminho;
 		searchAtual = destino.search;
-		obraAtual = extrairSlugObra(destinoCaminho);
 		cicloPagina.montarPaginaAtual(clonado, destino.pathname);
 
 		const msg = statusResposta === 404 ? `Página não encontrada: ${novoTitulo}` : `Página aberta: ${novoTitulo}`;
-		ultimoAnuncio = msg;
-		if (anuncioEl) anuncioEl.textContent = msg;
+
+		const aplicarFocoEAnuncio = (): void => {
+			if (seq !== navegacaoSeq || !clonado.isConnected) return;
+			if (anuncioEl) anuncioEl.textContent = msg;
+			garantirFoco(clonado, destinoCaminho, obraQueSaiu);
+		};
 
 		liberarRevelacao();
-		window.requestAnimationFrame(() => {
-			if (seq === navegacaoSeq && clonado.isConnected) {
-				garantirFoco(clonado, destinoCaminho, obraQueSaiu);
-			}
-		});
+		if (transicaoSistema) {
+			aplicarFocoEAnuncio();
+		} else {
+			window.requestAnimationFrame(aplicarFocoEAnuncio);
+		}
 		await passagem.promessaFim;
 		sinalExterno.removeEventListener('abort', abortarLocal);
 
@@ -501,7 +516,6 @@ export function criarRoteador(): Roteador {
 		}
 
 		navegacaoEmCurso = false;
-		navegacoesConcluidas += 1;
 		passagemAtual = null;
 		abortAtual = null;
 		if (!ehRotaQuarto(destinoCaminho) && modoAtivo === 'navigation-api') {
@@ -561,6 +575,8 @@ export function criarRoteador(): Roteador {
 		if (modoAtivo === 'navigation-api') {
 			agendarPreloadQuartoOcioso(() => !ehRotaQuarto(caminhoAtual));
 		}
+	} else if (modoAtivo === 'navigation-api') {
+		agendarAquecimentoTipografia();
 	}
 
 	if (modoAtivo === 'navigation-api' && navApi) {
@@ -609,7 +625,6 @@ export function criarRoteador(): Roteador {
 
 			const origemCaminho = caminhoAtual;
 			const transicaoSistema = evento.hasUAVisualTransition === true;
-			if (transicaoSistema) ultimoHasUAVisualTransition = true;
 
 			evento.intercept({
 				focusReset: 'manual',
@@ -646,16 +661,7 @@ export function criarRoteador(): Roteador {
 		if (!evento.persisted) return;
 		limparMarcaVoltaSemSplash();
 		registrarBfcachePreservado();
-
-		if (abortAtual && !abortAtual.signal.aborted) {
-			navegacoesCanceladas += 1;
-			abortAtual.abort();
-		}
-		abortAtual = null;
-		if (passagemAtual) {
-			passagemAtual.cancelar();
-			passagemAtual = null;
-		}
+		cancelarNavegacaoAtiva();
 		navegacaoSeq += 1;
 		navegacaoEmCurso = false;
 
@@ -678,12 +684,6 @@ export function criarRoteador(): Roteador {
 		}
 	});
 
-	window.addEventListener('popstate', (evento) => {
-		if ((evento as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true) {
-			ultimoHasUAVisualTransition = true;
-		}
-	});
-
 	window.addEventListener('keydown', (evento) => {
 		if (evento.key !== 'Escape' || evento.ctrlKey || evento.metaKey || evento.altKey || evento.shiftKey) return;
 		if (evento.defaultPrevented || ehRotaQuarto(caminhoAtual)) return;
@@ -695,7 +695,6 @@ export function criarRoteador(): Roteador {
 
 	return {
 		modoAtivo,
-		navigationApiDisponivel,
 		entrarNaObra: (id) => navegarPara(urlParaObra(id)),
 		navegarPara,
 		voltarUmNivel,
@@ -704,41 +703,24 @@ export function criarRoteador(): Roteador {
 			const ciclo = cicloPagina.obterTelemetria();
 			return {
 				modoAtivo,
-				navigationApiDisponivel,
 				navegacoesIniciadas,
-				navegacoesConcluidas,
-				navegacoesCanceladas,
-				fallbacksCargaNormal,
-				respostas404,
 				caminhoAtual,
-				obraAtual,
 				paginaMontada: ciclo.paginaMontada,
-				montagens: ciclo.montagens,
-				limpezas: ciclo.limpezas,
 				recursosAtivos: ciclo.recursosAtivos,
-				ultimoTitulo: document.title,
-				ultimoLang: document.documentElement.lang,
-				ultimoAnuncio,
-				ultimoFoco,
-				ultimoHasUAVisualTransition,
 				quartoPrecarregadoOcioso: foiQuartoPrecarregadoOcioso(),
 				obrasPrebuscadas: Array.from(obrasPrebuscadas),
-				ultimoErro,
 				splash: obterEstadoSplashRotas(),
 			};
 		},
 		obterEstatisticasPalco: () => {
 			const palco = obterPalcoAtivo();
 			if (!palco) return null;
-			const stats = palco.obterEstatisticas();
 			const info = palco.renderer.info;
 			return {
-				...stats,
+				...palco.obterEstatisticas(),
 				geometries: info.memory.geometries,
 				textures: info.memory.textures,
 				programs: info.programs?.length ?? 0,
-				renderCalls: info.render.calls,
-				renderFrame: info.render.frame,
 			};
 		},
 	};
