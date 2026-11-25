@@ -29,7 +29,7 @@ const FILTRO = process.argv.find((a) => a.startsWith('--filtro='))?.slice('--fil
 const MIN_RAM_LIVRE_BYTES = 1.5 * 1024 * 1024 * 1024;
 const MAX_ESPERA_RAM_MS = 20 * 60 * 1000;
 const TIMEOUT_GLOBAL_MS = 10 * 60 * 1000;
-const OBRAS = ['tracefarm', 'pde', 'setac2', 'clipes'];
+const OBRAS = ['tracefarm', 'clipes', 'pde', 'setac2'];
 
 const MIME_TYPES = {
 	'.html': 'text/html; charset=utf-8',
@@ -208,10 +208,12 @@ async function aguardarRotaPronta(page, caminhoEsperado, timeout = 8000) {
 			const opCanvas = canvas instanceof HTMLElement ? Number(canvas.style.opacity || '1') : 1;
 			const opMain = main ? Number(main.style.opacity || '1') : 1;
 			const headerLimpo = !header || !header.style.opacity;
+			const passagemFim = document.documentElement.dataset.wrPassagem !== '1';
 			return Boolean(
 				t &&
 					t.caminhoAtual === alvo &&
 					t.paginaMontada &&
+					passagemFim &&
 					main &&
 					!main.inert &&
 					!main.hasAttribute('aria-busy') &&
@@ -292,7 +294,7 @@ async function testarItemA(browser, bucket) {
 		try {
 			// Entrada anterior simulando página fora do site
 			await page.goto(`${URL_BASE}/bf-outro/`, { waitUntil: 'load' });
-			const homeUrl = vp.usarSplash ? `${URL_BASE}/` : `${URL_BASE}/?quarto=parado&gate`;
+			const homeUrl = vp.usarSplash ? `${URL_BASE}/?gate` : `${URL_BASE}/?quarto=parado&gate`;
 			await page.evaluate((u) => window.location.assign(u), homeUrl);
 			await page.waitForLoadState('load');
 			await aguardarQuartoENavProntos(page);
@@ -350,14 +352,18 @@ async function testarItemA(browser, bucket) {
 				foco: document.activeElement?.getAttribute('data-obra-link') ?? document.activeElement?.tagName ?? null,
 			}));
 
-			let distPose = 0;
-			if (poseAntes.pose && aposVolta1.pose) {
-				distPose = Math.hypot(
-					poseAntes.pose[0] - aposVolta1.pose[0],
-					poseAntes.pose[1] - aposVolta1.pose[1],
-					poseAntes.pose[2] - aposVolta1.pose[2],
-				);
-			}
+			const temPoseAntes =
+				Array.isArray(poseAntes.pose) && poseAntes.pose.length === 3 && poseAntes.pose.every(Number.isFinite);
+			const temPoseDepois =
+				Array.isArray(aposVolta1.pose) && aposVolta1.pose.length === 3 && aposVolta1.pose.every(Number.isFinite);
+			const distPose =
+				temPoseAntes && temPoseDepois
+					? Math.hypot(
+							poseAntes.pose[0] - aposVolta1.pose[0],
+							poseAntes.pose[1] - aposVolta1.pose[1],
+							poseAntes.pose[2] - aposVolta1.pose[2],
+						)
+					: null;
 
 			// 4. Voltar 2x: deve voltar ao Quarto livre
 			await page.goBack();
@@ -377,6 +383,9 @@ async function testarItemA(browser, bucket) {
 			const saiuDoSite = new URL(page.url()).pathname.includes('/bf-outro');
 
 			const ok =
+				(!vp.usarSplash || splashAntes === 1) &&
+				temPoseAntes &&
+				temPoseDepois &&
 				poseAntes.nivel === 'obra' &&
 				poseAntes.hist?.obra === 'tracefarm' &&
 				poseAntes.prebuscadas.includes('tracefarm') &&
@@ -390,13 +399,25 @@ async function testarItemA(browser, bucket) {
 				aposVolta1.voltarVis === '1' &&
 				aposVolta1.splashExec === splashAntes &&
 				aposVolta1.ctxId === 1 &&
+				distPose !== null &&
 				distPose < 1e-3 &&
 				aposVolta2.path === '/' &&
 				aposVolta2.nivel === 'quarto' &&
 				aposVolta2.voltarVis === '0' &&
 				saiuDoSite;
 
-			detalhes[vp.id] = { ok, poseAntes, naExposicao, aposVolta1, distPose: Number(distPose.toFixed(5)), aposVolta2, saiuDoSite };
+			detalhes[vp.id] = {
+				ok,
+				splashAntes,
+				temPoseAntes,
+				temPoseDepois,
+				poseAntes,
+				naExposicao,
+				aposVolta1,
+				distPose: distPose !== null ? Number(distPose.toFixed(5)) : null,
+				aposVolta2,
+				saiuDoSite,
+			};
 		} finally {
 			await ctx.close();
 		}
@@ -873,32 +894,54 @@ async function testarItemC(browser, bucket) {
 		}
 	});
 
-	// c8: Aba oculta
+	// c8: Aba oculta com Quarto vivo (em viagem) e com Exposição
 	await rodarSub('abaOculta', async () => {
 		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const page = await ctx.newPage();
 		const cdp = await ctx.newCDPSession(page);
 		anexarConsole(page, 'c8-aba-oculta', bucket);
-		try {
-			await page.goto(`${URL_BASE}/?quarto=parado&gate`, { waitUntil: 'load' });
-			await aguardarQuartoENavProntos(page);
-			await aproximarViaLista(page, 'pde');
-			await entrarViaLista(page, 'pde');
-			const qAntes = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
+		const ocultarAba = async () => {
 			await cdp.send('Page.setWebLifecycleState', { state: 'hidden' }).catch(() => {});
 			await page.evaluate(() => {
 				Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
 				Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
 				document.dispatchEvent(new Event('visibilitychange'));
 			});
-			await dormir(350);
-			const qOculta = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
+		};
+		const mostrarAba = async () => {
 			await page.evaluate(() => {
 				delete document.hidden;
 				delete document.visibilityState;
 				document.dispatchEvent(new Event('visibilitychange'));
 			});
 			await cdp.send('Page.setWebLifecycleState', { state: 'active' }).catch(() => {});
+		};
+		try {
+			await page.goto(`${URL_BASE}/?quarto=parado&gate`, { waitUntil: 'load' });
+			await aguardarQuartoENavProntos(page);
+
+			// 1. Quarto vivo: inicia viagem para pde, confirma desenhos ativos, oculta aba -> 0 desenhos -> retoma e assenta
+			const qQuartoIni = await page.evaluate(() => {
+				const q0 = window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1;
+				void window.__wrNavegacao?.aproximarObra('pde', false);
+				return q0;
+			});
+			await dormir(160);
+			const qQuartoAtivo = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
+			await ocultarAba();
+			await dormir(350);
+			const qQuartoOculto = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
+			await mostrarAba();
+			await aguardarAssentarNav(page, 'obra', 'pde');
+			const qQuartoRetomado = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
+
+			// 2. Exposição: entra em /obras/pde/, oculta aba -> 0 desenhos -> volta ao Quarto intacto
+			await entrarViaLista(page, 'pde');
+			const qExpAntes = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
+			await ocultarAba();
+			await dormir(350);
+			const qExpOculta = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
+			await mostrarAba();
 			await page.goBack();
 			await aguardarRotaPronta(page, '/');
 			await aguardarAssentarNav(page, 'obra', 'pde');
@@ -908,10 +951,87 @@ async function testarItemC(browser, bucket) {
 				obra: window.__wrNavegacao?.obterEstado()?.obraAtual ?? null,
 			}));
 			return {
-				ok: qOculta === qAntes && aposVolta.ativa && aposVolta.nivel === 'obra' && aposVolta.obra === 'pde',
-				qAntes,
-				qOculta,
+				ok:
+					qQuartoAtivo > qQuartoIni &&
+					qQuartoOculto === qQuartoAtivo &&
+					qQuartoRetomado > qQuartoOculto &&
+					qExpOculta === qExpAntes &&
+					aposVolta.ativa &&
+					aposVolta.nivel === 'obra' &&
+					aposVolta.obra === 'pde',
+				quartoVivo: { qQuartoIni, qQuartoAtivo, qQuartoOculto, qQuartoRetomado },
+				exposicao: { qExpAntes, qExpOculta },
 				aposVolta,
+			};
+		} finally {
+			await ctx.close();
+		}
+	});
+
+	// c10: navegacao.js falha na descida e retenta no mesmo clique que pula a chegada
+	await rodarSub('retryNavNaDescida', async () => {
+		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const page = await ctx.newPage();
+		const localBucket = { erros: [], pageErrors: [] };
+		anexarConsole(page, 'c10-retry-nav', localBucket);
+		let tentativasNav = 0;
+		await page.route('**/_astro/navegacao*.js*', async (route) => {
+			tentativasNav += 1;
+			if (tentativasNav === 1) {
+				await route.abort('failed');
+				return;
+			}
+			await route.continue();
+		});
+		try {
+			await page.goto(`${URL_BASE}/?gate`, { waitUntil: 'load' });
+			// Aguarda a descida iniciar e o 1º import de navegacao.js falhar
+			await page.waitForFunction(
+				() => document.documentElement.dataset.navEstado === 'indisponivel',
+				undefined,
+				{ timeout: 15000 },
+			);
+			const estadoAntesPulo = await page.evaluate(() => ({
+				headerLogoPronta: document.documentElement.dataset.headerLogoPronta ?? null,
+				navEstado: document.documentElement.dataset.navEstado ?? null,
+			}));
+			// 1 único clique para pular a chegada deve disparar o retry no mesmo clique
+			await page.mouse.click(720, 450);
+			let prontaNoMesmoClique = false;
+			try {
+				await page.waitForFunction(
+					() =>
+						document.documentElement.dataset.headerLogoPronta === '1' &&
+						document.documentElement.dataset.navEstado === 'pronta' &&
+						document.querySelector('[data-quarto-nav]')?.dataset.navAtiva === '1',
+					undefined,
+					{ timeout: 4500 },
+				);
+				prontaNoMesmoClique = true;
+			} catch {
+				prontaNoMesmoClique = false;
+			}
+			let interagiuOk = false;
+			if (prontaNoMesmoClique) {
+				await aproximarViaLista(page, 'tracefarm');
+				interagiuOk = await page.evaluate(
+					() => window.__wrNavegacao?.obterEstado()?.nivel === 'obra' && window.__wrNavegacao?.obterEstado()?.obraAtual === 'tracefarm',
+				);
+			}
+			const navEstadoFinal = await page.evaluate(() => document.documentElement.dataset.navEstado ?? null);
+			return {
+				ok:
+					localBucket.pageErrors.length === 0 &&
+					estadoAntesPulo.headerLogoPronta !== '1' &&
+					tentativasNav >= 2 &&
+					prontaNoMesmoClique &&
+					interagiuOk,
+				tentativasNav,
+				estadoAntesPulo,
+				prontaNoMesmoClique,
+				navEstadoFinal,
+				interagiuOk,
+				pageErrors: localBucket.pageErrors,
 			};
 		} finally {
 			await ctx.close();
@@ -1144,6 +1264,7 @@ async function testarItemE(browser, bucket) {
 				const logo = header?.querySelector('[data-splash-alvo]');
 				const nome = link?.querySelector('span:last-child');
 				const voltar = document.querySelector('[data-nav-voltar]');
+				const barra = document.querySelector('[data-nav-barra-movel]');
 				const rect = (el) => {
 					if (!el) return null;
 					const r = el.getBoundingClientRect();
@@ -1151,23 +1272,29 @@ async function testarItemE(browser, bucket) {
 				};
 				const csH = header ? getComputedStyle(header) : null;
 				const csV = voltar ? getComputedStyle(voltar) : null;
+				const csB = barra ? getComputedStyle(barra) : null;
 				return {
 					headerBg: csH?.backgroundColor ?? '',
 					headerBorder: csH?.borderBottomColor ?? '',
 					voltarVis: voltar?.dataset.visivel ?? null,
 					voltarOp: csV ? Number(csV.opacity) : 0,
+					barraHidden: barra?.hidden ?? true,
+					barraOp: csB ? Number(csB.opacity) : 0,
 					rLink: rect(link),
 					rLogo: rect(logo),
 					rNome: rect(nome),
 					rVoltar: rect(voltar),
+					rBarra: barra && !barra.hidden ? rect(barra) : null,
 				};
 			});
 
 			const ovLink = areaIntersecao(geometria.rVoltar, geometria.rLink);
 			const ovLogo = areaIntersecao(geometria.rVoltar, geometria.rLogo);
 			const ovNome = areaIntersecao(geometria.rVoltar, geometria.rNome);
+			const ovBarraVoltar = vp.isMobile ? areaIntersecao(geometria.rBarra, geometria.rVoltar) : 0;
+			const ovBarraLink = vp.isMobile ? areaIntersecao(geometria.rBarra, geometria.rLink) : 0;
 
-			// Amostrar opacidade quadro a quadro durante Passagem de IDA e VOLTA
+			// Amostrar opacidade quadro a quadro durante Passagem de IDA e VOLTA (inclui barra móvel)
 			const iniciarAmostragem = () =>
 				page.evaluate(() => {
 					window.__wrAmostrasE = [];
@@ -1175,6 +1302,7 @@ async function testarItemE(browser, bucket) {
 					const coletar = () => {
 						if (!window.__wrAmostrarEAtivo) return;
 						const btn = document.querySelector('[data-nav-voltar]');
+						const barra = document.querySelector('[data-nav-barra-movel]');
 						const nav = document.querySelector('[data-quarto-nav]');
 						const hdr = document.querySelector('header');
 						const canvas = document.querySelector('[data-palco]');
@@ -1183,6 +1311,8 @@ async function testarItemE(browser, bucket) {
 							navHidden: nav?.hidden ?? true,
 							btnVis: btn?.dataset.visivel ?? '0',
 							btnOp: btn ? Number(getComputedStyle(btn).opacity) : 0,
+							barraHidden: barra?.hidden ?? true,
+							barraOp: barra ? Number(getComputedStyle(barra).opacity) : 0,
 							hdrOp: hdr ? Number(getComputedStyle(hdr).opacity) : 0,
 							canvasOp: canvas ? Number(getComputedStyle(canvas).opacity) : 0,
 						});
@@ -1202,9 +1332,11 @@ async function testarItemE(browser, bucket) {
 			await aguardarRotaPronta(page, '/obras/tracefarm/');
 			const amostrasIda = await pararAmostragem();
 
-			// Na ida, enquanto header/canvas caem de 1 para 0, o botão Voltar deve esmaecer junto (amostras intermediárias entre 0.05 e 0.95 e sem ficar travado em 1 quando header < 0.5)
+			// Na ida, enquanto header/canvas caem de 1 para 0, o botão Voltar e a barra móvel devem esmaecer junto
 			const interIda = amostrasIda.filter((a) => !a.navHidden && a.btnOp > 0.05 && a.btnOp < 0.95);
 			const travadoIda = amostrasIda.some((a) => !a.navHidden && a.hdrOp < 0.5 && a.btnOp > 0.8);
+			const interIdaBarra = amostrasIda.filter((a) => !a.navHidden && !a.barraHidden && a.barraOp > 0.05 && a.barraOp < 0.95);
+			const travadoIdaBarra = amostrasIda.some((a) => !a.navHidden && !a.barraHidden && a.hdrOp < 0.5 && a.barraOp > 0.8);
 
 			await iniciarAmostragem();
 			await page.goBack();
@@ -1214,15 +1346,35 @@ async function testarItemE(browser, bucket) {
 
 			const interVolta = amostrasVolta.filter((a) => !a.navHidden && a.btnOp > 0.05 && a.btnOp < 0.95);
 			const saltoVolta = amostrasVolta.some((a) => !a.navHidden && a.hdrOp < 0.5 && a.btnOp > 0.8);
+			const interVoltaBarra = amostrasVolta.filter((a) => !a.navHidden && !a.barraHidden && a.barraOp > 0.05 && a.barraOp < 0.95);
+			const saltoVoltaBarra = amostrasVolta.some((a) => !a.navHidden && !a.barraHidden && a.hdrOp < 0.5 && a.barraOp > 0.8);
 			const repousoFinal = await page.evaluate(() => {
 				const btn = document.querySelector('[data-nav-voltar]');
+				const barra = document.querySelector('[data-nav-barra-movel]');
 				const hdr = document.querySelector('header');
 				return {
 					btnOp: btn ? Number(getComputedStyle(btn).opacity) : 0,
 					btnInlineOp: btn?.style.opacity ?? '',
+					barraHidden: barra?.hidden ?? true,
+					barraOp: barra ? Number(getComputedStyle(barra).opacity) : 0,
+					barraInlineOp: barra?.style.opacity ?? '',
 					hdrStyle: hdr?.getAttribute('style') ?? null,
 				};
 			});
+
+			const barraOk =
+				!vp.isMobile ||
+				(!geometria.barraHidden &&
+					geometria.barraOp >= 0.99 &&
+					ovBarraVoltar === 0 &&
+					ovBarraLink === 0 &&
+					interIdaBarra.length >= 2 &&
+					!travadoIdaBarra &&
+					interVoltaBarra.length >= 2 &&
+					!saltoVoltaBarra &&
+					!repousoFinal.barraHidden &&
+					repousoFinal.barraOp >= 0.99 &&
+					repousoFinal.barraInlineOp === '');
 
 			const ok =
 				geometria.headerBg === 'rgba(0, 0, 0, 0)' &&
@@ -1237,26 +1389,36 @@ async function testarItemE(browser, bucket) {
 				!saltoVolta &&
 				repousoFinal.btnOp >= 0.99 &&
 				repousoFinal.btnInlineOp === '' &&
-				repousoFinal.hdrStyle === null;
+				repousoFinal.hdrStyle === null &&
+				barraOk;
 
 			detalhes[vp.id] = {
 				ok,
+				barraOk,
 				geometria: {
 					headerBg: geometria.headerBg,
 					voltarVis: geometria.voltarVis,
+					barraHidden: geometria.barraHidden,
 					ovLink,
 					ovLogo,
 					ovNome,
+					ovBarraVoltar,
+					ovBarraLink,
 					rLink: geometria.rLink,
 					rVoltar: geometria.rVoltar,
+					rBarra: geometria.rBarra,
 				},
 				esmaecimento: {
 					totalIda: amostrasIda.length,
 					interIda: interIda.length,
 					travadoIda,
+					interIdaBarra: interIdaBarra.length,
+					travadoIdaBarra,
 					totalVolta: amostrasVolta.length,
 					interVolta: interVolta.length,
 					saltoVolta,
+					interVoltaBarra: interVoltaBarra.length,
+					saltoVoltaBarra,
 					repousoFinal,
 				},
 			};
@@ -1381,6 +1543,307 @@ async function testarItemF(browser, bucket) {
 	return { ok: semApi.ok && semJs.ok, semApi, semJs };
 }
 
+// =========================================================================
+// ITEM G (Item 1): Esc e Voltar durante Passagem (0, 40, 120, 240, 400 ms;
+//                  2x e 3x; ida e volta; 3 tamanhos; 4 Obras; próximo Esc desce 1)
+// =========================================================================
+async function testarItemG(browser, bucket) {
+	const viewports = [
+		{ id: '1440x900', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false },
+		{ id: '390x844', width: 390, height: 844, dpr: 3, isMobile: true, hasTouch: true },
+		{ id: '844x390', width: 844, height: 390, dpr: 3, isMobile: true, hasTouch: true },
+	];
+	const atrasos = [0, 40, 120, 240, 400];
+
+	// Matriz completa: em 1440x900 cobre TODOS os 5 tempos x {Esc,Voltar} x {2,3} x {volta,ida} (ciclando 4 Obras);
+	// em 390x844 e 844x390 cobre todas as 4 Obras, todos os 5 tempos, Esc e Voltar, 2x e 3x, ida e volta.
+	const cenariosPorVp = (vpId) => {
+		if (vpId === '1440x900') {
+			const lista = [];
+			let oi = 0;
+			for (const dir of ['volta', 'ida']) {
+				for (const gatilho of ['esc', 'voltar']) {
+					for (const dt of atrasos) {
+						const vezes = (oi % 2 === 0) ? 2 : 3;
+						const obra = OBRAS[oi % OBRAS.length];
+						lista.push({ dir, gatilho, dt, vezes, obra });
+						oi++;
+					}
+				}
+			}
+			// Garante explicitamente 3x nos tempos críticos em volta (0, 40, 120, 240, 400) com Esc e Voltar
+			lista.push({ dir: 'volta', gatilho: 'esc', dt: 40, vezes: 3, obra: 'clipes' });
+			lista.push({ dir: 'volta', gatilho: 'voltar', dt: 120, vezes: 3, obra: 'pde' });
+			lista.push({ dir: 'ida', gatilho: 'voltar', dt: 40, vezes: 3, obra: 'setac2' });
+			return lista;
+		}
+		// Mobile (retrato e paisagem): 4 Obras, 5 tempos, ida e volta, Esc e Voltar, 2x e 3x
+		return [
+			{ dir: 'volta', gatilho: 'esc', dt: 0, vezes: 2, obra: 'tracefarm' },
+			{ dir: 'volta', gatilho: 'voltar', dt: 40, vezes: 3, obra: 'clipes' },
+			{ dir: 'volta', gatilho: 'esc', dt: 120, vezes: 3, obra: 'pde' },
+			{ dir: 'volta', gatilho: 'voltar', dt: 240, vezes: 2, obra: 'setac2' },
+			{ dir: 'volta', gatilho: 'esc', dt: 400, vezes: 2, obra: 'tracefarm' },
+			{ dir: 'ida', gatilho: 'esc', dt: 120, vezes: 3, obra: 'clipes' },
+			{ dir: 'ida', gatilho: 'voltar', dt: 40, vezes: 2, obra: 'pde' },
+			{ dir: 'ida', gatilho: 'voltar', dt: 240, vezes: 3, obra: 'setac2' },
+		];
+	};
+
+	const disparar = async (page, gatilho) => {
+		if (gatilho === 'esc') {
+			await page.keyboard.press('Escape');
+		} else {
+			await page.evaluate(() => window.history.back());
+		}
+	};
+
+	const detalhes = {};
+	let totalCasos = 0;
+	let totalFalhas = 0;
+
+	for (const vp of viewports) {
+		const ctx = await browser.newContext({
+			viewport: { width: vp.width, height: vp.height },
+			deviceScaleFactor: vp.dpr,
+			isMobile: vp.isMobile,
+			hasTouch: vp.hasTouch,
+		});
+		const page = await ctx.newPage();
+		anexarConsole(page, `g-${vp.id}`, bucket);
+		const falhasVp = [];
+		const cenarios = cenariosPorVp(vp.id);
+
+		try {
+			for (const c of cenarios) {
+				totalCasos++;
+				// Começa com pilha limpa: /bf-outro/ -> /?quarto=parado&gate (quarto) -> obra aproximada
+				await page.goto(`${URL_BASE}/bf-outro/`, { waitUntil: 'load' });
+				await page.evaluate((u) => window.location.assign(u), `${URL_BASE}/?quarto=parado&gate`);
+				await page.waitForLoadState('load');
+				await aguardarQuartoENavProntos(page);
+				await page.evaluate((id) => window.__wrNavegacao?.aproximarObra(id, true), c.obra);
+				await aguardarAssentarNav(page, 'obra', c.obra);
+
+				try {
+					if (c.dir === 'volta') {
+						// Entra na Exposição primeiro e assenta
+						await page.evaluate((id) => window.__wrRotas?.entrarNaObra(id), c.obra);
+						await aguardarRotaPronta(page, `/obras/${c.obra}/`);
+
+						// 1º pedido inicia a Passagem de volta
+						await disparar(page, c.gatilho);
+						if (c.dt > 0) await dormir(c.dt);
+						// Pedidos extras (2x ou 3x total) durante a Passagem de volta
+						for (let k = 1; k < c.vezes; k++) {
+							await disparar(page, c.gatilho);
+							if (k + 1 < c.vezes) await dormir(25);
+						}
+
+						await aguardarRotaPronta(page, '/');
+						await aguardarAssentarNav(page, 'obra', c.obra);
+						const aposPassagem = await page.evaluate(() => ({
+							path: location.pathname,
+							hist: window.history.state?.wr ?? null,
+							nav: window.__wrNavegacao?.obterEstado() ?? null,
+						}));
+
+						// Próximo Esc com Passagem acabada deve descer exatamente 1 nível (obra -> quarto)
+						await page.keyboard.press('Escape');
+						await aguardarAssentarNav(page, 'quarto', null);
+						const aposProximoEsc = await page.evaluate(() => ({
+							path: location.pathname,
+							hist: window.history.state?.wr ?? null,
+							nivel: window.__wrNavegacao?.obterEstado()?.nivel ?? null,
+						}));
+
+						const casoOk =
+							aposPassagem.path === '/' &&
+							aposPassagem.hist?.nivel === 'obra' &&
+							aposPassagem.hist?.obra === c.obra &&
+							aposPassagem.nav?.nivel === 'obra' &&
+							aposPassagem.nav?.obraAtual === c.obra &&
+							aposProximoEsc.path === '/' &&
+							aposProximoEsc.nivel === 'quarto' &&
+							aposProximoEsc.hist?.nivel === 'quarto';
+
+						if (!casoOk) {
+							totalFalhas++;
+							falhasVp.push({ ...c, aposPassagem, aposProximoEsc });
+						}
+					} else {
+						// Direção IDA: dispara entrada na Obra
+						await page.evaluate((id) => window.__wrRotas?.entrarNaObra(id), c.obra);
+						if (c.dt > 0) await dormir(c.dt);
+						for (let k = 0; k < c.vezes; k++) {
+							await disparar(page, c.gatilho);
+							if (k + 1 < c.vezes) await dormir(25);
+						}
+
+						if (c.gatilho === 'esc') {
+							// Esc durante Passagem de ida é ignorado -> conclui em /obras/<obra>/; próximo Esc desce 1 nível (para / com obra aproximada)
+							await aguardarRotaPronta(page, `/obras/${c.obra}/`);
+							const aposPassagem = await page.evaluate(() => ({
+								path: location.pathname,
+								h1: document.querySelector('main h1')?.textContent?.trim() ?? '',
+							}));
+							await page.keyboard.press('Escape');
+							await aguardarRotaPronta(page, '/');
+							await aguardarAssentarNav(page, 'obra', c.obra);
+							const aposProximoEsc = await page.evaluate(() => ({
+								path: location.pathname,
+								hist: window.history.state?.wr ?? null,
+								nivel: window.__wrNavegacao?.obterEstado()?.nivel ?? null,
+								obra: window.__wrNavegacao?.obterEstado()?.obraAtual ?? null,
+							}));
+							const casoOk =
+								aposPassagem.path === `/obras/${c.obra}/` &&
+								aposProximoEsc.path === '/' &&
+								aposProximoEsc.nivel === 'obra' &&
+								aposProximoEsc.obra === c.obra &&
+								aposProximoEsc.hist?.nivel === 'obra' &&
+								aposProximoEsc.hist?.obra === c.obra;
+							if (!casoOk) {
+								totalFalhas++;
+								falhasVp.push({ ...c, aposPassagem, aposProximoEsc });
+							}
+						} else {
+							// Voltar (history.back) 2x/3x durante Passagem de ida: 1º cancela ida para / (obra aproximada), extras NÃO descem para quarto nem saem do site
+							await aguardarRotaPronta(page, '/');
+							await aguardarAssentarNav(page, 'obra', c.obra);
+							const aposPassagem = await page.evaluate(() => ({
+								path: location.pathname,
+								hist: window.history.state?.wr ?? null,
+								nav: window.__wrNavegacao?.obterEstado() ?? null,
+							}));
+							await page.keyboard.press('Escape');
+							await aguardarAssentarNav(page, 'quarto', null);
+							const aposProximoEsc = await page.evaluate(() => ({
+								path: location.pathname,
+								hist: window.history.state?.wr ?? null,
+								nivel: window.__wrNavegacao?.obterEstado()?.nivel ?? null,
+							}));
+							const casoOk =
+								aposPassagem.path === '/' &&
+								aposPassagem.hist?.nivel === 'obra' &&
+								aposPassagem.hist?.obra === c.obra &&
+								aposPassagem.nav?.nivel === 'obra' &&
+								aposPassagem.nav?.obraAtual === c.obra &&
+								aposProximoEsc.path === '/' &&
+								aposProximoEsc.nivel === 'quarto' &&
+								aposProximoEsc.hist?.nivel === 'quarto';
+							if (!casoOk) {
+								totalFalhas++;
+								falhasVp.push({ ...c, aposPassagem, aposProximoEsc });
+							}
+						}
+					}
+				} catch (err) {
+					totalFalhas++;
+					const diag = await page
+						.evaluate(() => ({
+							href: location.href,
+							hist: window.history.state,
+							nav: window.__wrNavegacao?.obterEstado(),
+							rotas: window.__wrRotas?.obterTelemetria(),
+							wrPassagem: document.documentElement.dataset.wrPassagem ?? null,
+						}))
+						.catch(() => null);
+					falhasVp.push({ ...c, erro: err?.message ?? String(err), diag });
+				}
+			}
+			detalhes[vp.id] = { ok: falhasVp.length === 0, casos: cenarios.length, falhas: falhasVp.length, amostraFalhas: falhasVp.slice(0, 6) };
+		} finally {
+			await ctx.close();
+		}
+	}
+
+	return { ok: totalFalhas === 0, totalCasos, totalFalhas, detalhes };
+}
+
+// =========================================================================
+// ITEM H (Item 4): Ordem única Tab (OBRAS_LANCAMENTO) === Setas (COMPOSICAO_C)
+//                  + lista sem JS + foco de volta da Obra
+// =========================================================================
+async function testarItemH(browser, bucket) {
+	const esperado = ['tracefarm', 'clipes', 'pde', 'setac2'];
+	// 1. Com JS: Tab vs Setas + foco na volta da Exposição
+	let comJs;
+	{
+		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const page = await ctx.newPage();
+		anexarConsole(page, 'h-ordem-unica', bucket);
+		try {
+			await page.goto(`${URL_BASE}/?quarto=parado&gate`, { waitUntil: 'load' });
+			await aguardarQuartoENavProntos(page);
+
+			const ordemDom = await page.evaluate(() =>
+				Array.from(document.querySelectorAll('[data-quarto-obras] a[data-obra-link]')).map((a) => a.getAttribute('data-obra-link')),
+			);
+
+			const ordemTab = [];
+			for (let i = 0; i < 12 && ordemTab.length < 4; i++) {
+				await page.keyboard.press('Tab');
+				const id = await page.evaluate(() => document.activeElement?.getAttribute?.('data-obra-link') ?? null);
+				if (id) ordemTab.push(id);
+			}
+
+			// Setas a partir do Quarto livre: 4 ArrowRight percorrem as 4 Obras na ordem visual
+			await page.evaluate(() => (document.activeElement)?.blur?.());
+			const ordemSetas = [];
+			for (let i = 0; i < 4; i++) {
+				await page.keyboard.press('ArrowRight');
+				await aguardarAssentarNav(page, 'obra', null);
+				const id = await page.evaluate(() => window.__wrNavegacao?.obterEstado()?.obraAtual ?? null);
+				if (id) ordemSetas.push(id);
+			}
+
+			// Entra em clipes e volta: foco deve retornar em a[data-obra-link="clipes"]
+			await page.keyboard.press('Escape');
+			await aguardarAssentarNav(page, 'quarto', null);
+			await aproximarViaLista(page, 'clipes');
+			await entrarViaLista(page, 'clipes');
+			await page.goBack();
+			await aguardarRotaPronta(page, '/');
+			await aguardarAssentarNav(page, 'obra', 'clipes');
+			const focoVolta = await page.evaluate(() => document.activeElement?.getAttribute?.('data-obra-link') ?? null);
+
+			comJs = {
+				ok:
+					ordemDom.join(',') === esperado.join(',') &&
+					ordemTab.join(',') === esperado.join(',') &&
+					ordemSetas.join(',') === esperado.join(',') &&
+					ordemTab.join(',') === ordemSetas.join(',') &&
+					focoVolta === 'clipes',
+				ordemDom,
+				ordemTab,
+				ordemSetas,
+				focoVolta,
+			};
+		} finally {
+			await ctx.close();
+		}
+	}
+
+	// 2. Sem JS: lista HTML preserva exatamente a mesma ordem visual
+	let semJs;
+	{
+		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
+		const page = await ctx.newPage();
+		try {
+			await page.goto(`${URL_BASE}/`, { waitUntil: 'load' });
+			const ordemSemJs = await page.evaluate(() =>
+				Array.from(document.querySelectorAll('[data-quarto-obras] a[data-obra-link]')).map((a) => a.getAttribute('data-obra-link')),
+			);
+			semJs = { ok: ordemSemJs.join(',') === esperado.join(','), ordemSemJs };
+		} finally {
+			await ctx.close();
+		}
+	}
+
+	return { ok: comJs.ok && semJs.ok, esperado, comJs, semJs };
+}
+
 async function main() {
 	const timerGlobal = setTimeout(() => {
 		console.error(`TIMEOUT GLOBAL (${TIMEOUT_GLOBAL_MS / 1000}s)`);
@@ -1422,6 +1885,8 @@ async function main() {
 		await rodar('d', () => testarItemD(browser, bucket));
 		await rodar('e', () => testarItemE(browser, bucket));
 		await rodar('f', () => testarItemF(browser, bucket));
+		await rodar('g', () => testarItemG(browser, bucket));
+		await rodar('h', () => testarItemH(browser, bucket));
 	} finally {
 		if (browser) await browser.close().catch(() => {});
 		await new Promise((r) => server.close(r));
