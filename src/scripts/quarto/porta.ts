@@ -93,39 +93,41 @@ const sm = (a: number, b: number, x: number): number => {
 function criarTexturaFrestaLuz(): THREE.CanvasTexture {
 	return criarTexCanvas(128, 64, (ctx, w, h) => {
 		const gH = ctx.createLinearGradient(0, 0, w, 0);
-		gH.addColorStop(0, 'rgba(248,218,154,.44)');
-		gH.addColorStop(0.45, 'rgba(255,214,122,.82)');
-		gH.addColorStop(0.82, 'rgba(255,216,118,.98)');
-		gH.addColorStop(1, '#ffebb3');
+		gH.addColorStop(0, 'rgba(255,226,154,.68)');
+		gH.addColorStop(0.4, 'rgba(255,232,158,.94)');
+		gH.addColorStop(0.76, 'rgba(255,239,176,.99)');
+		gH.addColorStop(1, '#fff7d4');
 		ctx.fillStyle = gH;
 		ctx.fillRect(0, 0, w, h);
 		const gV = ctx.createLinearGradient(0, 0, 0, h);
-		gV.addColorStop(0, 'rgba(232,196,132,.24)');
-		gV.addColorStop(0.14, 'rgba(255,232,168,0)');
-		gV.addColorStop(0.86, 'rgba(255,232,168,0)');
-		gV.addColorStop(1, 'rgba(255,222,142,.16)');
+		gV.addColorStop(0, 'rgba(255,236,178,.18)');
+		gV.addColorStop(0.18, 'rgba(255,244,204,0)');
+		gV.addColorStop(0.84, 'rgba(255,244,204,0)');
+		gV.addColorStop(1, 'rgba(255,242,196,.16)');
 		ctx.fillStyle = gV;
 		ctx.fillRect(0, 0, w, h);
 	});
 }
 
 function criarTexturaBatenteLuz(): THREE.CanvasTexture {
-	return criarTexCanvas(64, 64, (ctx, w, h) => {
-		const gH = ctx.createLinearGradient(0, 0, w, 0);
-		gH.addColorStop(0, '#ffe49a');
-		gH.addColorStop(0.35, 'rgba(255,208,108,.92)');
-		gH.addColorStop(0.72, 'rgba(255,198,96,.52)');
-		gH.addColorStop(1, 'rgba(255,210,126,0)');
-		ctx.fillStyle = gH;
-		ctx.fillRect(0, 0, w, h);
-		ctx.globalCompositeOperation = 'destination-in';
-		const gV = ctx.createLinearGradient(0, 0, 0, h);
-		gV.addColorStop(0, 'rgba(255,255,255,.55)');
-		gV.addColorStop(0.08, '#fff');
-		gV.addColorStop(0.92, '#fff');
-		gV.addColorStop(1, 'rgba(255,255,255,.85)');
-		ctx.fillStyle = gV;
-		ctx.fillRect(0, 0, w, h);
+	return criarTexCanvas(64, 128, (ctx, w, h) => {
+		const img = ctx.createImageData(w, h);
+		const d = img.data;
+		for (let iy = 0; iy < h; iy++) {
+			const fy = (iy + 0.5) / h;
+			const vFade = (0.76 + 0.24 * sm(0, 0.1, fy)) * (1 - 0.08 * sm(0.94, 1, fy));
+			for (let ix = 0; ix < w; ix++) {
+				const fx = (ix + 0.5) / w;
+				const hFade = Math.pow(1 - fx, 1.15) * (1 - sm(0.86, 1, fx));
+				const a = hFade * vFade * 0.64;
+				const o = (iy * w + ix) * 4;
+				d[o] = 255;
+				d[o + 1] = Math.round(176 + 20 * fx);
+				d[o + 2] = Math.round(16 + 20 * fx);
+				d[o + 3] = Math.round(Math.max(0, Math.min(1, a)) * 255);
+			}
+		}
+		ctx.putImageData(img, 0, 0);
 	});
 }
 
@@ -135,22 +137,28 @@ function criarTexturaFeixePiso(): THREE.CanvasTexture {
 		const d = img.data;
 		for (let iy = 0; iy < h; iy++) {
 			const fy = (iy + 0.5) / h;
-			const z = -0.44 + fy * 0.84;
-			const by = sm(0, 0.09, fy) * (1 - sm(0.91, 1, fy));
+			const z = -0.26 + fy * 0.84;
+			const by = sm(0, 0.08, fy) * (1 - sm(0.92, 1, fy));
 			for (let ix = 0; ix < w; ix++) {
 				const fx = (ix + 0.5) / w;
-				const x = 0.002 + fx * 0.86;
-				const dz = z - (-0.055 + 0.16 * x);
-				const dist = dz < 0 ? -dz / (0.08 + 0.34 * x) : dz / (0.1 + 0.38 * x);
-				const perfil = 1 - sm(0.22, 1, dist);
-				const queda = Math.exp(-fx * 1.48) * (1 - sm(0.68, 1, fx)) * sm(0, 0.02, fx);
-				// Respeita a Vitrine da SETAC² (sem vazar por baixo ou atraves do pedestal)
-				const maskSetac = sm(0.72, 1.32, Math.hypot((x - 0.651) / 0.17, (z - 0.098) / 0.15));
-				const a = perfil * queda * maskSetac * by * 0.82;
+				const x = 0.001 + fx * 0.86;
+				// Abertura real da porta (batente -Z = -0,130; folha articulada em +Z = +0,127)
+				const zMin = -0.122 - 0.03 * x;
+				const zMax = 0.12 + 0.48 * x;
+				const penR = 0.006 + 0.08 * x;
+				const penL = 0.025 + 0.24 * x;
+				const dentro = sm(zMin - penR, zMin + penR * 0.7, z) * (1 - sm(zMax - penL * 0.55, zMax + penL, z));
+				// Núcleo mais forte na direção da fresta aberta (-Z), abrindo em leque suave para a sala
+				const distNucleo = Math.abs(z - (-0.04 + 0.12 * x)) / (0.14 + 0.34 * x);
+				const nucleo = 0.62 + 0.38 * (1 - sm(0.15, 1.15, distNucleo));
+				const queda = (1 / (1 + 0.65 * x + 1.55 * x * x)) * (1 - sm(0.58, 1, fx)) * sm(0, 0.006, fx);
+				// Oclusão física suave do pedestal da SETAC² (0,651; +0,098) para não reaparecer atrás dele
+				const sombraSetac = 1 - sm(0.42, 0.66, x) * (1 - sm(0.14, 0.3, Math.abs(z - 0.06)));
+				const a = dentro * nucleo * queda * sombraSetac * by * 0.46;
 				const o = (iy * w + ix) * 4;
 				d[o] = 255;
-				d[o + 1] = Math.round(202 + 28 * fx);
-				d[o + 2] = Math.round(94 + 58 * fx);
+				d[o + 1] = Math.round(174 + 18 * fx);
+				d[o + 2] = Math.round(6 + 12 * fx);
 				d[o + 3] = Math.round(Math.max(0, Math.min(1, a)) * 255);
 			}
 		}
@@ -158,36 +166,11 @@ function criarTexturaFeixePiso(): THREE.CanvasTexture {
 	});
 }
 
-function criarTexturaParedeLuz(): THREE.CanvasTexture {
-	return criarTexCanvas(64, 128, (ctx, w, h) => {
-		const img = ctx.createImageData(w, h);
-		const d = img.data;
-		for (let iy = 0; iy < h; iy++) {
-			const fy = (iy + 0.5) / h;
-			const baseV = 0.74 + 0.26 * sm(0.16, 0.9, fy);
-			const vBot = 1 - sm(0.985, 1, fy);
-			for (let ix = 0; ix < w; ix++) {
-				const fx = (ix + 0.5) / w;
-				const hFall = sm(0, 0.04, fx) * (1 / (1 + 4.8 * fx + 8.5 * fx * fx)) * (1 - sm(0.66, 1, fx));
-				const vTop = sm(0.05, 0.27 + 0.12 * fx, fy);
-				const a = hFall * vTop * vBot * baseV * 0.84;
-				const o = (iy * w + ix) * 4;
-				d[o] = 255;
-				d[o + 1] = Math.round(208 + 24 * fx);
-				d[o + 2] = Math.round(106 + 50 * fx);
-				d[o + 3] = Math.round(Math.max(0, Math.min(1, a)) * 255);
-			}
-		}
-		ctx.putImageData(img, 0, 0);
-	});
-}
-
-// Perfil Mais forte que a Opção 3: 24,6° de abertura, fresta ampla, derramamento quente no piso e borda da parede
+// Luz aditiva forte (24,6°): fresta radiante, batente com rebatimento aditivo e feixe no piso pela abertura real
 const PORTA_ANGULO_ABERTURA_RAD = 0.43;
 const PORTA_OP_FRESTA = 1.0;
 const PORTA_OP_BATENTE = 1.0;
-const PORTA_OP_FEIXE_PISO = 0.94;
-const PORTA_OP_PAREDE_LUZ = 0.76;
+const PORTA_OP_FEIXE_PISO = 0.98;
 
 /**
  * Cria a porta interativa "Contato" encaixada no vão da parede fundo-esquerda:
@@ -224,7 +207,7 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 	meshFresta.renderOrder = 3;
 	grupo.add(meshFresta);
 
-	// 2. Rebatimento no batente interno direito (-Z = -0,1290 < zMinFolha = -0,1248), voltado para a câmera (+Z)
+	// 2. Rebatimento aditivo no batente interno direito (-Z = -0,1290 < zMinFolha = -0,1248), voltado para a câmera (+Z)
 	const texBatente = criarTexturaBatenteLuz();
 	texs.push(texBatente);
 	const matBatenteLuz = new THREE.MeshBasicMaterial({
@@ -232,17 +215,18 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 		transparent: true,
 		opacity: 0.0,
 		depthWrite: false,
+		blending: THREE.AdditiveBlending,
 	});
 	mats.push(matBatenteLuz);
-	const geomBatenteLuz = new THREE.PlaneGeometry(0.142, PORTA_ALTURA * 0.992);
+	const geomBatenteLuz = new THREE.PlaneGeometry(0.1455, PORTA_ALTURA * 0.992);
 	geoms.push(geomBatenteLuz);
 	const meshBatenteLuz = new THREE.Mesh(geomBatenteLuz, matBatenteLuz);
 	meshBatenteLuz.name = 'quarto-porta-batente-luz';
-	meshBatenteLuz.position.set(-0.075, -0.5 + PORTA_ALTURA * 0.5, -PORTA_LARGURA * 0.496);
+	meshBatenteLuz.position.set(-0.07325, -0.5 + PORTA_ALTURA * 0.5, -PORTA_LARGURA * 0.496);
 	meshBatenteLuz.renderOrder = 3;
 	grupo.add(meshBatenteLuz);
 
-	// 3. Feixe quente derramando no piso (respeita a Vitrine da SETAC² e a quina -Z)
+	// 3. Feixe aditivo derramando no piso pela abertura real da porta (nunca escurece o piso ao sol nem vaza na SETAC²)
 	const texFeixePiso = criarTexturaFeixePiso();
 	texs.push(texFeixePiso);
 	const matFeixePiso = new THREE.MeshBasicMaterial({
@@ -250,6 +234,7 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 		transparent: true,
 		opacity: 0.0,
 		depthWrite: false,
+		blending: THREE.AdditiveBlending,
 		polygonOffset: true,
 		polygonOffsetFactor: -1,
 		polygonOffsetUnits: -1,
@@ -260,31 +245,9 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 	geoms.push(geomFeixePiso);
 	const meshFeixePiso = new THREE.Mesh(geomFeixePiso, matFeixePiso);
 	meshFeixePiso.name = 'quarto-porta-feixe-piso';
-	meshFeixePiso.position.set(0.432, -0.4986, -0.02);
+	meshFeixePiso.position.set(0.431, -0.4986, 0.16);
 	meshFeixePiso.renderOrder = 3;
 	grupo.add(meshFeixePiso);
-
-	// 3b. Derramamento quente subindo pela borda direita (-Z) da parede, encerrando bem antes da quina
-	const texParedeLuz = criarTexturaParedeLuz();
-	texs.push(texParedeLuz);
-	const matParedeLuz = new THREE.MeshBasicMaterial({
-		map: texParedeLuz,
-		transparent: true,
-		opacity: 0.0,
-		depthWrite: false,
-		polygonOffset: true,
-		polygonOffsetFactor: -1,
-		polygonOffsetUnits: -1,
-	});
-	mats.push(matParedeLuz);
-	const geomParedeLuz = new THREE.PlaneGeometry(0.42, 0.8);
-	geomParedeLuz.rotateY(Math.PI / 2);
-	geoms.push(geomParedeLuz);
-	const meshParedeLuz = new THREE.Mesh(geomParedeLuz, matParedeLuz);
-	meshParedeLuz.name = 'quarto-porta-parede-luz';
-	meshParedeLuz.position.set(0.0025, -0.1, -PORTA_LARGURA * 0.5 - 0.212);
-	meshParedeLuz.renderOrder = 3;
-	grupo.add(meshParedeLuz);
 
 	// 4. Folha da porta articulada na dobradiça esquerda (+Z); abre na borda -Z para dentro (-X)
 	const pivoFolha = new THREE.Group();
@@ -356,7 +319,6 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 		matFresta.opacity = (0.03 + PORTA_OP_FRESTA * p) * opEntrada;
 		matBatenteLuz.opacity = PORTA_OP_BATENTE * p * opEntrada;
 		matFeixePiso.opacity = PORTA_OP_FEIXE_PISO * p * opEntrada;
-		matParedeLuz.opacity = PORTA_OP_PAREDE_LUZ * p * opEntrada;
 		matFolha.opacity = opEntrada;
 		matFolha.color.copy(corFolhaRepouso).lerp(corFolhaHover, p);
 		matMacaneta.opacity = opEntrada;
