@@ -8,7 +8,7 @@ const ESPESSURA_CAPA = h(0.0114);
 const CHANFRO_CAPA = h(0.005); // 0,50% H (dentro de 0,5–0,8% H)
 const LARGURA_LOMBADA = h(0.0235);
 const FOLGA_VINCO = h(0.0016); // folga > (ESPESSURA_CAPA/2)*sin(13°) = 0,128% H -> zero interpenetração na dobradiça!
-const PROFUNDIDADE_ASSINATURA = h(0.00025); // relevo chapado fino (> 2,5x toleranciaSolda 1e-4, elimina estalo lateral no LOD)
+const PROFUNDIDADE_ASSINATURA = h(0.0010); // 0,0010 H (faixa 0,0008–0,0012 H): relevo esculpido legível em argila cinza sem emissivo
 const FOLGA_Z_ASSINATURA = h(0.00055); // > tolerância de solda (1e-4) e zero z-fighting em dpr 1..3
 
 export type QualidadeAssinatura = 'completa' | 'simplificada';
@@ -41,7 +41,7 @@ export const ficha = {
 	fraseMinima:
 		'passaporte = capa verde-mata dobrada em lombada vincada + miolo aparente + assinatura vetorial',
 	decisaoManual:
-		'Capa em canto reto como na capa real (quatro cantos iguais com o mesmo chanfro fino de 0,50% H), folha interna #FFE100 dobrada a 7,8° lida como fita limpa pela abertura de 13° e pela aresta superior em degraus claros sobre o miolo creme recuado e a contracapa reta lógica; capa frontal no grupo dobradica-capa (13°) pronta para a Passagem; assinatura vetorial em relevo chapado redesenhada em zoom 8x sobre a capa original com texto claro #FFF4D2, curvas lisas e selo botânico contínuo.',
+		'Capa em canto reto como na capa real (quatro cantos iguais com o mesmo chanfro fino de 0,50% H), costura interna fechada na raiz da lombada em todos os azimutes, folha interna #FFE100 dobrada a 7,8° lida como fita limpa pela abertura de 13° sobre o miolo creme recuado e contracapa reta; capa frontal no grupo dobradica-capa (13°) pronta para a Passagem; assinatura vetorial em relevo real (0,0010 H) legível em argila cinza sem emissivo, ícone e subtítulo encorpados sem pontilhar até 110 px e LOD alinhado ao plano frontal sem estalo em 78 e 90 px.',
 	excecoesMaterial: ['texto-vetorial'],
 	excecoesLuminosidade: [{ hex: PALETA_V0.luz, motivo: 'nucleo-luz' }],
 } as const;
@@ -632,16 +632,36 @@ function extrudarShapes(
 	shapes: readonly THREE.Shape[],
 	profundidade: number,
 	corHex: string,
+	corParedeHex: string,
 ): THREE.BufferGeometry[] {
 	const out: THREE.BufferGeometry[] = [];
+	const cTopo = new THREE.Color(corHex);
+	const cLado = new THREE.Color(corParedeHex);
 	for (const s of shapes) {
-		const geo = new THREE.ExtrudeGeometry(s, {
+		const raw = new THREE.ExtrudeGeometry(s, {
 			depth: profundidade,
 			bevelEnabled: false,
 			curveSegments: 1,
 			steps: 1,
 		});
-		out.push(pintarConstante(geo, corHex));
+		const geo = raw.index ? raw.toNonIndexed() : raw;
+		geo.deleteAttribute('uv');
+		geo.computeVertexNormals();
+		const pos = geo.attributes.position;
+		const norm = geo.attributes.normal;
+		const cores = new Float32Array(pos.count * 3);
+		for (let i = 0; i < pos.count; i += 3) {
+			const nz = (norm.getZ(i) + norm.getZ(i + 1) + norm.getZ(i + 2)) / 3;
+			const c = nz > 0.5 ? cTopo : cLado;
+			for (let k = 0; k < 3; k++) {
+				const off = (i + k) * 3;
+				cores[off] = c.r;
+				cores[off + 1] = c.g;
+				cores[off + 2] = c.b;
+			}
+		}
+		geo.setAttribute('color', new THREE.BufferAttribute(cores, 3));
+		out.push(geo);
 	}
 	return out;
 }
@@ -787,127 +807,127 @@ const GLIFOS_SERIFA: Record<string, GlifoSvg> = {
  * - "RASTREABILIDADE COMPROVADA": caixas largas, traço leve (~11 un.), tracking generoso.
  */
 const GLIFOS_SANS: Record<string, GlifoSvg> = {
-	// Minúsculas abertas para "traceFarm" (traço ~10 un., proporção geométrica larga)
+	// Minúsculas abertas para "traceFarm" (traço firme ~14 un., não pontilha até 110 px)
 	t: {
 		avanco: 44,
-		d: 'M 4 61 L 4 70 L 14 70 L 14 91 L 24 91 L 24 70 L 39 70 L 39 61 L 24 61 L 24 18 C 24 11 28 9 34 9 L 39 9 L 39 0 L 32 0 C 19 0 14 6 14 19 L 14 61 Z',
+		d: 'M 3 60 L 3 72 L 13 72 L 13 92 L 26 92 L 26 72 L 40 72 L 40 60 L 26 60 L 26 19 C 26 12 29 11 35 11 L 40 11 L 40 0 L 32 0 C 18 0 13 7 13 20 L 13 60 Z',
 	},
 	r: {
 		avanco: 42,
-		d: 'M 8 0 L 8 70 L 18 70 L 19 59 C 23 68 30 71 39 71 L 39 61 C 26 61 19 54 19 41 L 19 0 Z',
+		d: 'M 7 0 L 7 71 L 20 71 L 21 60 C 25 68 31 72 40 72 L 40 59 C 28 59 21 53 21 41 L 21 0 Z',
 	},
 	a: {
 		avanco: 66,
 		d:
-			'M 32 -1 C 43 -1 50 4 54 10 L 55 0 L 64 0 L 64 70 L 54 70 L 54 60 ' +
-			'C 49 67 42 71 32 71 C 14 71 4 57 4 35 C 4 13 14 -1 32 -1 Z ' +
-			'M 34 9 C 21 9 14 19 14 35 C 14 51 21 62 34 62 C 47 62 54 51 54 35 C 54 19 47 9 34 9 Z',
+			'M 32 -1 C 43 -1 50 4 53 10 L 54 0 L 65 0 L 65 71 L 52 71 L 52 61 ' +
+			'C 48 68 41 72 31 72 C 13 72 3 57 3 35 C 3 13 13 -1 32 -1 Z ' +
+			'M 34 11 C 23 11 17 20 17 35 C 17 50 23 60 34 60 C 45 60 52 50 52 35 C 52 20 45 11 34 11 Z',
 	},
 	c: {
 		avanco: 61,
 		d:
-			'M 35 -1 C 48 -1 56 5 60 16 L 51 20 C 48 12 42 9 35 9 C 22 9 14 19 14 35 ' +
-			'C 14 51 22 62 35 62 C 43 62 48 58 51 50 L 60 54 C 56 65 48 71 35 71 ' +
-			'C 15 71 4 57 4 35 C 4 13 15 -1 35 -1 Z',
+			'M 35 -1 C 48 -1 56 6 60 17 L 48 21 C 46 14 41 11 35 11 C 23 11 17 20 17 35 ' +
+			'C 17 50 23 60 35 60 C 42 60 46 57 48 49 L 60 53 C 56 65 48 72 35 72 ' +
+			'C 14 72 3 57 3 35 C 3 13 14 -1 35 -1 Z',
 	},
 	e: {
 		avanco: 65,
 		d:
-			'M 35 -1 C 48 -1 56 4 61 13 L 52 17 C 48 11 43 9 35 9 C 22 9 15 17 14 31 L 62 31 ' +
-			'C 63 57 52 71 34 71 C 14 71 4 57 4 35 C 4 13 14 -1 35 -1 Z ' +
-			'M 15 40 C 17 54 23 62 34 62 C 45 62 51 54 52 40 Z',
+			'M 35 -1 C 48 -1 56 5 61 15 L 49 19 C 46 13 42 11 35 11 C 23 11 18 18 17 29 L 63 29 ' +
+			'C 64 57 52 72 34 72 C 13 72 3 57 3 35 C 3 13 14 -1 35 -1 Z ' +
+			'M 18 41 C 19 53 25 60 34 60 C 43 60 49 53 50 41 Z',
 	},
 	m: {
 		avanco: 98,
 		d:
-			'M 7 0 L 7 70 L 17 70 L 18 60 C 23 68 30 71 40 71 C 50 71 56 66 59 58 ' +
-			'C 64 67 71 71 81 71 C 94 71 97 61 97 48 L 97 0 L 87 0 L 87 46 ' +
-			'C 87 57 83 62 75 62 C 66 62 60 55 60 44 L 60 0 L 50 0 L 50 46 ' +
-			'C 50 57 46 62 38 62 C 28 62 18 55 18 44 L 18 0 Z',
+			'M 6 0 L 6 71 L 19 71 L 20 61 C 25 68 31 72 41 72 C 51 72 57 67 60 59 ' +
+			'C 65 68 72 72 82 72 C 95 72 98 61 98 48 L 98 0 L 85 0 L 85 45 ' +
+			'C 85 55 81 60 74 60 C 66 60 61 54 61 44 L 61 0 L 48 0 L 48 45 ' +
+			'C 48 55 44 60 37 60 C 28 60 20 54 20 44 L 20 0 Z',
 	},
 	F: {
 		avanco: 62,
-		d: 'M 8 0 L 8 100 L 59 100 L 59 90 L 19 90 L 19 55 L 54 55 L 54 45 L 19 45 L 19 0 Z',
+		d: 'M 7 0 L 7 100 L 60 100 L 60 87 L 21 87 L 21 57 L 55 57 L 55 44 L 21 44 L 21 0 Z',
 	},
-	// Maiúsculas abertas para "RASTREABILIDADE COMPROVADA" (traço ~11 un., sem condensar)
+	// Maiúsculas encorpadas para "RASTREABILIDADE COMPROVADA" (traço ~16 un., sem pontilhar até 110 px)
 	R: {
 		avanco: 72,
 		d:
-			'M 8 0 L 8 100 L 44 100 C 61 100 68 89 68 72 C 68 57 61 48 49 45 L 69 0 L 56 0 L 38 43 L 19 43 L 19 0 Z ' +
-			'M 19 53 L 42 53 C 52 53 56 60 56 72 C 56 84 52 90 42 90 L 19 90 Z',
+			'M 6 0 L 6 100 L 45 100 C 62 100 70 89 70 72 C 70 57 63 47 51 44 L 71 0 L 54 0 L 36 42 L 22 42 L 22 0 Z ' +
+			'M 22 55 L 42 55 C 50 55 54 61 54 71 C 54 81 50 86 42 86 L 22 86 Z',
 	},
 	A: {
 		avanco: 76,
 		d:
-			'M 3 0 L 32 100 L 44 100 L 73 0 L 61 0 L 53 26 L 23 26 L 15 0 Z ' +
-			'M 26 36 L 50 36 L 38 82 Z',
+			'M 2 0 L 30 100 L 46 100 L 74 0 L 58 0 L 51 24 L 25 24 L 18 0 Z ' +
+			'M 29 38 L 47 38 L 38 74 Z',
 	},
 	S: {
 		avanco: 68,
 		d:
-			'M 6 22 L 17 22 C 19 13 25 9 35 9 C 47 9 53 15 53 25 C 53 35 46 40 31 45 ' +
-			'C 15 50 8 59 8 75 C 8 92 19 101 35 101 C 51 101 60 93 63 79 L 52 79 ' +
-			'C 49 87 44 91 35 91 C 25 91 19 85 19 76 C 19 67 25 62 39 57 ' +
-			'C 56 51 64 43 64 26 C 64 8 53 -1 35 -1 C 17 -1 8 7 6 22 Z',
+			'M 5 24 L 20 24 C 22 16 27 13 35 13 C 45 13 50 18 50 26 C 50 35 44 39 30 44 ' +
+			'C 14 49 7 59 7 75 C 7 92 19 101 35 101 C 52 101 61 92 64 77 L 49 77 ' +
+			'C 47 84 42 87 35 87 C 27 87 22 82 22 75 C 22 67 27 63 40 58 ' +
+			'C 57 52 65 43 65 26 C 65 8 54 -1 35 -1 C 16 -1 7 8 5 24 Z',
 	},
 	T: {
 		avanco: 66,
-		d: 'M 3 90 L 27 90 L 27 0 L 39 0 L 39 90 L 63 90 L 63 100 L 3 100 Z',
+		d: 'M 2 86 L 25 86 L 25 0 L 41 0 L 41 86 L 64 86 L 64 100 L 2 100 Z',
 	},
 	E: {
 		avanco: 64,
-		d: 'M 8 0 L 8 100 L 59 100 L 59 90 L 19 90 L 19 56 L 54 56 L 54 46 L 19 46 L 19 10 L 60 10 L 60 0 Z',
+		d: 'M 6 0 L 6 100 L 60 100 L 60 86 L 22 86 L 22 58 L 55 58 L 55 44 L 22 44 L 22 14 L 61 14 L 61 0 Z',
 	},
 	B: {
 		avanco: 70,
 		d:
-			'M 8 0 L 8 100 L 42 100 C 58 100 64 90 64 76 C 64 64 59 56 50 53 ' +
-			'C 61 49 67 41 67 27 C 67 9 58 0 43 0 Z ' +
-			'M 19 57 L 40 57 C 49 57 53 64 53 75 C 53 85 49 90 40 90 L 19 90 Z ' +
-			'M 19 10 L 41 10 C 51 10 56 16 56 28 C 56 40 51 47 40 47 L 19 47 Z',
+			'M 6 0 L 6 100 L 43 100 C 59 100 66 90 66 76 C 66 64 60 56 52 53 ' +
+			'C 62 49 69 41 69 27 C 69 9 59 0 44 0 Z ' +
+			'M 22 59 L 40 59 C 47 59 51 65 51 74 C 51 82 47 86 40 86 L 22 86 Z ' +
+			'M 22 14 L 41 14 C 49 14 53 19 53 29 C 53 39 49 45 40 45 L 22 45 Z',
 	},
 	I: {
 		avanco: 28,
-		d: 'M 8 0 L 8 100 L 20 100 L 20 0 Z',
+		d: 'M 6 0 L 6 100 L 22 100 L 22 0 Z',
 	},
 	L: {
 		avanco: 58,
-		d: 'M 8 0 L 8 100 L 19 100 L 19 10 L 55 10 L 55 0 Z',
+		d: 'M 6 0 L 6 100 L 22 100 L 22 14 L 56 14 L 56 0 Z',
 	},
 	D: {
 		avanco: 74,
 		d:
-			'M 8 0 L 8 100 L 37 100 C 60 100 71 83 71 50 C 71 17 60 0 37 0 Z ' +
-			'M 19 10 L 36 10 C 52 10 59 23 59 50 C 59 77 52 90 36 90 L 19 90 Z',
+			'M 6 0 L 6 100 L 38 100 C 61 100 72 83 72 50 C 72 17 61 0 38 0 Z ' +
+			'M 22 14 L 36 14 C 49 14 56 26 56 50 C 56 74 49 86 36 86 L 22 86 Z',
 	},
 	C: {
 		avanco: 72,
 		d:
-			'M 41 -1 C 57 -1 66 7 70 22 L 59 25 C 56 14 49 9 41 9 C 24 9 16 24 16 50 ' +
-			'C 16 76 24 91 41 91 C 50 91 56 86 59 75 L 70 78 C 66 93 57 101 41 101 ' +
-			'C 16 101 5 82 5 50 C 5 18 16 -1 41 -1 Z',
+			'M 41 -1 C 57 -1 66 8 70 23 L 55 27 C 53 17 48 13 41 13 C 27 13 20 26 20 50 ' +
+			'C 20 74 27 87 41 87 C 48 87 53 83 55 73 L 70 77 C 66 92 57 101 41 101 ' +
+			'C 15 101 4 82 4 50 C 4 18 15 -1 41 -1 Z',
 	},
 	O: {
 		avanco: 80,
 		d:
-			'M 40 -1 C 64 -1 76 18 76 50 C 76 82 64 101 40 101 C 16 101 4 82 4 50 C 4 18 16 -1 40 -1 Z ' +
-			'M 40 9 C 23 9 16 24 16 50 C 16 76 23 91 40 91 C 57 91 64 76 64 50 C 64 24 57 9 40 9 Z',
+			'M 40 -1 C 65 -1 77 18 77 50 C 77 82 65 101 40 101 C 15 101 3 82 3 50 C 3 18 15 -1 40 -1 Z ' +
+			'M 40 13 C 26 13 19 26 19 50 C 19 74 26 87 40 87 C 54 87 61 74 61 50 C 61 26 54 13 40 13 Z',
 	},
 	M: {
 		avanco: 88,
 		d:
-			'M 7 0 L 7 100 L 20 100 L 44 30 L 68 100 L 81 100 L 81 0 L 70 0 L 70 76 ' +
-			'L 49 14 L 39 14 L 18 76 L 18 0 Z',
+			'M 5 0 L 5 100 L 22 100 L 44 36 L 66 100 L 83 100 L 83 0 L 68 0 L 68 68 ' +
+			'L 50 16 L 38 16 L 20 68 L 20 0 Z',
 	},
 	P: {
 		avanco: 68,
 		d:
-			'M 8 0 L 8 100 L 42 100 C 59 100 66 89 66 69 C 66 49 59 38 42 38 L 19 38 L 19 0 Z ' +
-			'M 19 48 L 41 48 C 51 48 55 56 55 69 C 55 82 51 90 41 90 L 19 90 Z',
+			'M 6 0 L 6 100 L 43 100 C 60 100 68 89 68 69 C 68 49 60 37 43 37 L 22 37 L 22 0 Z ' +
+			'M 22 51 L 41 51 C 49 51 53 58 53 69 C 53 80 49 86 41 86 L 22 86 Z',
 	},
 	V: {
 		avanco: 72,
-		d: 'M 2 100 L 14 100 L 36 18 L 58 100 L 70 100 L 42 0 L 30 0 Z',
+		d: 'M 2 100 L 18 100 L 36 26 L 54 100 L 70 100 L 44 0 L 28 0 Z',
 	},
 	' ': { avanco: 34, d: '' },
 };
@@ -962,7 +982,8 @@ function criarIconeDocumentoShapes(
 	const shapes: THREE.Shape[] = [];
 	const sx = larg / 100;
 	const sy = alt / 100;
-	const esp = Math.min(sx, sy) * 6.4;
+	// Traço mais encorpado (9,4 vs 6,4) e 4 linhas limpas para não pontilhar em <= 110 px mantendo o contorno da capa real
+	const esp = Math.min(sx, sy) * 9.4;
 	const p = (u: number, v: number): Pt2 => [x0 + u * sx, yBase + v * sy];
 	const addFita = (pts: Pt2[], e = esp) => {
 		const sh = criarShapeFitaAberta(pts, e);
@@ -973,17 +994,15 @@ function criarIconeDocumentoShapes(
 	addFita([p(62, 93), p(62, 74), p(83, 74)]);
 
 	const linhas: [number, number][] = [
-		[84, 38],
-		[74, 34],
-		[62, 54],
-		[50, 74],
-		[38, 66],
-		[26, 40],
+		[82, 42],
+		[64, 56],
+		[46, 72],
+		[28, 44],
 	];
-	for (const [vy, xFim] of linhas) addFita([p(18, vy), p(xFim, vy)], esp * 0.85);
+	for (const [vy, xFim] of linhas) addFita([p(18, vy), p(xFim, vy)], esp * 0.9);
 
-	addFita([p(48, 25), p(66, 9), p(98, 46)], esp * 1.05);
-	addFita([p(87, 17), p(87, 3), p(126, 3)], esp * 0.92);
+	addFita([p(48, 25), p(66, 9), p(98, 46)], esp * 1.08);
+	addFita([p(87, 17), p(87, 3), p(126, 3)], esp * 0.98);
 	return shapes;
 }
 
@@ -1050,7 +1069,7 @@ function criarSeloBotanicoFielShapes(
 	const cxPx = 286.0;
 	const cyPx = 457.1;
 	const rPx = 86.6;
-	const segsAnel = simplificado ? 18 : 48;
+	const segsAnel = simplificado ? 14 : 48;
 	const angIni = (85.2 * Math.PI) / 180;
 	const angFim = (-265.2 * Math.PI) / 180;
 	const ptsAnel: Pt2[] = [];
@@ -1061,7 +1080,7 @@ function criarSeloBotanicoFielShapes(
 	addFitaPx(ptsAnel, 1.05);
 
 	// 2) Ramos centrais subindo da abertura inferior em curva em S (formam o caule central unido às folhas!)
-	const segRamo = simplificado ? 3 : 6;
+	const segRamo = simplificado ? 2 : 6;
 	const ramoEsq = [
 		...amostrarCubicaPts([278.5, 543.5], [279.0, 514], [278.0, 491], [262, 474], segRamo),
 		...amostrarCubicaPts([262, 474], [246, 463], [231, 452], [223, 424], segRamo).slice(1),
@@ -1075,7 +1094,7 @@ function criarSeloBotanicoFielShapes(
 	addFitaPx(ramoDir, 0.96);
 
 	// 3) Duas folhas grandes no alto nascendo do eixo central (10 segmentos por lado na completa!)
-	const segFolha = simplificado ? 4 : 10;
+	const segFolha = simplificado ? 3 : 10;
 
 	const supEsqTop = amostrarCubicaPts([247, 405], [257, 415], [275, 422], [284.5, 442], segFolha);
 	const supEsqBot = amostrarCubicaPts([284.5, 457], [262, 460], [246, 443], [247, 405], segFolha);
@@ -1159,33 +1178,16 @@ function criarSeloRodada1SabotagemShapes(cx: number, cy: number, raio: number): 
 }
 
 // ============================================================================
-// 5. MATERIAL DA CAPA FRONTAL (FOSCO, RECEBE LUZ E MANTÉM CREME #FFF4D2 VIVO)
+// 5. MATERIAL DA CAPA FRONTAL (FOSCO PURO, SEM EMISSIVO INJETADO)
 // ============================================================================
 
 /**
- * Material fosco da capa frontal: idêntico a `criarMaterialFabricado`, mas no modo `v0`
- * adiciona uma compensação difusa suave restrita aos vértices do texto claro (`#FFF4D2`)
- * para que a tipografia creme não acinzente no ângulo oblíquo da capa, mantendo o verde `#27553b`,
- * o selo `#466f49` e o amarelo `#FFE100` 100% inalterados e preservando 2 draw calls totais.
+ * Material fosco puro da capa frontal (sem onBeforeCompile nem brilho emissivo injetado):
+ * a legibilidade em cor e em argila cinza vem do relevo real (0,0010 H) sob a luz da Vitrine.
  */
 function criarMaterialCapaFrontal(modoCor: ModoCor): THREE.Material {
 	const mat = criarMaterialFabricado({ modoCor, vertexColors: true });
 	mat.userData.excecaoRegra1 = 'texto-vetorial';
-
-	if (modoCor === 'v0' && mat instanceof THREE.MeshStandardMaterial) {
-		mat.onBeforeCompile = (shader) => {
-			shader.fragmentShader = shader.fragmentShader.replace(
-				'#include <emissivemap_fragment>',
-				`#include <emissivemap_fragment>
-				#ifdef USE_COLOR
-					// Compensação fosca exclusiva do texto claro #FFF4D2 (vColor próximo de 1,0 / 0,91 / 0,65 linear)
-					float pesoCreme = smoothstep(0.55, 0.72, vColor.r) * smoothstep(0.45, 0.62, vColor.b);
-					totalEmissiveRadiance += vColor.rgb * (0.14 * pesoCreme);
-				#endif`,
-			);
-		};
-		mat.customProgramCacheKey = () => 'passaporte-capa-creme-r2';
-	}
 	return mat;
 }
 
@@ -1232,13 +1234,14 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 	transformarGeometria(geoLombada, { pos: [0, 0, zCentroOffset] });
 	partesCorpo.push(geoLombada);
 
-	const zNucleoMin = -meiaT + h(0.0058);
-	const zNucleoMax = zFrenteCentro - ESPESSURA_CAPA * 0.5 - h(0.0007);
+	// Núcleo de encadernação/costura: fecha a raiz do vinco e das folhas perto da lombada em todos os azimutes (inclusive 90° e 315°)
+	const zNucleoMin = -meiaT + ESPESSURA_CAPA * 0.62;
+	const zNucleoMax = zFrenteCentro - ESPESSURA_CAPA * 0.5 - h(0.0006);
 	const espNucleo = zNucleoMax - zNucleoMin;
 	const zNucleoCentro = (zNucleoMin + zNucleoMax) * 0.5;
 	const geoNucleoVinco = pintarConstante(
 		criarPlacaChanfrada(
-			criarContornoRetangular(xDobradica - h(0.0018), xDobradica + FOLGA_VINCO + h(0.0048), -(meiaH - h(0.0012)), meiaH - h(0.0012)),
+			criarContornoRetangular(xDobradica - h(0.0014), xDobradica + FOLGA_VINCO + h(0.0095), -(meiaH - h(0.0012)), meiaH - h(0.0012)),
 			espNucleo,
 			h(0.0012),
 		),
@@ -1254,42 +1257,43 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 	transformarGeometria(geoContraCapa, { pos: [0, 0, zTrasCentro + zCentroOffset] });
 	partesCorpo.push(geoContraCapa);
 
-	const espMioloTotal = T_FECHADO - ESPESSURA_CAPA * 2 - h(0.0024);
-	const recuoBordasMiolo = h(0.0082);
+	// Miolo fechado na raiz perto da lombada (folga mínima 0,45 mm > tolerância de solda, sem vãos vazados a 90°)
+	const espMioloTotal = T_FECHADO - ESPESSURA_CAPA * 2 - h(0.0016);
+	const recuoBordasMiolo = h(0.0068);
 	const xMioloFim = meiaW - recuoBordasMiolo;
 	const yMioloMeia = meiaH - recuoBordasMiolo;
+	const xMioloIni = xDobradica + FOLGA_VINCO + h(0.0005);
 
-	const espCadernoTras = espMioloTotal * 0.58;
+	const espCadernoTras = espMioloTotal * 0.56;
+	const zMioloTrasCentro = -meiaT + ESPESSURA_CAPA + h(0.0005) + espCadernoTras * 0.5;
 	const geoMioloTras = pintarConstante(
-		criarPlacaChanfrada(criarContornoRetangular(xDobradica + FOLGA_VINCO, xMioloFim, -yMioloMeia, yMioloMeia), espCadernoTras, h(0.0022)),
+		criarPlacaChanfrada(criarContornoRetangular(xMioloIni, xMioloFim, -yMioloMeia, yMioloMeia), espCadernoTras, h(0.0018)),
 		corBase(pedraClaro),
 	);
 	transformarGeometria(geoMioloTras, {
-		pos: [0, 0, -meiaT + ESPESSURA_CAPA + h(0.0012) + espCadernoTras * 0.5 + zCentroOffset],
+		pos: [0, 0, zMioloTrasCentro + zCentroOffset],
 	});
 	partesCorpo.push(geoMioloTras);
 
-	const espCadernoFrente = espMioloTotal * 0.34;
+	const espCadernoFrente = espMioloTotal * 0.40;
+	const zMioloFrenteCentro = -meiaT + ESPESSURA_CAPA + h(0.0005) + espCadernoTras + h(0.0005) + espCadernoFrente * 0.5;
 	const geoMioloFrente = pintarConstante(
-		criarPlacaChanfrada(criarContornoRetangular(0, xMioloFim - (xDobradica + FOLGA_VINCO), -yMioloMeia, yMioloMeia), espCadernoFrente, h(0.0016)),
+		criarPlacaChanfrada(criarContornoRetangular(0, xMioloFim - xMioloIni, -yMioloMeia, yMioloMeia), espCadernoFrente, h(0.0014)),
 		corBase(pedraClaro),
 	);
 	transformarGeometria(geoMioloFrente, {
-		rot: [0, -(3.2 * Math.PI) / 180, 0],
-		pos: [
-			xDobradica + FOLGA_VINCO,
-			0,
-			-meiaT + ESPESSURA_CAPA + h(0.0012) + espCadernoTras + espCadernoFrente * 0.5 + zCentroOffset,
-		],
+		rot: [0, -(3.0 * Math.PI) / 180, 0],
+		pos: [xMioloIni, 0, zMioloFrenteCentro + zCentroOffset],
 	});
 	partesCorpo.push(geoMioloFrente);
 
 	if (sabotagem !== 'folha-escondida') {
-		const espFolha = h(0.0046);
+		const espFolha = h(0.0048);
 		const recuoFolhaX = -h(0.0022);
 		const recuoFolhaTopo = -h(0.0008);
 		const recuoFolhaBase = h(0.0014);
-		const recuoVincoFolha = h(0.014); // recua a raiz da folha atrás da lombada para zero vazamento amarelo em 315°
+		// Raiz da folha entra no núcleo da lombada (x = +0,65% H < +0,95% H do núcleo): 0 vão em 90° e 0 vazamento amarelo em 315°!
+		const recuoVincoFolha = h(0.0065);
 		const wFolha = wPainel - recuoFolhaX - recuoVincoFolha;
 		const yFolhaTopo = meiaH - recuoFolhaTopo;
 		const yFolhaBase = -meiaH + recuoFolhaBase;
@@ -1299,7 +1303,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 		);
 		transformarGeometria(geoFolha, {
 			rot: [0, -(7.8 * Math.PI) / 180, 0],
-			pos: [xDobradica + FOLGA_VINCO + h(0.0008), 0, zFrenteCentro - ESPESSURA_CAPA * 0.5 - espFolha * 0.5 - h(0.0016) + zCentroOffset],
+			pos: [xDobradica + FOLGA_VINCO + h(0.0008), 0, zFrenteCentro - ESPESSURA_CAPA * 0.5 - espFolha * 0.5 - h(0.0012) + zCentroOffset],
 		});
 		partesCorpo.push(geoFolha);
 	}
@@ -1330,11 +1334,12 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			if (nivel === 'simplificada') {
 				const geos = planarizarShapes(shapes, corHex);
 				for (const g of geos) {
-					transformarGeometria(g, { pos: [0, 0, zAssinatura + prof * 0.5] });
+					// Alinhado exatamente ao plano frontal (+prof) da extrusão completa -> 0 estalo em 78, 84 e 90 px!
+					transformarGeometria(g, { pos: [0, 0, zAssinatura + prof] });
 					partesCapaFrente.push(g);
 				}
 			} else {
-				const geos = extrudarShapes(shapes, prof, corHex);
+				const geos = extrudarShapes(shapes, prof, corHex, corBase(mataMedio));
 				for (const g of geos) {
 					transformarGeometria(g, { pos: [0, 0, zAssinatura] });
 					partesCapaFrente.push(g);
@@ -1344,7 +1349,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 
 		const ehSimp = nivel === 'simplificada';
 
-		// 5) Logo superior: ícone do documento + "traceFarm" (mesma silhueta com menos segmentos na simplificada)
+		// 5) Logo superior: ícone do documento + "traceFarm" (mesmos segmentos nos textos de alto contraste -> 0 estalo LOD)
 		const shapesDoc = criarIconeDocumentoShapes(
 			uParaX(0.123),
 			vParaY(0.165),
@@ -1358,25 +1363,23 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			GLIFOS_SANS,
 			uParaX(0.218),
 			vParaY(0.1565),
-			0.0246 * H_LIVRO,
+			0.0252 * H_LIVRO,
 			(0.468 - 0.218) * wPainel,
 			6,
-			ehSimp ? 2 : 3,
-			ehSimp ? { r: 1, t: 1, m: 1 } : { r: 2, t: 2, m: 2 },
+			2,
+			{ r: 1, t: 1, m: 1 },
 		);
 		adicionarFormas(shapesMarca, corTextoClaro);
 
 		// 6) Linha horizontal amarela (#FFE100)
 		adicionarFormas(
-			[criarRetanguloShape(uParaX(0.126), vParaY(0.221), (0.239 - 0.126) * wPainel, 0.008 * H_LIVRO)],
+			[criarRetanguloShape(uParaX(0.126), vParaY(0.221), (0.239 - 0.126) * wPainel, 0.0085 * H_LIVRO)],
 			corAmarelo,
 		);
 
-		// 7) Título em serifa: "Passaporte" / "de origem" (curvas 4 segs na completa; 2 segs plano na simplificada)
+		// 7) Título em serifa: "Passaporte" / "de origem" (mesmos segmentos na completa e simplificada -> 0 estalo em 78/84/90 px, simplificada <= 1200 tris)
 		const altCapTitulo = 0.058 * H_LIVRO;
-		const segsTitulo: Record<string, number> = ehSimp
-			? { r: 1, t: 1, i: 1, m: 1 }
-			: { r: 2, t: 2, i: 2, m: 2 };
+		const segsTitulo: Record<string, number> = { P: 3, a: 2, s: 2, p: 2, o: 3, r: 1, t: 1, e: 2, d: 2, i: 1, g: 2, m: 1 };
 		const shapesTit1 = criarTextoShapes(
 			'Passaporte',
 			GLIFOS_SERIFA,
@@ -1385,7 +1388,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			altCapTitulo,
 			(0.743 - 0.123) * wPainel,
 			2,
-			ehSimp ? 2 : 4,
+			2,
 			segsTitulo,
 		);
 		adicionarFormas(shapesTit1, corTextoClaro);
@@ -1398,13 +1401,14 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			altCapTitulo,
 			(0.694 - 0.126) * wPainel,
 			2,
-			ehSimp ? 2 : 4,
+			2,
 			segsTitulo,
 		);
 		adicionarFormas(shapesTit2, corTextoClaro);
 
-		// 8) Subtítulo amarelo: "RASTREABILIDADE" / "COMPROVADA"
-		const altCapSub = 0.0193 * H_LIVRO;
+		// 8) Subtítulo amarelo: "RASTREABILIDADE" / "COMPROVADA" (traço encorpado + mesma silhueta 2D no LOD -> sem pontilhar até 110 px)
+		const altCapSub = 0.0205 * H_LIVRO;
+		const segsSub: Record<string, number> = { R: 2, S: 2, B: 2, D: 2, C: 2, O: 2, P: 2 };
 		const shapesSub1 = criarTextoShapes(
 			'RASTREABILIDADE',
 			GLIFOS_SANS,
@@ -1413,7 +1417,8 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			altCapSub,
 			(0.525 - 0.126) * wPainel,
 			14,
-			ehSimp ? 2 : 3,
+			2,
+			segsSub,
 		);
 		adicionarFormas(shapesSub1, corAmarelo);
 
@@ -1425,20 +1430,21 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			altCapSub,
 			(0.432 - 0.128) * wPainel,
 			14,
-			ehSimp ? 2 : 3,
+			2,
+			segsSub,
 		);
 		adicionarFormas(shapesSub2, corAmarelo);
 
 		// 9) Hexágono vazado de TOPO PLANO (#FFE100)
 		const rHexExt = 0.0294 * H_LIVRO;
-		adicionarFormas([criarShapeHexagonoTopoPlano(uParaX(0.146), vParaY(0.883), rHexExt, rHexExt * 0.81)], corAmarelo);
+		adicionarFormas([criarShapeHexagonoTopoPlano(uParaX(0.146), vParaY(0.883), rHexExt, rHexExt * 0.74)], corAmarelo);
 
-		// 10) Selo botânico circular fiel ao zoom 8x da capa original (ou selo R1 para sabotagem do gate)
+		// 10) Selo botânico circular fiel ao zoom 8x da capa original (relevo 0,00085 H para ler em argila cinza!)
 		const shapesSelo =
 			sabotagem === 'selo-rodada-1'
 				? criarSeloRodada1SabotagemShapes(uParaX(0.732), vParaY(0.79), 0.154 * H_LIVRO)
 				: criarSeloBotanicoFielShapes(wPainel, H_LIVRO, ehSimp);
-		adicionarFormas(shapesSelo, corSelo, PROFUNDIDADE_ASSINATURA * 0.78);
+		adicionarFormas(shapesSelo, corSelo, PROFUNDIDADE_ASSINATURA * 0.85);
 
 		return mesclarGeometrias(partesCapaFrente);
 	};
