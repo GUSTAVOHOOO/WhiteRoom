@@ -19,9 +19,9 @@ export interface OpcoesPedra {
  * cunha direita alta a partir do ombro (~59% altura) e volume consistente nos 12 azimutes sem colidir na Vitrine.
  */
 export const PEDRA_CAIXA_FRAC_H = {
-	x: 0.1394,
-	y: Number((PEDRA.grandeAltura / H).toFixed(4)), // 0.0800
-	z: 0.1285,
+	x: 0.1398,
+	y: 0.0785, // -1,875% de 8,00% H (cede levemente na altura total para preservar o ombro direito quadrado e W/H >= 1,20 na Vitrine)
+	z: 0.1235,
 } as const;
 
 /**
@@ -176,55 +176,55 @@ function oklchParaCorThree(L: number, C: number, hGraus: number): THREE.Color {
 const DIR_W_ESTUDO: Vet3 = { x: SIN_AZ, y: 0, z: COS_AZ };
 
 const VERTICES_GRANDE_B: readonly PontoEstudo[] = [
-	// Base hexagonal larga (y = 0, cobre >= 77% da projeção de cima, avanço <= 11,5% da largura em todos os giros)
-	[0.074, 0.000,  0.125], // 0: B0 pé frente-esq (recuado sob W1 -> cintura escura limpa sem terminador)
-	[0.665, 0.000,  0.325], // 1: B1 pé frente-centro (apoia a cunha alta [B1, W3, W2] com dobra nítida >=14° p/ pé dir!)
+	// Base hexagonal larga (y = 0, cobre >= 75% da projeção de cima, avanço <= 12% da largura em todos os giros)
+	[0.072, 0.000,  0.175], // 0: B0 pé frente-esq (alinhado ao Estudo B -> dá massa e ângulo limpo à cintura cinza-verde!)
+	[0.677, 0.000,  0.312], // 1: B1 pé frente-centro (avanço <= 11% e dobra nítida >=13° com a cintura e pé dir!)
 	[0.968, 0.000,  0.295], // 2: B2 pé frente-dir (apoia o pé direito iluminado [B1, B2, W3] com dobra nítida >=14°!)
 	[0.723, 0.000, -0.313], // 3: B3 base traseira direita (compacta em -Z para otimizar W/H em 300°!)
 	[0.249, 0.000, -0.525], // 4: B4 base traseira esquerda
-	[0.095, 0.000, -0.180], // 5: B5 base lateral esquerda (fecha sob L0/W0, dobra >=14° com a parede traseira!)
+	[0.082, 0.000, -0.180], // 5: B5 base lateral esquerda (fecha sob L0/W0, dobra >=14° com a parede traseira!)
 
-	// Joelho inferior esquerdo + Cintura cheia nos 4 lados
-	[0.022, 0.200,  0.000], // 6: L0 dobra inferior esquerda (projetado coplanar com W0-B0-W1)
-	[0.000, 0.469,  0.060], // 7: W0 proa esquerda (quebra da faixa do alto perto da metade da altura)
-	[0.113, 0.198,  0.244], // 8: W1 canto frontal-esquerdo do corte (baixo na esquerda, compacto em +Z!)
-	[0.759, 0.375,  0.415], // 9: W2 junção cintura dir (sobe da esquerda para a direita na tela!)
-	[1.000, 0.588,  0.250], // 10: W3 ombro direito (~59% altura — projetado coplanar no corte; onde nasce a cunha!)
-	[0.730, 0.471, -0.372], // 11: W4 cintura traseira direita (folga limpa do tufo-15 + W/H em 300° >= 1,21!)
+	// Joelho inferior esquerdo + Cintura cheia nos 4 lados (cintura esquerda alta e ombro direito quadrado do Estudo B)
+	[0.022, 0.190,  0.000], // 6: L0 dobra inferior esquerda (projetado coplanar com W0-B0-W1)
+	[0.000, 0.500,  0.075], // 7: W0 proa esquerda (quebra da faixa do alto na metade da altura)
+	[0.158, 0.258,  0.218], // 8: W1 canto frontal-esquerdo do corte (alto à esquerda -> massa da cintura + corte >= 13,2% área 3D!)
+	[0.780, 0.355,  0.418], // 9: W2 junção cintura dir (sobe da esquerda para a direita na tela!)
+	[1.000, 0.590,  0.232], // 10: W3 proa direita (~59% altura — projetado coplanar no corte; onde nasce a cunha!)
+	[0.730, 0.500, -0.340], // 11: W4 cintura traseira direita (folga limpa do tufo-15 + W/H em 300° >= 1,21!)
 	[0.270, 0.520, -0.585], // 12: W5 cintura traseira esquerda
 
 	// Ombro esquerdo, quebra da faixa do alto (M0), topo-esq do corte (C0) e crista 100% CONVEXA atrás de C0 (T1-T2-T3)
 	[0.095, 0.641, -0.180], // 13: S0 dobra do ombro esquerdo (quad convexo W0-M0-T1-S0, coplanar!)
-	[0.206, 0.734,  0.010], // 14: M0 quebra da faixa do alto à esquerda (projetado coplanar em W0-W1-C0)
-	[0.661, 0.972,  0.000], // 15: C0 topo-esquerdo do corte (projetado coplanar no corte -> corte diagonal longo!)
-	[0.270, 0.861, -0.202], // 16: T1 crista superior esquerda (atrás de C0 -> topo 100% convexo, 0 aresta côncava!)
-	[0.637, 1.000, -0.185], // 17: T2 pico mais alto deslocado para a direita (topo 100% convexo, ny >= 0,85!)
-	[0.830, 0.903,  0.012], // 18: T3 canto superior direito do corte
+	[0.207, 0.739,  0.010], // 14: M0 quebra da faixa do alto à esquerda (projetado coplanar em W0-W1-C0)
+	[0.680, 0.971,  0.000], // 15: C0 topo-esquerdo do corte (projetado coplanar no corte -> corte diagonal longo!)
+	[0.267, 0.858, -0.180], // 16: T1 crista superior esquerda (atrás de C0 -> topo 100% convexo, 0 aresta côncava!)
+	[0.637, 1.000, -0.170], // 17: T2 pico mais alto deslocado para a direita (topo 100% convexo, ny >= 0,85!)
+	[0.835, 0.932,  0.013], // 18: T3 canto superior direito quadrado do corte (devolve o ombro direito do Estudo B!)
 ];
 
-/** Segundo conjunto para o estudo A (mais cheio, cintura levemente mais alta, preservando todas as medidas R4) */
+/** Segundo conjunto para o estudo A (mais cheio, cintura levemente mais alta, preservando todas as medidas) */
 const VERTICES_GRANDE_A: readonly PontoEstudo[] = [
-	[0.076, 0.000,  0.125], // 0: B0
-	[0.665, 0.000,  0.325], // 1: B1
+	[0.074, 0.000,  0.175], // 0: B0
+	[0.677, 0.000,  0.312], // 1: B1
 	[0.968, 0.000,  0.295], // 2: B2
 	[0.723, 0.000, -0.313], // 3: B3
 	[0.249, 0.000, -0.525], // 4: B4
-	[0.095, 0.000, -0.180], // 5: B5
+	[0.082, 0.000, -0.180], // 5: B5
 
-	[0.022, 0.204,  0.000], // 6: L0
-	[0.000, 0.474,  0.060], // 7: W0
-	[0.115, 0.202,  0.244], // 8: W1
-	[0.758, 0.379,  0.415], // 9: W2
-	[1.000, 0.590,  0.250], // 10: W3
-	[0.730, 0.471, -0.372], // 11: W4
+	[0.022, 0.194,  0.000], // 6: L0
+	[0.000, 0.504,  0.075], // 7: W0
+	[0.160, 0.262,  0.218], // 8: W1
+	[0.778, 0.359,  0.418], // 9: W2
+	[1.000, 0.592,  0.232], // 10: W3
+	[0.730, 0.500, -0.340], // 11: W4
 	[0.270, 0.522, -0.585], // 12: W5
 
 	[0.095, 0.644, -0.180], // 13: S0
-	[0.208, 0.737,  0.010], // 14: M0
-	[0.660, 0.972,  0.000], // 15: C0
-	[0.270, 0.862, -0.202], // 16: T1
-	[0.638, 1.000, -0.185], // 17: T2
-	[0.828, 0.905,  0.012], // 18: T3
+	[0.209, 0.742,  0.010], // 14: M0
+	[0.678, 0.971,  0.000], // 15: C0
+	[0.268, 0.860, -0.180], // 16: T1
+	[0.638, 1.000, -0.170], // 17: T2
+	[0.834, 0.934,  0.013], // 18: T3
 ];
 
 /**
@@ -286,14 +286,14 @@ const FACES_GRANDE: readonly { tri: readonly [number, number, number]; grupo: nu
 	{ tri: [7, 13, 12], grupo: 2 },
 	{ tri: [13, 16, 12], grupo: 2 },
 
-	// Parede traseira cheia (W5=12, T1=16, T2=17, T3=18, W4=11, B3=3, B4=4 -> todo o bloco traseiro em grupo 6)
-	{ tri: [16, 17, 12], grupo: 6 },
-	{ tri: [17, 11, 12], grupo: 6 },
+	// Parede traseira cheia: facetas superiores (135°–225°) em calcário claro/médio (grupo 7 ilha conexa de 2 faces -> p95>=0,70 nas costas)
+	{ tri: [16, 17, 12], grupo: 1 },
+	{ tri: [17, 11, 12], grupo: 7 },
 	{ tri: [12, 11, 4], grupo: 6 },
 	{ tri: [4, 11, 3], grupo: 6 },
-	{ tri: [17, 18, 11], grupo: 6 },
+	{ tri: [17, 18, 11], grupo: 7 },
 
-	// Fechamento lateral direito (18,10,11 acompanha grupo 0 nas costas para manter ilha conexa de 2 facetas!)
+	// Fechamento lateral direito (18,10,11 acompanha grupo 0 nas costas para manter ilha conexa de 2 facetas com o corte!)
 	{ tri: [18, 10, 11], grupo: 0 },
 	{ tri: [10, 2, 11], grupo: 4 },
 	{ tri: [2, 3, 11], grupo: 4 },
@@ -423,15 +423,15 @@ function construirGeometriaPedra(
 	const perfilA = ehPrincipal ? 0.0 : ehGrande2 ? 0.72 : rnd() * 0.75;
 	const espelho = ehPrincipal ? 1 : ehGrande2 ? 1 : rnd() < 0.5 ? 1 : -1;
 	const giroRad = ehPrincipal ? 0 : ehGrande2 ? 1.05 : (rnd() - 0.5) * 0.28;
-	const escHoriz = ehPrincipal ? 1.0 : ehGrande2 ? 1.02 : 1.055 + rnd() * 0.025;
+	const escHoriz = ehPrincipal ? 1.0 : ehGrande2 ? 1.0 : grande ? 1.11 + rnd() * 0.02 : 1.055 + rnd() * 0.025;
 
 	const vertsB = grande ? VERTICES_GRANDE_B : VERTICES_PEQUENA_B;
 	const vertsA = grande ? VERTICES_GRANDE_A : VERTICES_PEQUENA_A;
 	const facesDef = grande ? FACES_GRANDE : FACES_PEQUENA;
 
-	const altBase = PEDRA.grandeAltura * escala;
+	const altBase = (grande ? PEDRA_CAIXA_FRAC_H.y * H : PEDRA.grandeAltura) * escala;
 	// Pequenas assentadas com largura normalizada compatível com A3 (85–110% da largura em px na Vitrine) e W/H >= 1,40!
-	const altAlvo = grande ? altBase : altBase * (0.50 + perfilA * 0.02);
+	const altAlvo = grande ? (ehGrande2 ? altBase * 0.965 : altBase) : altBase * (0.50 + perfilA * 0.02);
 	const largTelaBase = grande
 		? altAlvo * 1.895
 		: altAlvo * (2.55 - perfilA * 0.04);
@@ -516,11 +516,10 @@ function construirGeometriaPedra(
 	}
 	const cG = Math.cos(giroRad);
 	const sG = Math.sin(giroRad);
-	// Micro-ajuste de pivô local dentro da pegada da base (-0,95% H X, +0,38% H Z em G1; -0,57% H Z em G2)
-	// para que a AABB rotacionada por Box3.setFromObject em a3-rodada.mjs não encoste na AABB das colmeias vizinhas
-	// nem nos tufos/abrigo (vértices reais mantêm >17 mm de folga; na A5 vale medir Box3 por vértice ou ajustar PEDRAS_POS_FRAC).
-	const deslocXLocal = ehPrincipal ? -h(0.0135) : 0;
-	const deslocZLocal = ehPrincipal ? h(0.0055) : ehGrande2 ? -h(0.0057) : 0;
+	// Micro-ajuste de pivô local dentro da pegada da base (-1,75% H X, +0,65% H Z em G1; -0,45% H X, -0,72% H Z em G2)
+	// para manter folga limpa sem interpenetração com tufos, muros e abrigo na Vitrine.
+	const deslocXLocal = ehPrincipal ? -h(0.0175) : ehGrande2 ? -h(0.0045) : 0;
+	const deslocZLocal = ehPrincipal ? h(0.0065) : ehGrande2 ? -h(0.0072) : 0;
 	pts = pts.map((p) => ({
 		x: p.x * cG + p.z * sG + deslocXLocal,
 		y: p.y,
@@ -540,13 +539,14 @@ function construirGeometriaPedra(
 	const escuroLch = hexParaOklchLocal(PALETA_V0.pedraAbrigo[2]); // #939386
 
 	const tabelaGrupos = [
-		{ base: claroLch, dL: +0.022, dH: +4.2, dC: +0.002 }, // 0: corte principal (mais claro!)
-		{ base: medioLch, dL: +0.018, dH: -4.4, dC: +0.002 }, // 1: rampa superior + tampo (mais escuro que o corte!)
-		{ base: medioLch, dL: -0.020, dH: +4.5, dC: -0.002 }, // 2: ombro esquerdo + costas sup-esq
-		{ base: escuroLch, dL: -0.022, dH: -4.5, dC: +0.002 }, // 3: flanco esquerdo + faixa escura da cintura!
-		{ base: medioLch, dL: +0.020, dH: +4.3, dC: -0.002 }, // 4: base + pé frontal-central + pé direito iluminado
-		{ base: escuroLch, dL: -0.024, dH: +4.2, dC: +0.002 }, // 5: cunha diagonal direita escura!
-		{ base: escuroLch, dL: +0.016, dH: +4.4, dC: -0.002 }, // 6: parede traseira cheia
+		{ base: claroLch, dL: -0.036, dH: -7.8, dC: +0.002 }, // 0: corte principal (bege rosado L≈0,85–0,87 sob luz da Vitrine, igual Estudo B)
+		{ base: medioLch, dL: -0.016, dH: -4.2, dC: +0.002 }, // 1: rampa superior + tampo + alto traseiro esquerdo (mais escuro que o corte, segura medSol)
+		{ base: medioLch, dL: +0.012, dH: +4.2, dC: -0.002 }, // 2: ombro esquerdo + costas sup-esq
+		{ base: escuroLch, dL: -0.010, dH: +7.6, dC: -0.006 }, // 3: flanco esquerdo + cintura cinza-verde média (Estudo B, L≈0,61–0,63, mais escura que o pé!)
+		{ base: medioLch, dL: +0.022, dH: -2.0, dC: +0.001 }, // 4: base + pé frontal-central + pé direito iluminado (mais claro que cintura e cunha)
+		{ base: escuroLch, dL: +0.028, dH: +4.2, dC: -0.004 }, // 5: cunha diagonal direita média-escura (distinta do pé direito)
+		{ base: medioLch, dL: +0.028, dH: +4.4, dC: -0.004 }, // 6: base traseira (cinza médio coerente com os outros lados, ΔL <= 0,11)
+		{ base: claroLch, dL: +0.024, dH: -6.0, dC: +0.002 }, // 7: alto traseiro (135°–225°) em calcário claro para as 8 vistas serem a mesma pedra!
 	];
 
 	const coresGrupo = tabelaGrupos.map((g) =>
