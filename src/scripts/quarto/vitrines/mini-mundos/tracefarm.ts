@@ -6,7 +6,6 @@ import {
 	criarCaixaBasePlana,
 	criarCaixaChanfrada,
 	criarMassaFacetada,
-	criarMaterialFallbackCinza,
 	fundirPartes,
 	prepararGeometria,
 } from './geometria-comum';
@@ -24,7 +23,7 @@ import type { ContextoCriacaoMiniMundo, DefinicaoMiniMundo, InstanciaMiniMundo }
 export const MINI_MUNDO_TRACEFARM: DefinicaoMiniMundo = {
 	id: 'tracefarm',
 	nome: 'TraceFarm',
-	criar(escalaH: number, contexto?: ContextoCriacaoMiniMundo): InstanciaMiniMundo {
+	criar(escalaH: number, contexto: ContextoCriacaoMiniMundo): InstanciaMiniMundo {
 		const H = escalaH;
 		const h = (f: number): number => f * H;
 		const ch = h(0.006); // chanfro útil 0,6% H
@@ -318,10 +317,7 @@ export const MINI_MUNDO_TRACEFARM: DefinicaoMiniMundo = {
 		}
 
 		const geomPrincipal = fundirPartes(partes);
-		const matFallbackPrinc = contexto ? null : criarMaterialFallbackCinza();
-		const matPrinc = contexto?.materialPrincipal ?? matFallbackPrinc!;
-
-		const meshPrincipal = new THREE.Mesh(geomPrincipal, matPrinc);
+		const meshPrincipal = new THREE.Mesh(geomPrincipal, contexto.materialPrincipal);
 		meshPrincipal.name = 'mini-mundo-tracefarm-corpo';
 		meshPrincipal.castShadow = true;
 		meshPrincipal.receiveShadow = true;
@@ -388,9 +384,7 @@ export const MINI_MUNDO_TRACEFARM: DefinicaoMiniMundo = {
 		);
 
 		const geomSimbolo = fundirPartes(partesPass);
-		const matFallbackSimb = contexto ? null : criarMaterialFallbackCinza();
-		const matSimb = contexto?.materialSimbolo ?? matFallbackSimb!;
-		const meshSimbolo = new THREE.Mesh(geomSimbolo, matSimb);
+		const meshSimbolo = new THREE.Mesh(geomSimbolo, contexto.materialSimbolo);
 		meshSimbolo.name = 'objeto-simbolo-passaporte';
 		meshSimbolo.castShadow = true;
 		meshSimbolo.receiveShadow = true;
@@ -424,8 +418,6 @@ export const MINI_MUNDO_TRACEFARM: DefinicaoMiniMundo = {
 			descartar() {
 				geomPrincipal.dispose();
 				geomSimbolo.dispose();
-				matFallbackPrinc?.dispose();
-				matFallbackSimb?.dispose();
 			},
 		};
 	},

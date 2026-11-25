@@ -1,5 +1,4 @@
 import {
-	BORDA_MAX_INTERNA_FINAL,
 	BORDA_MIN_INTERNA_FINAL,
 	LARGURA_QUARTO_METROS,
 	MAPA_ESPECIFICACOES_OBRAS,
@@ -180,5 +179,3 @@ export function calcularPosicaoEntradaSemColisao(opts: {
 		zMundo: Math.min(maxZ, Math.max(minZ, zProp)),
 	};
 }
-
-export const LIMITE_BORDA_MAX_U = BORDA_MAX_INTERNA_FINAL;

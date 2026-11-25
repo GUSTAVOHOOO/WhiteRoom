@@ -28,7 +28,6 @@ import {
 import {
 	criarMaterialVidroCompartilhado,
 	criarVitrine,
-	type CaixaObb2D,
 	type InstanciaVitrine,
 	type MateriaisCompartilhadosVitrines,
 } from './vitrine';
@@ -36,7 +35,6 @@ import {
 export interface OpcoesCriarConjuntoVitrines {
 	estadoLuz: EstadoLuz;
 	futuras?: boolean;
-	luzVitrines?: EstadoLuzVitrines;
 	aoAtualizarFuturas?: () => void;
 }
 
@@ -67,7 +65,6 @@ export interface ConjuntoVitrinesQuarto {
 		dpr?: number;
 		direcaoSol: THREE.Vector3;
 	}) => boolean;
-	atualizarQuadroMiniMundos: (tempoSeg: number, obraEmFoco: IdObra | null) => void;
 	destruir: () => void;
 }
 
@@ -134,9 +131,7 @@ export function criarConjuntoVitrinesQuarto(
 	const grupo = new THREE.Group();
 	grupo.name = 'quarto-vitrines';
 
-	const estadoLuzVitrines = opcoes.luzVitrines
-		? clonarEstadoLuzVitrines(opcoes.luzVitrines)
-		: criarEstadoLuzVitrinesPadrao();
+	const estadoLuzVitrines = criarEstadoLuzVitrinesPadrao();
 
 	let futurasAtivas = Boolean(opcoes.futuras);
 	let ultimaAssinaturaSombra = '';
@@ -480,12 +475,6 @@ export function criarConjuntoVitrinesQuarto(
 			direcaoSol,
 		});
 
-	const atualizarQuadroMiniMundos = (tempoSeg: number, obraEmFoco: IdObra | null): void => {
-		for (const inst of obterAtivas()) {
-			inst.miniMundo.quadro?.(tempoSeg, obraEmFoco === inst.spec.id);
-		}
-	};
-
 	const destruir = (): void => {
 		for (const pos of COMPOSICAO_C) {
 			const inst = instancias[pos.obraId];
@@ -514,66 +503,8 @@ export function criarConjuntoVitrinesQuarto(
 		obterLuzVitrines: () => clonarEstadoLuzVitrines(estadoLuzVitrines),
 		aquecerShaders,
 		atualizarEntrada,
-		atualizarQuadroMiniMundos,
 		destruir,
 	};
-}
-
-/** Distância exata em unidades de mundo de um ponto 2D até uma OBB orientada. */
-export function distanciaPontoParaObb2D(px: number, pz: number, obb: CaixaObb2D): number {
-	const dx = px - obb.cx;
-	const dz = pz - obb.cz;
-	const lx = dx * obb.cosR - dz * obb.sinR;
-	const lz = dx * obb.sinR + dz * obb.cosR;
-	const ex = Math.abs(lx) - obb.meiaLargura;
-	const ez = Math.abs(lz) - obb.meiaProfundidade;
-	if (ex <= 0 && ez <= 0) return Math.max(ex, ez);
-	return Math.hypot(Math.max(ex, 0), Math.max(ez, 0));
-}
-
-/** Distância mínima exata (em metros) entre as projeções 2D de duas Vitrines. */
-export function distanciaEntreObbMetros(a: CaixaObb2D, b: CaixaObb2D): number {
-	const cantos = (o: CaixaObb2D): Array<[number, number]> => {
-		const res: Array<[number, number]> = [];
-		for (const sx of [-1, 1]) {
-			for (const sz of [-1, 1]) {
-				const lx = sx * o.meiaLargura;
-				const lz = sz * o.meiaProfundidade;
-				res.push([o.cx + lx * o.cosR + lz * o.sinR, o.cz - lx * o.sinR + lz * o.cosR]);
-			}
-		}
-		return res;
-	};
-	const expandir = (pts: Array<[number, number]>): Array<[number, number]> => {
-		const pares: Array<[number, number]> = [
-			[0, 1],
-			[1, 3],
-			[3, 2],
-			[2, 0],
-		];
-		const out: Array<[number, number]> = [...pts];
-		for (const [i, j] of pares) {
-			for (let k = 1; k <= 3; k++) {
-				const f = k / 4;
-				out.push([
-					pts[i][0] + (pts[j][0] - pts[i][0]) * f,
-					pts[i][1] + (pts[j][1] - pts[i][1]) * f,
-				]);
-			}
-		}
-		return out;
-	};
-
-	let menorU = Infinity;
-	for (const [x, z] of expandir(cantos(a))) {
-		const d = distanciaPontoParaObb2D(x, z, b);
-		if (d < menorU) menorU = d;
-	}
-	for (const [x, z] of expandir(cantos(b))) {
-		const d = distanciaPontoParaObb2D(x, z, a);
-		if (d < menorU) menorU = d;
-	}
-	return menorU / U_POR_METRO;
 }
 
 export {

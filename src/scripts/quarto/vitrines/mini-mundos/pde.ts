@@ -4,7 +4,6 @@ import {
 	CINZA_BLOCO,
 	contarTriangulos,
 	criarCaixaBasePlana,
-	criarMaterialFallbackCinza,
 	fundirPartes,
 	prepararGeometria,
 } from './geometria-comum';
@@ -20,7 +19,7 @@ import type { ContextoCriacaoMiniMundo, DefinicaoMiniMundo, InstanciaMiniMundo }
 export const MINI_MUNDO_PDE: DefinicaoMiniMundo = {
 	id: 'pde',
 	nome: 'PDE Solver Studio',
-	criar(escalaH: number, contexto?: ContextoCriacaoMiniMundo): InstanciaMiniMundo {
+	criar(escalaH: number, contexto: ContextoCriacaoMiniMundo): InstanciaMiniMundo {
 		const H = escalaH;
 		const h = (f: number): number => f * H;
 		const ch = h(0.006);
@@ -177,11 +176,7 @@ export const MINI_MUNDO_PDE: DefinicaoMiniMundo = {
 		}
 
 		const geomPrincipal = fundirPartes(partes);
-		const matFallbackPrinc = contexto ? null : criarMaterialFallbackCinza();
-		const meshPrincipal = new THREE.Mesh(
-			geomPrincipal,
-			contexto?.materialPrincipal ?? matFallbackPrinc!,
-		);
+		const meshPrincipal = new THREE.Mesh(geomPrincipal, contexto.materialPrincipal);
 		meshPrincipal.name = 'mini-mundo-pde-corpo';
 		meshPrincipal.castShadow = true;
 		meshPrincipal.receiveShadow = true;
@@ -204,11 +199,7 @@ export const MINI_MUNDO_PDE: DefinicaoMiniMundo = {
 		octa.dispose();
 
 		const geomSimbolo = fundirPartes(partesSimb);
-		const matFallbackSimb = contexto ? null : criarMaterialFallbackCinza();
-		const meshSimbolo = new THREE.Mesh(
-			geomSimbolo,
-			contexto?.materialSimbolo ?? matFallbackSimb!,
-		);
+		const meshSimbolo = new THREE.Mesh(geomSimbolo, contexto.materialSimbolo);
 		meshSimbolo.name = 'objeto-simbolo-pde-sonda';
 		meshSimbolo.position.set(xPico, yPico + h(0.08), zPico);
 		meshSimbolo.castShadow = true;
@@ -237,8 +228,6 @@ export const MINI_MUNDO_PDE: DefinicaoMiniMundo = {
 			descartar() {
 				geomPrincipal.dispose();
 				geomSimbolo.dispose();
-				matFallbackPrinc?.dispose();
-				matFallbackSimb?.dispose();
 			},
 		};
 	},

@@ -4,7 +4,6 @@ import {
 	CINZA_BLOCO,
 	contarTriangulos,
 	criarCaixaBasePlana,
-	criarMaterialFallbackCinza,
 	fundirPartes,
 	prepararGeometria,
 } from './geometria-comum';
@@ -20,7 +19,7 @@ import type { ContextoCriacaoMiniMundo, DefinicaoMiniMundo, InstanciaMiniMundo }
 export const MINI_MUNDO_CLIPES: DefinicaoMiniMundo = {
 	id: 'clipes',
 	nome: 'Clipes',
-	criar(escalaH: number, contexto?: ContextoCriacaoMiniMundo): InstanciaMiniMundo {
+	criar(escalaH: number, contexto: ContextoCriacaoMiniMundo): InstanciaMiniMundo {
 		const H = escalaH;
 		const h = (f: number): number => f * H;
 		const ch = h(0.006);
@@ -110,11 +109,7 @@ export const MINI_MUNDO_CLIPES: DefinicaoMiniMundo = {
 		}
 
 		const geomPrincipal = fundirPartes(partes);
-		const matFallbackPrinc = contexto ? null : criarMaterialFallbackCinza();
-		const meshPrincipal = new THREE.Mesh(
-			geomPrincipal,
-			contexto?.materialPrincipal ?? matFallbackPrinc!,
-		);
+		const meshPrincipal = new THREE.Mesh(geomPrincipal, contexto.materialPrincipal);
 		meshPrincipal.name = 'mini-mundo-clipes-corpo';
 		meshPrincipal.castShadow = true;
 		meshPrincipal.receiveShadow = true;
@@ -147,11 +142,7 @@ export const MINI_MUNDO_CLIPES: DefinicaoMiniMundo = {
 		cabeca.dispose();
 
 		const geomSimbolo = fundirPartes(partesCursor);
-		const matFallbackSimb = contexto ? null : criarMaterialFallbackCinza();
-		const meshSimbolo = new THREE.Mesh(
-			geomSimbolo,
-			contexto?.materialSimbolo ?? matFallbackSimb!,
-		);
+		const meshSimbolo = new THREE.Mesh(geomSimbolo, contexto.materialSimbolo);
 		meshSimbolo.name = 'objeto-simbolo-clipes-cursor';
 		const xCursorBase = h(0.08);
 		meshSimbolo.position.set(xCursorBase, yTopoMesa, 0);
@@ -179,8 +170,6 @@ export const MINI_MUNDO_CLIPES: DefinicaoMiniMundo = {
 			descartar() {
 				geomPrincipal.dispose();
 				geomSimbolo.dispose();
-				matFallbackPrinc?.dispose();
-				matFallbackSimb?.dispose();
 			},
 		};
 	},

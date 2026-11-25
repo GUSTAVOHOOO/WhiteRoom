@@ -607,33 +607,7 @@ function criarCamadaLine2(
 					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uDpr;\nvarying float vWrCapRedondo;',
 			)
 			.replace(
-				/* glsl */ `				#ifdef USE_ALPHA_TO_COVERAGE
-
-					// artifacts appear on some hardware if a derivative is taken within a conditional
-					float a = vUv.x;
-					float b = ( vUv.y > 0.0 ) ? vUv.y - 1.0 : vUv.y + 1.0;
-					float len2 = a * a + b * b;
-					float dlen = fwidth( len2 );
-
-					if ( abs( vUv.y ) > 1.0 ) {
-
-						alpha = 1.0 - smoothstep( 1.0 - dlen, 1.0 + dlen, len2 );
-
-					}
-
-				#else
-
-					if ( abs( vUv.y ) > 1.0 ) {
-
-						float a = vUv.x;
-						float b = ( vUv.y > 0.0 ) ? vUv.y - 1.0 : vUv.y + 1.0;
-						float len2 = a * a + b * b;
-
-						if ( len2 > 1.0 ) discard;
-
-					}
-
-				#endif`,
+				/#ifdef USE_ALPHA_TO_COVERAGE\s+\/\/ artifacts appear[\s\S]*?#endif/,
 				/* glsl */ `				${comMascaraDireitaR ? 'if ( uMascaraDireitaR > 0.5 && wrEstaADireitaDoRNaTela( vWrWorldPos, cameraPosition, uEscalaR, uRazaoProjYX ) ) discard;\n\t\t\t\t' : ''}if ( uAaPadPx > 0.001 ) {
 					float wrHalfW = linewidth * 0.5;
 					float wrRaioQuad = wrHalfW + uAaPadPx;

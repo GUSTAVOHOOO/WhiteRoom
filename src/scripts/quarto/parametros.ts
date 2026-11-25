@@ -7,13 +7,11 @@ export const PORTA_LARGURA = 0.26; // z base: -0.105 .. +0.155
 export const PORTA_ALTURA = 0.675; // y: -0.500 .. +0.175
 export const PORTA_Z_BASE_MIN = -0.105;
 export const PORTA_Z_BASE_MAX = 0.155;
-export const PORTA_RAZAO_HW = PORTA_ALTURA / PORTA_LARGURA;
 
 export const JANELA_LARGURA = 0.38; // x base: -0.190 .. +0.190
 export const JANELA_ALTURA = 0.3; // y: +0.025 .. +0.325
 export const JANELA_X_BASE_MIN = -0.19;
 export const JANELA_X_BASE_MAX = 0.19;
-export const JANELA_RAZAO_WH = JANELA_LARGURA / JANELA_ALTURA;
 
 /**
  * Parâmetros de produção do Quarto — configuração única aprovada pelo dono na P1:

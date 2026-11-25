@@ -32,7 +32,7 @@ export interface UniformesMaterialChapado {
  * (abaixo da borda superior T_front -> T_right), onde o 3D mostraria a parede
  * `fundo-direita` mas a logo oficial não mostra.
  */
-const GLSL_MASCARA_DIREITA_R = /* glsl */ `
+export const GLSL_MASCARA_DIREITA_R_ORTO = /* glsl */ `
 float wrBezierX(float t) {
 	float u = 1.0 - t;
 	return u*u*u*1000.0 + 3.0*u*u*t*1000.0 + 3.0*u*t*t*845.0 + t*t*t*735.0;
@@ -57,34 +57,28 @@ float wrBordaDireitaBojoR(float yAlvo) {
 	return wrBezierX(0.5 * (lo + hi));
 }
 
-bool wrEstaADireitaDoR(vec3 localPos, float razaoProjYX) {
-	float X = (localPos.x + 0.5) * 1000.0;
-	float Y = (localPos.y + 0.5) * 1000.0;
-	float Z = (localPos.z + 0.5) * 1000.0;
-
-	// Projeção ortográfica no plano X = 1000 (sistema 2D de r.svg: x_r = 1000 - Z_proj, y_r = 1000 - Y_proj)
-	float xR = X - Z;
-	float yR = 1000.0 - (Y + razaoProjYX * (1000.0 - X));
-
-	// Preserva integralmente a borda branca superior (T_back -> T_right) e acima dela
+bool wrTestarSilhuetaR(float xR, float yR) {
 	if (yR <= 0.5) return false;
-
-	// Faixa superior do bojo (arco elíptico A 340 336 centrado em (660, 336))
 	if (yR <= 336.0) {
 		if (xR <= 660.0) return false;
 		float dx = (xR - 660.0) / 340.0;
 		float dy = (yR - 336.0) / 336.0;
 		return (dx * dx + dy * dy) > 1.0;
 	}
-
-	// Curva inferior do bojo (Bézier cúbica até (735, 635))
 	if (yR <= 635.0) {
 		return xR > wrBordaDireitaBojoR(yR);
 	}
-
-	// Perna diagonal externa do R: (735, 635) -> (1000, 1000)
 	float xPerna = 735.0 + ((yR - 635.0) / 365.0) * 265.0;
 	return xR > xPerna;
+}
+
+bool wrEstaADireitaDoR(vec3 localPos, float razaoProjYX) {
+	float X = (localPos.x + 0.5) * 1000.0;
+	float Y = (localPos.y + 0.5) * 1000.0;
+	float Z = (localPos.z + 0.5) * 1000.0;
+	float xR = X - Z;
+	float yR = 1000.0 - (Y + razaoProjYX * (1000.0 - X));
+	return wrTestarSilhuetaR(xR, yR);
 }
 `;
 
@@ -169,7 +163,7 @@ export function criarMaterialChapado(opcoes: OpcoesMaterialChapado): THREE.MeshL
 				varying vec3 vWrLocalPos;
 				varying vec3 vWrLocalNormal;
 				varying vec3 vWrWorldNormal;
-				${GLSL_MASCARA_DIREITA_R}
+				${GLSL_MASCARA_DIREITA_R_ORTO}
 				`,
 			)
 			.replace(

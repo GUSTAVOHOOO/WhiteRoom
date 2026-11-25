@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CORES, RAZAO_PROJECAO_Y_SOBRE_X } from '../splash/cena/constantes';
+import { GLSL_MASCARA_DIREITA_R_ORTO } from '../splash/cena/materiais';
 import type { EstadoLuz, ParametrosSombraQuarto } from './luz';
 import {
 	BORDA_INTERNA,
@@ -131,59 +132,7 @@ export function aplicarUniformesLuz(
 	}
 }
 
-export const GLSL_MASCARA_DIREITA_R = /* glsl */ `
-float wrBezierX(float t) {
-	float u = 1.0 - t;
-	return u*u*u*1000.0 + 3.0*u*u*t*1000.0 + 3.0*u*t*t*845.0 + t*t*t*735.0;
-}
-
-float wrBezierY(float t) {
-	float u = 1.0 - t;
-	return u*u*u*336.0 + 3.0*u*u*t*560.0 + 3.0*u*t*t*595.0 + t*t*t*635.0;
-}
-
-float wrBordaDireitaBojoR(float yAlvo) {
-	float lo = 0.0;
-	float hi = 1.0;
-	for (int i = 0; i < 10; i++) {
-		float mid = 0.5 * (lo + hi);
-		if (wrBezierY(mid) < yAlvo) {
-			lo = mid;
-		} else {
-			hi = mid;
-		}
-	}
-	return wrBezierX(0.5 * (lo + hi));
-}
-
-bool wrTestarSilhuetaR(float xR, float yR) {
-	if (yR <= 0.5) return false;
-	if (yR <= 336.0) {
-		if (xR <= 660.0) return false;
-		float dx = (xR - 660.0) / 340.0;
-		float dy = (yR - 336.0) / 336.0;
-		return (dx * dx + dy * dy) > 1.0;
-	}
-	if (yR <= 635.0) {
-		return xR > wrBordaDireitaBojoR(yR);
-	}
-	float xPerna = 735.0 + ((yR - 635.0) / 365.0) * 265.0;
-	return xR > xPerna;
-}
-
-bool wrEstaADireitaDoR(vec3 localPos, float razaoProjYX) {
-	float X = (localPos.x + 0.5) * 1000.0;
-	float Y = (localPos.y + 0.5) * 1000.0;
-	float Z = (localPos.z + 0.5) * 1000.0;
-	float xR = X - Z;
-	float yR = 1000.0 - (Y + razaoProjYX * (1000.0 - X));
-	return wrTestarSilhuetaR(xR, yR);
-}
-
-// Interseção dinâmica do raio da câmera com o plano X = +0,5 (face externa do R):
-// coincide exatamente com a projeção ortográfica em t = 0 e mascara apenas o que
-// de fato se projeta fora à direita do R na tela, revelando a parede interna atrás do R
-// de forma 100% contínua (zero buraco no quarto e zero estouro em t = 0,84 s).
+export const GLSL_MASCARA_DIREITA_R = `${GLSL_MASCARA_DIREITA_R_ORTO}\n${/* glsl */ `
 bool wrEstaADireitaDoRNaTela(vec3 worldPos, vec3 camPos, float escalaR, float razaoProjYX) {
 	bool resultado = false;
 	if ( isOrthographic ) {
@@ -200,7 +149,7 @@ bool wrEstaADireitaDoRNaTela(vec3 worldPos, vec3 camPos, float escalaR, float ra
 	}
 	return resultado;
 }
-`;
+`}`;
 
 const GLSL_AMOSTRA_SOMBRA_SPLASH = /* glsl */ `
 float wrAmostrarSombraSplash8x() {

@@ -1,5 +1,14 @@
+import { CylinderGeometry, Mesh } from 'three';
 import type { IdObra } from '../medidas';
 import { MINI_MUNDO_CLIPES } from './clipes';
+import {
+	caixaTransformada,
+	CINZA_BLOCO,
+	contarTriangulos,
+	criarCaixaBasePlana,
+	fundirPartes,
+	prepararGeometria,
+} from './geometria-comum';
 import { MINI_MUNDO_PDE } from './pde';
 import { MINI_MUNDO_SETAC2 } from './setac2';
 import type { DefinicaoMiniMundo } from './tipos';
@@ -30,9 +39,19 @@ export function carregarMiniMundosFuturos(): Promise<void> {
 	if (miniMundosFuturosProntos()) return Promise.resolve();
 	if (!promessaFuturas) {
 		promessaFuturas = import('./futuras').then((mod) => {
-			REGISTRO_MINI_MUNDOS.rastreabilidade = mod.MINI_MUNDO_RASTREABILIDADE;
-			REGISTRO_MINI_MUNDOS.sobre = mod.MINI_MUNDO_SOBRE;
-			REGISTRO_MINI_MUNDOS.contato = mod.MINI_MUNDO_CONTATO;
+			const futuras = mod.criarMiniMundosFuturos({
+				CylinderGeometry,
+				Mesh,
+				caixaTransformada,
+				CINZA_BLOCO,
+				contarTriangulos,
+				criarCaixaBasePlana,
+				fundirPartes,
+				prepararGeometria,
+			});
+			REGISTRO_MINI_MUNDOS.rastreabilidade = futuras.MINI_MUNDO_RASTREABILIDADE;
+			REGISTRO_MINI_MUNDOS.sobre = futuras.MINI_MUNDO_SOBRE;
+			REGISTRO_MINI_MUNDOS.contato = futuras.MINI_MUNDO_CONTATO;
 		});
 	}
 	return promessaFuturas;

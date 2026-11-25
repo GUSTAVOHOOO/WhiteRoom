@@ -269,7 +269,3 @@ export function criarMassaFacetada(opts: {
 	raw.dispose();
 	return out;
 }
-
-export function criarMaterialFallbackCinza(): THREE.MeshLambertMaterial {
-	return new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
-}

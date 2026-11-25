@@ -245,7 +245,6 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		? criarConjuntoVitrinesQuarto({
 				estadoLuz: luz.estado,
 				futuras: incluirFuturas,
-				luzVitrines: opcoes?.estadoLuzVitrines,
 				aoAtualizarFuturas: () => {
 					aplicarEntrada(tempoAtual, true);
 				},

@@ -74,6 +74,10 @@ export interface InstanciaVitrine {
 	definirSombraContato: (ativa: boolean) => void;
 	obterEstadoContato: () => {
 		elevacaoBaseM: number;
+		elevacaoTopoM: number;
+		topoVisivel: boolean;
+		alturaPassaporteAcimaVidroM: number;
+		passaporteVisivel: boolean;
 		alturaOpacaAcimaPisoM: number;
 		fatorSombraContato: number;
 		sombraContatoVisivel: boolean;
@@ -88,9 +92,6 @@ export interface InstanciaVitrine {
 		yTopoVidroMetros: number;
 		folgaSobreVidroMetros: number;
 	} | null;
-	obterCantosVidroMundo: () => THREE.Vector3[];
-	obterCantosTotalMundo: () => THREE.Vector3[];
-	obterCantosPedestalMundo: () => THREE.Vector3[];
 	destruir: () => void;
 }
 
@@ -792,6 +793,10 @@ export function criarVitrine(opts: {
 		obterEstadoContato() {
 			return {
 				elevacaoBaseM: elevacaoAtualM,
+				elevacaoTopoM: elevacaoTopoAtualM,
+				topoVisivel: topoVisivelAtual,
+				alturaPassaporteAcimaVidroM,
+				passaporteVisivel: Boolean(grupoPassaporteExterno && grupoPassaporteExterno.visible),
 				alturaOpacaAcimaPisoM: Math.max(0, elevacaoAtualM + alturaBaseTotalM),
 				fatorSombraContato: fatorSombraContatoAtual,
 				sombraContatoVisivel: meshSombraContato.visible,
@@ -814,38 +819,6 @@ export function criarVitrine(opts: {
 				folgaSobreVidroMetros: yMinM - yTopoVidroM,
 			};
 		},
-		obterCantosVidroMundo() {
-			const hVidroVisivel = topoVisivelAtual ? Math.max(0, spec.alturaVidroM + elevacaoTopoAtualM) : 0;
-			return projetarCaixaMundo(
-				instancia.obbMundo,
-				spec.larguraVidroM,
-				elevacaoAtualM + alturaBaseTotalM,
-				elevacaoAtualM + alturaBaseTotalM + hVidroVisivel,
-				spec.profundidadeVidroM,
-			);
-		},
-		obterCantosTotalMundo() {
-			const hVidroVisivel = topoVisivelAtual ? Math.max(0, spec.alturaVidroM + elevacaoTopoAtualM) : 0;
-			const hPassVisivel =
-				grupoPassaporteExterno && grupoPassaporteExterno.visible ? alturaPassaporteAcimaVidroM : 0;
-			const hTotalAtual = alturaBaseTotalM + hVidroVisivel + hPassVisivel;
-			return projetarCaixaMundo(
-				instancia.obbMundo,
-				wBase,
-				elevacaoAtualM,
-				elevacaoAtualM + hTotalAtual,
-				dBase,
-			);
-		},
-		obterCantosPedestalMundo() {
-			return projetarCaixaMundo(
-				instancia.obbMundo,
-				wPed,
-				elevacaoAtualM,
-				elevacaoAtualM + alturaPedestalM,
-				dPed,
-			);
-		},
 		destruir() {
 			miniMundo.descartar();
 			for (const g of descartaveisGeom) g.dispose();
@@ -855,34 +828,4 @@ export function criarVitrine(opts: {
 	};
 
 	return instancia;
-}
-
-function projetarCaixaMundo(
-	obb: CaixaObb2D,
-	wM: number,
-	y0M: number,
-	y1M: number,
-	dM: number,
-): THREE.Vector3[] {
-	const hw = wM * 0.5 * U_POR_METRO;
-	const hd = dM * 0.5 * U_POR_METRO;
-	const y0 = Y_PISO_MUNDO + y0M * U_POR_METRO;
-	const y1 = Y_PISO_MUNDO + y1M * U_POR_METRO;
-	const pts: THREE.Vector3[] = [];
-	for (const sx of [-1, 1]) {
-		for (const sy of [y0, y1]) {
-			for (const sz of [-1, 1]) {
-				const lx = sx * hw;
-				const lz = sz * hd;
-				pts.push(
-					new THREE.Vector3(
-						obb.cx + lx * obb.cosR + lz * obb.sinR,
-						sy,
-						obb.cz - lx * obb.sinR + lz * obb.cosR,
-					),
-				);
-			}
-		}
-	}
-	return pts;
 }
