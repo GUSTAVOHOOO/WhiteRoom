@@ -27,7 +27,8 @@ Material do dono, fora do git e das worktrees: `C:/Users/Windows 11/Documents/Wh
 ## Atualização do sexto orquestrador (2026-11-25)
 - **Feito:** as 9 worktrees da seção 1 foram apagadas (git limpo, sem junction, sem processo); as branches estão todas lá.
 - **Disparada:** A4, as cinco juntas, em `galeria-a4-juntas` (`ctx_92453a676f8f`, porta 4422, briefing `docs/gauntlet/a4/juntas.md`). Começa com a pedra da rodada 2; avise o worker por mensagem quando a rodada 3 for aceita.
-- **Pronta para disparar:** Q4, com briefing em `docs/gauntlet/q4/briefing.md` (nasce da `c8c4283`, porta 4423). Espera a memória passar de 2 GB (estava entre 1,5 e 1,8 GB com 4 workers). Depois dela, a Q5.
+- **q23 rodada 1 revisada e aceita** (`0981091`: caixa escura sumiu, passaporte calmo, pior quadro 49,9 ms no celular com CPU 4x; carga em CPU 4x subiu para 2,09 s). O recado do header transparente tinha ficado preso na fila: foi reenviado e roda como rodada 2 na mesma worktree (`ctx_770a68048733`).
+- **Disparada:** Q4 em `galeria-q4-navegacao` (`ctx_daa61c6af239`, porta 4423, `docs/gauntlet/q4/briefing.md`), da `0981091`. A seguir: Q5 (da mesma ponta, quando houver memória).
 
 ## Estado agora
 Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id run_3c9ec08f0a41` e `orca orchestration check --run run_3c9ec08f0a41`. Worktrees em `C:/Users/Windows 11/orca/workspaces/WhiteRoom/galeria-<nome>`.
