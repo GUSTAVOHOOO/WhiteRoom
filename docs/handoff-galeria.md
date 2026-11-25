@@ -1,95 +1,94 @@
 # Passagem de bastão: orquestração da galeria WhiteRoom
 
-Data: 2026-11-24, 22:40 (quarta passagem do dia). De: Claude Code, quarto orquestrador. Para: o quinto.
+Data: 2026-11-25, 00:35 (quinta passagem). De: Claude Code, quinto orquestrador. Para: o sexto.
 
-Você é o **orquestrador**. Não implemente: escreva briefings, despache workers, revise diffs e imagens de verdade, rode gates, faça merges locais e converse com o dono. Fale em **português simples**. Ele escreve rápido e usa voz: interprete com boa vontade. Gosta de recomendação pronta e de responder "sim" ou apontar o que muda, muitas vezes com um print. Está contente com o ritmo: mantenha o jeito.
+Você é o **orquestrador**. Não implemente: escreva briefings, despache workers, revise diffs e imagens de verdade, rode gates, faça merges locais e converse com o dono. Fale em **português simples**. Ele escreve rápido, usa voz e celular: interprete com boa vontade. Gosta de recomendação pronta e de responder "sim" ou apontar o que muda, muitas vezes com um print. Está contente com o ritmo: mantenha o jeito.
+
+## O pedido desta passagem (palavras do dono)
+"passa seu contexto para outro agente orquestrador, fala para ele apagar as worktrees que não estamos mais usando e disparar as próximas rodadas de agentes". As duas listas estão abaixo, prontas.
 
 ## O que o dono pediu e continua valendo
-- "pode liberar um agente para cada tarefa, por favor, em paralelo" e "liberei a memória RAM". Neon em **`gemini-4-neon-high`** (o crítico `gemini-4-hydrogen-xhigh` não mudou).
+- "pode liberar um agente para cada tarefa, por favor, em paralelo" e "liberei a memória RAM". Neon em **`gemini-4-neon-high`** (o crítico e analista `gemini-4-hydrogen-xhigh` não mudou). Com menos de 2 GB livres, não abra tarefa nova.
 - Commits e merges locais na `main` com `--no-ff`, sem perguntar. **Nunca push.** Mensagens com a linha `Co-Authored-By` do seu ambiente.
 - **Aprovação visual do dono antes de qualquer merge que mude a aparência.** Protótipos da fase 1 (P1 a P4) não são mergeados.
-- Túnel é público: avise, um por vez, desligue no fim.
-- Contexto dos workers até 45%; construtor trocado a cada 2 rodadas, com `estado.md`.
-- Codex só para os estudos estilizados, uma peça por vez; os estudos ficam em `ideias/`, fora do git e do site. Só as capturas do protótipo, o estudo do ipê e a capa original foram enviados.
-- Escolhas dos estudos, palavras dele: "a casa é a única que é A, o resto é B, as duas pedras ficaram boas".
+- Túnel é público: só com ordem dele, avise, um por vez, desligue no fim. Agora **não há túnel nem servidor meu no ar**. Ele disse: "por enquanto tá suave de testes, quando tiver as melhorias me manda": quando a home estiver pronta, ofereça um **link limpo**, sem painel.
+- Contexto dos workers até 45%; construtor trocado a cada 2 rodadas, com `estado.md`. Follow-up na mesma rodada: `orca orchestration send`; `worker-release` nos que terminam.
+- Codex só para estudos estilizados; os estudos ficam em `ideias/`, fora do git e do site.
 
 ## Leia nesta ordem
-1. `GLOSSARY.md`; `docs/decisoes-galeria.md` (de "P1 aprovada" em diante); `docs/plano-galeria.md`; `docs/adr/README.md` e os ADRs.
-2. `docs/guia-low-poly.md` e a "Direção proposta" de `docs/pranchas/tracefarm.md`.
-3. Os briefings em `docs/gauntlet/{a4,q2,q3,p4,p3,q1}/`. Os `briefing-r2.md` de cada peça, da P4 e da Q3 só existem na worktree de cada um.
-4. `docs/handoff-orquestrador.md`, para as armadilhas do Orca e do `agy`.
+1. `GLOSSARY.md`; `docs/decisoes-galeria.md` (de "P1 aprovada" até o fim: as respostas de 24 e 25 estão lá); `docs/plano-galeria.md`; `docs/adr/`.
+2. `docs/gauntlet/{q23,q24}/briefing.md` e `docs/gauntlet/celulares/resultados.md`.
+3. `docs/guia-low-poly.md`, a "Direção proposta" de `docs/pranchas/tracefarm.md` e `docs/gauntlet/a4/`.
+4. O laudo: `git show 28f3dcb:docs/gauntlet/q3/analise-quadros/laudo.md` (17 defeitos).
+5. `docs/handoff-orquestrador.md`, para as armadilhas do Orca e do `agy`.
 
-Material do dono, fora do git e das worktrees: `C:/Users/Windows 11/Documents/WhiteRoom/ideias` (passe o caminho absoluto).
+Material do dono, fora do git e das worktrees: `C:/Users/Windows 11/Documents/WhiteRoom/ideias` (caminho absoluto nos briefings).
+
+## Atualização do sexto orquestrador (2026-11-25)
+- **Feito:** as 9 worktrees da seção 1 foram apagadas (git limpo, sem junction, sem processo); as branches estão todas lá.
+- **Disparada:** A4, as cinco juntas, em `galeria-a4-juntas` (`ctx_92453a676f8f`, porta 4422, briefing `docs/gauntlet/a4/juntas.md`). Começa com a pedra da rodada 2; avise o worker por mensagem quando a rodada 3 for aceita.
+- **q23 rodada 1 revisada e aceita** (`0981091`: caixa escura sumiu, passaporte calmo, pior quadro 49,9 ms no celular com CPU 4x; carga em CPU 4x subiu para 2,09 s). O recado do header transparente tinha ficado preso na fila: foi reenviado e roda como rodada 2 na mesma worktree (`ctx_770a68048733`).
+- **Disparada:** Q4 em `galeria-q4-navegacao` (`ctx_daa61c6af239`, porta 4423, `docs/gauntlet/q4/briefing.md`), da `0981091`.
+- **Disparada:** Q5 em `galeria-q5-rotas` (`ctx_83bcb457d157`, porta 4424, `docs/gauntlet/q5/briefing.md`), da `0981091`. O contrato Q4 x Q5 está nos dois briefings; quem liga `aoEntrar` a `entrarNaObra` é o orquestrador.
+- O PC dormiu da 01:02 às 02:09 (25/11) e a rede caiu: só a pedra parou; a tentativa foi encerrada e reaberta com worker novo.
+- **Pedra rodada 3 (`5351062`) revisada:** boa de todo lado, limites de volta; aceita para a montagem. Rodada 4 curta na mesma worktree (`ctx_bb044c8ff3fa`): corte menos dominante (6,34x para 1,6 a 3,0x), cunha mais alta, pequenas do tamanho da A3, pontilhado em `apoio-2`.
 
 ## Estado agora
-Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id run_3c9ec08f0a41` e `orca orchestration check --run run_3c9ec08f0a41`. Worktrees em `C:/Users/Windows 11/orca/workspaces/WhiteRoom/galeria-<nome>`. Nenhum servidor ou túnel meu no ar.
+Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id run_3c9ec08f0a41` e `orca orchestration check --run run_3c9ec08f0a41`. Worktrees em `C:/Users/Windows 11/orca/workspaces/WhiteRoom/galeria-<nome>`.
 
 | Tarefa | Estado |
 |---|---|
-| A1, A2, **Q1** | Mergeadas (Q1 em `546cce6`) |
-| P1, P2, A3 | Aprovadas, não mergear. A3 rodada 3b em `972fc67`, revisada por mim; o dono aprovou a composição antes dela |
-| **Q3, Vitrines no Quarto** | Rodada 2 (`551cbad`) **revisada pelo quinto orquestrador**; o dono escolheu **A, sobem** e apontou erros na passagem da splash para a sala. Analista Hydrogen rodando (`ctx_71505110f4d5`, só laudo, em `docs/gauntlet/q3/analise-quadros/`); o servidor 4414 é meu e fica no ar |
-| **Q2, a chegada** | Pronta (`c6857de`, 11/11) e revisada: na troca e na descida não há mais quadro acima de 25 ms; a parada ficou toda antes da montagem. O dono ainda vai ver em `127.0.0.1:4413` (meu). Questão dele: header com faixa branca ou transparente |
-| **Q2+Q3, a home com Vitrines** | Integração em `galeria-q23-home` (`ctx_5f1a946d26dd`, 4419, `docs/gauntlet/q23/briefing.md`): só a entrada A, contato, passaporte calmo, pré-aquecimento. A rodada seguinte recebe o laudo do analista |
-| **A4 pedra**, rodada 3 | Rodada 2 (`6c2a78b`) revisada: boa em três quartos, ruim de perfil e nas pequenas, gate afrouxado. Rodada 3 com construtor novo (`ctx_d62a634a57b5`, 4416, `briefing-r3.md`) |
-| **A4 ipê**, rodada 3 | Rodada 2 (`8e7157f`) revisada: copas ótimas na vista do estudo (32°), mas a Vitrine vê a 12° e lá elas se separam; tronco fraco, barriga quase preta, sombra do passaporte na crista. Rodada 3 com construtor novo (`ctx_bafd28a7c46b`, 4411, `briefing-r3.md`) |
-| **A4 passaporte** | Rodada 2 pronta e aceita pelo quinto orquestrador (1d59e09): assinatura e selo fiéis à capa. Dono escolheu **canto reto**: rodada 3 (`briefing-r3.md`, 4418) |
-| A4 Casa do Mel / colmeia | Prontas e revisadas (`1b989cf` / `7538ae6`) |
-| P3, rotas / P4, carga | Prontas (`0c333b0` / `0fc0efd`), esperando o teste nos celulares. Da P4 rodada 2 eu vi só o resultado, não o diff |
+| A1, A2, Q1 | Mergeadas |
+| **Q2 + Q3, a home com Vitrines** | **Rodando** em `galeria-q23-home` (`ctx_5f1a946d26dd`, porta 4419). Commits até `49927cd` (só a entrada A, contato, passaporte calmo, pré-aquecimento, futuras, lista única), gates finais; ainda faltava o **header transparente** (item 8, mandado por mensagem). Confira no `worker_done` se ele o recebeu; se não, mande de novo |
+| **Q24, conserto da passagem** | **Rodando** em `galeria-q24-passagem` (`ctx_9121a36731b5`, 4421), nascida da `49927cd`. Na metade (contorno, topo e sombra feitos). Tem uma mensagem minha na fila sobre "o detalhe quando a câmera vai começar a entrar" (trechos 2,55 a 3,00 s e 3,30 a 3,70 s, também em 390x666 dpr 3) |
+| **A4 pedra**, rodada 3 | **Rodando** em `galeria-a4-pedra` (`ctx_d62a634a57b5`, 4416): boa de todo lado, corte mais claro, gate sem afrouxar |
+| A4 ipê / passaporte / Casa / colmeia | **Prontas e aceitas por mim** (`2b9c294`, `95f80fd` canto reto, `1b989cf`, `7538ae6`). O dono ainda não viu as cinco juntas |
+| Q2 sozinha (`c6857de`), Q3 sozinha (`551cbad`) | Contidas na q23. **Nada mergeado na `main`** |
+| P3, P4 | Testadas no iPhone 13 e no Redmi Note 9S: P3 aprovada (Q5 liberada); teto de 20 mil triângulos e 25 chamadas confirmado; o Redmi sofre com resolução e sombra |
 
 Não mexa nas worktrees de quem está rodando até o `worker_done`.
 
-### Q3: o que revisar
-- Abri a chegada da rodada 1 (`rodada-1/chegada-1440x900.png`) na tela do dono e perguntei se a sala com as Vitrines está no caminho certo. **Ele ainda não respondeu.** Eu achei muito boa.
-- A rodada 2 acrescentou a forma "sobem do piso" (`?vitrines=sobem`, padrão e recomendada pelo worker) ao lado de `?vitrines=esmaecem`. **O dono escolhe vendo as duas** (`rodada-2/comparar-entrada.png`, e de preferência num servidor local); a outra sai do código. Confira também as 0 compilações entre 0,9 e 1,6 s e a telemetria sob demanda.
-- Depois do sim dele: merge. Conflito provável e pequeno com a Q2 em `modo-quarto.ts` (as duas separaram a telemetria) e em `quarto.ts`. **Nada da Q3 foi mergeado.**
+### O que revisar quando chegarem
+- **q23:** o pedido de cada item do briefing, a caixa escura (t = 1,20 a 1,28 s), o passaporte (até 0,45 m, 0,34 s ou mais, última coisa a parar até 1,62 s), header transparente legível, e se `animacao.ts`/`controlador.ts` mudaram por causa dos picos de 83 a 99 ms que ele estava caçando em desktop.
+- **q24:** percorra **você mesmo** os quadros em tamanho cheio, antes e depois, com `docs/gauntlet/ferramentas/relogio.mjs` (relógio travado na home). Foi assim que achei o "R bugando no W" (linha preta que nasce no topo no segundo quadro). Os defeitos que o dono citou: R no W, riscos no topo, chão de duas cores, sombras bugadas, glitch na troca, e "um detalhe" no começo da entrada que ele não especificou. O #11 (topos varrendo a tela) é a trajetória aprovada: só proposta.
+- Depois: junte a q24 com a ponta da q23 (a q24 não mexe em `global.css`, `Header.astro`, `logo-header.ts`, `controlador.ts`), repita os gates das duas, sirva local, mostre ao dono e só então merge na `main` (`--no-ff`).
+- **pedra:** exija a folha de 8 azimutes; parece a mesma pedra, deitada, de todo lado? A rodada 2 tinha afrouxado o gate (13% para 9,5%; 1,25 para 1,15): confira que voltou.
 
-**Revisão da rodada 2 (quinto orquestrador):** sobem é melhor e não trava na descida (4 voltas A/B com a máquina cheia: em 3 delas, nenhum quadro acima de 25 ms depois de t = 0, e na primeira 33 e 42 ms; a esmaecem teve quadro de 33 a 42 ms perto de t = 1 nas 4). Falta, na rodada 3: (1) a sombra de contato chega antes do pedestal e vira uma caixa escura dentro do vidro em 1,20 a 1,28 s; (2) tirar a forma não escolhida, `usarEsmaecimento` e o comentário de sabotagem em `vitrine.ts`; (3) criar as 3 Vitrines futuras só com `?futuras`; (4) o passaporte cai de 2,25 m em 0,18 s: ver se o dono gosta. Na troca, as Vitrines somam cerca de 130 ms (150 para 280 ms): a Q2 tem de aquecer isso no carregamento.
+## 1. Apagar worktrees que não usamos mais
+O dono autorizou. Use `orca worktree rm --worktree path:<caminho>` **sem** `--delete-branch` e sem `--force` (guardamos todas as branches: são a referência do código). Antes de cada uma, rode `git status --short`. Se não estiver limpa, pare e olhe. Conferi às 00:30: todas abaixo estão limpas, sem ligação (junction) para outra pasta, e os 12 arquivos de `galeria-a2-prancha/ideias` são cópias idênticas das que estão em `ideias/` na pasta principal.
 
-### Q2: o que revisar
-Muda a aparência da home: mostre ao dono antes do merge (servidor local e a folha densa de 2,40 a 4,40 s). Mergeie a que ele aprovar primeiro e faça a outra trazer a `main`. Com as duas juntas, a home passa a ter Vitrines: repita os gates das duas e a medida de engasgo.
+**Pode apagar já (9):** `galeria-a1-guia`, `galeria-a2-prancha`, `galeria-a3-vitrine`, `galeria-p1-entrada`, `galeria-p2-composicoes`, `galeria-p3-rotas`, `galeria-p4-carga`, `galeria-q2-chegada`, `galeria-q3-vitrines`.
+Cuidados: `p2-composicoes` e `a3-vitrine` têm um terminal aberto (só um PowerShell parado; feche junto). Atualize o caminho nos seus scripts: os meus usavam o Playwright de `galeria-q3-vitrines/tools/gauntlet`; use o de `galeria-q23-home`. O briefing da q24 cita imagens minhas num scratchpad temporário: o worker já leu.
 
-### A4: como está a revisão
-As cinco peças nasceram da branch da A3 mais a `main`, cada uma só no seu arquivo em `src/scripts/prototipo-a3/pecas/`. A comparação protótipo, estudo e peça está em `ideias/estudos/tracefarm/{arvore,colmeia,pedra,abrigo,passaporte}/comparar-a4.png`. As rodadas 1 passaram em quase todos os gates e mesmo assim não chegavam no estudo:
-- **Ipê:** copas de cogumelo, tronco grosso. Pedi escultura à mão na vista do estudo, com IoU de silhueta. Subi o `#FFE100` de 8% da árvore para até 14% da copa; o dono foi avisado e não respondeu.
-- **Pedra:** virou gema, pequenas em pé. Pedi vértices à mão a partir dos estudos B e A.
-- **Passaporte:** o livro está ótimo; a assinatura não. Selo fora do lugar e mal desenhado, texto cinza (tem de ser `#FFF4D2`), letras com quina. O dono escolheu o B, com canto cortado; avisei que a capa real não tem e ele ainda não respondeu (o corte é uma constante só).
-- **Colmeia e Casa:** aceitas por mim. O dono ainda não viu nenhuma peça; ele sabe que vai ver as cinco juntas.
+**Depois:** `galeria-a4-{casa,colmeia,ipe,passaporte,pedra}` assim que a worktree das cinco juntas tiver mergeado as cinco branches; `galeria-q23-home` e `galeria-q24-passagem` depois do merge na `main`.
 
-**Na revisão das cinco juntas ("parecem da mesma mão?"):** parede da Casa de volta ao branco `casaCaiada`; alvado da colmeia com metade da altura e menos preto; colmeias em `InstancedMesh` (poupa 4 chamadas); passaporte simplificado no Quarto; `a3-rodada.mjs` precisa de nova referência de cor, porque as peças mudam de propósito. Aprovadas, vem a A5 (guia v1), com os números que cada `estado.md` propõe.
+## 2. Disparar as próximas rodadas
+Nesta ordem, conforme a memória (2,6 GB livres às 00:25, com 3 workers; apagar worktrees não libera RAM):
 
-### Celulares: pronto, esperando "manda o link"
-O dono ainda não respondeu. São três coisas em cada aparelho (iPhone 13 dele, Redmi Note 9S do Caio), uns 8 minutos:
-1. `/prototipo-p3/teste/`: roteiro guiado e depois o automático;
-2. `/prototipo-p4/teste/`: "Começar" e não mexer por 2 a 3 minutos;
-3. `/?quarto=entrada`: só olhar (travou? ficou branco? sombra estranha?).
-
-O roteiro da P3 **não percebe canvas em branco**: pergunte. O site único (main + P3 + P4) está buildado em `C:/Users/Windows 11/AppData/Local/Temp/claude/09dfb9aff0020d85/50428f64-1f39-4f74-9dcd-edb072338050/scratchpad/celular` (temporário, não servi nem abri no navegador). Se sumir: `git merge-tree --write-tree main <branch P3>`, `git commit-tree`, o mesmo com a P4, `git archive`, `npm ci`, `npm run build`. Para servir: `npx astro preview --port <porta> --host 127.0.0.1 --allowed-hosts .trycloudflare.com` e `cloudflared tunnel --url http://127.0.0.1:<porta> --no-autoupdate`. Se a Q2 já estiver pronta, ela traz o `/?medir`, que substitui o item 3.
-
-## Próximos passos
-1. Revisar a Q3 r2, e cada `worker_done` na ordem em que chegar.
-2. Perguntar ao dono sobre as duas entradas das Vitrines e as pendências abaixo.
-3. Q2 e Q3 aprovadas e mergeadas: **Q4** (navegação, base no código da P2) e **Q5** (rotas, depois do teste nos celulares), **Q6** e **Q7** conforme o plano. Para a Q5, três erros da P3 a não herdar: no modo push, `origem` fica igual ao destino no `popstate`; se a troca for cancelada depois de limpar a página, ela fica sem a Exposição montada; o caminho do 404 entra sem escape no HTML.
-4. O resultado da P4 nos celulares confirma ou corrige 20 mil triângulos e 25 chamadas, e decide a sombra (4-MSM e 4096, ou a leve) no celular.
-5. Cinco peças juntas, aprovação do dono, A5, e o Mini-mundo da TraceFarm entrando na Vitrine da Q3 (o registro em `vitrines/mini-mundos/index.ts` troca numa linha).
+1. **A4, as cinco juntas** (já dá para começar; troque a pedra quando a rodada 3 for aceita). Worktree nova da branch `GUSTAVOHOOO/galeria-a3-vitrine`, com `main` e as branches das peças mergeadas (cada uma só mexe no seu `pecas/<peca>.ts`). Pergunta: **"parecem da mesma mão?"**. Ajustes já conhecidos: parede da Casa de volta ao branco `casaCaiada`; alvado da colmeia com metade da altura e menos preto; colmeias em `InstancedMesh` (poupa 4 chamadas); passaporte simplificado quando visto de longe; sombra do passaporte na copa do ipê (5%, medir de novo); nova referência de cor em `a3-rodada.mjs`, porque as peças mudam de propósito. Crítico Hydrogen novo com as cinco contra os estudos. Teto: 20 mil triângulos e 25 chamadas. Depois o dono vê (capturas e servidor local) e, aprovado, **A5** (guia v1, com os números que cada `estado.md` propõe) e a entrada do Mini-mundo na Vitrine (`vitrines/mini-mundos/index.ts`, uma linha).
+2. **Q4, navegação** na home. Base da P2 (`git show GUSTAVOHOOO/galeria-p2-composicoes:src/scripts/prototipo-p2/controlador-p2.ts`), que o dono andou no iPhone e disse "tá perfeito, muito bom mesmo". Requisitos em `decisoes-galeria.md` (arrastar para olhar, clicar para aproximar, rolar ou setas, Esc e voltar um nível por vez; no celular, arrastar para o lado troca de Obra e tocar aproxima; nome da Obra sempre visível). Nasce da ponta da `galeria-q23-home` quando ela terminar, ou da `49927cd` se quiser adiantar.
+3. **Q5, rotas.** Nasce da mesma ponta. Três erros da P3 a não herdar: no modo push, `origem` fica igual ao destino no `popstate`; se a troca for cancelada depois de limpar a página, ela fica sem a Exposição montada; o caminho do 404 entra sem escape no HTML. Ninguém olhou se o canvas fica branco no celular: entra no teste final. Q4 e Q5 mexem em arquivos próximos: combine os limites nos dois briefings.
+4. **Qualidade adaptativa no celular** (só com o "sim" do dono, que **ainda não veio**: perguntei duas vezes e ele respondeu "tá perfeito" a outra coisa; pergunte uma vez, curto). Em movimento, dpr até 2, caindo a 1,5 se os quadros passarem de 20 ms; parado, um quadro em dpr cheio. Sombra leve só como último degrau. Números em `celulares/resultados.md`. Medir de novo no Redmi com Vitrines antes de lançar.
+5. **Q6** (navbar, Menu de Obras, frase inicial) depois da Q5; **Q7** (hora do dia) depois da home aprovada; **Q8**. A conversa da TraceFarm (fase 4) é só com o dono, depois das cinco peças.
 
 ## O que aprendi nesta passagem
-- **Gate verde não quer dizer peça certa.** Olhe a comparação em tamanho cheio e peça a medida que faltou (silhueta contra o estudo, contorno em vez de caixa). Exija que a rodada anterior **reprove** na medida nova.
-- O que fez a colmeia melhorar foi descrever o que falta plano por plano, e não "aproxime do estudo".
-- Teste com a máquina cheia engana: separe carga de regressão com **A/B intercalado** contra a `main`. Foi assim que a Q1 entrou: o T6 completo ficou vermelho só em desempenho (CPU 4x), que a `main` também estourava (p95 mediano 57 ms contra 42 ms da Q1); o bfcache passou no gate e 5 de 5 no A/B. A causa da falha antiga do bfcache **continua não provada**; `q1-rodada.mjs` e o T5 isolado não foram rodados por mim.
-- Nove workers couberam na memória (mínimo visto: 1,2 GB livres). Com menos de 2 GB, não abra tarefa nova.
-- Follow-up na mesma worktree: grave `briefing-r2.md` lá e use `orca orchestration send --to dispatch:<id>`; worker fechado reabre sozinho. `worker-release` nos que terminam.
-- Nada de heredoc no Bash daqui: falha ou trava. Grave com a ferramenta de escrita.
-- Primeiro passo do worker em branch antiga: `git merge --no-edit main`, para receber os briefings.
+- **Gate verde não quer dizer peça certa.** Olhe em tamanho cheio e de todos os lados: a pedra passava de três quartos e era uma bigorna de perfil; o ipê passava a 32° e a Vitrine é vista a 12°. Exija que a rodada anterior **reprove** na medida nova, e confira no diff do gate se algum limite afrouxou.
+- Descreva o que falta plano por plano, com medida.
+- O relógio travado (`page.clock.pauseAt` e `runFor(17)`) mostra o que a folha densa esconde. Folha pequena esconde defeito.
+- Para o dono comparar: uma página com botões servida do próprio `dist` (fiz `/comparar/` e `/celular/`) e link local; no celular, link **sem painel** (ele reclamou que os botões cobriam o site).
+- Teste com a máquina cheia engana: separe carga de regressão com A/B intercalado. O site de teste dos celulares se monta com `git merge-tree --write-tree` e `git commit-tree` em cadeia, sem tocar nas branches, mais `git archive`.
+- Mensagem para worker ocupado fica na fila e entra no fim do turno dele: confira no `worker_done` se foi lida.
+- Nada de heredoc longo no Bash daqui; grave com a ferramenta de escrita. No PowerShell, não passe JavaScript com aspas por `node -e`.
 
 ## Armadilhas
 - `cena/camera.ts`, `cena/cubo.ts` e `cena/linhas/` são ortográficos, com frustum assimétrico. Não interpolar a matriz de projeção. Materiais dependem de `onBeforeCompile`: sem WebGPU. Sem `ClientRouter` (ADR 0004).
 - VSM faz tudo que recebe sombra projetar sombra: foi a mancha da A3. Fica PCF.
-- Playwright: o Chromium próprio não está instalado na raiz; os gates caem no `channel: 'chrome'`.
-- Na A3, Vitrine + passaporte medem 1,54 H: por isso há duas aproximações. `#0f1012` do Clipes apaga facetas; o verde da TraceFarm e o teal do SETAC² têm matiz parecido. SETAC²: sem logo da Microsoft nem BonziBuddy. TraceFarm: nada dos repositórios privados. Nenhuma imagem de terceiro nem estudo no git.
-- O servidor antigo da 4410 foi desligado com ordem do dono.
-- Nada foi testado em celular real.
+- Playwright: o Chromium próprio não está instalado na raiz; use `channel: 'chrome'` e `--use-angle=d3d11`, com `waitUntil: 'load'` (`networkidle` estoura).
+- Q2: `tempo3dProntoMs` 1350 ms com CPU 4x (a T6 pedia 800) e a rotação em 1,0 s da T6 reprovam; segundo o worker, a segunda já reprovava antes.
+- `#0f1012` do Clipes apaga facetas; o verde da TraceFarm e o teal do SETAC² têm matiz parecido. SETAC²: sem logo da Microsoft nem BonziBuddy. TraceFarm: nada dos repositórios privados. Nenhuma imagem de terceiro nem estudo no git.
 
 ## Pendências do dono
-- "Manda o link" (teste nos dois celulares).
+- "Sim" para a qualidade automática no celular.
+- Ver a home (Vitrines, header transparente, consertos) e as cinco peças juntas.
+- Qual era "o detalhe" no começo da entrada (perguntei; sem resposta).
 - Fase 6: LinkedIn do Gustavo, dados do resto do time, WhatsApp e e-mail, domínio. GitHub do Caio: `maiocacedo`.
