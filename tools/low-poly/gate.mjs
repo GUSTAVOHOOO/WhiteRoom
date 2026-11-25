@@ -49,7 +49,16 @@ function avaliarDobraTextil(geom, limTextil, limChanfro) {
 
   const arestas = geom.arestasEntreFacetas ?? [];
   const totalAr = arestas.length;
-  const qtdDobra = arestas.filter((a) => a.anguloGraus >= angMin && a.anguloGraus <= angMax).length;
+  const setFaixasChanfro = new Set(
+    (geom.chanfros?.facetasChanfroCandidatas ?? []).filter((fi) => (geom.facetas[fi]?.vertices?.length ?? 0) >= 4),
+  );
+  const qtdDobra = arestas.filter(
+    (a) =>
+      a.anguloGraus >= angMin &&
+      a.anguloGraus <= angMax &&
+      !setFaixasChanfro.has(a.a) &&
+      !setFaixasChanfro.has(a.b),
+  ).length;
   const qtdRigida = arestas.filter((a) => a.anguloGraus >= quinaMin && a.anguloGraus <= quinaMax).length;
   const fracDobra = totalAr > 0 ? qtdDobra / totalAr : 0;
   const fracRigida = totalAr > 0 ? qtdRigida / totalAr : 0;
@@ -63,7 +72,7 @@ function avaliarDobraTextil(geom, limTextil, limChanfro) {
   }
   if (fracDobra < minFracDobra - 1e-6) {
     problemas.push(
-      `apenas ${formatarNum(fracDobra * 100, 1)}% das arestas são dobras ${angMin}–${angMax}° (mínimo ≥ ${formatarNum(minFracDobra * 100, 0)}%)`,
+      `apenas ${formatarNum(fracDobra * 100, 1)}% das arestas são dobras esculpidas ${angMin}–${angMax}° fora de faixas de chanfro rígido (mínimo ≥ ${formatarNum(minFracDobra * 100, 0)}%)`,
     );
   }
   if (fracRigida > maxFracRigida + 1e-6) {
@@ -376,6 +385,85 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
         probs.push(
           `${prefixo}base fora do chão: minY = ${formatarNum(minYFrac * 100, 2)}% H (permitido ${formatarNum(limApoio.minYFracaoH * 100, 2)}% a +${formatarNum(limApoio.maxYFracaoH * 100, 2)}% H)`,
         );
+      } else if ((gAlvo.cascas?.length ?? 0) > 1) {
+        // Confere cada parte/casca que deveria apoiar no chão:
+        // 1) nenhuma casca desconectada do conjunto apoiado em y=0;
+        // 2) nenhuma parte de apoio pendente (mínimo local estrito em Y, sem suporte abaixo em XZ, acima de +0,50% H).
+        const caixas = gAlvo.cascas.map((c) => {
+          const min = [Infinity, Infinity, Infinity];
+          const max = [-Infinity, -Infinity, -Infinity];
+          for (const fi of c.facetas) {
+            for (const p of gAlvo.facetas[fi].vertices) {
+              for (let d = 0; d < 3; d++) {
+                if (p[d] < min[d]) min[d] = p[d];
+                if (p[d] > max[d]) max[d] = p[d];
+              }
+            }
+          }
+          return { id: c.cascaId, malha: c.nomeMalha, min, max };
+        });
+        const distCaixasH = (a, b) => {
+          let s = 0;
+          for (let d = 0; d < 3; d++) {
+            const gap = Math.max(0, a.min[d] - b.max[d], b.min[d] - a.max[d]);
+            s += gap * gap;
+          }
+          return Math.sqrt(s) / alturaH;
+        };
+        const tolConexaoH = 0.01; // 1,0% H
+        const vis = new Uint8Array(caixas.length);
+        const fila = [];
+        for (let i = 0; i < caixas.length; i++) {
+          if (caixas[i].min[1] / alturaH <= limApoio.maxYFracaoH + 1e-6) {
+            vis[i] = 1;
+            fila.push(i);
+          }
+        }
+        while (fila.length > 0) {
+          const u = fila.shift();
+          for (let v = 0; v < caixas.length; v++) {
+            if (!vis[v] && distCaixasH(caixas[u], caixas[v]) <= tolConexaoH + 1e-6) {
+              vis[v] = 1;
+              fila.push(v);
+            }
+          }
+        }
+        const temSuporteAbaixoXZ = (idx) => {
+          const c = caixas[idx];
+          return caixas.some(
+            (o, j) =>
+              j !== idx &&
+              o.min[1] < c.min[1] - 0.002 * alturaH &&
+              o.max[0] > c.min[0] &&
+              o.min[0] < c.max[0] &&
+              o.max[2] > c.min[2] &&
+              o.min[2] < c.max[2],
+          );
+        };
+        const desconSemBase = caixas.filter((_, i) => !vis[i] && !temSuporteAbaixoXZ(i));
+        if (desconSemBase.length > 0) {
+          const minDescon = Math.min(...desconSemBase.map((c) => c.min[1] / alturaH));
+          probs.push(
+            `${prefixo}${desconSemBase.length} parte(s) desconectada(s) flutuando sem apoio no chão (menor minY = +${formatarNum(minDescon * 100, 2)}% H)`,
+          );
+        }
+        const pendentes = [];
+        for (let i = 0; i < caixas.length; i++) {
+          if (!vis[i]) continue;
+          const c = caixas[i];
+          const minYC = c.min[1] / alturaH;
+          if (minYC <= limApoio.maxYFracaoH + 1e-6) continue;
+          const viz = caixas.filter((o, j) => j !== i && distCaixasH(c, o) <= tolConexaoH + 1e-6);
+          if (viz.length === 0) continue;
+          if (!temSuporteAbaixoXZ(i) && viz.every((o) => o.min[1] > c.min[1] + 0.002 * alturaH)) {
+            pendentes.push(minYC);
+          }
+        }
+        if (pendentes.length > 0) {
+          probs.push(
+            `${prefixo}${pendentes.length} parte(s) de apoio flutuando acima do chão (ex.: +${formatarNum(Math.min(...pendentes) * 100, 2)}% H > +${formatarNum(limApoio.maxYFracaoH * 100, 2)}% H)`,
+          );
+        }
       }
     }
     return { probs, minYFrac, modoApoio };
@@ -439,6 +527,10 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
   let detalhesTextil = null;
   if (ehTipoTextil && ficha.categoria !== 'fabricado') {
     probChanfro.push(`tipo "${ficha.tipo}" exige categoria "fabricado" (recebido: "${ficha.categoria}")`);
+  } else if (ehFabricadoTextil && (!fechada || geom.arestasBorda > 0)) {
+    probChanfro.push(
+      `tipo "${ficha.tipo}" exige malha fechada com espessura (fechada: true e 0 arestas de borda; recebido fechada=${fechada}, bordas=${geom.arestasBorda})`,
+    );
   } else if (aplicaDobraTextil) {
     const resTex = avaliarDobraTextil(geom, limTextil, limChanfro);
     probChanfro = resTex.problemas;

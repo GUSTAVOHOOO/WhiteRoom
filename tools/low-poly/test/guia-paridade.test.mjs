@@ -188,6 +188,7 @@ export function verificarParidadeGuiaCodigo(guiaMarkdown, limites = LIMITES) {
   esperarNaCelula(r7, `≤ ${pal.maxCoresBase} cores-base`, 'R7 maxCoresBase');
   esperarNaCelula(r7, `família não declarada ≤ ${Math.round(pal.familiaNaoDeclaradaMaxFracaoArea * 100)}%`, 'R7 familiaNaoDeclaradaMaxFracaoArea');
   esperarNaCelula(r7, `declarada usada ≥ ${fmtPt(pal.familiaDeclaradaMinFracaoArea * 100, 1)}%`, 'R7 familiaDeclaradaMinFracaoArea');
+  esperarNaCelula(r7, `acento ≤ ${Math.round(pal.acentoMaxFracaoArea * 100)}%`, 'R7 acentoMaxFracaoArea');
 
   // --- Regra 8: Degraus ---
   const r8 = celulaRegra(8);
@@ -231,6 +232,7 @@ export function verificarParidadeGuiaCodigo(guiaMarkdown, limites = LIMITES) {
   esperarNaCelula(r11, `nucleo-luz: ≤ ${Math.round(pal.nucleoLuzMaxFracaoArea * 100)}%`, 'R11 nucleoLuz');
   esperarNaCelula(r11, `${fmtPt(pal.paredeCaiadaLMin, 2)} ≤ L ≤ ${fmtPt(pal.paredeCaiadaLMax, 3)}`, 'R11 paredeCaiada L');
   esperarNaCelula(r11, `${fmtPt(pal.paredeCaiadaCMin, 3)} ≤ C ≤ ${fmtPt(pal.paredeCaiadaCMax, 3)}`, 'R11 paredeCaiada C');
+  esperarNaCelula(r11, `área ≤ ${Math.round(pal.paredeCaiadaMaxFracaoArea * 100)}%`, 'R11 paredeCaiadaMaxFracaoArea');
   const tiposCaiada = extrairListaBarra(r11, /parede-caiada: só fabricado em ([a-z0-9-]+(?:\/[a-z0-9-]+)*)/i, 'R11 paredeCaiadaTiposPermitidos');
   assert.deepEqual([...tiposCaiada].sort(), [...pal.paredeCaiadaTiposPermitidos].sort(), 'R11 paredeCaiadaTiposPermitidos');
 

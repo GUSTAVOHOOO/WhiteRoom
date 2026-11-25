@@ -1023,6 +1023,7 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     faixasCandidatas: insetsCandidatos.length,
     faixasNaFaixa: insetsNaFaixa.length,
     faixasNaFaixaPrincipais,
+    facetasChanfroCandidatas: [...facetasChanfroNaFaixa, ...facetasChanfroFora],
     cascasPrincipais: cascasPrincipais.length,
     quinasExternasVivas,
     fracaoComprimentoQuinasNaFaixa: Number(fracaoComprimentoQuinasNaFaixa.toFixed(4)),

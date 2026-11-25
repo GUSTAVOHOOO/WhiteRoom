@@ -99,11 +99,12 @@ function criarLonaDobradaFechada() {
   // Lona fechada com espessura (volume esculpido em 8 lados assimétricos de dobras planas, como tenda/capa sobre poste)
   const lados = 8;
   const aneis = [
-    { y: 0.140, rx: 0.145, rz: 0.098, phase: 0.0, dobra: 0.13 },
-    { y: 0.180, rx: 0.135, rz: 0.088, phase: Math.PI / lados, dobra: 0.15 },
-    { y: 0.222, rx: 0.114, rz: 0.074, phase: 0.0, dobra: 0.14 },
-    { y: 0.264, rx: 0.082, rz: 0.054, phase: Math.PI / lados, dobra: 0.12 },
-    { y: 0.298, rx: 0.042, rz: 0.030, phase: 0.0, dobra: 0.10 },
+    { y: 0.132, rx: 0.148, rz: 0.100, phase: 0.0, dobra: 0.14 },
+    { y: 0.166, rx: 0.140, rz: 0.092, phase: Math.PI / lados, dobra: 0.15 },
+    { y: 0.200, rx: 0.124, rz: 0.080, phase: 0.0, dobra: 0.15 },
+    { y: 0.236, rx: 0.102, rz: 0.066, phase: Math.PI / lados, dobra: 0.14 },
+    { y: 0.270, rx: 0.074, rz: 0.048, phase: 0.0, dobra: 0.12 },
+    { y: 0.300, rx: 0.040, rz: 0.028, phase: Math.PI / lados, dobra: 0.10 },
   ];
   const verts = [];
   for (let r = 0; r < aneis.length; r++) {

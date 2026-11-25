@@ -240,12 +240,14 @@ export const LIMITES = {
     // Travas para motivo 'fresta' (somente fabricado estrutural, só escuro L < 0,28, área <= 3%)
     frestaTiposPermitidos: ['construcao-pequena', 'silo', 'galpao', 'estrutura', 'maquina', 'veiculo', 'colmeia', 'objeto-simbolo'],
     frestaMaxFracaoArea: 0.03,
-    // Exceção estreita parede-caiada (Casa do Mel #F2EEE4: L=0,9495, C=0,0126)
+    // Exceção estreita parede-caiada (Casa do Mel #F2EEE4: L=0,9495, C=0,0126, área=19,1%)
     paredeCaiadaTiposPermitidos: ['construcao-pequena', 'galpao'],
     paredeCaiadaLMin: 0.92,
     paredeCaiadaLMax: 0.955,
     paredeCaiadaCMin: 0.005,
     paredeCaiadaCMax: 0.025,
+    paredeCaiadaMaxFracaoArea: 0.60, // <= 60% da peça (impede 97% caiada ocultando a família dominante)
+    acentoMaxFracaoArea: 0.25, // <= 25% da peça e nunca acima da família dominante (Ipê 3,6%, Passaporte 17,8%)
     // Exceção estreita fenda-escura em ficha.excecoesCor (Colmeia #4a2c1d: terra-corte 34,8%, ΔL=0,1722, ΔH=1,8°, área=0,38%, contorno=48,1% a 0,03% H, distMax=0,57% H)
     excecoesCorPermitidas: ['fenda-escura'],
     fendaEscuraMaxDeltaL: 0.20,

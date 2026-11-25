@@ -237,10 +237,14 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     problemasContagem.push('Paleta sem famílias declaradas');
   } else if (familias.length < lim.familiasMin || familias.length > lim.familiasMax) {
     const msg = `Número de famílias (${familias.length}) fora da faixa ${lim.familiasMin}–${lim.familiasMax}`;
-    if (paleta?.escopo === 'peca') {
-      avisosContagem.push(`${msg} (paleta parcial de peça; validar no Mini-mundo)`);
+    if (opcoes.permitirPaletaParcial) {
+      avisosContagem.push(`${msg} (paleta parcial de teste)`);
     } else {
-      problemasContagem.push(msg);
+      problemasContagem.push(
+        paleta?.escopo === 'peca'
+          ? `${msg} (paleta local escopo:"peca" não substitui a paleta única de ${lim.familiasMin}–${lim.familiasMax} famílias do Mini-mundo)`
+          : msg,
+      );
     }
   }
   for (const fam of familias) {
@@ -358,13 +362,14 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
   let areaNucleoLuz = 0;
   let areaTela = 0;
   let areaFresta = 0;
+  let areaParedeCaiada = 0;
 
   const violacoesGeometriaVistas = new Set();
   for (const cf of coresFacetas) {
     minL = Math.min(minL, cf.lch.L);
     maxL = Math.max(maxL, cf.lch.L);
 
-    // Acumula área de nucleo-luz / paleta.luz, tela e fresta INDEPENDENTE de L > 0,94 ou L < 0,28
+    // Acumula área de nucleo-luz / paleta.luz, tela, fresta e parede-caiada INDEPENDENTE de L > 0,94 ou L < 0,28
     const matchNucleoExc = correspondeExcecaoLuminosidade(cf.lab, cf.lch, excecoesL, ['nucleo-luz'], opcoes, lim).exc;
     const ehCorLuzPaleta =
       Boolean(corLuzPaletaRef) && deltaEOklab(cf.lab, corLuzPaletaRef.lab) <= lim.toleranciaCorIgualDeltaE;
@@ -378,6 +383,10 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     const matchFrestaExc = correspondeExcecaoLuminosidade(cf.lab, cf.lch, excecoesL, ['fresta'], opcoes, lim).exc;
     if (matchFrestaExc) {
       areaFresta += cf.area;
+    }
+    const matchCaiadaExc = correspondeExcecaoLuminosidade(cf.lab, cf.lch, excecoesL, ['parede-caiada'], opcoes, lim).exc;
+    if (matchCaiadaExc) {
+      areaParedeCaiada += cf.area;
     }
 
     if (cf.lch.L < lim.luminosidadeMin - 1e-4 || cf.lch.L > lim.luminosidadeMax + 1e-4) {
@@ -439,6 +448,18 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     });
   }
 
+  const fracaoAreaParedeCaiada = areaTotalFacetas > 0 ? areaParedeCaiada / areaTotalFacetas : 0;
+  const maxFracCaiada = lim.paredeCaiadaMaxFracaoArea ?? 0.60;
+  const caiadaExcedeu = areaParedeCaiada > 0 && fracaoAreaParedeCaiada > maxFracCaiada + 1e-6;
+  if (caiadaExcedeu && Array.isArray(opcoes.familiasCor)) {
+    violacoesL.push({
+      origem: 'geometria:parede-caiada-area',
+      hex: excecoesL.find((e) => e?.motivo === 'parede-caiada')?.hex ?? '#f2eee4',
+      L: Number(maxL.toFixed(4)),
+      erro: `área de "parede-caiada" (${(fracaoAreaParedeCaiada * 100).toFixed(1)}%) excede limite ≤ ${(maxFracCaiada * 100).toFixed(0)}%`,
+    });
+  }
+
   const luminosidade = {
     status: violacoesL.length > 0 ? 'FAIL' : 'PASS',
     minL: Number.isFinite(minL) ? Number(minL.toFixed(4)) : 0,
@@ -446,6 +467,7 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     fracaoAreaNucleoLuz: Number(fracaoAreaNucleoLuz.toFixed(4)),
     fracaoAreaTela: Number(fracaoAreaTela.toFixed(4)),
     fracaoAreaFresta: Number(fracaoAreaFresta.toFixed(4)),
+    fracaoAreaParedeCaiada: Number(fracaoAreaParedeCaiada.toFixed(4)),
     violacoes: violacoesL,
     excecoesUsadas,
   };
@@ -461,6 +483,7 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
   let maxDeltaEBase = 0;
   let facetasVariadas = 0;
   let areaFendaEscura = 0;
+  let areaAcento = 0;
   const familiaPorFaceta = new Array(coresFacetas.length).fill(null);
   const areaPorFamilia = new Map();
   const fendaFacetasPorExc = new Map();
@@ -530,7 +553,14 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
       (dL <= lim.variacaoFaceDeltaLMax + 0.002 &&
         dH <= lim.variacaoFaceDeltaHMaxGraus + 0.5 &&
         dC <= lim.variacaoFaceDeltaCMax + 0.002);
-    if (dentroVariacaoFam && melhor.familia && melhor.familia !== 'acento') {
+    if (
+      dentroVariacaoFam &&
+      melhor.familia === 'acento' &&
+      cf.lch.L >= lim.luminosidadeMin - 1e-4 &&
+      cf.lch.L <= lim.luminosidadeMax + 1e-4
+    ) {
+      areaAcento += cf.area;
+    } else if (dentroVariacaoFam && melhor.familia && melhor.familia !== 'acento') {
       familiaPorFaceta[cf.indice] = melhor.familia;
       areaPorFamilia.set(melhor.familia, (areaPorFamilia.get(melhor.familia) ?? 0) + cf.area);
     }
@@ -860,6 +890,24 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
             );
           }
         }
+      }
+
+      // Cor de acento não pode estourar o teto da peça nem superar a família dominante declarada
+      const fracaoAreaAcento = areaAcento / areaTotalFacetas;
+      const maxFracAcento = lim.acentoMaxFracaoArea ?? 0.25;
+      if (areaAcento > 0 && fracaoAreaAcento > maxFracAcento + 1e-6) {
+        problemasFamiliasCor.push(
+          `cor de "acento" ocupa ${(fracaoAreaAcento * 100).toFixed(1)}% da peça (limite ≤ ${(maxFracAcento * 100).toFixed(0)}%)`,
+        );
+      } else if (areaAcento > 0 && dominanteMedida && areaAcento > dominanteMedida.area + 1e-9) {
+        problemasFamiliasCor.push(
+          `cor de "acento" (${(fracaoAreaAcento * 100).toFixed(1)}%) supera a família dominante "${dominanteMedida.nome}" (${(dominanteMedida.fracao * 100).toFixed(1)}%)`,
+        );
+      }
+      if (caiadaExcedeu) {
+        problemasFamiliasCor.push(
+          `"parede-caiada" ocupa ${(fracaoAreaParedeCaiada * 100).toFixed(1)}% da peça (limite ≤ ${(maxFracCaiada * 100).toFixed(0)}%)`,
+        );
       }
     }
   }
