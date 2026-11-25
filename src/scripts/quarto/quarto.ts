@@ -303,6 +303,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 				bordaMaxInterna: estado.bordaMaxInterna,
 				largura: larguraAtual,
 				altura: alturaAtual,
+				dpr: dprAtual,
 				direcaoSol: dirSolAtiva ?? luz.estado.direcaoSol,
 			});
 			if (mudouSombraVitrines) {

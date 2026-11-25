@@ -224,15 +224,19 @@ float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
 		vec2 smSize = directionalLightShadows[ 0 ].shadowMapSize;
 
 		if ( uUsarMomentos > 0.5 ) {
-			vec4 m = wrLerMomentosLod( uMapaMomentos, proj.xy, 0.8 );
-			if ( m.x >= 0.998 ) return 0.0;
-			float varM = max( 0.0, m.y - m.x * m.x );
+			vec4 mFar = wrLerMomentosLod( uMapaMomentos, proj.xy, 0.8 );
+			if ( mFar.x >= 0.998 ) return 0.0;
+			float varM = max( 0.0, mFar.y - mFar.x * mFar.x );
 			float zRefNorm = 2.0 * zRef - 1.0;
-			if ( varM < 2.0e-4 && m.x < zRefNorm - 0.035 ) return 1.0;
-			float sPcf = wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
-			float zEval = 2.0 * ( zRef - 0.0035 ) - 1.0;
+			if ( varM < 2.0e-4 && mFar.x < zRefNorm - 0.035 ) return 1.0;
+
+			// Reconstrução B-spline cúbica C² nos 4 momentos + PCF 2×2 suave no contato:
+			// elimina degraus diagonais ("stair-stepping") nas bases inclinadas como a SETAC².
+			vec4 m = wrMomentosBSpline( uMapaMomentos, proj.xy, 0.0 );
+			float zEval = 2.0 * ( zRef - 0.0032 ) - 1.0;
 			float sMsm = wrResolverMsm4( m, zEval );
-			return mix( sPcf, sMsm, 0.35 );
+			float sPcf = wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
+			return mix( sPcf, sMsm, 0.80 );
 		}
 		return wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
 	#else
@@ -345,12 +349,15 @@ export function criarMaterialBarrasVidro(estadoLuz: EstadoLuz): THREE.ShaderMate
 			uCorSol: { value: estadoLuz.corSol.clone() },
 			uCorCeu: { value: estadoLuz.corCeu.clone() },
 			uYPisoMundo: { value: Y_PISO_MUNDO },
+			uInflacaoM: { value: 0.0 },
 		},
 		vertexShader: /* glsl */ `
+			uniform float uInflacaoM;
 			varying vec3 vWorldPos;
 			varying vec3 vWorldNormal;
 			void main() {
-				vec4 wp = modelMatrix * vec4( position, 1.0 );
+				vec3 posLocal = position + normal * uInflacaoM;
+				vec4 wp = modelMatrix * vec4( posLocal, 1.0 );
 				vWorldPos = wp.xyz;
 				vWorldNormal = normalize( mat3( modelMatrix ) * normal );
 				gl_Position = projectionMatrix * viewMatrix * wp;

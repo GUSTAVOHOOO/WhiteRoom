@@ -200,11 +200,12 @@ function criarGeometriaRedomaVidro5Faces(
 	d: number,
 	yBase: number,
 ): THREE.BufferGeometry {
-	const folga = 0.004;
+	// Encaixa os planos de vidro exatamente no eixo central das barras (sem fresta nem duplo halo nas quinas)
+	const folga = MEDIDAS_FAMILIA_VITRINE.espessuraBarraVidroM;
 	const hw = (w - folga) * 0.5;
 	const hd = (d - folga) * 0.5;
-	const y0 = yBase + 0.002;
-	const y1 = yBase + h - 0.002;
+	const y0 = yBase + folga * 0.5;
+	const y1 = yBase + h - folga * 0.5;
 
 	const positions: number[] = [];
 	const normals: number[] = [];
