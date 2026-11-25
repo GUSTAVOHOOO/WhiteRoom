@@ -47,14 +47,14 @@ const textoFrase = FRASE_INICIAL.trim();
 				</div>
 			</div>
 
-			<section aria-labelledby="wr-titulo-obras" class="mt-14 border-t border-parede pt-8">
-				<p id="wr-titulo-obras" class="text-xs font-semibold tracking-widest text-[#4a4a47] uppercase">Obras</p>
+			<section class="mt-14 border-t border-parede pt-8">
+				<p class="text-xs font-semibold tracking-widest text-[#4a4a47] uppercase">Obras</p>
 				<ul data-quarto-obras="1" aria-label="Obras no Quarto" class="mt-5 grid gap-4 sm:grid-cols-2">
 					{
 						OBRAS_LANCAMENTO.map((obra, indice) => (
-							<li data-obra-estatica="1" data-obra-id={obra.id} data-tipo={obra.tipo} class="border border-parede bg-papel hover:border-carbono">
-								<a href={obra.url} data-obra-link={obra.id} class="flex flex-col justify-between gap-4 p-6 text-carbono no-underline">
-									<div aria-hidden="true" class="flex items-center justify-between text-xs text-[#4a4a47] tabular-nums">
+							<li data-obra-estatica="1" data-obra-id={obra.id} data-tipo={obra.tipo} class="border border-parede hover:border-carbono">
+								<a href={obra.url} data-obra-link={obra.id} class="flex flex-col gap-4 p-6 text-carbono no-underline">
+									<div aria-hidden="true" class="flex justify-between text-xs text-[#4a4a47] tabular-nums">
 										<span>0{indice + 1}</span>
 										<span>→</span>
 									</div>

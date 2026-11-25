@@ -3,7 +3,6 @@ import { garantirERetomarQuarto, notificarRetomadaQuarto, obterPalcoAtivo, pausa
 import { definirModoSimplesSessao, estaModoSimplesAtivo } from './rotas/splash-estado';
 
 let iniciado = false;
-let alternando3d = false;
 let webglOk: boolean | null = null;
 
 const root = () => document.documentElement;
@@ -15,9 +14,7 @@ const anunciar = (t: string): void => {
 
 function temWebgl(): boolean {
 	const m = window.__wrSplashEstado?.motivoFallback;
-	if (m === 'sem-webgl' || m === 'erro' || /falha/i.test(new URLSearchParams(location.search).get('splash') ?? '')) {
-		return (webglOk = false);
-	}
+	if (m === 'sem-webgl' || m === 'erro' || /falha/i.test(location.search)) return (webglOk = false);
 	if (obterPalcoAtivo()) return (webglOk = true);
 	if (webglOk !== null) return webglOk;
 	try {
@@ -59,8 +56,7 @@ function ativarSimples(): void {
 }
 
 async function ativar3d(btn: HTMLButtonElement): Promise<void> {
-	if (alternando3d) return;
-	alternando3d = true;
+	if (btn.disabled) return;
 	btn.disabled = true;
 	btn.setAttribute('aria-busy', 'true');
 	definirModoSimplesSessao(false);
@@ -72,7 +68,6 @@ async function ativar3d(btn: HTMLButtonElement): Promise<void> {
 		} catch {}
 	}
 	const ok = await garantirERetomarQuarto(false, undefined, true);
-	alternando3d = false;
 	btn.removeAttribute('aria-busy');
 	if (!ok) {
 		root().dataset.wrSemWebgl = '1';
