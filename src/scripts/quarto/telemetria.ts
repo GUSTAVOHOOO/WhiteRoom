@@ -109,7 +109,11 @@ export interface ApiTelemetriaQuarto {
 		aspect: number;
 		near: number;
 		far: number;
+		matrixWorld: number[];
+		projectionMatrix: number[];
 	};
+	obterHistoricoMovimento: () => Array<{ ativo: boolean; tMs: number }>;
+	zerarHistoricoMovimento: () => void;
 	obterEstatisticasPalco: () => ReturnType<InstanciaQuarto['palco']['obterEstatisticas']>;
 	fixarDimensoes: (largura: number, altura: number, dpr: number) => void;
 	liberarDimensoes: () => void;
@@ -163,6 +167,19 @@ export function anexarTelemetriaQuarto(
 	anexarTelemetriaVitrines(obterQuarto);
 	const quartoInicial = ctx.obterQuarto();
 	if (!quartoInicial) return;
+
+	const historicoMovimento: Array<{ ativo: boolean; tMs: number }> = [];
+	const movInstrumentados = new WeakSet<InstanciaQuarto>();
+	const instrumentarMovimento = (q: InstanciaQuarto | null): void => {
+		if (!q || movInstrumentados.has(q)) return;
+		movInstrumentados.add(q);
+		const orig = q.sinalizarMovimento;
+		q.sinalizarMovimento = (ativo, opcoes) => {
+			historicoMovimento.push({ ativo, tMs: performance.now() });
+			orig(ativo, opcoes);
+		};
+	};
+	instrumentarMovimento(quartoInicial);
 
 	const { palco } = quartoInicial;
 	const { renderer } = palco;
@@ -567,6 +584,7 @@ export function anexarTelemetriaQuarto(
 					iniciarNaPoseFinal: true,
 				});
 				ctx.definirQuarto(novo);
+				instrumentarMovimento(novo);
 				luzBaseAprovada = novo.obterLuz();
 
 				const m = lerInfoMemoria();
@@ -672,6 +690,8 @@ export function anexarTelemetriaQuarto(
 					aspect: 1,
 					near: 0,
 					far: 0,
+					matrixWorld: [],
+					projectionMatrix: [],
 				};
 			}
 			const c = q.camera;
@@ -682,7 +702,17 @@ export function anexarTelemetriaQuarto(
 				aspect: c.aspect,
 				near: c.near,
 				far: c.far,
+				matrixWorld: Array.from(c.matrixWorld.elements),
+				projectionMatrix: Array.from(c.projectionMatrix.elements),
 			};
+		},
+
+		obterHistoricoMovimento() {
+			return historicoMovimento.slice();
+		},
+
+		zerarHistoricoMovimento() {
+			historicoMovimento.length = 0;
 		},
 
 		obterEstatisticasPalco() {

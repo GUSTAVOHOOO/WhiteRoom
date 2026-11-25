@@ -17,8 +17,9 @@ const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const PORTA = Number(process.env.WR_GAUNTLET_PORT || 4425);
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
-const COMMIT_BASE = process.env.WR_BASE_COMMIT || '09fddc4';
+const COMMIT_BASE = process.env.WR_BASE_COMMIT || '462981d';
 const COMMIT_R1 = process.env.WR_R1_COMMIT || 'ab459e9';
+const COMMIT_R2 = process.env.WR_R2_COMMIT || '754fee1';
 
 const args = process.argv.slice(2);
 const argRodada = args.find((a) => /^\d+$/.test(a)) ?? '1';
@@ -173,7 +174,13 @@ function coletarBytesHome(distDir) {
 	let totalHomeRaw = 0;
 	let totalHomeGz = 0;
 	let palcoModoQuartoGz = 0;
+	let modoQuartoGz = 0;
+	let cssHomeGz = 0;
 	for (const nome of arquivos) {
+		if (nome.endsWith('.css') && nome.startsWith('Base.')) {
+			cssHomeGz += gz9(fs.readFileSync(path.join(astroDir, nome)));
+			continue;
+		}
 		if (!nome.endsWith('.js')) continue;
 		// Exclui módulos sob demanda que não carregam na home normal
 		if (
@@ -189,11 +196,15 @@ function coletarBytesHome(distDir) {
 		detalhes.push({ nome, raw: buf.length, gz });
 		totalHomeRaw += buf.length;
 		totalHomeGz += gz;
+		if (nome.startsWith('modo-quarto.')) modoQuartoGz += gz;
 		if (nome.startsWith('modo-quarto.') || nome.startsWith('palco.') || nome.startsWith('animacao.')) {
 			palcoModoQuartoGz += gz;
 		}
 	}
-	return { totalHomeRaw, totalHomeGz, palcoModoQuartoGz, detalhes };
+	const htmlPath = path.join(distDir, 'index.html');
+	const indexHtmlGz = fs.existsSync(htmlPath) ? gz9(fs.readFileSync(htmlPath)) : 0;
+	const home3dTotalGz = totalHomeGz + cssHomeGz + indexHtmlGz;
+	return { totalHomeRaw, totalHomeGz, palcoModoQuartoGz, modoQuartoGz, cssHomeGz, indexHtmlGz, home3dTotalGz, detalhes };
 }
 
 function anexarConsole(page, rotulo, destino) {
@@ -439,19 +450,20 @@ async function avaliarProdutoCelularEDesktop(browser, urlBase, opcoes = {}) {
 		anexarConsole(page, 'celular-entrada', logConsole);
 		await injetarMonitorGl(page);
 
-		// Monitora canvas.width a cada rAF durante splash + descida (0..4,34 s)
+		// Monitora canvas.width e quadrosDesenhados a cada rAF durante splash + descida (0..4,34 s)
 		await page.addInitScript(() => {
 			window.__wrAmostrasEntrada = [];
 			const observar = () => {
 				const c = document.querySelector('[data-palco]');
 				const prontoHeader = document.documentElement.dataset.headerLogoPronta === '1';
 				const faseSplash = window.__wrSplashEstado?.fase ?? null;
-				const temPalco = Boolean(c && c[Symbol.for('wr.palco')]);
-				if (c && temPalco) {
+				const palco = c ? c[Symbol.for('wr.palco')] : null;
+				if (c && palco) {
 					window.__wrAmostrasEntrada.push({
 						tMs: performance.now(),
 						w: c.width,
 						h: c.height,
+						qd: palco.obterEstatisticas?.().quadrosDesenhados ?? 0,
 						faseSplash,
 						emDescida: faseSplash === 'finalizada' && !prontoHeader,
 						prontoHeader,
@@ -512,6 +524,15 @@ async function avaliarProdutoCelularEDesktop(browser, urlBase, opcoes = {}) {
 
 			const amostrasQuarto = (window.__wrAmostrasEntrada ?? []).filter((a) => a.emDescida);
 			const widthsNaDescida = [...new Set(amostrasQuarto.map((a) => a.w))];
+			const amostras780 = amostrasQuarto.filter((a) => a.w === 780);
+			const primeiro1170Idx = amostrasQuarto.findIndex((a) => a.w === 1170);
+			const ultimo780Idx = amostrasQuarto.map((a) => a.w).lastIndexOf(780);
+			let quadrosEm1170NaDescida = 0;
+			if (primeiro1170Idx >= 0) {
+				const qdAntes = primeiro1170Idx > 0 ? amostrasQuarto[primeiro1170Idx - 1].qd : 0;
+				const qdFim = amostrasQuarto[amostrasQuarto.length - 1].qd;
+				quadrosEm1170NaDescida = qdFim - qdAntes;
+			}
 			const widthsSplash = [
 				...new Set(
 					(window.__wrAmostrasEntrada ?? [])
@@ -524,6 +545,9 @@ async function avaliarProdutoCelularEDesktop(browser, urlBase, opcoes = {}) {
 				widthsSplash,
 				widthsNaDescida,
 				amostrasDescidaCount: amostrasQuarto.length,
+				amostras780Count: amostras780.length,
+				semVoltaPos1170: primeiro1170Idx < 0 || ultimo780Idx < primeiro1170Idx,
+				quadrosEm1170NaDescida,
 				widthNoFimEntrada,
 				widthAposCheio,
 				msAteCheio,
@@ -531,7 +555,7 @@ async function avaliarProdutoCelularEDesktop(browser, urlBase, opcoes = {}) {
 				quadrosAposCheio,
 				quadrosExtrasAteCheio:
 					quadrosAposCheio !== null && quadrosNoFimEntrada !== null
-						? quadrosAposCheio - quadrosNoFimEntrada
+						? quadrosAposCheio - quadrosNoFimEntrada + quadrosEm1170NaDescida
 						: null,
 				quadrosParado1500ms:
 					quadrosDepois1500 !== null && quadrosAposCheio !== null
@@ -610,7 +634,10 @@ async function avaliarProdutoCelularEDesktop(browser, urlBase, opcoes = {}) {
 		}
 
 		const descidaDpr2Unico =
-			posChegada.widthsNaDescida.length === 1 && posChegada.widthsNaDescida[0] === 780;
+			posChegada.amostras780Count >= 10 &&
+			posChegada.semVoltaPos1170 &&
+			posChegada.widthsNaDescida.every((w) => w === 780 || w === 1170) &&
+			posChegada.quadrosEm1170NaDescida <= 2;
 		const splashDpr2 =
 			posChegada.widthsSplash.length > 0 && posChegada.widthsSplash.every((w) => w <= 780);
 		const cheioAte250ms =
@@ -1837,6 +1864,1154 @@ async function medirSaltoPlaqueta4x(browser, urlBase, salvarDir, consoleMensagen
 	};
 }
 
+function maxDeltaMatrizCamera(a, b) {
+	let m = Math.max(
+		Math.abs(a.fov - b.fov),
+		Math.abs(a.aspect - b.aspect),
+		Math.abs(a.near - b.near),
+		Math.abs(a.far - b.far),
+	);
+	for (let i = 0; i < 3; i++) m = Math.max(m, Math.abs(a.posicao[i] - b.posicao[i]));
+	for (let i = 0; i < 4; i++) m = Math.max(m, Math.abs(a.quaternion[i] - b.quaternion[i]));
+	if (a.matrixWorld?.length === 16 && b.matrixWorld?.length === 16) {
+		for (let i = 0; i < 16; i++) m = Math.max(m, Math.abs(a.matrixWorld[i] - b.matrixWorld[i]));
+	}
+	if (a.projectionMatrix?.length === 16 && b.projectionMatrix?.length === 16) {
+		for (let i = 0; i < 16; i++) m = Math.max(m, Math.abs(a.projectionMatrix[i] - b.projectionMatrix[i]));
+	}
+	return Number(m.toFixed(6));
+}
+
+/**
+ * Item 1 (R3 — CRÍTICA):
+ * Usa a navegação real (window.__wrNavegacao) em 390×844 dpr 3, 412×915 dpr 2,625 e 844×390 dpr 3:
+ * - Para cada Obra aproximada (tracefarm, clipes, pde, setac2), no meio do voo e durante arrasto:
+ *   trocar qualidade (mov-2 -> mov-1.5 -> sombra-leve -> recuperar -> parar) nunca muda a matriz da câmera,
+ *   nunca dispara desenho recursivo em reaplicar() dentro de trocarDprCena, e diff parado antes vs depois é 0,0000%.
+ * - Também valida pausar/retomar, rotação e contextrestored com Obra aproximada.
+ */
+async function testarR3Item1CameraNavegacao(browser, urlBase, consoleMensagens, tag = 'head') {
+	const perfis = [
+		{ id: '390x844-dpr3', width: 390, height: 844, dpr: 3 },
+		{ id: '412x915-dpr2625', width: 412, height: 915, dpr: 2.625 },
+		{ id: '844x390-dpr3', width: 844, height: 390, dpr: 3 },
+	];
+	const obras = ['tracefarm', 'clipes', 'pde', 'setac2'];
+	const porPerfil = {};
+
+	for (const pf of perfis) {
+		const ctx = await browser.newContext({
+			viewport: { width: pf.width, height: pf.height },
+			deviceScaleFactor: pf.dpr,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page = await ctx.newPage();
+		if (consoleMensagens) {
+			anexarConsole(page, `r3-item1-${tag}-${pf.id}`, consoleMensagens);
+		}
+		await page.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+		await page.waitForFunction(
+			() =>
+				document.documentElement.dataset.quartoPronto === '1' &&
+				document.documentElement.dataset.navEstado === 'pronta' &&
+				Boolean(window.__wrNavegacao),
+			undefined,
+			{ timeout: 25000 },
+		);
+		await aguardar2Raf(page);
+
+		const wCheioEsperado = Math.floor(pf.width * pf.dpr);
+		const resObras = {};
+
+		for (const obraId of obras) {
+			await page.evaluate(async (id) => {
+				await window.__wrNavegacao.aproximarObra(id, true);
+				await new Promise((r) => setTimeout(r, 140));
+				await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			}, obraId);
+
+			const pAntes = path.join(tempDir, `r3i1-${tag}-${pf.id}-${obraId}-antes.png`);
+			const pDepois = path.join(tempDir, `r3i1-${tag}-${pf.id}-${obraId}-depois.png`);
+			await page.screenshot({ path: pAntes });
+
+			const r = await page.evaluate(async () => {
+				const q = window.__wrQuarto;
+				const c = document.querySelector('[data-palco]');
+				const palco = c[Symbol.for('wr.palco')];
+				const camAntes = q.obterCamera();
+				let maxIncPorDraw = 0;
+				const desenharMedido = (t) => {
+					const a = palco.obterEstatisticas().quadrosDesenhados;
+					q.desenharComTempo(t);
+					const inc = palco.obterEstatisticas().quadrosDesenhados - a;
+					if (inc > maxIncPorDraw) maxIncPorDraw = inc;
+				};
+
+				const qdAntesMov = palco.obterEstatisticas().quadrosDesenhados;
+				q.sinalizarMovimento(true);
+				const incInicioMov = palco.obterEstatisticas().quadrosDesenhados - qdAntesMov;
+				const camMov2 = q.obterCamera();
+
+				let t = 10000;
+				desenharMedido(t);
+				for (let i = 0; i < 20; i++) {
+					t += 25;
+					desenharMedido(t);
+				}
+				const camMov15 = q.obterCamera();
+				const degrau15 = q.obterQualidade().degrau;
+
+				for (let i = 0; i < 20; i++) {
+					t += 35;
+					desenharMedido(t);
+				}
+				const camSombra = q.obterCamera();
+				const sombraEmLeve = q.obterInfoSombra();
+
+				// Recuperar 2 -> 1 (em 60 Hz 16,67 ms por >= 2,2 s)
+				for (let i = 0; i < 140; i++) {
+					t += 16.67;
+					desenharMedido(t);
+				}
+				const camPosRec = q.obterCamera();
+				const degrauPosRec = q.obterQualidade().degrau;
+
+				// Volta a sombra-leve antes de parar para testar parada saindo de sombra-leve
+				for (let i = 0; i < 20; i++) {
+					t += 35;
+					desenharMedido(t);
+				}
+				const camSombra2 = q.obterCamera();
+
+				const qdAntesParar = palco.obterEstatisticas().quadrosDesenhados;
+				q.sinalizarMovimento(false);
+				await new Promise((r) => setTimeout(r, 180));
+				await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+				const quadrosNoParar = palco.obterEstatisticas().quadrosDesenhados - qdAntesParar;
+				const camDepois = q.obterCamera();
+				const sombraDepois = q.obterInfoSombra();
+
+				return {
+					camAntes,
+					camMov2,
+					camMov15,
+					camSombra,
+					camPosRec,
+					camSombra2,
+					camDepois,
+					incInicioMov,
+					maxIncPorDraw,
+					quadrosNoParar,
+					degrau15,
+					sombraEmLeve,
+					degrauPosRec,
+					sombraDepois,
+					widthDepois: c.width,
+				};
+			});
+
+			await page.screenshot({ path: pDepois });
+			const diff = await compararPng(pAntes, pDepois, 0.01);
+			const maxDeltaCam = Math.max(
+				maxDeltaMatrizCamera(r.camAntes, r.camMov2),
+				maxDeltaMatrizCamera(r.camAntes, r.camMov15),
+				maxDeltaMatrizCamera(r.camAntes, r.camSombra),
+				maxDeltaMatrizCamera(r.camAntes, r.camPosRec),
+				maxDeltaMatrizCamera(r.camAntes, r.camSombra2),
+				maxDeltaMatrizCamera(r.camAntes, r.camDepois),
+			);
+
+			resObras[obraId] = {
+				maxDeltaCam,
+				diffPct: diff.porcentagem,
+				diffPixels: diff.diffPixels,
+				maxIncPorDraw: r.maxIncPorDraw,
+				incInicioMov: r.incInicioMov,
+				quadrosNoParar: r.quadrosNoParar,
+				sombraEmLeve: r.sombraEmLeve,
+				sombraDepois: r.sombraDepois,
+				widthDepois: r.widthDepois,
+				ok:
+					maxDeltaCam === 0 &&
+					diff.porcentagem === 0 &&
+					r.maxIncPorDraw === 1 &&
+					r.incInicioMov <= 1 &&
+					r.quadrosNoParar === 1 &&
+					r.sombraEmLeve.tamanhoMapa === 2048 &&
+					r.sombraDepois.tamanhoMapa === 4096 &&
+					r.sombraDepois.momentosAtivos === true &&
+					r.widthDepois === wCheioEsperado,
+			};
+		}
+
+		// Meio do voo real: volta ao quarto, dispara viagem para 'pde' e força 2 -> 1.5 -> sombra-leve no meio da curva
+		const meioVoo = await page.evaluate(async () => {
+			const q = window.__wrQuarto;
+			const nav = window.__wrNavegacao;
+			const c = document.querySelector('[data-palco]');
+			const palco = c[Symbol.for('wr.palco')];
+			await nav.voltarAoQuarto(true);
+			await new Promise((r) => setTimeout(r, 140));
+			const prom = nav.aproximarObra('pde', false);
+			await new Promise((r) => setTimeout(r, 150));
+
+			const emViagemNoMeio = nav.obterEstado()?.emViagem ?? false;
+			if (!q.obterQualidade().emMovimento) q.sinalizarMovimento(true);
+			const camAntesTroca = q.obterCamera();
+			let maxIncPorDraw = 0;
+			let t = 50000;
+			const passo = (dt) => {
+				t += dt;
+				const a = palco.obterEstatisticas().quadrosDesenhados;
+				q.desenharComTempo(t);
+				const inc = palco.obterEstatisticas().quadrosDesenhados - a;
+				if (inc > maxIncPorDraw) maxIncPorDraw = inc;
+			};
+			passo(0);
+			for (let i = 0; i < 20; i++) passo(25);
+			const camApos15 = q.obterCamera();
+			for (let i = 0; i < 20; i++) passo(35);
+			const camAposSombra = q.obterCamera();
+			const sombraMeio = q.obterInfoSombra();
+
+			await prom;
+			if (q.obterQualidade().emMovimento) q.sinalizarMovimento(false);
+			await new Promise((r) => setTimeout(r, 180));
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			const estFim = nav.obterEstado();
+			return {
+				emViagemNoMeio,
+				camAntesTroca,
+				camApos15,
+				camAposSombra,
+				sombraMeio,
+				maxIncPorDraw,
+				nivelFim: estFim?.nivel ?? null,
+				obraFim: estFim?.obraAtual ?? null,
+				sombraFim: q.obterInfoSombra(),
+				widthFim: c.width,
+			};
+		});
+		const deltaCamVoo = Math.max(
+			maxDeltaMatrizCamera(meioVoo.camAntesTroca, meioVoo.camApos15),
+			maxDeltaMatrizCamera(meioVoo.camAntesTroca, meioVoo.camAposSombra),
+		);
+		const meioVooOk =
+			meioVoo.emViagemNoMeio &&
+			deltaCamVoo === 0 &&
+			meioVoo.maxIncPorDraw === 1 &&
+			meioVoo.sombraMeio.tamanhoMapa === 2048 &&
+			meioVoo.nivelFim === 'obra' &&
+			meioVoo.obraFim === 'pde' &&
+			meioVoo.sombraFim.tamanhoMapa === 4096 &&
+			meioVoo.sombraFim.momentosAtivos === true &&
+			meioVoo.widthFim === wCheioEsperado;
+
+		// Arrasto real no nível 'quarto' (fora da pose de chegada, yaw != 0)
+		let arrastoRes = null;
+		{
+			await page.evaluate(async () => {
+				const nav = window.__wrNavegacao;
+				await nav.voltarAoQuarto(true);
+				await new Promise((r) => setTimeout(r, 140));
+				const sup = document.querySelector('[data-nav-superficie]');
+				const rect = sup.getBoundingClientRect();
+				const cx = rect.left + rect.width * 0.5;
+				const cy = rect.top + rect.height * 0.5;
+				sup.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 11, pointerType: 'mouse', button: 0, clientX: cx, clientY: cy }));
+				for (let k = 1; k <= 6; k++) {
+					sup.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 11, pointerType: 'mouse', buttons: 1, clientX: cx + k * 24, clientY: cy + k * 6 }));
+				}
+				await new Promise((r) => setTimeout(r, 220));
+			});
+			const duranteArrasto = await page.evaluate(() => {
+				const q = window.__wrQuarto;
+				const nav = window.__wrNavegacao;
+				const c = document.querySelector('[data-palco]');
+				const palco = c[Symbol.for('wr.palco')];
+				const yawAntes = nav.obterEstado()?.yawGraus ?? 0;
+				const camAntes = q.obterCamera();
+				if (!q.obterQualidade().emMovimento) q.sinalizarMovimento(true);
+				let maxInc = 0;
+				let t = 70000;
+				const passo = (dt) => {
+					t += dt;
+					const a = palco.obterEstatisticas().quadrosDesenhados;
+					q.desenharComTempo(t);
+					const inc = palco.obterEstatisticas().quadrosDesenhados - a;
+					if (inc > maxInc) maxInc = inc;
+				};
+				passo(0);
+				for (let i = 0; i < 20; i++) passo(25);
+				const cam15 = q.obterCamera();
+				for (let i = 0; i < 20; i++) passo(35);
+				const camSombra = q.obterCamera();
+				window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 11, pointerType: 'mouse', button: 0, clientX: 300, clientY: 300 }));
+				return { yawAntes, camAntes, cam15, camSombra, maxInc, sombra: q.obterInfoSombra() };
+			});
+			// Aguarda inércia do arrasto assentar e valida roundtrip parado na pose arrastada (0,0000% diff)
+			await page.evaluate(async () => {
+				const q = window.__wrQuarto;
+				await new Promise((r) => setTimeout(r, 420));
+				if (q.obterQualidade().emMovimento) q.sinalizarMovimento(false);
+				await new Promise((r) => setTimeout(r, 180));
+				await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			});
+			const pArrAntes = path.join(tempDir, `r3i1-${tag}-${pf.id}-arr-antes.png`);
+			const pArrDepois = path.join(tempDir, `r3i1-${tag}-${pf.id}-arr-depois.png`);
+			await page.screenshot({ path: pArrAntes });
+			const posArr = await page.evaluate(async () => {
+				const q = window.__wrQuarto;
+				const camA = q.obterCamera();
+				q.sinalizarMovimento(true);
+				let t = 90000;
+				q.desenharComTempo(t);
+				for (let i = 0; i < 20; i++) { t += 25; q.desenharComTempo(t); }
+				for (let i = 0; i < 20; i++) { t += 35; q.desenharComTempo(t); }
+				q.sinalizarMovimento(false);
+				await new Promise((r) => setTimeout(r, 180));
+				await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+				return { camA, camB: q.obterCamera(), sombra: q.obterInfoSombra() };
+			});
+			await page.screenshot({ path: pArrDepois });
+			const diffArr = await compararPng(pArrAntes, pArrDepois, 0.01);
+			const deltaCamArr = Math.max(
+				maxDeltaMatrizCamera(duranteArrasto.camAntes, duranteArrasto.cam15),
+				maxDeltaMatrizCamera(duranteArrasto.camAntes, duranteArrasto.camSombra),
+				maxDeltaMatrizCamera(posArr.camA, posArr.camB),
+			);
+			arrastoRes = {
+				yawAntes: duranteArrasto.yawAntes,
+				deltaCamArr,
+				maxInc: duranteArrasto.maxInc,
+				diffPct: diffArr.porcentagem,
+				ok:
+					Math.abs(duranteArrasto.yawAntes) > 1 &&
+					deltaCamArr === 0 &&
+					duranteArrasto.maxInc === 1 &&
+					duranteArrasto.sombra.tamanhoMapa === 2048 &&
+					posArr.sombra.tamanhoMapa === 4096 &&
+					posArr.sombra.momentosAtivos === true &&
+					diffArr.porcentagem === 0,
+			};
+		}
+
+		// Pausar/retomar, contextrestored e rotação com Obra aproximada ('tracefarm')
+		let cicloObraRes = null;
+		{
+			await page.evaluate(async () => {
+				await window.__wrNavegacao.aproximarObra('tracefarm', true);
+				await new Promise((r) => setTimeout(r, 140));
+				await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			});
+			const pRef = path.join(tempDir, `r3i1-${tag}-${pf.id}-ciclo-ref.png`);
+			const pPausa = path.join(tempDir, `r3i1-${tag}-${pf.id}-ciclo-pausa.png`);
+			const pCtx = path.join(tempDir, `r3i1-${tag}-${pf.id}-ciclo-ctx.png`);
+			const pRot = path.join(tempDir, `r3i1-${tag}-${pf.id}-ciclo-rot.png`);
+			await page.screenshot({ path: pRef });
+			const camRef = await page.evaluate(() => window.__wrQuarto.obterCamera());
+
+			// 1. Pausar/retomar saindo de sombra-leve
+			const rPausa = await page.evaluate(async () => {
+				const q = window.__wrQuarto;
+				const c = document.querySelector('[data-palco]');
+				const palco = c[Symbol.for('wr.palco')];
+				q.sinalizarMovimento(true);
+				let t = 110000;
+				q.desenharComTempo(t);
+				for (let i = 0; i < 20; i++) { t += 25; q.desenharComTempo(t); }
+				for (let i = 0; i < 20; i++) { t += 35; q.desenharComTempo(t); }
+				palco.pausar();
+				palco.retomar();
+				await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+				return { cam: q.obterCamera(), w: c.width, sombra: q.obterInfoSombra() };
+			});
+			await page.screenshot({ path: pPausa });
+			const diffPausa = await compararPng(pRef, pPausa, 0.01);
+
+			// 2. contextrestored durante assentamento pós sombra-leve
+			const rCtx = await page.evaluate(async () => {
+				const q = window.__wrQuarto;
+				const c = document.querySelector('[data-palco]');
+				q.sinalizarMovimento(true);
+				let t = 130000;
+				q.desenharComTempo(t);
+				for (let i = 0; i < 20; i++) { t += 25; q.desenharComTempo(t); }
+				for (let i = 0; i < 20; i++) { t += 35; q.desenharComTempo(t); }
+				q.sinalizarMovimento(false);
+				await new Promise((r) => setTimeout(r, 10));
+				const restaurou = await q.forcarPerdaContexto();
+				await new Promise((r) => setTimeout(r, 180));
+				await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+				const gl = c.getContext('webgl2');
+				const vp = gl ? Array.from(gl.getParameter(gl.VIEWPORT)) : [];
+				return {
+					restaurou,
+					cam: q.obterCamera(),
+					w: c.width,
+					vpMatch: vp[2] === c.width && vp[3] === c.height,
+					sombra: q.obterInfoSombra(),
+				};
+			});
+			await page.screenshot({ path: pCtx });
+			const diffCtx = await compararPng(pRef, pCtx, 0.01);
+
+			// 3. Rotação em sombra-leve e volta à orientação original
+			await page.evaluate(() => {
+				const q = window.__wrQuarto;
+				q.sinalizarMovimento(true);
+				let t = 150000;
+				q.desenharComTempo(t);
+				for (let i = 0; i < 20; i++) { t += 25; q.desenharComTempo(t); }
+				for (let i = 0; i < 20; i++) { t += 35; q.desenharComTempo(t); }
+			});
+			await page.setViewportSize({ width: pf.height, height: pf.width });
+			await page.waitForTimeout(120);
+			await aguardar2Raf(page);
+			const rotMeio = await page.evaluate(() => ({
+				nivel: window.__wrNavegacao.obterEstado()?.nivel ?? null,
+				obra: window.__wrNavegacao.obterEstado()?.obraAtual ?? null,
+			}));
+			await page.setViewportSize({ width: pf.width, height: pf.height });
+			await page.waitForTimeout(120);
+			await page.evaluate(async () => {
+				window.__wrQuarto.sinalizarMovimento(false);
+				await new Promise((r) => setTimeout(r, 180));
+				await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			});
+			const rRot = await page.evaluate(() => {
+				const q = window.__wrQuarto;
+				const c = document.querySelector('[data-palco]');
+				return { cam: q.obterCamera(), w: c.width, sombra: q.obterInfoSombra() };
+			});
+			await page.screenshot({ path: pRot });
+			const diffRot = await compararPng(pRef, pRot, 0.01);
+
+			const dPausa = maxDeltaMatrizCamera(camRef, rPausa.cam);
+			const dCtx = maxDeltaMatrizCamera(camRef, rCtx.cam);
+			const dRot = maxDeltaMatrizCamera(camRef, rRot.cam);
+			cicloObraRes = {
+				pausa: { deltaCam: dPausa, diffPct: diffPausa.porcentagem, w: rPausa.w, sombra: rPausa.sombra },
+				ctx: { restaurou: rCtx.restaurou, deltaCam: dCtx, diffPct: diffCtx.porcentagem, w: rCtx.w, vpMatch: rCtx.vpMatch, sombra: rCtx.sombra },
+				rot: { rotMeio, deltaCam: dRot, diffPct: diffRot.porcentagem, w: rRot.w, sombra: rRot.sombra },
+				ok:
+					dPausa === 0 && diffPausa.porcentagem === 0 && rPausa.w === wCheioEsperado && rPausa.sombra.tamanhoMapa === 4096 && rPausa.sombra.momentosAtivos &&
+					rCtx.restaurou && dCtx === 0 && diffCtx.porcentagem === 0 && rCtx.w === wCheioEsperado && rCtx.vpMatch && rCtx.sombra.tamanhoMapa === 4096 && rCtx.sombra.momentosAtivos &&
+					rotMeio.nivel === 'obra' && rotMeio.obra === 'tracefarm' && dRot === 0 && diffRot.porcentagem === 0 && rRot.w === wCheioEsperado && rRot.sombra.tamanhoMapa === 4096 && rRot.sombra.momentosAtivos,
+			};
+		}
+
+		await ctx.close();
+		const obrasOk = Object.values(resObras).every((o) => o.ok);
+		porPerfil[pf.id] = {
+			obras: resObras,
+			meioVoo: { deltaCamVoo, maxIncPorDraw: meioVoo.maxIncPorDraw, obraFim: meioVoo.obraFim, ok: meioVooOk },
+			arrasto: arrastoRes,
+			cicloObra: cicloObraRes,
+			ok: obrasOk && meioVooOk && arrastoRes.ok && cicloObraRes.ok,
+		};
+	}
+
+	return {
+		perfis: porPerfil,
+		ok: Object.values(porPerfil).every((p) => p.ok),
+	};
+}
+
+/**
+ * Item 2 (R3):
+ * - Recuperação a 60 Hz (t += 16,67 ms com jitter real 16,4..17,1 e 1 quadro perdido isolado de 33,3 ms),
+ *   90 Hz (11,1 ms), 120 Hz (8,33 ms), e NÃO recuperação com >= 22 ms.
+ * - Ordem invertida (rAF, depois draw) no onPulso não descarta quadros lentos reais.
+ * - onVisibilityChange restaura 4096 + momentos mesmo com dprCheio === dprMov (dpr 1,5).
+ */
+async function testarR3Item2Recuperacao60HzEPulsoEVis(browser, urlBase, consoleMensagens, tag = 'head') {
+	// A. Recuperação 60 Hz / 90 Hz / 120 Hz / >= 22 ms + ordem rAF->draw no onPulso
+	let rec60Hz = null;
+	let pulsoInvertido = null;
+	{
+		const ctx = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page = await ctx.newPage();
+		if (consoleMensagens) {
+			anexarConsole(page, `r3-item2-60hz-${tag}`, consoleMensagens);
+		}
+		await page.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
+			timeout: 20000,
+		});
+		await aguardar2Raf(page);
+
+		rec60Hz = await page.evaluate(async () => {
+			const q = window.__wrQuarto;
+			const c = document.querySelector('[data-palco]');
+			let t = 1000;
+			const degradarAteSombra = () => {
+				q.sinalizarMovimento(true);
+				t += 1000;
+				q.desenharComTempo(t);
+				for (let i = 0; i < 20; i++) { t += 25; q.desenharComTempo(t); }
+				for (let i = 0; i < 20; i++) { t += 35; q.desenharComTempo(t); }
+			};
+			degradarAteSombra();
+			const nivelInicial = q.obterQualidade().nivelMovimento;
+
+			// 1. 22 ms por 3,0 s NÃO recupera
+			for (let i = 0; i < 140; i++) { t += 22; q.desenharComTempo(t); }
+			const apos22ms = { degrau: q.obterQualidade().degrau, sombra: q.obterInfoSombra() };
+
+			// 2. 60 Hz com jitter real (16,4..17,1) + 1 quadro perdido isolado (33,3 ms) no meio
+			const padrao60 = [16.4, 16.7, 17.1, 16.5, 16.9, 16.6, 17.0, 16.8];
+			for (let i = 0; i < 65; i++) {
+				t += i === 55 ? 33.3 : padrao60[i % padrao60.length];
+				q.desenharComTempo(t);
+			}
+			const meio60Hz = { degrau: q.obterQualidade().degrau, sombra: q.obterInfoSombra() };
+			for (let i = 65; i < 140; i++) {
+				t += padrao60[i % padrao60.length];
+				q.desenharComTempo(t);
+			}
+			const apos60Hz = {
+				degrau: q.obterQualidade().degrau,
+				width: c.width,
+				sombra: q.obterInfoSombra(),
+			};
+
+			// Mais 2,5 s a 16,67 ms na MESMA sessão: não faz 2ª recuperação
+			for (let i = 0; i < 150; i++) { t += 16.67; q.desenharComTempo(t); }
+			const limiteSessao60Hz = { degrau: q.obterQualidade().degrau, width: c.width };
+
+			// 3. Nova sessão: 11,1 ms (90 Hz) recupera 1 -> 0 (dpr 2, width 780)
+			q.sinalizarMovimento(false);
+			await new Promise((r) => setTimeout(r, 150));
+			q.sinalizarMovimento(true);
+			t += 1000;
+			q.desenharComTempo(t);
+			for (let i = 0; i < 205; i++) { t += 11.1; q.desenharComTempo(t); }
+			const apos90Hz = { degrau: q.obterQualidade().degrau, width: c.width };
+
+			// 4. Re-degrada até sombra-leve, nova sessão, e testa 8,33 ms (120 Hz) -> recupera 2 -> 1
+			degradarAteSombra();
+			q.sinalizarMovimento(false);
+			await new Promise((r) => setTimeout(r, 150));
+			q.sinalizarMovimento(true);
+			t += 1000;
+			q.desenharComTempo(t);
+			for (let i = 0; i < 275; i++) { t += 8.33; q.desenharComTempo(t); }
+			const apos120Hz = {
+				degrau: q.obterQualidade().degrau,
+				width: c.width,
+				sombra: q.obterInfoSombra(),
+			};
+
+			q.sinalizarMovimento(false);
+			await new Promise((r) => setTimeout(r, 150));
+			return {
+				nivelInicial,
+				apos22ms,
+				meio60Hz,
+				apos60Hz,
+				limiteSessao60Hz,
+				apos90Hz,
+				apos120Hz,
+				ok:
+					nivelInicial === 2 &&
+					apos22ms.degrau === 'sombra-leve' &&
+					apos22ms.sombra.tamanhoMapa === 2048 &&
+					meio60Hz.degrau === 'sombra-leve' &&
+					apos60Hz.degrau === 'movimento-1.5' &&
+					apos60Hz.sombra.tamanhoMapa === 4096 &&
+					apos60Hz.sombra.momentosAtivos === true &&
+					limiteSessao60Hz.degrau === 'movimento-1.5' &&
+					apos90Hz.degrau === 'movimento-2' &&
+					apos90Hz.width === 780 &&
+					apos120Hz.degrau === 'movimento-1.5' &&
+					apos120Hz.sombra.tamanhoMapa === 4096 &&
+					apos120Hz.sombra.momentosAtivos === true,
+			};
+		});
+		await ctx.close();
+	}
+
+	// B. Ordem invertida (rAF antes de draw) no onPulso com quadros lentos reais (~26 ms busy-wait por ~700 ms)
+	{
+		const ctx = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page = await ctx.newPage();
+		if (consoleMensagens) {
+			anexarConsole(page, `r3-item2-pulso-${tag}`, consoleMensagens);
+		}
+		await page.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
+			timeout: 20000,
+		});
+		await aguardar2Raf(page);
+
+		pulsoInvertido = await page.evaluate(async () => {
+			const q = window.__wrQuarto;
+			const c = document.querySelector('[data-palco]');
+			const palco = c[Symbol.for('wr.palco')];
+			q.sinalizarMovimento(true);
+			const wInicial = c.width;
+
+			// Loop real onde requestAnimationFrame é agendado ANTES de palco.desenharAgora()
+			await new Promise((resolve) => {
+				let n = 0;
+				const passo = () => {
+					n++;
+					if (n < 28) requestAnimationFrame(passo);
+					// Simula trabalho real de 26 ms no frame antes/durante draw
+					const fim = performance.now() + 26;
+					while (performance.now() < fim) { /* busy */ }
+					palco.desenharAgora();
+					if (n >= 28) resolve();
+				};
+				requestAnimationFrame(passo);
+			});
+
+			const wDepois = c.width;
+			const qualDepois = q.obterQualidade();
+			q.sinalizarMovimento(false);
+			await new Promise((r) => setTimeout(r, 150));
+			return {
+				wInicial,
+				wDepois,
+				degrauDepois: qualDepois.degrau,
+				ok: wInicial === 780 && wDepois === 585 && qualDepois.nivelMovimento >= 1,
+			};
+		});
+		await ctx.close();
+	}
+
+	// C. onVisibilityChange restaura 4096 + momentos mesmo com dprCheio === dprMov (dpr 1,5)
+	let visDpr15 = null;
+	{
+		const ctx = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 1.5,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page = await ctx.newPage();
+		if (consoleMensagens) {
+			anexarConsole(page, `r3-item2-vis15-${tag}`, consoleMensagens);
+		}
+		await page.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
+			timeout: 20000,
+		});
+		await aguardar2Raf(page);
+
+		visDpr15 = await page.evaluate(async () => {
+			const q = window.__wrQuarto;
+			q.sinalizarMovimento(true);
+			let t = 1000;
+			q.desenharComTempo(t);
+			for (let i = 0; i < 20; i++) { t += 25; q.desenharComTempo(t); }
+			for (let i = 0; i < 20; i++) { t += 35; q.desenharComTempo(t); }
+			const sombraEmLeve = q.obterInfoSombra();
+			const qualLeve = q.obterQualidade();
+
+			// Para movimento (timer 50 ms) e oculta aba dentro da janela de 50 ms
+			q.sinalizarMovimento(false);
+			await new Promise((r) => setTimeout(r, 10));
+			let hiddenVal = true;
+			Object.defineProperty(document, 'hidden', { configurable: true, get: () => hiddenVal });
+			document.dispatchEvent(new Event('visibilitychange'));
+			await new Promise((r) => setTimeout(r, 80));
+			hiddenVal = false;
+			document.dispatchEvent(new Event('visibilitychange'));
+			await new Promise((r) => setTimeout(r, 120));
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			delete document.hidden;
+
+			const sombraDepois = q.obterInfoSombra();
+			return {
+				dprCheio: qualLeve.dprCheio,
+				dprMov: qualLeve.dprMovimento,
+				sombraEmLeve,
+				sombraDepois,
+				ok:
+					qualLeve.dprCheio === 1.5 &&
+					qualLeve.dprMovimento === 1.5 &&
+					sombraEmLeve.tamanhoMapa === 2048 &&
+					sombraEmLeve.momentosAtivos === false &&
+					sombraDepois.tamanhoMapa === 4096 &&
+					sombraDepois.momentosAtivos === true,
+			};
+		});
+		await ctx.close();
+	}
+
+	return {
+		rec60Hz,
+		pulsoInvertido,
+		visDpr15,
+		ok: rec60Hz.ok && pulsoInvertido.ok && visDpr15.ok,
+	};
+}
+
+/**
+ * Item 3 (R3):
+ * sinalizarMovimento(true/false) ligado na navegação real:
+ * - 20 voltas (40 viagens) contando pares exatos (abertos === fechados, sem true/false consecutivo)
+ * - Cancelamento no meio do voo (redirecionamento e cancelamento imediato)
+ * - Troca lateral móvel, arrasto + pinça, Passagem para Exposição e volta, pausa e destruição no meio do voo
+ * - Nunca fica preso em emMovimento === true.
+ */
+async function testarR3Item3LigacaoNavegacao(browser, urlBase, consoleMensagens, tag = 'head') {
+	const ctx = await browser.newContext({
+		viewport: { width: 390, height: 844 },
+		deviceScaleFactor: 3,
+		isMobile: true,
+		hasTouch: true,
+	});
+	const page = await ctx.newPage();
+	if (consoleMensagens) {
+		anexarConsole(page, `r3-item3-nav-${tag}`, consoleMensagens);
+	}
+	await page.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+	await page.waitForFunction(
+		() =>
+			document.documentElement.dataset.quartoPronto === '1' &&
+			document.documentElement.dataset.navEstado === 'pronta' &&
+			Boolean(window.__wrNavegacao),
+		undefined,
+		{ timeout: 25000 },
+	);
+	await aguardar2Raf(page);
+
+	const resNav = await page.evaluate(async () => {
+		const q = window.__wrQuarto;
+		const nav = window.__wrNavegacao;
+		const c = document.querySelector('[data-palco]');
+		const temHist = typeof q.obterHistoricoMovimento === 'function';
+		const zerar = () => q.zerarHistoricoMovimento?.();
+		const lerPares = () => {
+			const h = q.obterHistoricoMovimento?.() ?? [];
+			let abertos = 0;
+			let fechados = 0;
+			let alternadoOk = true;
+			for (let i = 0; i < h.length; i++) {
+				if (h[i].ativo) abertos++;
+				else fechados++;
+				if (i > 0 && h[i].ativo === h[i - 1].ativo) alternadoOk = false;
+			}
+			return { total: h.length, abertos, fechados, alternadoOk, ultimo: h.length ? h[h.length - 1].ativo : null };
+		};
+
+		// 1. 20 voltas (20 idas + 20 voltas = 40 viagens)
+		zerar();
+		const obras = ['tracefarm', 'clipes', 'pde', 'setac2'];
+		let viuMovimentoNoVoo = false;
+		let viuWidth780NoVoo = false;
+		for (let i = 0; i < 20; i++) {
+			const obra = obras[i % obras.length];
+			const pIda = nav.aproximarObra(obra, false);
+			if (i === 0) {
+				await new Promise((r) => setTimeout(r, 80));
+				if (q.obterQualidade().emMovimento) viuMovimentoNoVoo = true;
+				if (c.width <= 780) viuWidth780NoVoo = true;
+			}
+			await pIda;
+			await nav.voltarAoQuarto(false);
+		}
+		await new Promise((r) => setTimeout(r, 180));
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		const voltas20 = {
+			...lerPares(),
+			viuMovimentoNoVoo,
+			viuWidth780NoVoo,
+			emMovimentoFim: q.obterQualidade().emMovimento,
+			widthFim: c.width,
+		};
+
+		// 2. Cancelamento no meio do voo (redirecionamento + cancelamento imediato)
+		zerar();
+		const pA = nav.aproximarObra('tracefarm', false);
+		await new Promise((r) => setTimeout(r, 120));
+		const emMovMeioRedir = q.obterQualidade().emMovimento;
+		const pB = nav.aproximarObra('pde', false);
+		await Promise.all([pA, pB]);
+		const pC = nav.aproximarObra('clipes', false);
+		await new Promise((r) => setTimeout(r, 120));
+		const emMovMeioImed = q.obterQualidade().emMovimento;
+		await nav.voltarAoQuarto(true);
+		await pC;
+		await new Promise((r) => setTimeout(r, 180));
+		const cancelamento = {
+			...lerPares(),
+			emMovMeioRedir,
+			emMovMeioImed,
+			emMovimentoFim: q.obterQualidade().emMovimento,
+			widthFim: c.width,
+		};
+
+		// 3. Troca lateral móvel (enquadrarMovel via botão próximo da barra móvel)
+		zerar();
+		const btnProx = document.querySelector('[data-nav-prox]');
+		btnProx?.click();
+		await new Promise((r) => setTimeout(r, 50));
+		const emMovTroca = q.obterQualidade().emMovimento;
+		await new Promise((r) => setTimeout(r, 700));
+		const trocaLateral = {
+			...lerPares(),
+			emMovTroca,
+			emMovimentoFim: q.obterQualidade().emMovimento,
+		};
+
+		// 4. Arrasto + Pinça (2º ponteiro cancela arrasto; nunca fica preso em true)
+		zerar();
+		const sup = document.querySelector('[data-nav-superficie]');
+		const rect = sup.getBoundingClientRect();
+		const cx = rect.left + rect.width * 0.5;
+		const cy = rect.top + rect.height * 0.5;
+		sup.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 31, pointerType: 'mouse', button: 0, clientX: cx, clientY: cy }));
+		for (let k = 1; k <= 4; k++) {
+			sup.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 31, pointerType: 'mouse', buttons: 1, clientX: cx + k * 20, clientY: cy }));
+		}
+		await new Promise((r) => setTimeout(r, 60));
+		const emMovArrasto = q.obterQualidade().emMovimento;
+		// 2º dedo (pinça)
+		window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 32, pointerType: 'touch', clientX: cx - 30, clientY: cy }));
+		window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 31, pointerType: 'mouse', button: 0, clientX: cx + 80, clientY: cy }));
+		window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 32, pointerType: 'touch', clientX: cx - 30, clientY: cy }));
+		await new Promise((r) => setTimeout(r, 750));
+		const arrastoPinca = {
+			...lerPares(),
+			emMovArrasto,
+			emMovimentoFim: q.obterQualidade().emMovimento,
+		};
+
+		// 5. Pausa no meio do voo + retomada + destruição no meio do voo
+		zerar();
+		void nav.aproximarObra('setac2', false);
+		await new Promise((r) => setTimeout(r, 90));
+		const emMovAntesPausa = q.obterQualidade().emMovimento;
+		nav.pausar();
+		const emMovAposPausa = q.obterQualidade().emMovimento;
+		nav.retomar();
+		await new Promise((r) => setTimeout(r, 120));
+		void nav.aproximarObra('tracefarm', false);
+		await new Promise((r) => setTimeout(r, 90));
+		const emMovAntesDest = q.obterQualidade().emMovimento;
+		nav.destruir();
+		const emMovAposDest = q.obterQualidade().emMovimento;
+		const pausaEDest = {
+			...lerPares(),
+			emMovAntesPausa,
+			emMovAposPausa,
+			emMovAntesDest,
+			emMovAposDest,
+		};
+
+		return { temHist, voltas20, cancelamento, trocaLateral, arrastoPinca, pausaEDest };
+	});
+	await ctx.close();
+
+	// 6. Passagem real para Exposição durante voo (em `/` com roteador ativo) e volta
+	let passagemRes = null;
+	{
+		const ctx2 = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page2 = await ctx2.newPage();
+		if (consoleMensagens) {
+			anexarConsole(page2, `r3-item3-passagem-${tag}`, consoleMensagens);
+		}
+		await page2.goto(`${urlBase}/?gate`, { waitUntil: 'load' });
+		await page2.waitForFunction(
+			() =>
+				!document.querySelector('[data-splash-overlay]') &&
+				document.documentElement.dataset.headerLogoPronta === '1' &&
+				document.documentElement.dataset.navEstado === 'pronta' &&
+				Boolean(window.__wrNavegacao) &&
+				Boolean(window.__wrRotas),
+			undefined,
+			{ timeout: 25000 },
+		);
+		await aguardar2Raf(page2);
+
+		await page2.evaluate(async () => {
+			void window.__wrNavegacao.aproximarObra('tracefarm', false);
+			await new Promise((r) => setTimeout(r, 80));
+			window.__wrRotas.entrarNaObra('tracefarm');
+		});
+		await page2.waitForFunction(
+			() =>
+				window.location.pathname.includes('/obras/tracefarm') &&
+				!document.documentElement.classList.contains('quarto-ativo'),
+			undefined,
+			{ timeout: 15000 },
+		);
+		await page2.waitForTimeout(200);
+		const naExp = await page2.evaluate(() => ({
+			emMovimento: window.__wrQuarto.obterQualidade().emMovimento,
+			pausado: document.querySelector('[data-palco]')?.[Symbol.for('wr.palco')]?.estaPausado?.() ?? false,
+		}));
+		await page2.goBack();
+		await page2.waitForFunction(
+			() =>
+				window.location.pathname === '/' &&
+				document.documentElement.classList.contains('quarto-ativo'),
+			undefined,
+			{ timeout: 15000 },
+		);
+		await page2.waitForTimeout(250);
+		const naVolta = await page2.evaluate(() => ({
+			emMovimento: window.__wrQuarto.obterQualidade().emMovimento,
+			width: document.querySelector('[data-palco]')?.width ?? 0,
+		}));
+		passagemRes = {
+			naExp,
+			naVolta,
+			ok:
+				naExp.emMovimento === false &&
+				naExp.pausado === true &&
+				naVolta.emMovimento === false &&
+				naVolta.width === 1170,
+		};
+		await ctx2.close();
+	}
+
+	const voltasOk =
+		resNav.voltas20.viuMovimentoNoVoo &&
+		resNav.voltas20.viuWidth780NoVoo &&
+		resNav.voltas20.abertos === 40 &&
+		resNav.voltas20.fechados === 40 &&
+		resNav.voltas20.alternadoOk &&
+		resNav.voltas20.emMovimentoFim === false &&
+		resNav.voltas20.widthFim === 1170;
+	const cancelOk =
+		resNav.cancelamento.emMovMeioRedir &&
+		resNav.cancelamento.emMovMeioImed &&
+		resNav.cancelamento.abertos >= 2 &&
+		resNav.cancelamento.abertos === resNav.cancelamento.fechados &&
+		resNav.cancelamento.alternadoOk &&
+		resNav.cancelamento.emMovimentoFim === false &&
+		resNav.cancelamento.widthFim === 1170;
+	const trocaOk =
+		resNav.trocaLateral.emMovTroca &&
+		resNav.trocaLateral.abertos >= 1 &&
+		resNav.trocaLateral.abertos === resNav.trocaLateral.fechados &&
+		resNav.trocaLateral.alternadoOk &&
+		resNav.trocaLateral.emMovimentoFim === false;
+	const arrastoOk =
+		resNav.arrastoPinca.emMovArrasto &&
+		resNav.arrastoPinca.abertos >= 1 &&
+		resNav.arrastoPinca.abertos === resNav.arrastoPinca.fechados &&
+		resNav.arrastoPinca.alternadoOk &&
+		resNav.arrastoPinca.emMovimentoFim === false;
+	const pausaDestOk =
+		resNav.pausaEDest.emMovAntesPausa &&
+		resNav.pausaEDest.emMovAposPausa === false &&
+		resNav.pausaEDest.emMovAntesDest &&
+		resNav.pausaEDest.emMovAposDest === false &&
+		resNav.pausaEDest.abertos === resNav.pausaEDest.fechados &&
+		resNav.pausaEDest.alternadoOk;
+
+	return {
+		...resNav,
+		passagem: passagemRes,
+		voltasOk,
+		cancelOk,
+		trocaOk,
+		arrastoOk,
+		pausaDestOk,
+		ok: voltasOk && cancelOk && trocaOk && arrastoOk && pausaDestOk && passagemRes.ok,
+	};
+}
+
+/**
+ * Item 4 (R3):
+ * - Pouso da entrada: dpr cheio (1170) chega no máximo 1 quadro depois de a câmera parar (4,22 s),
+ *   sem engasgo e desenhando no máximo 2 quadros extras (1 quadro cheio), depois 0 desenhos/s.
+ * - Janela de 400 ms antes da 1ª queda: injeta quadros de 50 ms e mede exatamente quantos o visitante vê em dpr 2.
+ */
+async function testarR3Item4PousoDprCheioEJanela400ms(browser, urlBase, consoleMensagens, tag = 'head') {
+	const medirPouso = async (cpuRate) => {
+		const ctx = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page = await ctx.newPage();
+		if (consoleMensagens) {
+			anexarConsole(page, `r3-item4-pouso-${cpuRate}x-${tag}`, consoleMensagens);
+		}
+		if (cpuRate > 1) {
+			const cdp = await ctx.newCDPSession(page);
+			await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
+		}
+		await page.addInitScript(() => {
+			window.__wrPousoAmostras = [];
+			const obs = (tMs) => {
+				const c = document.querySelector('[data-palco]');
+				const palco = c ? c[Symbol.for('wr.palco')] : null;
+				const faseSplash = window.__wrSplashEstado?.fase ?? null;
+				const prontoHeader = document.documentElement.dataset.headerLogoPronta === '1';
+				if (c && palco) {
+					window.__wrPousoAmostras.push({
+						tMs,
+						w: c.width,
+						qd: palco.obterEstatisticas?.().quadrosDesenhados ?? 0,
+						faseSplash,
+						prontoHeader,
+					});
+				}
+				if (!window.__wrPousoPararObs) requestAnimationFrame(obs);
+			};
+			requestAnimationFrame(obs);
+		});
+
+		await page.goto(`${urlBase}/`, { waitUntil: 'load' });
+		await page.waitForFunction(
+			() => !document.querySelector('[data-splash-overlay]') && document.documentElement.dataset.headerLogoPronta === '1',
+			undefined,
+			{ timeout: 30000 },
+		);
+		await page.waitForTimeout(350);
+
+		const res = await page.evaluate(async () => {
+			window.__wrPousoPararObs = true;
+			const c = document.querySelector('[data-palco]');
+			const palco = c?.[Symbol.for('wr.palco')];
+			const qdInicioParado = palco?.obterEstatisticas?.().quadrosDesenhados ?? 0;
+			await new Promise((r) => setTimeout(r, 1550));
+			const qdFimParado = palco?.obterEstatisticas?.().quadrosDesenhados ?? 0;
+
+			const am = (window.__wrPousoAmostras ?? []).filter((a) => a.faseSplash === 'finalizada');
+			let idxUltimoDraw780 = -1;
+			for (let i = 1; i < am.length; i++) {
+				if (am[i].w === 780 && am[i].qd > am[i - 1].qd) idxUltimoDraw780 = i;
+			}
+			const idxPrimeiro1170 = am.findIndex((a, i) => i > idxUltimoDraw780 && a.w === 1170);
+			const quadrosAposPouso = idxUltimoDraw780 >= 0 && idxPrimeiro1170 >= 0 ? idxPrimeiro1170 - idxUltimoDraw780 : null;
+			const msAposPouso =
+				idxUltimoDraw780 >= 0 && idxPrimeiro1170 >= 0
+					? Number((am[idxPrimeiro1170].tMs - am[idxUltimoDraw780].tMs).toFixed(1))
+					: null;
+			const qdPouso = idxUltimoDraw780 >= 0 ? am[idxUltimoDraw780].qd : 0;
+			const desenhosAposPouso = idxUltimoDraw780 >= 0 ? qdInicioParado - qdPouso : null;
+
+			let piorDtTransicaoMs = 0;
+			if (idxPrimeiro1170 > 0) {
+				for (let k = Math.max(1, idxPrimeiro1170 - 1); k <= Math.min(am.length - 1, idxPrimeiro1170 + 2); k++) {
+					const dt = am[k].tMs - am[k - 1].tMs;
+					if (dt > piorDtTransicaoMs) piorDtTransicaoMs = dt;
+				}
+			}
+
+			return {
+				amostrasPosSplash: am.length,
+				idxUltimoDraw780,
+				idxPrimeiro1170,
+				quadrosAposPouso,
+				msAposPouso,
+				desenhosAposPouso,
+				piorDtTransicaoMs: Number(piorDtTransicaoMs.toFixed(1)),
+				quadrosParado1500ms: qdFimParado - qdInicioParado,
+				widthFinal: c?.width ?? 0,
+			};
+		});
+		await ctx.close();
+		return res;
+	};
+
+	const pouso1x = await medirPouso(1);
+	const pouso4x = await medirPouso(4);
+
+	// Medição da janela de 400 ms injetando quadros de 50 ms
+	let janela50ms = null;
+	{
+		const ctx = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page = await ctx.newPage();
+		if (consoleMensagens) {
+			anexarConsole(page, `r3-item4-50ms-${tag}`, consoleMensagens);
+		}
+		await page.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
+			timeout: 20000,
+		});
+		await aguardar2Raf(page);
+
+		janela50ms = await page.evaluate(() => {
+			const q = window.__wrQuarto;
+			const c = document.querySelector('[data-palco]');
+			q.sinalizarMovimento(true);
+			let t = 1000;
+			q.desenharComTempo(t); // âncora
+			let quadros50msEmDpr2 = 0;
+			let caiuNoQuadro = null;
+			for (let i = 1; i <= 25; i++) {
+				t += 50;
+				q.desenharComTempo(t);
+				if (c.width === 585) {
+					caiuNoQuadro = i;
+					break;
+				}
+				quadros50msEmDpr2++;
+			}
+			const msAtePrimeiraQueda = caiuNoQuadro !== null ? caiuNoQuadro * 50 : null;
+			q.sinalizarMovimento(false);
+			return {
+				quadros50msEmDpr2,
+				caiuNoQuadro,
+				msAtePrimeiraQueda,
+				degrauFinal: q.obterQualidade().degrau,
+				widthFinal: c.width,
+			};
+		});
+		await ctx.close();
+	}
+
+	const pouso1xOk =
+		pouso1x.quadrosAposPouso !== null &&
+		pouso1x.quadrosAposPouso <= 1 &&
+		pouso1x.desenhosAposPouso !== null &&
+		pouso1x.desenhosAposPouso >= 1 &&
+		pouso1x.desenhosAposPouso <= 2 &&
+		pouso1x.quadrosParado1500ms === 0 &&
+		pouso1x.widthFinal === 1170;
+	const pouso4xOk =
+		pouso4x.quadrosAposPouso !== null &&
+		pouso4x.quadrosAposPouso <= 1 &&
+		pouso4x.desenhosAposPouso !== null &&
+		pouso4x.desenhosAposPouso >= 1 &&
+		pouso4x.desenhosAposPouso <= 2 &&
+		pouso4x.quadrosParado1500ms === 0 &&
+		pouso4x.widthFinal === 1170;
+	const janela50msOk = janela50ms.caiuNoQuadro !== null && janela50ms.widthFinal === 585;
+
+	return {
+		pouso1x,
+		pouso4x,
+		janela50ms,
+		pouso1xOk,
+		pouso4xOk,
+		janela50msOk,
+		ok: pouso1xOk && pouso4xOk && janela50msOk,
+	};
+}
+
 /**
  * Testa invariantes extras no HEAD:
  * - Roundtrip puro dpr 3 -> 2 -> 3 (0,0000% diff em 1170x2532)
@@ -2035,9 +3210,10 @@ function linkarNodeModules(worktreeDir) {
 async function rodarControleESabotagens(browser, capturasHeadDir) {
 	const wtControle = path.join(tempDir, 'wt-controle');
 	const wtR1 = path.join(tempDir, 'wt-r1');
+	const wtR2 = path.join(tempDir, 'wt-r2');
 	const wtSabotagem = path.join(tempDir, 'wt-sabotagem');
 	const limparWorktrees = () => {
-		for (const wt of [wtControle, wtR1, wtSabotagem]) {
+		for (const wt of [wtControle, wtR1, wtR2, wtSabotagem]) {
 			if (fs.existsSync(wt)) {
 				const nm = path.join(wt, 'node_modules');
 				try {
@@ -2055,6 +3231,7 @@ async function rodarControleESabotagens(browser, capturasHeadDir) {
 
 	let controle = null;
 	let controleR1 = null;
+	let controleR2 = null;
 	let diffDesktopVsBase = null;
 	let bytesBase = null;
 	const sabotagens = [];
@@ -2157,6 +3334,56 @@ async function rodarControleESabotagens(browser, capturasHeadDir) {
 			await fecharServidor(srvR1);
 		}
 
+		// 1c. Controle R2 mesclado à base nova (754fee1 = d2e350c + 462981d): prova reprovação nos 4 casos novos da R3
+		console.log(`[Qualidade r${rodada}] Controle R2 (${COMMIT_R2}): validando reprovação nos 4 casos novos R3...`);
+		const addR2 = rodarComando(`git worktree add --detach "${wtR2}" ${COMMIT_R2}`);
+		if (!addR2.ok) {
+			throw new Error(`Falha ao criar worktree R2: ${addR2.stderr}`);
+		}
+		linkarNodeModules(wtR2);
+		await garantirRamLivre('build do controle R2');
+		const buildR2 = rodarComando('npx astro build', wtR2);
+		if (!buildR2.ok) {
+			throw new Error(`Falha ao buildar controle R2 ${COMMIT_R2}: ${buildR2.stderr}`);
+		}
+		const srvR2 = await subirServidorDist(path.join(wtR2, 'dist'), PORTA);
+		try {
+			const r2Item1 = await testarR3Item1CameraNavegacao(browser, URL_BASE, null, 'ctrl-r2');
+			const r2Item2 = await testarR3Item2Recuperacao60HzEPulsoEVis(browser, URL_BASE, null, 'ctrl-r2');
+			const r2Item3 = await testarR3Item3LigacaoNavegacao(browser, URL_BASE, null, 'ctrl-r2');
+			const r2Item4 = await testarR3Item4PousoDprCheioEJanela400ms(browser, URL_BASE, null, 'ctrl-r2');
+			const r2ReprovouTodos = !r2Item1.ok && !r2Item2.ok && !r2Item3.ok && !r2Item4.ok;
+			controleR2 = {
+				commitR2: COMMIT_R2,
+				r3Item1OkNaR2: r2Item1.ok,
+				r3Item2OkNaR2: r2Item2.ok,
+				r3Item3OkNaR2: r2Item3.ok,
+				r3Item4OkNaR2: r2Item4.ok,
+				r3Item1Resumo: {
+					tracefarm390DeltaCam: r2Item1.perfis['390x844-dpr3']?.obras?.tracefarm?.maxDeltaCam ?? null,
+					tracefarm390DiffPct: r2Item1.perfis['390x844-dpr3']?.obras?.tracefarm?.diffPct ?? null,
+				},
+				r3Item2Resumo: {
+					rec60HzOk: r2Item2.rec60Hz.ok,
+					pulsoInvertidoOk: r2Item2.pulsoInvertido.ok,
+					visDpr15Ok: r2Item2.visDpr15.ok,
+				},
+				r3Item3Resumo: {
+					voltasOk: r2Item3.voltasOk,
+					pares20Voltas: r2Item3.voltas20.fechados,
+				},
+				r3Item4Resumo: {
+					pouso1xQuadros: r2Item4.pouso1x.quadrosAposPouso,
+					pouso1xMs: r2Item4.pouso1x.msAposPouso,
+					janela50msQuadros: r2Item4.janela50ms.quadros50msEmDpr2,
+				},
+				reprovouTodosCasosNovos: r2ReprovouTodos,
+				ok: r2ReprovouTodos,
+			};
+		} finally {
+			await fecharServidor(srvR2);
+		}
+
 		// 2. Sabotagens reais (alteram o produto em worktree temporária a partir do estado atual)
 		console.log(`[Qualidade r${rodada}] Sabotagens reais (4 mutações no produto)...`);
 		const addSab = rodarComando(`git worktree add --detach "${wtSabotagem}" HEAD`);
@@ -2174,6 +3401,7 @@ async function rodarControleESabotagens(browser, capturasHeadDir) {
 			'src/scripts/quarto/modo-quarto.ts',
 			'src/scripts/quarto/medidor.ts',
 			'src/scripts/quarto/telemetria.ts',
+			'src/scripts/quarto/navegacao/index.ts',
 		];
 		for (const rel of arquivosProduto) {
 			fs.copyFileSync(path.join(ROOT_DIR, rel), path.join(wtSabotagem, rel));
@@ -2266,12 +3494,14 @@ async function rodarControleESabotagens(browser, capturasHeadDir) {
 	return {
 		controle,
 		controleR1,
+		controleR2,
 		diffDesktopVsBase,
 		bytesBase,
 		sabotagens,
 		ok:
 			Boolean(controle?.ok) &&
 			Boolean(controleR1?.ok) &&
+			Boolean(controleR2?.ok) &&
 			Boolean(diffDesktopVsBase?.ok) &&
 			sabotagens.length === 4 &&
 			sabotagens.every((s) => s.ok),
@@ -2317,6 +3547,62 @@ async function rodarEtapaIsolada(etapa) {
 			if (!chk.ok) throw new Error(`npm run check falhou:\n${chk.stdout}\n${chk.stderr}`);
 			const bld = rodarComando('npm run build');
 			if (!bld.ok) throw new Error(`npm run build falhou:\n${bld.stdout}\n${bld.stderr}`);
+		}
+
+		if (etapa === 'r3-controle') {
+			browser = await abrirBrowser();
+			server = await subirServidorDist(DIST_DIR, PORTA);
+			try {
+				const r1 = await testarR3Item1CameraNavegacao(browser, URL_BASE, null, 'r3ctrl');
+				const r2 = await testarR3Item2Recuperacao60HzEPulsoEVis(browser, URL_BASE, null, 'r3ctrl');
+				const r3 = await testarR3Item3LigacaoNavegacao(browser, URL_BASE, null, 'r3ctrl');
+				const r4 = await testarR3Item4PousoDprCheioEJanela400ms(browser, URL_BASE, null, 'r3ctrl');
+				const resumo = {
+					commit: rodarComando('git rev-parse --short HEAD').stdout,
+					r3Item1Ok: r1.ok,
+					r3Item2Ok: r2.ok,
+					r3Item3Ok: r3.ok,
+					r3Item4Ok: r4.ok,
+					r1,
+					r2,
+					r3,
+					r4,
+				};
+				const pSaida = path.join(outDir, 'controle-r2-reprovacao.json');
+				fs.writeFileSync(pSaida, JSON.stringify(resumo, null, 2), 'utf8');
+				console.log(`\n=== Controle R2 mesclado (${resumo.commit}) nos 4 casos novos R3 ===`);
+				console.log(`  Item 1 (câmera/reaplicar):   ${r1.ok ? 'PASS (INESPERADO!)' : 'FAIL (ESPERADO)'}`);
+				console.log(`  Item 2 (60Hz/pulso/vis1.5):  ${r2.ok ? 'PASS (INESPERADO!)' : 'FAIL (ESPERADO)'}`);
+				console.log(`  Item 3 (sinalizarMov nav):   ${r3.ok ? 'PASS (INESPERADO!)' : 'FAIL (ESPERADO)'}`);
+				console.log(`  Item 4 (pouso/400ms):        ${r4.ok ? 'PASS (INESPERADO!)' : 'FAIL (ESPERADO)'}`);
+				console.log(`  Saída salva em: ${pSaida}`);
+				process.exitCode = !r1.ok && !r2.ok && !r3.ok && !r4.ok ? 0 : 1;
+				return;
+			} finally {
+				await fecharServidor(server);
+				server = null;
+			}
+		}
+
+		if (etapa.startsWith('r3-item')) {
+			browser = await abrirBrowser();
+			server = await subirServidorDist(DIST_DIR, PORTA);
+			try {
+				let res = null;
+				if (etapa === 'r3-item1') res = await testarR3Item1CameraNavegacao(browser, URL_BASE, null, 'head');
+				else if (etapa === 'r3-item2') res = await testarR3Item2Recuperacao60HzEPulsoEVis(browser, URL_BASE, null, 'head');
+				else if (etapa === 'r3-item3') res = await testarR3Item3LigacaoNavegacao(browser, URL_BASE, null, 'head');
+				else if (etapa === 'r3-item4') res = await testarR3Item4PousoDprCheioEJanela400ms(browser, URL_BASE, null, 'head');
+				else throw new Error(`Etapa desconhecida: ${etapa}`);
+				console.log(`\n=== Etapa ${etapa} (HEAD) ===`);
+				console.log(`  Resultado: ${res.ok ? 'PASS' : 'FAIL'}`);
+				console.log(JSON.stringify(res, null, 2));
+				process.exitCode = res.ok ? 0 : 1;
+				return;
+			} finally {
+				await fecharServidor(server);
+				server = null;
+			}
 		}
 
 		// Build do controle R1 (ab459e9)
@@ -2448,7 +3734,7 @@ async function main() {
 			consoleMensagens,
 		);
 
-		console.log(`[Qualidade r${rodada}] 4/7 Casos R2 (DPR fracionário, recuperação/sombra, corridas/lacunas e recorte 4×)...`);
+		console.log(`[Qualidade r${rodada}] 4/8 Casos R2 (DPR fracionário, recuperação/sombra, corridas/lacunas e recorte 4×)...`);
 		const dprFracionarioHead = await testarRoundtripDprFracionario(
 			browser,
 			URL_BASE,
@@ -2474,11 +3760,37 @@ async function main() {
 			consoleMensagens,
 		);
 
+		console.log(`[Qualidade r${rodada}] 5/8 Casos R3 (câmera Q4, 60 Hz/pulso/vis, ligação nav 20×, pouso/400 ms)...`);
+		const r3CameraNavHead = await testarR3Item1CameraNavegacao(
+			browser,
+			URL_BASE,
+			consoleMensagens,
+			'head',
+		);
+		const r3Rec60HzHead = await testarR3Item2Recuperacao60HzEPulsoEVis(
+			browser,
+			URL_BASE,
+			consoleMensagens,
+			'head',
+		);
+		const r3LigacaoNavHead = await testarR3Item3LigacaoNavegacao(
+			browser,
+			URL_BASE,
+			consoleMensagens,
+			'head',
+		);
+		const r3Pouso400msHead = await testarR3Item4PousoDprCheioEJanela400ms(
+			browser,
+			URL_BASE,
+			consoleMensagens,
+			'head',
+		);
+
 		// Fecha servidor HEAD antes de subir servidor do controle na mesma porta 4425
 		await fecharServidor(server);
 		server = null;
 
-		console.log(`[Qualidade r${rodada}] 5/7 Controles (${COMMIT_BASE} e ${COMMIT_R1}) + diff desktop + 4 sabotagens reais...`);
+		console.log(`[Qualidade r${rodada}] 6/8 Controles (${COMMIT_BASE}, ${COMMIT_R1} e ${COMMIT_R2}) + diff desktop + 4 sabotagens reais...`);
 		const ctrlESab = await rodarControleESabotagens(browser, dirHeadCap);
 
 		const deltaHomeGz = bytesHead.totalHomeGz - ctrlESab.bytesBase.totalHomeGz;
@@ -2516,6 +3828,10 @@ async function main() {
 			recuperacaoESombraParado: recuperacaoSombraHead,
 			corridasELacunas: corridasLacunasHead,
 			recorte4xPlaqueta: recorte4xPlaquetaHead,
+			r3CameraNavegacao: r3CameraNavHead,
+			r3Recuperacao60HzPulsoVis: r3Rec60HzHead,
+			r3LigacaoNavegacao: r3LigacaoNavHead,
+			r3PousoDprCheioE400ms: r3Pouso400msHead,
 			bytesHome: {
 				ok: bytesOk,
 				baseHomeGz: ctrlESab.bytesBase.totalHomeGz,
@@ -2523,9 +3839,14 @@ async function main() {
 				deltaHomeGz,
 				deltaHomeRaw,
 				limiteDeltaGz: LIMITE_DELTA_HOME_GZ,
+				home3dTotalBaseGz: ctrlESab.bytesBase.home3dTotalGz,
+				home3dTotalHeadGz: bytesHead.home3dTotalGz,
+				modoQuartoBaseGz: ctrlESab.bytesBase.modoQuartoGz,
+				modoQuartoHeadGz: bytesHead.modoQuartoGz,
 			},
 			controleBaseReprova: ctrlESab.controle,
 			controleR1Reprova: ctrlESab.controleR1,
+			controleR2Reprova: ctrlESab.controleR2,
 			sabotagensReais: {
 				ok: ctrlESab.sabotagens.every((s) => s.ok),
 				total: ctrlESab.sabotagens.length,
