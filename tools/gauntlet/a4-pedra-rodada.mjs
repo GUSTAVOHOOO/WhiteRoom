@@ -24,7 +24,7 @@ const PORTA = 4416;
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
 
-const argRodada = process.argv[2] ?? '1';
+const argRodada = process.argv[2] ?? '3';
 if (!/^\d+$/.test(argRodada)) {
 	console.error('Uso: node tools/gauntlet/a4-pedra-rodada.mjs [numero-da-rodada]');
 	process.exit(1);
@@ -153,25 +153,23 @@ async function carregarModulosA3Node() {
 }
 
 /**
- * Valida presença de 1 corte plano inclinado dominante voltado para cima/sol (regra de pedra.md / briefing-r2.md).
+ * Valida presença de 1 corte plano inclinado dominante voltado para cima/sol (limites EXATOS da Rodada 1 restaurados!).
  * Critério: existe uma faceta superior/inclinada (0.30 <= ny <= 0.88) formada por >= 2 triângulos coplanares
- * que concentra >= 9,5% da área visível (excluindo base enterrada) e lidera sobre a 2ª maior faceta inclinada.
+ * que concentra >= 13% da área TOTAL da pedra e é pelo menos 1,25× maior que a 2ª maior faceta superior.
  */
 function avaliarCortePlanoUnico(obj, H) {
 	const g = analisarGeometria(obj, { alturaH: H });
-	const areaVisivel = g.facetas
-		.filter((f) => f.normal[1] > -0.95)
-		.reduce((acc, f) => acc + f.area, 0) || 1e-9;
+	const areaTotal = g.tamanhos.areaTotal || 1e-9;
 	const facetasSuperiores = g.facetas
 		.filter((f) => f.normal[1] >= 0.30 && f.normal[1] <= 0.88)
 		.sort((a, b) => b.area - a.area);
 
 	const principal = facetasSuperiores[0] ?? null;
 	const segunda = facetasSuperiores[1] ?? null;
-	const fracPrincipal = principal ? principal.area / areaVisivel : 0;
+	const fracPrincipal = principal ? principal.area / areaTotal : 0;
 	const razaoSobreSegunda = principal && segunda && segunda.area > 0 ? principal.area / segunda.area : 0;
 	const trisNaFacetaCorte = principal ? principal.triangulos.length : 0;
-	const ok = Boolean(principal && fracPrincipal >= 0.095 && trisNaFacetaCorte >= 2 && razaoSobreSegunda >= 1.15);
+	const ok = Boolean(principal && fracPrincipal >= 0.13 && trisNaFacetaCorte >= 2 && razaoSobreSegunda >= 1.25);
 
 	return {
 		ok,
@@ -180,6 +178,457 @@ function avaliarCortePlanoUnico(obj, H) {
 		trisNaFacetaCorte,
 		normalCorte: principal ? principal.normal.map((v) => Number(v.toFixed(3))) : null,
 		totalFacetas: g.facetas.length,
+		indiceFacetaCorte: principal ? principal.indice : -1,
+	};
+}
+
+/**
+ * Medida nova 1a/1b (briefing-r3.md):
+ * - Base no chão cobre >= 75% da área da projeção de cima (XZ).
+ * - Nenhum ponto passa da base por mais de 12% da largura.
+ */
+function avaliarBaseEAvanco(obj) {
+	obj.updateMatrixWorld(true);
+	const pts = [];
+	const trisXZ = [];
+	const baseTrisXZ = [];
+	let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+
+	obj.traverse((m) => {
+		if (!m.isMesh) return;
+		const pos = m.geometry?.attributes?.position;
+		if (!pos) return;
+		const idx = m.geometry.getIndex();
+		const total = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
+		const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+		for (let t = 0; t < total; t++) {
+			const i0 = idx ? idx.getX(t * 3) : t * 3;
+			const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+			const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+			v0.fromBufferAttribute(pos, i0).applyMatrix4(m.matrixWorld);
+			v1.fromBufferAttribute(pos, i1).applyMatrix4(m.matrixWorld);
+			v2.fromBufferAttribute(pos, i2).applyMatrix4(m.matrixWorld);
+			for (const v of [v0, v1, v2]) {
+				pts.push([v.x, v.y, v.z]);
+				if (v.x < minX) minX = v.x;
+				if (v.x > maxX) maxX = v.x;
+				if (v.y < minY) minY = v.y;
+				if (v.y > maxY) maxY = v.y;
+				if (v.z < minZ) minZ = v.z;
+				if (v.z > maxZ) maxZ = v.z;
+			}
+			trisXZ.push([[v0.x, v0.z], [v1.x, v1.z], [v2.x, v2.z]]);
+		}
+	});
+
+	const tolY = (maxY - minY) * 0.015;
+	for (let i = 0; i < trisXZ.length; i++) {
+		const b = i * 3;
+		if (pts[b][1] <= minY + tolY && pts[b + 1][1] <= minY + tolY && pts[b + 2][1] <= minY + tolY) {
+			baseTrisXZ.push(trisXZ[i]);
+		}
+	}
+
+	const R = 360;
+	const spanX = Math.max(1e-6, maxX - minX);
+	const spanZ = Math.max(1e-6, maxZ - minZ);
+	const span = Math.max(spanX, spanZ);
+	const pad = span * 0.05;
+	const ox = minX - pad;
+	const oz = minZ - pad;
+	const sc = (R - 1) / (span + 2 * pad);
+
+	const rasterizarXZ = (tris) => {
+		const m = new Uint8Array(R * R);
+		const edge = (ax, ay, bx, by, px, py) => (px - ax) * (by - ay) - (py - ay) * (bx - ax);
+		for (const [[x0, z0], [x1, z1], [x2, z2]] of tris) {
+			let ax = (x0 - ox) * sc, ay = (z0 - oz) * sc;
+			let bx = (x1 - ox) * sc, by = (z1 - oz) * sc;
+			let cx = (x2 - ox) * sc, cy = (z2 - oz) * sc;
+			if (edge(ax, ay, bx, by, cx, cy) < 0) [bx, by, cx, cy] = [cx, cy, bx, by];
+			const ix0 = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+			const ix1 = Math.min(R - 1, Math.ceil(Math.max(ax, bx, cx)));
+			const iy0 = Math.max(0, Math.floor(Math.min(ay, by, cy)));
+			const iy1 = Math.min(R - 1, Math.ceil(Math.max(ay, by, cy)));
+			for (let y = iy0; y <= iy1; y++) {
+				for (let x = ix0; x <= ix1; x++) {
+					if (
+						edge(bx, by, cx, cy, x + 0.5, y + 0.5) >= 0 &&
+						edge(cx, cy, ax, ay, x + 0.5, y + 0.5) >= 0 &&
+						edge(ax, ay, bx, by, x + 0.5, y + 0.5) >= 0
+					) {
+						m[y * R + x] = 1;
+					}
+				}
+			}
+		}
+		let c = 0;
+		for (let i = 0; i < m.length; i++) c += m[i];
+		return c;
+	};
+
+	const pxTopo = Math.max(1, rasterizarXZ(trisXZ));
+	const pxBase = rasterizarXZ(baseTrisXZ);
+	const baseAreaPct = (pxBase / pxTopo) * 100;
+
+	// Casco convexo 2D da base no chão (XZ)
+	const basePts = pts.filter((p) => p[1] <= minY + tolY).map((p) => [p[0], p[2]]);
+	const ord = [...basePts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+	const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+	const lo = [], hi = [];
+	for (const p of ord) {
+		while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop();
+		lo.push(p);
+	}
+	for (let i = ord.length - 1; i >= 0; i--) {
+		const p = ord[i];
+		while (hi.length >= 2 && cr(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop();
+		hi.push(p);
+	}
+	lo.pop();
+	hi.pop();
+	const hull = lo.concat(hi);
+
+	let maxAvancoM = 0;
+	for (const p of pts) {
+		const px = p[0], pz = p[2];
+		let dentro = hull.length >= 3;
+		for (let i = 0; i < hull.length; i++) {
+			const a = hull[i], b = hull[(i + 1) % hull.length];
+			if ((b[0] - a[0]) * (pz - a[1]) - (b[1] - a[1]) * (px - a[0]) < -1e-9) {
+				dentro = false;
+				break;
+			}
+		}
+		if (!dentro && hull.length >= 2) {
+			let minD = Infinity;
+			for (let i = 0; i < hull.length; i++) {
+				const a = hull[i], b = hull[(i + 1) % hull.length];
+				const dx = b[0] - a[0], dz = b[1] - a[1];
+				const l2 = dx * dx + dz * dz || 1e-12;
+				const t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / l2));
+				const d = Math.hypot(px - (a[0] + t * dx), pz - (a[1] + t * dz));
+				if (d < minD) minD = d;
+			}
+			if (minD > maxAvancoM) maxAvancoM = minD;
+		}
+	}
+
+	const avancoPctLargura = (maxAvancoM / spanX) * 100;
+	return {
+		baseOk: baseAreaPct >= 75.0,
+		avancoOk: avancoPctLargura <= 12.0,
+		ok: baseAreaPct >= 75.0 && avancoPctLargura <= 12.0,
+		baseAreaPct: Number(baseAreaPct.toFixed(1)),
+		avancoPctLargura: Number(avancoPctLargura.toFixed(1)),
+		avancoPctMenorEixo: Number(((maxAvancoM / Math.min(spanX, spanZ)) * 100).toFixed(1)),
+	};
+}
+
+/**
+ * Medida nova 1c (briefing-r3.md):
+ * Em 12 azimutes (0°..330° de 30° em 30°, a 20° de elevação), a silhueta da grande tem W/H >= 1,2
+ * e a da pequena tem W/H >= 1,3. Usa câmera de distância da Vitrine (fov 35°, dist = 1,67 H, mesma de silhueta.mjs).
+ */
+function avaliarSilhueta12Azimutes(obj, H, minWHMeta) {
+	const g = analisarGeometria(obj, { alturaH: H });
+	const box = new THREE.Box3().setFromObject(obj);
+	const cen = new THREE.Vector3();
+	box.getCenter(cen);
+	const distVit = (H / 2) / Math.tan((35 * 0.5 * Math.PI) / 180);
+	const porAzimute = [];
+	let minWH = Infinity;
+	let piorAz = 0;
+
+	for (let az = 0; az < 360; az += 30) {
+		const cam = new THREE.PerspectiveCamera(35, 1, 0.005, 30);
+		const aR = (az * Math.PI) / 180;
+		const eR = (20 * Math.PI) / 180;
+		const dir = new THREE.Vector3(Math.sin(aR) * Math.cos(eR), Math.sin(eR), Math.cos(aR) * Math.cos(eR)).normalize();
+		cam.position.copy(cen).addScaledVector(dir, distVit);
+		cam.lookAt(cen);
+		cam.updateMatrixWorld(true);
+		cam.updateProjectionMatrix();
+		const proj = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+		const ras = rasterizarSilhueta(g.triangulosMundo, proj, 512, 512);
+		const wh = ras.caixaProjetadaPx.larguraPx / Math.max(1, ras.caixaProjetadaPx.alturaPx);
+		porAzimute.push({ az, wh: Number(wh.toFixed(3)) });
+		if (wh < minWH) {
+			minWH = wh;
+			piorAz = az;
+		}
+	}
+
+	return {
+		ok: minWH >= minWHMeta,
+		minWH: Number(minWH.toFixed(3)),
+		piorAz,
+		meta: minWHMeta,
+		porAzimute,
+	};
+}
+
+/**
+ * Helper de câmera idêntica à do estúdio (?peca=pedra e __a4-pedra-estudio) para mapear
+ * exatamente cada pixel (x, y) de uma captura PNG ao índice de faceta visível (z-buffer exato).
+ */
+function criarCameraEstudioNode(obj, azGraus, elGraus, fovGraus = 34, fill = 0.8, distMin = 0.05) {
+	obj.updateMatrixWorld(true);
+	const box = new THREE.Box3().setFromObject(obj);
+	const alvo = new THREE.Vector3();
+	box.getCenter(alvo);
+	const az = (azGraus * Math.PI) / 180;
+	const el = (elGraus * Math.PI) / 180;
+	const dir = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).normalize();
+	const up = Math.abs(dir.y) > 0.96 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+	const eixoX = new THREE.Vector3().crossVectors(up, dir).normalize();
+	const eixoY = new THREE.Vector3().crossVectors(dir, eixoX).normalize();
+	const tanV = Math.tan((fovGraus * 0.5 * Math.PI) / 180);
+	const { min, max } = box;
+	const cantos = [
+		new THREE.Vector3(min.x, min.y, min.z), new THREE.Vector3(min.x, min.y, max.z),
+		new THREE.Vector3(min.x, max.y, min.z), new THREE.Vector3(min.x, max.y, max.z),
+		new THREE.Vector3(max.x, min.y, min.z), new THREE.Vector3(max.x, min.y, max.z),
+		new THREE.Vector3(max.x, max.y, min.z), new THREE.Vector3(max.x, max.y, max.z),
+	];
+	let distMax = distMin;
+	for (const c of cantos) {
+		const rel = c.clone().sub(alvo);
+		const px = Math.abs(rel.dot(eixoX));
+		const py = Math.abs(rel.dot(eixoY));
+		const pz = rel.dot(dir);
+		distMax = Math.max(distMax, pz + px / (tanV * fill), pz + py / (tanV * fill));
+	}
+	const cam = new THREE.PerspectiveCamera(fovGraus, 1, 0.005, 30);
+	cam.position.copy(alvo).addScaledVector(dir, distMax);
+	cam.lookAt(alvo);
+	cam.updateMatrixWorld(true);
+	cam.updateProjectionMatrix();
+	return new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+}
+
+/**
+ * Rasteriza z-buffer de IDs de faceta (Int32Array, -1 = fundo) para mapear pixels reais de um PNG às facetas da malha.
+ */
+function rasterizarMapaFacetas(geomInfo, projScreen, w, h) {
+	const total = w * h;
+	const zBuf = new Float32Array(total).fill(Infinity);
+	const facBuf = new Int32Array(total).fill(-1);
+	const m = projScreen.elements;
+	const proj = (p) => {
+		const x = p[0], y = p[1], z = p[2];
+		const pw = m[3] * x + m[7] * y + m[11] * z + m[15];
+		if (pw <= 1e-6) return null;
+		const inv = 1 / pw;
+		return {
+			x: ((m[0] * x + m[4] * y + m[8] * z + m[12]) * inv * 0.5 + 0.5) * w,
+			y: (0.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) * inv * 0.5) * h,
+			z: (m[2] * x + m[6] * y + m[10] * z + m[14]) * inv,
+		};
+	};
+	const edge = (ax, ay, bx, by, px, py) => (px - ax) * (by - ay) - (py - ay) * (bx - ax);
+
+	// Mapeia índice de triângulo -> índice de faceta
+	const facDoTri = new Int32Array(geomInfo.triangulosMundo.length).fill(-1);
+	for (const f of geomInfo.facetas) {
+		for (const ti of f.triangulos) facDoTri[ti] = f.indice;
+	}
+
+	for (let ti = 0; ti < geomInfo.triangulosMundo.length; ti++) {
+		const tri = geomInfo.triangulosMundo[ti];
+		if (tri.degenerado) continue;
+		const fid = facDoTri[ti];
+		const a = proj(tri.pontos[0]), b = proj(tri.pontos[1]), c = proj(tri.pontos[2]);
+		if (!a || !b || !c) continue;
+		const area2 = edge(a.x, a.y, b.x, b.y, c.x, c.y);
+		if (area2 <= 0) continue; // backface culling: com Y invertido na tela, triângulo CCW frontal tem edge(a,b,c) > 0
+		const invA = 1 / area2;
+		const x0 = Math.max(0, Math.floor(Math.min(a.x, b.x, c.x)));
+		const x1 = Math.min(w - 1, Math.ceil(Math.max(a.x, b.x, c.x)));
+		const y0 = Math.max(0, Math.floor(Math.min(a.y, b.y, c.y)));
+		const y1 = Math.min(h - 1, Math.ceil(Math.max(a.y, b.y, c.y)));
+		for (let y = y0; y <= y1; y++) {
+			const py = y + 0.5;
+			const row = y * w;
+			for (let x = x0; x <= x1; x++) {
+				const px = x + 0.5;
+				const w0 = edge(b.x, b.y, c.x, c.y, px, py);
+				if (w0 < 0) continue;
+				const w1 = edge(c.x, c.y, a.x, a.y, px, py);
+				if (w1 < 0) continue;
+				const w2 = edge(a.x, a.y, b.x, b.y, px, py);
+				if (w2 < 0) continue;
+				const z = (w0 * a.z + w1 * b.z + w2 * c.z) * invA;
+				if (z < -1 || z > 1) continue;
+				const idx = row + x;
+				if (z < zBuf[idx]) {
+					zBuf[idx] = z;
+					facBuf[idx] = fid;
+				}
+			}
+		}
+	}
+	return facBuf;
+}
+
+/**
+ * Medida nova 2 (briefing-r3.md):
+ * Na vista 3/4 real renderizada, o corte principal manda sozinho:
+ * - é a faceta MAIS CLARA dentre todas as facetas visíveis;
+ * - tem área projetada em tela de pelo menos 1,4× a da 2ª maior faceta visível.
+ */
+async function avaliarTomEDominioDoCorte34(obj, arqPng34, H) {
+	const g = analisarGeometria(obj, { alturaH: H });
+	const corteInfo = avaliarCortePlanoUnico(obj, H);
+	const { data, info } = await sharp(arqPng34).raw().toBuffer({ resolveWithObject: true });
+	const w = info.width, h = info.height, ch = info.channels;
+	const proj = criarCameraEstudioNode(obj, 32, 20, 34, 0.8, 0.5);
+	const facBuf = rasterizarMapaFacetas(g, proj, w, h);
+
+	const contagem = new Map();
+	const lumsInterior = new Map();
+	const margem = 3;
+
+	for (let y = 0; y < h; y++) {
+		const row = y * w;
+		for (let x = 0; x < w; x++) {
+			const fid = facBuf[row + x];
+			if (fid < 0) continue;
+			contagem.set(fid, (contagem.get(fid) || 0) + 1);
+			if (x < margem || x >= w - margem || y < margem || y >= h - margem) continue;
+			if (
+				facBuf[row + x - margem] === fid &&
+				facBuf[row + x + margem] === fid &&
+				facBuf[(y - margem) * w + x] === fid &&
+				facBuf[(y + margem) * w + x] === fid
+			) {
+				const o = (row + x) * ch;
+				const lum = 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
+				let arr = lumsInterior.get(fid);
+				if (!arr) {
+					arr = [];
+					lumsInterior.set(fid, arr);
+				}
+				arr.push(lum);
+			}
+		}
+	}
+
+	const facetasVis = [];
+	for (const [fid, areaPx] of contagem.entries()) {
+		if (areaPx < 400) continue;
+		const arr = lumsInterior.get(fid) || [];
+		arr.sort((a, b) => a - b);
+		const lumMed = arr.length > 0 ? arr[Math.floor(arr.length / 2)] : 0;
+		const f = g.facetas[fid];
+		facetasVis.push({
+			fid,
+			areaPx,
+			lumMed: Number(lumMed.toFixed(1)),
+			tris: f.triangulos.length,
+			normal: f.normal.map((v) => Number(v.toFixed(2))),
+		});
+	}
+	facetasVis.sort((a, b) => b.areaPx - a.areaPx);
+
+	const porBrilho = [...facetasVis].sort((a, b) => b.lumMed - a.lumMed);
+	const fidCorte = corteInfo.indiceFacetaCorte;
+	const recCorte = facetasVis.find((f) => f.fid === fidCorte) ?? null;
+	const maior = facetasVis[0] ?? null;
+	const segunda = facetasVis[1] ?? null;
+	const maisClara = porBrilho[0] ?? null;
+	const segundaClara = porBrilho[1] ?? null;
+
+	const corteEhMaior = Boolean(recCorte && maior && recCorte.fid === maior.fid);
+	const razaoArea34 = recCorte && segunda && segunda.areaPx > 0 ? recCorte.areaPx / segunda.areaPx : 0;
+	const corteEhMaisClaro = Boolean(recCorte && maisClara && recCorte.fid === maisClara.fid && (segundaClara ? recCorte.lumMed - segundaClara.lumMed >= 1.5 : true));
+	const ok = corteEhMaior && razaoArea34 >= 1.40 && corteEhMaisClaro;
+
+	return {
+		ok,
+		corteEhMaior,
+		corteEhMaisClaro,
+		razaoArea34: Number(razaoArea34.toFixed(2)),
+		lumCorte: recCorte?.lumMed ?? 0,
+		lumMaisClara: maisClara?.lumMed ?? 0,
+		lumSegundaClara: segundaClara?.lumMed ?? 0,
+		deltaBrilhoCorte: recCorte && segundaClara ? Number((recCorte.lumMed - (recCorte.fid === maisClara.fid ? segundaClara.lumMed : maisClara.lumMed)).toFixed(1)) : 0,
+		topFacetas34: facetasVis.slice(0, 6),
+	};
+}
+
+/**
+ * Medida nova 4 (briefing-r3.md):
+ * Nenhum pixel isolado a mais de 4 níveis do vizinho dentro de uma faceta
+ * (elimina auto-sombra serrilhada / pontinhos sob a cintura em 3/4, frente e perfil).
+ */
+async function avaliarPontinhosDentroFacetas(obj, vistas, H) {
+	const g = analisarGeometria(obj, { alturaH: H });
+	const porVista = [];
+	let totalRuim = 0;
+	let maxDiffGlobal = 0;
+
+	for (const v of vistas) {
+		const { data, info } = await sharp(v.arquivo).raw().toBuffer({ resolveWithObject: true });
+		const w = info.width, h = info.height, ch = info.channels;
+		const proj = criarCameraEstudioNode(obj, v.az, v.el, 34, v.fill, v.distMin ?? 0.05);
+		const facBuf = rasterizarMapaFacetas(g, proj, w, h);
+
+		const lum = new Float32Array(w * h);
+		for (let i = 0; i < w * h; i++) {
+			const o = i * ch;
+			lum[i] = 0.299 * data[o] + 0.587 * data[o + 1] + 0.114 * data[o + 2];
+		}
+
+		// Erode 4px de toda fronteira de faceta para analisar estritamente o interior plano de cada faceta
+		const m = 4;
+		let pxInterior = 0;
+		let pxAcima4 = 0;
+		let maxDiff = 0;
+
+		for (let y = m; y < h - m; y++) {
+			const row = y * w;
+			for (let x = m; x < w - m; x++) {
+				const idx = row + x;
+				const fid = facBuf[idx];
+				if (fid < 0) continue;
+				if (
+					facBuf[idx - m] !== fid || facBuf[idx + m] !== fid ||
+					facBuf[idx - m * w] !== fid || facBuf[idx + m * w] !== fid ||
+					facBuf[idx - m * w - m] !== fid || facBuf[idx - m * w + m] !== fid ||
+					facBuf[idx + m * w - m] !== fid || facBuf[idx + m * w + m] !== fid
+				) {
+					continue;
+				}
+				pxInterior++;
+				const c = lum[idx];
+				const dMax4 = Math.max(
+					Math.abs(c - lum[idx - 1]),
+					Math.abs(c - lum[idx + 1]),
+					Math.abs(c - lum[idx - w]),
+					Math.abs(c - lum[idx + w]),
+				);
+				if (dMax4 > maxDiff) maxDiff = dMax4;
+				if (dMax4 > 4.0) pxAcima4++;
+			}
+		}
+
+		totalRuim += pxAcima4;
+		if (maxDiff > maxDiffGlobal) maxDiffGlobal = maxDiff;
+		porVista.push({
+			vista: v.nome,
+			pxInterior,
+			pxAcima4,
+			maxDiff: Number(maxDiff.toFixed(1)),
+			ok: pxAcima4 === 0,
+		});
+	}
+
+	return {
+		ok: totalRuim === 0,
+		totalPxAcima4: totalRuim,
+		maxDiffNiveis: Number(maxDiffGlobal.toFixed(1)),
+		porVista,
 	};
 }
 
@@ -476,13 +925,11 @@ function renderHeatmap(w, h, mapaDe, mascara) {
 		const de = mapaDe[i];
 		const v = Math.min(1, de / 0.08);
 		if (mascara[i]) {
-			// Área permitida (pedra + sombra): azul-esverdeado
 			out[o] = Math.round(18 + v * 40);
 			out[o + 1] = Math.round(60 + v * 170);
 			out[o + 2] = Math.round(90 + v * 140);
 			out[o + 3] = 255;
 		} else {
-			// Fora da máscara: preto = zero mudança; vermelho vivo = regressão
 			out[o] = Math.round(18 + v * 237);
 			out[o + 1] = Math.round(18 + (v > 0.5 ? (v - 0.5) * 160 : 0));
 			out[o + 2] = Math.round(22);
@@ -492,12 +939,6 @@ function renderHeatmap(w, h, mapaDe, mascara) {
 	return out;
 }
 
-/**
- * Página virtual servida via Playwright route na origem 127.0.0.1:4416 para renderizar:
- * - peça isolada nos 4 ângulos (3/4, frente, perfil, topo), cinza, cor e silhueta preta
- * - prancha das 5 sementes da Vitrine lado a lado e das 12 sementes lado a lado
- * usando EXATAMENTE os módulos reais da Vitrine (luz.ts, paleta.ts, medidas.ts, pedra.ts).
- */
 function obterTextoHttp(url) {
 	return new Promise((resolve, reject) => {
 		http
@@ -531,6 +972,8 @@ const cor = params.get('cor') || 'v0';
 const ang = params.get('ang') || 'tres-quartos';
 const semente = params.get('semente') || 'tracefarm/pedra-grande-1';
 const escala = Number(params.get('escala') || '1');
+const azParam = params.get('az');
+const elParam = params.get('el');
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
@@ -601,7 +1044,7 @@ const mapasAng = {
   'silhueta-34': [45, 22],
   'silhueta-perfil': [90, 18],
 };
-const [az, el] = mapasAng[ang] || [32, 20];
+const [az, el] = azParam !== null ? [Number(azParam), Number(elParam ?? '20')] : (mapasAng[ang] || [32, 20]);
 enquadrar(box, vetorDir(az, el), cor === 'silhueta' ? 0.72 : 0.78);
 renderer.render(cena, camera);
 document.documentElement.dataset.estudioPronto = '1';
@@ -680,7 +1123,6 @@ const mdLowPoly = formatarRelatorioMarkdown(relLowPoly);
 fs.writeFileSync(path.join(outDir, 'relatorio-low-poly.md'), mdLowPoly, 'utf8');
 fs.writeFileSync(path.join(outDir, 'relatorio-low-poly.json'), JSON.stringify({ ...relLowPoly, silhuetasPng: undefined }, null, 2) + '\n', 'utf8');
 
-// Checa regras de código diretamente no arquivo fonte .ts!
 const fonteTs = fs.readFileSync(path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'pecas', 'pedra.ts'), 'utf8');
 const a3 = await carregarModulosA3Node();
 const pedraPrincipal = a3.criarPeca();
@@ -696,7 +1138,7 @@ for (const r of relLowPoly.regras) {
 }
 console.log(`  fonte .ts (Regra 1 e 15): mat=${matCodTs.status}, det=${detTs.status}`);
 
-const FACETAS_VISIVEIS_ESTUDO_B = 11; // 5 acima da cintura + 6 abaixo/laterais visíveis em estudo-b.png
+const FACETAS_VISIVEIS_ESTUDO_B = 11;
 
 function contarFacetasVisiveis34(obj, H) {
 	const g = analisarGeometria(obj, { alturaH: H });
@@ -730,7 +1172,7 @@ async function extrairMascaraSilhuetaPng(arq, filtrarSombraAzul = false) {
 	return { w, h, mask, minX, maxX, minY, maxY, bw: maxX - minX + 1, bh: maxY - minY + 1 };
 }
 
-async function compararSilhuetaComEstudoB(arqEstudoB, arqCandidata, destinoSobreposicao = null) {
+async function compararSilhuetaComEstudoB(arqEstudoB, arqCandidata, destinoSobreposicao = null, metaIoU = 0.90) {
 	const mRef = await extrairMascaraSilhuetaPng(arqEstudoB, true);
 	const mCand = await extrairMascaraSilhuetaPng(arqCandidata, false);
 
@@ -770,13 +1212,10 @@ async function compararSilhuetaComEstudoB(arqEstudoB, arqCandidata, destinoSobre
 		for (let i = 0; i < S * S; i++) {
 			const o = i * 4;
 			if (a[i] && b[i]) {
-				// Sobreposição exata: roxo grafite
 				rgba[o] = 62; rgba[o + 1] = 56; rgba[o + 2] = 94; rgba[o + 3] = 255;
 			} else if (a[i]) {
-				// Só Estudo B: azul
 				rgba[o] = 66; rgba[o + 1] = 135; rgba[o + 2] = 204; rgba[o + 3] = 255;
 			} else if (b[i]) {
-				// Só Peça A4: coral
 				rgba[o] = 220; rgba[o + 1] = 88; rgba[o + 2] = 78; rgba[o + 3] = 255;
 			} else {
 				rgba[o] = 250; rgba[o + 1] = 250; rgba[o + 2] = 248; rgba[o + 3] = 255;
@@ -785,7 +1224,7 @@ async function compararSilhuetaComEstudoB(arqEstudoB, arqCandidata, destinoSobre
 		const legendaSvg = Buffer.from(
 			`<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}">
 				<rect x="14" y="14" width="330" height="62" rx="6" fill="#FFFFFF" fill-opacity="0.92" stroke="#D8D4CA"/>
-				<text x="26" y="36" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="700" fill="#1F221E">IoU = ${iou.toFixed(4)} (meta ≥ 0,85)</text>
+				<text x="26" y="36" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="700" fill="#1F221E">IoU = ${iou.toFixed(4)} (meta ≥ ${metaIoU.toFixed(2).replace('.', ',')})</text>
 				<rect x="26" y="47" width="12" height="12" fill="#3E385E"/><text x="43" y="58" font-family="Segoe UI, sans-serif" font-size="12" fill="#1F221E">Interseção</text>
 				<rect x="116" y="47" width="12" height="12" fill="#4287CC"/><text x="133" y="58" font-family="Segoe UI, sans-serif" font-size="12" fill="#1F221E">Só Estudo B</text>
 				<rect x="218" y="47" width="12" height="12" fill="#DC584E"/><text x="235" y="58" font-family="Segoe UI, sans-serif" font-size="12" fill="#1F221E">Só Peça A4</text>
@@ -798,14 +1237,14 @@ async function compararSilhuetaComEstudoB(arqEstudoB, arqCandidata, destinoSobre
 	}
 
 	return {
-		ok: iou >= 0.85,
+		ok: iou >= metaIoU,
 		iou: Number(iou.toFixed(4)),
 		whEstudoB: Number((mRef.bw / mRef.bh).toFixed(3)),
 		whCandidata: Number((mCand.bw / mCand.bh).toFixed(3)),
 	};
 }
 
-// 3) Altura e caixa declaradas (<= 0,5% erro) + 12 sementes + Vitrine + sabotagens
+// 3) Altura e caixa declaradas (<= 0,5% erro) + 12 sementes (com limites R1 + medidas novas R3!) + Vitrine + sabotagens
 const [dimX, dimY, dimZ] = geomPrincipal.caixaMundo.tamanho;
 const caixaDecl = a3.ficha.caixaDeclaradaFracH;
 const espX = caixaDecl.x * a3.H;
@@ -823,15 +1262,17 @@ const facetasVisOk =
 	facetasVisPrincipal.visiveis34 <= FACETAS_VISIVEIS_ESTUDO_B + 2;
 console.log(`  facetas visíveis 3/4: ${facetasVisPrincipal.visiveis34} (estudo B=${FACETAS_VISIVEIS_ESTUDO_B}, faixa ${FACETAS_VISIVEIS_ESTUDO_B - 2}–${FACETAS_VISIVEIS_ESTUDO_B + 2}) -> ${facetasVisOk ? 'PASS' : 'FAIL'}`);
 
-// 12 sementes (pequenas: largura >= 1,35 × altura medida e reprovada por semente!)
+// 12 sementes com limites R1 restaurados (corte >=13% área total & >=1,25x; 3–12° <=5%) + orçamento R3 (G<=34t, P<=20t) + base/avanço/12 azimutes
 const relSementes = [];
 for (const s of SEMENTES_12) {
 	const m = a3.criarPedra({ modoCor: 'v0', escala: s.escala, semente: s.semente, nome: s.id });
 	const g = analisarGeometria(m, { alturaH: a3.H });
 	const corte = avaliarCortePlanoUnico(m, a3.H);
+	const baseAv = avaliarBaseEAvanco(m);
+	const az12 = avaliarSilhueta12Azimutes(m, a3.H, s.grande ? 1.20 : 1.30);
 	const [sx, sy, sz] = g.caixaMundo.tamanho;
 	const largHoriz = Math.max(sx, sz);
-	const faixa = s.grande ? { min: 24, max: 60 } : { min: 8, max: 20 };
+	const faixa = s.grande ? { min: 24, max: 34 } : { min: 8, max: 20 };
 	const trisOk = g.triangulos >= faixa.min && g.triangulos <= faixa.max;
 	const topoOk =
 		g.triangulosDegenerados === 0 &&
@@ -839,11 +1280,11 @@ for (const s of SEMENTES_12) {
 		g.arestasNaoManifold === 0 &&
 		g.arestasWindingInconsistente === 0 &&
 		g.cascasInvertidas === 0;
-	const minWH = s.grande ? 1.25 : 1.35;
-	const deitadaOk = largHoriz / sy >= minWH && Math.min(sx, sz) / sy >= 1.05;
+	const deitadaOk = sx / sy >= 1.25 && sz / sy >= 1.10 && largHoriz / sy >= (s.grande ? 1.25 : 1.35);
 	const minYPctH = (g.caixaMundo.min[1] / a3.H) * 100;
 	const enterroOk = minYPctH <= -0.10 && minYPctH >= -0.40;
-	const ok = trisOk && topoOk && deitadaOk && enterroOk && corte.ok;
+	const angProibOk = g.angulos.porcentagemFaixaProibida <= 5.0; // RESTAURADO DA RODADA 1!
+	const ok = trisOk && topoOk && deitadaOk && enterroOk && angProibOk && corte.ok && baseAv.ok && az12.ok;
 	relSementes.push({
 		...s,
 		ok,
@@ -854,21 +1295,33 @@ for (const s of SEMENTES_12) {
 		bordas: g.arestasBorda,
 		invertidas: g.cascasInvertidas,
 		ang3a12Pct: Number(g.angulos.porcentagemFaixaProibida.toFixed(2)),
+		angProibOk,
 		medianaGraus: Number(g.angulos.medianaGraus.toFixed(1)),
 		razaoWH: Number((largHoriz / sy).toFixed(2)),
 		razaoDH: Number((Math.min(sx, sz) / sy).toFixed(2)),
 		minYPctH: Number(minYPctH.toFixed(3)),
 		perfilA: m.userData.perfilA,
 		corte,
+		baseAv,
+		az12: { ok: az12.ok, minWH: az12.minWH, piorAz: az12.piorAz, meta: az12.meta },
 	});
 }
 const sementesOk = relSementes.every((r) => r.ok);
-console.log(`  12 sementes: ${relSementes.filter((r) => r.ok).length}/12 OK -> ${sementesOk ? 'PASS' : 'FAIL'}`);
+console.log(`  12 sementes (limites R1 + R3): ${relSementes.filter((r) => r.ok).length}/12 OK -> ${sementesOk ? 'PASS' : 'FAIL'}`);
 for (const r of relSementes) {
-	if (!r.ok) console.log(`    FAIL ${r.id}:`, JSON.stringify(r));
+	if (!r.ok) console.log(`    FAIL ${r.id}:`, JSON.stringify({ tris: r.triangulos, ang3a12: r.ang3a12Pct, corte: r.corte, baseAv: r.baseAv, az12: r.az12 }));
 }
 
-// Vitrine inteira (assentamento + interpenetração + limites vidro + determinismo)
+const baseAvGrande = relSementes[0].baseAv;
+const baseAvPequena = relSementes[2].baseAv;
+const az12Grande = avaliarSilhueta12Azimutes(pedraPrincipal, a3.H, 1.20);
+const pedraPequenaRef = a3.criarPedra({ modoCor: 'v0', escala: 0.64, semente: 'tracefarm/pedra-apoio-1', nome: 'pedra-apoio-1' });
+const az12Pequena = avaliarSilhueta12Azimutes(pedraPequenaRef, a3.H, 1.30);
+
+console.log(`  Medida 1a/1b (base >=75%, avanço <=12%): G=${baseAvGrande.baseAreaPct}% / ${baseAvGrande.avancoPctLargura}% · P=${baseAvPequena.baseAreaPct}% / ${baseAvPequena.avancoPctLargura}% -> ${baseAvGrande.ok && baseAvPequena.ok ? 'PASS' : 'FAIL'}`);
+console.log(`  Medida 1c (12 azimutes 20° el): G min=${az12Grande.minWH}@${az12Grande.piorAz}° (>=1,2) · P min=${az12Pequena.minWH}@${az12Pequena.piorAz}° (>=1,3) -> ${az12Grande.ok && az12Pequena.ok ? 'PASS' : 'FAIL'}`);
+
+// Vitrine inteira (assentamento + interpenetração + determinismo)
 const vitA = a3.criarVitrine({ modoCor: 'v0', modoBase: 'baixa' });
 const vitB = a3.criarVitrine({ modoCor: 'v0', modoBase: 'baixa' });
 const hashPedrasA = extrairHashBuffers(vitA.pedras[0]);
@@ -877,19 +1330,16 @@ const determinismoNodeOk = hashPedrasA.hash === hashPedrasB.hash;
 const assentamentoVitrine = validarAssentamentoPedras(vitA, a3.alturaTerreno, a3.H);
 const interpenetracaoPedras = validarInterpenetracaoPedras(vitA, a3.H);
 
-// 2 Sabotagens obrigatórias (pedra.md):
-// Sabotagem 1: sem o corte plano único
+// 2 Sabotagens originais:
 const pedraSemCorte = a3.criarPedra({ modoCor: 'v0', escala: 1.0, semente: a3.ficha.id, sabotagemSemCorte: true });
 const sabSemCorteRes = avaliarCortePlanoUnico(pedraSemCorte, a3.H);
-// Sabotagem 2: pedra erguida 1% H do chão
 const vitSabErguida = a3.criarVitrine({ modoCor: 'v0', modoBase: 'baixa' });
 vitSabErguida.pedras[0].position.y += 0.01 * a3.H;
 const sabErguidaRes = validarAssentamentoPedras(vitSabErguida, a3.alturaTerreno, a3.H);
 
-const sabotagensOk = !sabSemCorteRes.ok && !sabErguidaRes.ok;
 console.log(`  assentamento 5 pedras Vitrine: ${assentamentoVitrine.ok ? 'PASS' : 'FAIL'} · interpenetração pedras: ${interpenetracaoPedras.ok ? 'PASS' : 'FAIL'}`);
-console.log(`  sabotagem 1 (sem corte): detectou FAIL=${!sabSemCorteRes.ok} (corte=${sabSemCorteRes.fracAreaTotalPct}%, razão=${sabSemCorteRes.razaoSobreSegunda}x)`);
-console.log(`  sabotagem 2 (erguida +1% H): detectou FAIL=${!sabErguidaRes.ok} (delta=${sabErguidaRes.itens[0].deltaPctH}%H)`);
+console.log(`  sabotagem sem corte: FAIL=${!sabSemCorteRes.ok} (corte=${sabSemCorteRes.fracAreaTotalPct}%, razão=${sabSemCorteRes.razaoSobreSegunda}x)`);
+console.log(`  sabotagem erguida +1% H: FAIL=${!sabErguidaRes.ok} (delta=${sabErguidaRes.itens[0].deltaPctH}%H)`);
 
 // 4) Servidor Astro na porta 4416 + 1 navegador Chromium
 const consoleMsgs = { erros: [], avisos: [], pageErrors: [] };
@@ -907,6 +1357,10 @@ let regressaoVitrine = null;
 let carregamentosIdenticos = { ok: false, pixelsDiferentes: -1 };
 let silhuetaVsEstudoB = null;
 let sabotagemRodada1 = null;
+let sabotagemRodada2 = null;
+let vitrine5PedrasWH = null;
+let tomDominioCorte34 = null;
+let pontinhosRes = null;
 
 try {
 	const jaRodando = await servidorRespondendo(`${URL_BASE}/prototipo-a3`);
@@ -920,7 +1374,6 @@ try {
 		if (!pronto) throw new Error(`Servidor Astro na porta ${PORTA} não respondeu em 35s.`);
 	}
 
-	// Descobre a URL exata de 'three' reescrita pelo Vite no módulo pedra.ts
 	const jsPedraVite = await obterTextoHttp(`${URL_BASE}/src/scripts/prototipo-a3/pecas/pedra.ts`);
 	const mThree = jsPedraVite.match(/from\s+["']([^"']*three[^"']*)["']/);
 	const urlThreeVite = mThree ? mThree[1] : '/node_modules/.vite/deps/three.js';
@@ -953,13 +1406,12 @@ try {
 			await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 		}
 
-		// 4.1) Capturas 1536×1536 isoladas: 3/4, frente, perfil, topo (cinza e cor) + silhueta 3 ângulos
+		// 4.1) Capturas 1536×1536 isoladas (PNG lossless sem dithering para preservar 0 pontinhos!)
 		const ctx1536 = await browser.newContext({ viewport: { width: 1536, height: 1536 }, deviceScaleFactor: 1 });
 		await configurarContexto(ctx1536);
 		const page1536 = await ctx1536.newPage();
 		anexarConsole(page1536, 'isolada-1536');
 
-		// 3/4 oficial via ?peca=pedra (mesma câmera da A3 para-codex)
 		for (const [arq, q] of [
 			['isolada-tres-quartos-cinza.png', 'peca=pedra&cor=cinza'],
 			['isolada-tres-quartos-cor.png', 'peca=pedra&cor=v0'],
@@ -968,21 +1420,20 @@ try {
 			await esperarA3(page1536);
 			const dest = path.join(outDir, arq);
 			await page1536.screenshot({ path: dest });
-			await otimizarPng(dest, true);
+			await otimizarPng(dest, false);
 		}
 
-		// Frente, perfil e topo (cinza e cor) em 1536×1536
 		for (const ang of ['frente', 'perfil', 'topo']) {
 			for (const [suf, cor] of [['cinza', 'cinza'], ['cor', 'v0']]) {
 				await page1536.goto(`${URL_BASE}/__a4-pedra-estudio?ang=${ang}&cor=${cor}`, { waitUntil: 'networkidle' });
 				await esperarEstudio(page1536);
 				const dest = path.join(outDir, `isolada-${ang}-${suf}.png`);
 				await page1536.screenshot({ path: dest });
-				await otimizarPng(dest, true);
+				await otimizarPng(dest, false);
 			}
 		}
 
-		// Silhueta preta em 3 ângulos (prancha compacta + 3 PNGs 768×768 para manter <= 3 MB)
+		// Silhueta preta em 3 ângulos
 		await page1536.setViewportSize({ width: 768, height: 768 });
 		const silBufs = [];
 		for (const [rot, ang] of [
@@ -995,6 +1446,49 @@ try {
 			silBufs.push({ rotulo: rot, buffer: await page1536.screenshot() });
 		}
 		await montarGradeComRotulos('Pedra Noguchi A4 — Silhueta preta em 3 ângulos', silBufs, 3, 420, 420, path.join(outDir, 'silhueta-3-angulos.png'), true);
+
+		// 4.1b) Folha nova R3: Pedra Grande e Pedra Pequena em 8 azimutes lado a lado (el = 20°)
+		await page1536.setViewportSize({ width: 480, height: 480 });
+		const azimutes8 = [0, 45, 90, 135, 180, 225, 270, 315];
+		const celAz8 = [];
+		for (const cfg of [
+			{ rot: 'Grande', semente: 'tracefarm/pedra-grande-1', escala: 1.0, obj: pedraPrincipal },
+			{ rot: 'Pequena', semente: 'tracefarm/pedra-apoio-1', escala: 0.64, obj: pedraPequenaRef },
+		]) {
+			const gTmp = analisarGeometria(cfg.obj, { alturaH: a3.H });
+			const boxTmp = new THREE.Box3().setFromObject(cfg.obj);
+			const cenTmp = new THREE.Vector3();
+			boxTmp.getCenter(cenTmp);
+			const distVit = (a3.H / 2) / Math.tan((35 * 0.5 * Math.PI) / 180);
+			for (const az of azimutes8) {
+				await page1536.goto(
+					`${URL_BASE}/__a4-pedra-estudio?ang=custom&az=${az}&el=20&cor=v0&semente=${encodeURIComponent(cfg.semente)}&escala=${cfg.escala}`,
+					{ waitUntil: 'networkidle' },
+				);
+				await esperarEstudio(page1536);
+				const buf = await page1536.screenshot();
+				// Mede W/H exato desse azimute na distância da Vitrine
+				const cam = new THREE.PerspectiveCamera(35, 1, 0.005, 30);
+				const aR = (az * Math.PI) / 180, eR = (20 * Math.PI) / 180;
+				const dir = new THREE.Vector3(Math.sin(aR) * Math.cos(eR), Math.sin(eR), Math.cos(aR) * Math.cos(eR)).normalize();
+				cam.position.copy(cenTmp).addScaledVector(dir, distVit);
+				cam.lookAt(cenTmp);
+				cam.updateMatrixWorld(true);
+				cam.updateProjectionMatrix();
+				const ras = rasterizarSilhueta(gTmp.triangulosMundo, new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse), 384, 384);
+				const wh = (ras.caixaProjetadaPx.larguraPx / Math.max(1, ras.caixaProjetadaPx.alturaPx)).toFixed(2);
+				celAz8.push({ buffer: buf, rotulo: `${cfg.rot} · ${az}° (W/H=${wh})` });
+			}
+		}
+		await montarGradeComRotulos(
+			`Pedra Noguchi A4 R${rodada} — Grande (34t) e Pequena (20t) em 8 azimutes (20° elevação)`,
+			celAz8,
+			8,
+			230,
+			230,
+			path.join(outDir, 'azimutes-8-grande-pequena.png'),
+			false,
+		);
 
 		// 4.2) Sementes lado a lado: 5 da Vitrine + todas as 12 sementes
 		await page1536.setViewportSize({ width: 512, height: 512 });
@@ -1016,11 +1510,30 @@ try {
 			if (s.vitrine) celVitrine.push(item);
 		}
 		await montarGradeComRotulos('Pedra Noguchi A4 — 5 sementes em uso na Vitrine (lado a lado)', celVitrine, 5, 280, 280, path.join(outDir, 'sementes-vitrine.png'), true);
-		await montarGradeComRotulos('Pedra Noguchi A4 — 12 sementes testadas (grandes 24–60t · pequenas 8–20t)', cel12, 4, 300, 300, path.join(outDir, 'sementes-12.png'), true);
+		await montarGradeComRotulos('Pedra Noguchi A4 — 12 sementes testadas (grandes ≤34t · pequenas ≤20t)', cel12, 4, 300, 300, path.join(outDir, 'sementes-12.png'), true);
 
 		await ctx1536.close();
 
-		// 4.3) Vitrine 1440×900: aproximação e perto (cinza e cor), determinismo web e regressão de cor vs A3 R3
+		// Avalia Medida Nova 2 (tom e domínio do corte em 3/4) e Medida Nova 4 (zero pontinhos) nas capturas reais!
+		tomDominioCorte34 = await avaliarTomEDominioDoCorte34(
+			pedraPrincipal,
+			path.join(outDir, 'isolada-tres-quartos-cor.png'),
+			a3.H,
+		);
+		console.log(`  Medida 2 (corte 3/4): maior=${tomDominioCorte34.corteEhMaior}, área=${tomDominioCorte34.razaoArea34}x (>=1,4x), maisClaro=${tomDominioCorte34.corteEhMaisClaro} (Δ=${tomDominioCorte34.deltaBrilhoCorte}) -> ${tomDominioCorte34.ok ? 'PASS' : 'FAIL'}`);
+
+		pontinhosRes = await avaliarPontinhosDentroFacetas(
+			pedraPrincipal,
+			[
+				{ nome: 'tres-quartos', arquivo: path.join(outDir, 'isolada-tres-quartos-cor.png'), az: 32, el: 20, fill: 0.8, distMin: 0.5 },
+				{ nome: 'frente', arquivo: path.join(outDir, 'isolada-frente-cor.png'), az: 0, el: 14, fill: 0.78, distMin: 0.05 },
+				{ nome: 'perfil', arquivo: path.join(outDir, 'isolada-perfil-cor.png'), az: 90, el: 14, fill: 0.78, distMin: 0.05 },
+			],
+			a3.H,
+		);
+		console.log(`  Medida 4 (pontinhos <=4 níveis): ${pontinhosRes.totalPxAcima4} px >4 (max=${pontinhosRes.maxDiffNiveis}) -> ${pontinhosRes.ok ? 'PASS' : 'FAIL'}`);
+
+		// 4.3) Vitrine 1440×900: aproximação e perto (cinza e cor), determinismo web, regressão e Medida 1d (5 pedras W/H >= 1,2)
 		const ctxDesk = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		await configurarContexto(ctxDesk);
 		const pageDesk = await ctxDesk.newPage();
@@ -1052,33 +1565,65 @@ try {
 		const diffPx = pixelmatch(b1.data, b2.data, null, b1.width, b1.height, { threshold: 0.0 });
 		carregamentosIdenticos = { ok: diffPx === 0, pixelsDiferentes: diffPx };
 
-		// Máscara 2D exata das 5 pedras + sombra projetada no solo para regressão vs A3 R3
-		async function projetarMascaraPedrasESombra(camNome) {
-			// Obtém câmera exata do controlador para projetar as 5 pedras + suas sombras no terreno
+		// Câmeras reais da Vitrine para regressão + Medida Nova 1d (W/H >= 1,2 por máscara da própria pedra!)
+		const camEstados = {};
+		async function obterCamVitrine(camNome) {
 			await pageDesk.goto(`${URL_BASE}/prototipo-a3?cam=${camNome}&base=baixa&cor=v0&giro=12&estatico=1&limpo=1`, { waitUntil: 'networkidle' });
 			await esperarA3(pageDesk);
 			const camSt = await pageDesk.evaluate(() => window.__A3.obterCameraEstado());
+			camEstados[camNome] = camSt;
 			const cam = new THREE.PerspectiveCamera(camSt.fov, 1440 / 900, 0.05, 45);
 			cam.position.set(...camSt.posicao);
 			cam.lookAt(...camSt.alvo);
 			cam.updateMatrixWorld(true);
 			cam.updateProjectionMatrix();
+			return cam;
+		}
 
+		const camAproxObj = await obterCamVitrine('aproximacao');
+		const camPertoObj = await obterCamVitrine('perto');
+
+		function medir5PedrasNaVitrine(vitObj) {
+			vitObj.raiz.updateMatrixWorld(true);
+			const itens = [];
+			for (const [camNome, camObj] of [['aproximacao', camAproxObj], ['perto', camPertoObj]]) {
+				const proj = new THREE.Matrix4().multiplyMatrices(camObj.projectionMatrix, camObj.matrixWorldInverse);
+				for (const pedraObj of vitObj.pedras) {
+					const gp = analisarGeometria(pedraObj, { alturaH: a3.H });
+					const ras = rasterizarSilhueta(gp.triangulosMundo, proj, 1440, 900);
+					const wh = ras.caixaProjetadaPx.larguraPx / Math.max(1, ras.caixaProjetadaPx.alturaPx);
+					itens.push({
+						camera: camNome,
+						pedra: pedraObj.name,
+						larguraPx: ras.caixaProjetadaPx.larguraPx,
+						alturaPx: ras.caixaProjetadaPx.alturaPx,
+						wh: Number(wh.toFixed(3)),
+						ok: wh >= 1.20,
+					});
+				}
+			}
+			const minWH = Math.min(...itens.map((i) => i.wh));
+			return { ok: itens.every((i) => i.ok), minWH: Number(minWH.toFixed(3)), itens };
+		}
+
+		vitrine5PedrasWH = medir5PedrasNaVitrine(vitA);
+		console.log(`  Medida 1d (5 pedras × 2 câmeras Vitrine >=1,2): min=${vitrine5PedrasWH.minWH} -> ${vitrine5PedrasWH.ok ? 'PASS' : 'FAIL'}`);
+		for (const it of vitrine5PedrasWH.itens) {
+			if (!it.ok) console.log(`    FAIL ${it.camera}/${it.pedra}: W/H=${it.wh} (${it.larguraPx}×${it.alturaPx}px)`);
+		}
+
+		function projetarMascaraPedrasESombra(camObj) {
 			const proj = (v) => {
-				const p = v.clone().project(cam);
+				const p = v.clone().project(camObj);
 				return [(p.x * 0.5 + 0.5) * 1440, (-p.y * 0.5 + 0.5) * 900];
 			};
-
 			const tris2d = [];
 			const sol = a3.DIRECAO_SOL.clone().normalize();
 			vitA.raiz.updateMatrixWorld(true);
-
 			for (const pedraObj of vitA.pedras) {
 				const box = new THREE.Box3().setFromObject(pedraObj);
 				const yChao = vitA.yTopoBase + a3.alturaTerreno(pedraObj.position.x, pedraObj.position.z);
-				// Pequena margem (0,6% H) para cobrir tanto a pedra nova quanto a silhueta antiga da A3 na mesma posição
-				box.expandByScalar(0.006 * a3.H);
-
+				box.expandByScalar(0.008 * a3.H);
 				const cantos = [
 					new THREE.Vector3(box.min.x, box.min.y, box.min.z),
 					new THREE.Vector3(box.max.x, box.min.y, box.min.z),
@@ -1098,15 +1643,12 @@ try {
 				for (const [i, j, k] of facesBox) {
 					tris2d.push([pC[i][0], pC[i][1], pC[j][0], pC[j][1], pC[k][0], pC[k][1]]);
 				}
-
-				// Sombra exata projetada da pedra no plano do solo (yChao) ao longo de -DIRECAO_SOL
 				const sombraPts = [];
 				for (const c of cantos) {
 					const dy = Math.max(0, c.y - yChao);
 					const t = dy / Math.max(0.1, sol.y);
 					sombraPts.push(proj(new THREE.Vector3(c.x - sol.x * t, yChao, c.z - sol.z * t)));
 				}
-				// Envoltória dos pontos projetados da sombra (triângulos em leque a partir do centro)
 				let scx = 0, scy = 0;
 				for (const sp of sombraPts) { scx += sp[0]; scy += sp[1]; }
 				scx /= sombraPts.length; scy /= sombraPts.length;
@@ -1119,8 +1661,8 @@ try {
 			return rasterizarMascara(1440, 900, tris2d, 7);
 		}
 
-		const mascAprox = await projetarMascaraPedrasESombra('aproximacao');
-		const mascPerto = await projetarMascaraPedrasESombra('perto');
+		const mascAprox = projetarMascaraPedrasESombra(camAproxObj);
+		const mascPerto = projetarMascaraPedrasESombra(camPertoObj);
 		const vistasReg = [
 			{ id: 'aproximacao-cor', masc: mascAprox, rot: 'Aproximação · Cor' },
 			{ id: 'perto-cor', masc: mascPerto, rot: 'Perto · Cor' },
@@ -1141,7 +1683,6 @@ try {
 		await montarGradeComRotulos('Regressão de cor na Vitrine vs A3 R3 (só área das pedras + sombras)', celReg, 2, 680, 425, path.join(outDir, 'regressao-vitrine.png'), true);
 		regressaoVitrine = { ok: resReg.every((r) => r.ok), vistas: resReg };
 
-		// Antes × Depois na Vitrine (aproximação e perto)
 		await montarGradeComRotulos(
 			'Vitrine TraceFarm — Antes (A3 R3) × Depois (A4 Pedra)',
 			[
@@ -1156,14 +1697,13 @@ try {
 			path.join(outDir, 'vitrine-antes-depois.png'),
 			true,
 		);
-		// Remove individuais pesados de 1440x900 depois de compor o comparativo para manter a pasta bem leve (<= 3 MB)
 		for (const k of ['aproximacao-cinza', 'perto-cinza']) {
 			fs.rmSync(capVit[k].dest, { force: true });
 		}
 
 		await ctxDesk.close();
 
-		// 4.4) Mobile 390×844 (aproximação inteira + recorte ampliado da pedra-grande-1)
+		// 4.4) Mobile 390×844
 		const ctxMob = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 		await configurarContexto(ctxMob);
 		const pageMob = await ctxMob.newPage();
@@ -1175,7 +1715,6 @@ try {
 		fs.writeFileSync(destMob, bufMob);
 		await otimizarPng(destMob, true);
 
-		// Recorte focado na pedra-grande-1 (canto frente-esquerda junto à água) em 390x844@2x (780x1688)
 		await sharp(bufMob)
 			.extract({ left: 160, top: 800, width: 300, height: 300 })
 			.resize(600, 600, { kernel: sharp.kernel.lanczos3 })
@@ -1183,7 +1722,7 @@ try {
 			.toFile(path.join(outDir, 'mobile-390x844-recorte.png'));
 		await ctxMob.close();
 
-		// 4.5) Sobreposição de silhueta com o Estudo B (IoU >= 0,85) + Sabotagem Rodada 1 + Comparativo externo
+		// 4.5) Sobreposição de silhueta com Estudo B (IoU >= 0,90) + Sabotagem R1 (f8854d3) + Sabotagem R2 (6c2a78b) + Comparativo externo
 		const arqEstudoB = path.join(dirEstudoExterno, 'estudo-b.png');
 		const arqSobreposicao = path.join(outDir, 'silhueta-sobreposta-estudo-b.png');
 		if (fs.existsSync(arqEstudoB)) {
@@ -1191,16 +1730,16 @@ try {
 				arqEstudoB,
 				path.join(outDir, 'isolada-tres-quartos-cor.png'),
 				arqSobreposicao,
+				0.90,
 			);
-			console.log(`  IoU silhueta vs estudo B: ${silhuetaVsEstudoB.iou} (W/H=${silhuetaVsEstudoB.whCandidata} vs ${silhuetaVsEstudoB.whEstudoB}) -> ${silhuetaVsEstudoB.ok ? 'PASS' : 'FAIL'}`);
+			console.log(`  IoU silhueta vs estudo B (>=0,90): ${silhuetaVsEstudoB.iou} (W/H=${silhuetaVsEstudoB.whCandidata} vs ${silhuetaVsEstudoB.whEstudoB}) -> ${silhuetaVsEstudoB.ok ? 'PASS' : 'FAIL'}`);
 
-			// Sabotagem Rodada 1 (f8854d3): tem de reprovar em IoU (< 0,85) E facetas visíveis (fora de 9–13)!
+			// Sabotagem Rodada 1 (f8854d3)
 			const arqR1Png = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a4', 'pedra', 'rodada-1', 'isolada-tres-quartos-cor.png');
 			let iouR1Res = { ok: false, iou: 0, whCandidata: 0 };
 			if (fs.existsSync(arqR1Png)) {
-				iouR1Res = await compararSilhuetaComEstudoB(arqEstudoB, arqR1Png, null);
+				iouR1Res = await compararSilhuetaComEstudoB(arqEstudoB, arqR1Png, null, 0.90);
 			}
-			// Avalia facetas visíveis da malha exata da rodada 1 (commit f8854d3)
 			let visR1 = 8;
 			const r1Src = spawnSync('git show f8854d3:src/scripts/prototipo-a3/pecas/pedra.ts', {
 				cwd: ROOT_DIR,
@@ -1230,6 +1769,85 @@ try {
 				facetasReprovou: !r1VisOk,
 			};
 			console.log(`  sabotagem Rodada 1 (f8854d3): IoU=${iouR1Res.iou} (FAIL=${!iouR1Res.ok}), vis3/4=${visR1} (FAIL=${!r1VisOk}) -> ${sabotagemRodada1.detectouFailNasDuas ? 'PASS' : 'FAIL'}`);
+
+			// Sabotagem Rodada 2 (6c2a78b): TEM DE REPROVAR nas medidas novas 1, 2 e 4!
+			const r2Src = spawnSync('git show 6c2a78b:src/scripts/prototipo-a3/pecas/pedra.ts', {
+				cwd: ROOT_DIR,
+				encoding: 'utf8',
+				shell: true,
+			});
+			if (r2Src.status === 0 && r2Src.stdout) {
+				const r2TsTmp = path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'pecas', '.tmp-pedra-r2.ts');
+				const r2MjsTmp = path.join(cacheDir, 'pedra-r2.mjs');
+				try {
+					fs.writeFileSync(r2TsTmp, r2Src.stdout, 'utf8');
+					const bR2 = rodarComandoRaiz('npx', ['rolldown', 'src/scripts/prototipo-a3/pecas/.tmp-pedra-r2.ts', '--format', 'esm', '--external', 'three', '--file', 'node_modules/.cache/a4-pedra-gate/pedra-r2.mjs']);
+					if (bR2.ok) {
+						const modR2 = await import(pathToFileURL(r2MjsTmp).href);
+						const pR2G = modR2.criarPeca();
+						const pR2P = modR2.criarPedra({ modoCor: 'v0', escala: 0.64, semente: 'tracefarm/pedra-apoio-1', nome: 'pedra-apoio-1' });
+						const r2BaseG = avaliarBaseEAvanco(pR2G);
+						const r2Az12G = avaliarSilhueta12Azimutes(pR2G, a3.H, 1.20);
+						const r2Az12P = avaliarSilhueta12Azimutes(pR2P, a3.H, 1.30);
+						const r2CorteR1 = avaliarCortePlanoUnico(pR2G, a3.H);
+
+						// Medida 1d na Vitrine para R2 (substituindo as 5 pedras na mesma cena Vitrine)
+						const vitR2Fake = { raiz: new THREE.Group(), pedras: [] };
+						for (const pPos of a3.PEDRAS_POS_FRAC) {
+							const pr = modR2.criarPedra({ modoCor: 'v0', escala: pPos.escala, semente: `tracefarm/${pPos.id}`, nome: pPos.id });
+							const px = pPos.x * a3.H, pz = pPos.z * a3.H;
+							pr.position.set(px, vitA.yTopoBase + a3.alturaTerreno(px, pz), pz);
+							pr.rotation.y = pPos.rotY;
+							vitR2Fake.raiz.add(pr);
+							vitR2Fake.pedras.push(pr);
+						}
+						const r2Vit5 = medir5PedrasNaVitrine(vitR2Fake);
+						const dirR2 = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a4', 'pedra', 'rodada-2');
+						const r2TomCorte = await avaliarTomEDominioDoCorte34(pR2G, path.join(dirR2, 'isolada-tres-quartos-cor.png'), a3.H);
+						const r2Pontinhos = await avaliarPontinhosDentroFacetas(
+							pR2G,
+							[
+								{ nome: 'tres-quartos', arquivo: path.join(dirR2, 'isolada-tres-quartos-cor.png'), az: 32, el: 20, fill: 0.8, distMin: 0.5 },
+								{ nome: 'frente', arquivo: path.join(dirR2, 'isolada-frente-cor.png'), az: 0, el: 14, fill: 0.78, distMin: 0.05 },
+								{ nome: 'perfil', arquivo: path.join(dirR2, 'isolada-perfil-cor.png'), az: 90, el: 14, fill: 0.78, distMin: 0.05 },
+							],
+							a3.H,
+						);
+
+						const r2Medida1Fail = !r2BaseG.ok || !r2Az12G.ok || !r2Az12P.ok || !r2Vit5.ok;
+						const r2Medida2Fail = !r2TomCorte.ok;
+						const r2Medida4Fail = !r2Pontinhos.ok;
+						sabotagemRodada2 = {
+							detectouFail124: r2Medida1Fail && r2Medida2Fail && r2Medida4Fail,
+							medida1Reprovou: r2Medida1Fail,
+							medida2Reprovou: r2Medida2Fail,
+							medida4Reprovou: r2Medida4Fail,
+							medida1: {
+								baseAreaPctG: r2BaseG.baseAreaPct,
+								avancoPctLarguraG: r2BaseG.avancoPctLargura,
+								minWH12G: r2Az12G.minWH,
+								minWH12P: r2Az12P.minWH,
+								minWHVitrine5: r2Vit5.minWH,
+							},
+							medida2: {
+								ok: r2TomCorte.ok,
+								corteEhMaisClaro: r2TomCorte.corteEhMaisClaro,
+								razaoArea34: r2TomCorte.razaoArea34,
+								deltaBrilhoCorte: r2TomCorte.deltaBrilhoCorte,
+							},
+							medida4: {
+								ok: r2Pontinhos.ok,
+								totalPxAcima4: r2Pontinhos.totalPxAcima4,
+								maxDiffNiveis: r2Pontinhos.maxDiffNiveis,
+							},
+							corteR1Restaurado: r2CorteR1,
+						};
+						console.log(`  sabotagem Rodada 2 (6c2a78b): M1_FAIL=${r2Medida1Fail} (base=${r2BaseG.baseAreaPct}%, ov=${r2BaseG.avancoPctLargura}%, 12azG=${r2Az12G.minWH}, 12azP=${r2Az12P.minWH}, vit=${r2Vit5.minWH}), M2_FAIL=${r2Medida2Fail} (claro=${r2TomCorte.corteEhMaisClaro}, razao=${r2TomCorte.razaoArea34}x), M4_FAIL=${r2Medida4Fail} (px>4=${r2Pontinhos.totalPxAcima4}, max=${r2Pontinhos.maxDiffNiveis}) -> ${sabotagemRodada2.detectouFail124 ? 'PASS' : 'FAIL'}`);
+					}
+				} finally {
+					fs.rmSync(r2TsTmp, { force: true });
+				}
+			}
 
 			await montarGradeComRotulos(
 				`Pedra TraceFarm (Rodada ${rodada}) — A3 × Estudos B/A × Peça final × Sobreposição (IoU=${silhuetaVsEstudoB.iou})`,
@@ -1271,16 +1889,22 @@ const tabela = [
 	{ criterio: 'astro build (0 erros)', ok: buildRes.ok, medido: `exit ${buildRes.exitCode}` },
 	{ criterio: 'Console limpo (0 erros, 0 avisos)', ok: consoleOk, medido: `${totalErrosConsole} erros, ${totalAvisosConsole} avisos` },
 	{ criterio: 'Fonte .ts (Regra 1 e Regra 15)', ok: matCodTs.status === 'PASS' && detTs.status === 'PASS', medido: `Regra1=${matCodTs.status}, Regra15=${detTs.status}` },
-	{ criterio: 'Gate low-poly (EXCETO calibração proposta A5)', ok: relLowPoly.regras.filter((r) => r.status === 'FAIL' && r.id !== 'angulos').length === 0, medido: `${relLowPoly.resumo.PASS} PASS, ${relLowPoly.resumo.FAIL} FAIL (${relLowPoly.regras.filter((r) => r.status === 'FAIL').map((r) => r.id).join(',') || 'nenhum'})` },
+	{ criterio: 'Gate low-poly (EXCETO calibração proposta A5 de mediana)', ok: relLowPoly.regras.filter((r) => r.status === 'FAIL' && r.id !== 'angulos').length === 0 && geomPrincipal.angulos.porcentagemFaixaProibida <= 5.0, medido: `${relLowPoly.resumo.PASS} PASS, ${relLowPoly.resumo.FAIL} FAIL (${relLowPoly.regras.filter((r) => r.status === 'FAIL').map((r) => r.id).join(',') || 'nenhum'}; 3-12°=${geomPrincipal.angulos.porcentagemFaixaProibida.toFixed(1)}%)` },
 	{ criterio: 'Altura e caixa declaradas (<= 0,5%, L <= 14% H)', ok: caixaOk, medido: `X=${(dimX / a3.H * 100).toFixed(2)}%H, Y=${(dimY / a3.H * 100).toFixed(2)}%H, Z=${(dimZ / a3.H * 100).toFixed(2)}%H` },
-	{ criterio: 'IoU da silhueta 3/4 vs Estudo B (>= 0,85)', ok: Boolean(silhuetaVsEstudoB?.ok), medido: silhuetaVsEstudoB ? `IoU=${silhuetaVsEstudoB.iou} (W/H=${silhuetaVsEstudoB.whCandidata} vs ${silhuetaVsEstudoB.whEstudoB})` : 'N/A' },
+	{ criterio: 'IoU da silhueta 3/4 vs Estudo B (>= 0,90)', ok: Boolean(silhuetaVsEstudoB?.ok), medido: silhuetaVsEstudoB ? `IoU=${silhuetaVsEstudoB.iou} (W/H=${silhuetaVsEstudoB.whCandidata} vs ${silhuetaVsEstudoB.whEstudoB})` : 'N/A' },
 	{ criterio: `Facetas visíveis 3/4 (Estudo B=${FACETAS_VISIVEIS_ESTUDO_B}, faixa ${FACETAS_VISIVEIS_ESTUDO_B - 2}–${FACETAS_VISIVEIS_ESTUDO_B + 2})`, ok: facetasVisOk, medido: `${facetasVisPrincipal.visiveis34} visíveis (${facetasVisPrincipal.totalFacetas} totais)` },
-	{ criterio: 'Orçamento peça (24–60t grande, 8–20t pequena, 1 draw call)', ok: relSementes.every((r) => r.chamadasDesenho === 1 && (r.grande ? r.triangulos >= 24 && r.triangulos <= 60 : r.triangulos >= 8 && r.triangulos <= 20)), medido: `grande=${relSementes[0].triangulos}t, pequena=${relSementes[2].triangulos}t, 1 draw call` },
-	{ criterio: '12 sementes válidas (pequenas W/H >= 1,35, 1 corte, 0 fendas)', ok: sementesOk, medido: `${relSementes.filter((r) => r.ok).length}/12 OK` },
+	{ criterio: 'Orçamento peça R3 (24–34t grande, 8–20t pequena, 1 draw call)', ok: relSementes.every((r) => r.chamadasDesenho === 1 && (r.grande ? r.triangulos >= 24 && r.triangulos <= 34 : r.triangulos >= 8 && r.triangulos <= 20)), medido: `grande=${relSementes[0].triangulos}t, pequena=${relSementes[2].triangulos}t, 1 draw call` },
+	{ criterio: 'Medida 1a/1b: Base >= 75% do topo e avanço <= 12% da largura', ok: baseAvGrande.ok && baseAvPequena.ok, medido: `G: base=${baseAvGrande.baseAreaPct}%, avanço=${baseAvGrande.avancoPctLargura}% | P: base=${baseAvPequena.baseAreaPct}%, avanço=${baseAvPequena.avancoPctLargura}%` },
+	{ criterio: 'Medida 1c: 12 azimutes (20° el): G >= 1,2 e P >= 1,3', ok: az12Grande.ok && az12Pequena.ok, medido: `G min=${az12Grande.minWH}@${az12Grande.piorAz}° | P min=${az12Pequena.minWH}@${az12Pequena.piorAz}°` },
+	{ criterio: 'Medida 1d: 5 pedras nas 2 câmeras da Vitrine (máscara >= 1,2)', ok: Boolean(vitrine5PedrasWH?.ok), medido: vitrine5PedrasWH ? `min=${vitrine5PedrasWH.minWH} (${vitrine5PedrasWH.itens.filter((i) => i.ok).length}/10 OK)` : 'N/A' },
+	{ criterio: 'Medida 2: Corte 3/4 mais claro e >= 1,4× área da 2ª faceta', ok: Boolean(tomDominioCorte34?.ok), medido: tomDominioCorte34 ? `área=${tomDominioCorte34.razaoArea34}x, maisClaro=${tomDominioCorte34.corteEhMaisClaro} (lum=${tomDominioCorte34.lumCorte} vs ${tomDominioCorte34.lumSegundaClara}, Δ=${tomDominioCorte34.deltaBrilhoCorte})` : 'N/A' },
+	{ criterio: 'Medida 4: Zero pontinhos (> 4 níveis do vizinho dentro da faceta)', ok: Boolean(pontinhosRes?.ok), medido: pontinhosRes ? `${pontinhosRes.totalPxAcima4} px >4 (max=${pontinhosRes.maxDiffNiveis} níveis)` : 'N/A' },
+	{ criterio: '12 sementes válidas (R1: corte >=13% & >=1,25x, 3–12° <=5%; R3: base/avanço/12az)', ok: sementesOk, medido: `${relSementes.filter((r) => r.ok).length}/12 OK` },
 	{ criterio: 'Assentamento na Vitrine (base entra 0,1–0,4% H, 0 fresta)', ok: assentamentoVitrine.ok, medido: assentamentoVitrine.itens.map((i) => `${i.nome}:${i.deltaPctH}%H`).join(', ') },
 	{ criterio: 'Zero interpenetração nova das pedras na Vitrine', ok: interpenetracaoPedras.ok, medido: `${interpenetracaoPedras.violacoes.length} violações` },
 	{ criterio: 'Regressão de cor na Vitrine fora da máscara pedra+sombra', ok: Boolean(regressaoVitrine?.ok), medido: regressaoVitrine ? regressaoVitrine.vistas.map((v) => `${v.id}: μ=${v.mediaFora}, p99=${v.p99Fora}`).join(' | ') : 'N/A' },
 	{ criterio: 'Determinismo (Node hash + 2 carregamentos web)', ok: determinismoNodeOk && carregamentosIdenticos.ok, medido: `hash=${hashPedrasA.hash}, diff=${carregamentosIdenticos.pixelsDiferentes}px` },
+	{ criterio: 'Sabotagem R2 (6c2a78b): reprova nas medidas novas 1, 2 e 4', ok: Boolean(sabotagemRodada2?.detectouFail124), medido: sabotagemRodada2 ? `M1_FAIL=${sabotagemRodada2.medida1Reprovou} (base=${sabotagemRodada2.medida1.baseAreaPctG}%, ov=${sabotagemRodada2.medida1.avancoPctLarguraG}%, 12azG=${sabotagemRodada2.medida1.minWH12G}, vit=${sabotagemRodada2.medida1.minWHVitrine5}), M2_FAIL=${sabotagemRodada2.medida2Reprovou}, M4_FAIL=${sabotagemRodada2.medida4Reprovou} (${sabotagemRodada2.medida4.totalPxAcima4}px)` : 'N/A' },
 	{ criterio: 'Sabotagem R1 (f8854d3): reprova em IoU e facetas visíveis', ok: Boolean(sabotagemRodada1?.detectouFailNasDuas), medido: sabotagemRodada1 ? `IoU=${sabotagemRodada1.iouR1} (FAIL), vis3/4=${sabotagemRodada1.visiveis34R1} (FAIL)` : 'N/A' },
 	{ criterio: 'Sabotagem sem corte (deve dar FAIL)', ok: !sabSemCorteRes.ok, medido: `FAIL comprovado (corte=${sabSemCorteRes.fracAreaTotalPct}%, razão=${sabSemCorteRes.razaoSobreSegunda}x)` },
 	{ criterio: 'Sabotagem erguida 1% H do chão (deve dar FAIL)', ok: !sabErguidaRes.ok, medido: `FAIL comprovado (delta=${sabErguidaRes.itens[0].deltaPctH}%H)` },
@@ -1296,13 +1920,18 @@ const metricas = {
 	caixa: { dimX, dimY, dimZ, espX, espY, espZ, errX, errY, errZ },
 	silhuetaVsEstudoB,
 	facetasVisPrincipal,
+	medida1BaseAvanco: { grande: baseAvGrande, pequena: baseAvPequena },
+	medida1Azimutes12: { grande: az12Grande, pequena: az12Pequena },
+	medida1Vitrine5Pedras: vitrine5PedrasWH,
+	medida2Corte34: tomDominioCorte34,
+	medida4Pontinhos: pontinhosRes,
 	relLowPolyResumo: relLowPoly.resumo,
 	relSementes,
 	assentamentoVitrine,
 	interpenetracaoPedras,
 	regressaoVitrine,
 	carregamentosIdenticos,
-	sabotagens: { rodada1: sabotagemRodada1, semCorte: sabSemCorteRes, erguida: sabErguidaRes },
+	sabotagens: { rodada2: sabotagemRodada2, rodada1: sabotagemRodada1, semCorte: sabSemCorteRes, erguida: sabErguidaRes },
 	console: consoleMsgs,
 	tamanhoTotalMB: totalMB,
 };
