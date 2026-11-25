@@ -58,7 +58,7 @@ export const ALTURAS_TABELA = {
 	colmeia: h(0.13),
 	abrigo: h(0.26),
 	arvore: h(0.58),
-	pedraGrande: h(0.08),
+	pedraGrande: h(0.0785), // pedra-grande-1 = 7,85% H; pedra-grande-2 = 7,58% H (fator 0,965 na A4 R3)
 	degrau: h(0.03),
 	passaporte: h(0.34),
 	vaoPassaporte: h(0.08),
@@ -437,7 +437,7 @@ export const ABRIGO_POS_FRAC = {
 	rotY: 0,
 } as const;
 
-/** Pedras Noguchi assentadas — 2 grandes (8% H) e pedras de apoio livres de colisão com muros, colmeias e abrigo */
+/** Pedras Noguchi assentadas — 2 grandes (7,85% H e 7,58% H) e pedras de apoio livres de colisão com muros, colmeias e abrigo */
 export const PEDRAS_POS_FRAC: readonly {
 	id: string;
 	x: number;
@@ -446,8 +446,8 @@ export const PEDRAS_POS_FRAC: readonly {
 	escala: number;
 	grande: boolean;
 }[] = [
-	{ id: 'pedra-grande-1', x: -0.215, z: 0.285, rotY: 0.38, escala: 1.0, grande: true }, // Margem da água, 8% H
-	{ id: 'pedra-grande-2', x: 0.442, z: -0.068, rotY: -0.45, escala: 1.0, grande: true }, // Quina direita P3, livre da laje e do muro
+	{ id: 'pedra-grande-1', x: -0.215, z: 0.285, rotY: 0.38, escala: 1.0, grande: true }, // Margem da água, 7,85% H
+	{ id: 'pedra-grande-2', x: 0.442, z: -0.068, rotY: -0.45, escala: 1.0, grande: true }, // Quina direita P3 (7,58% H), livre da laje e do muro
 	{ id: 'pedra-apoio-1', x: -0.455, z: 0.175, rotY: 1.1, escala: 0.64, grande: false }, // Borda esquerda da água (R2 exato)
 	{ id: 'pedra-apoio-2', x: 0.37, z: 0.305, rotY: -0.65, escala: 0.66, grande: false }, // Frente-direita junto ao muro P2
 	{ id: 'pedra-apoio-3', x: -0.285, z: -0.055, rotY: 0.85, escala: 0.55, grande: false }, // Talude sob o Ipê

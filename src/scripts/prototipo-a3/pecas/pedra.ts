@@ -13,8 +13,8 @@ export interface OpcoesPedra {
 }
 
 /**
- * Dimensões declaradas da pedra grande principal (estudo B, rodada 4):
- * 8,00% H de altura, largura <= 14% H, fechamento traseiro e base largos (>= 75% da projeção de cima,
+ * Dimensões declaradas da pedra grande principal (estudo B, rodada 5):
+ * 7,85% H de altura na pedra-grande-1 (7,58% H na pedra-grande-2, fator 0,965), largura <= 14% H, fechamento traseiro e base largos (>= 75% da projeção de cima,
  * avanço <= 12% da largura), corte longo em diagonal (1,6–3,0× a 2ª faceta), faixa do alto (18–28%),
  * cunha direita alta a partir do ombro (~59% altura) e volume consistente nos 12 azimutes sem colidir na Vitrine.
  */
@@ -582,9 +582,9 @@ function construirGeometriaPedra(
 }
 
 /**
- * Pedra facetada à la Isamu Noguchi (R04 · A4 rodada 3):
+ * Pedra facetada à la Isamu Noguchi (R04 · A4 rodada 5):
  * "pedra = bloco baixo assentado no chão + 1 corte plano inclinado que limpa a face"
- * Altura exata = 8,0% H quando escala = 1 (tabela oficial).
+ * Altura exata = 7,85% H na pedra-grande-1 (7,58% H na pedra-grande-2, fator 0,965) quando escala = 1 (tabela oficial).
  * Base larga entra 0,3% H no terreno (sem fresta e sem base plana aparente).
  */
 export function criarPedra(opcoes: OpcoesPedra): THREE.Object3D {
