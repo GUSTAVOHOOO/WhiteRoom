@@ -228,15 +228,24 @@ float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
 		vec2 smSize = directionalLightShadows[ 0 ].shadowMapSize;
 
 		if ( uUsarMomentos > 0.5 ) {
-			vec4 m = wrLerMomentosLod( uMapaMomentos, proj.xy, 0.8 );
-			if ( m.x >= 0.998 ) return 0.0;
-			float varM = max( 0.0, m.y - m.x * m.x );
+			vec4 mFast = wrLerMomentosLod( uMapaMomentos, proj.xy, 0.8 );
+			if ( mFast.x >= 0.998 ) return 0.0;
+			float varM = max( 0.0, mFast.y - mFast.x * mFast.x );
 			float zRefNorm = 2.0 * zRef - 1.0;
-			if ( varM < 2.0e-4 && m.x < zRefNorm - 0.035 ) return 1.0;
-			float sPcf = wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
+			if ( varM < 2.0e-4 && mFast.x < zRefNorm - 0.035 ) return 1.0;
+			// Na borda da sombra, combina PCF bilinear rotacionado em 4 pontos (elimina degrau oblíquo
+			// sem deslocar nem alargar a penumbra) com reconstrução B-spline C² dos 4 momentos.
+			vec2 t = vec2( 1.0 ) / smSize;
+			float sPcf = 0.25 * (
+				wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy + vec2(  1.85,  0.80 ) * t, zRef, smSize ) +
+				wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy + vec2( -1.85, -0.80 ) * t, zRef, smSize ) +
+				wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy + vec2( -0.80,  1.85 ) * t, zRef, smSize ) +
+				wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy + vec2(  0.80, -1.85 ) * t, zRef, smSize )
+			);
+			vec4 m = wrMomentosBSpline( uMapaMomentos, proj.xy, 1.0 );
 			float zEval = 2.0 * ( zRef - 0.0035 ) - 1.0;
 			float sMsm = wrResolverMsm4( m, zEval );
-			return mix( sPcf, sMsm, 0.35 );
+			return mix( sPcf, sMsm, 0.55 );
 		}
 		return wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
 	#else
