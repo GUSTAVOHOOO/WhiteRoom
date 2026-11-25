@@ -1363,7 +1363,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		// recolhe simetricamente até 0 em t ∈ [0,48; 0,55] s (ainda com opacidade 1,0) e só então ativa
 		// o stencil MSAA (mutuamente exclusivos por construção: nenhum pixel da franja AA grava stencil
 		// nem fura o segmento vizinho na curva/olho do R ou nas demais linhas da sala).
-		const uAa = Math.max(0, Math.min(1, (fatorEspessura - 0.32) / 0.16));
+		const uAa = Math.max(0, Math.min(1, (fatorEspessura - 0.32) / 0.46));
 		const pesoAaAnalitico = uAa * uAa * (3 - 2 * uAa);
 		const aaPadPx = pesoAaAnalitico > 0.01 ? (1.25 / dprSeguro) * pesoAaAnalitico : 0;
 		const usarStencil = aaPadPx === 0;
