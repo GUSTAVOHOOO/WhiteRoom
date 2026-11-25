@@ -13,8 +13,20 @@ let promMod: Promise<ModuloModoQuarto> | null = null;
 let promOcioso: Promise<boolean> | null = null;
 let precarregado = false;
 let semWebGL = false;
+let ultimoErroQuarto: 'sem-webgl' | 'rede' | null = null;
 let tmOcioso: number | null = null;
 let idleId: number | null = null;
+
+export const obterUltimoErroQuarto = (): 'sem-webgl' | 'rede' | null => ultimoErroQuarto;
+
+export function palcoContextoPerdido(palco: Palco | null): boolean {
+	if (!palco) return false;
+	try {
+		return palco.estaContextoPerdido() || Boolean(palco.renderer?.getContext?.()?.isContextLost?.());
+	} catch {
+		return true;
+	}
+}
 
 export function configurarGanchosQuartoOcioso(ganchos: {
 	aoEntrar: (obra: IdObra) => void;
@@ -35,7 +47,11 @@ export function obterPalcoAtivo(): Palco | null {
 
 export const foiQuartoPrecarregadoOcioso = (): boolean => precarregado;
 
-const carregarMod = (): Promise<ModuloModoQuarto> => (promMod ??= import('../quarto/modo-quarto'));
+const carregarMod = (): Promise<ModuloModoQuarto> =>
+	(promMod ??= import('../quarto/modo-quarto').catch((err) => {
+		promMod = null;
+		throw err;
+	}));
 
 function garantirControlavelOcioso(mod: ModuloModoQuarto): boolean {
 	if (mod.obterModoQuartoAtivo()) return true;
@@ -64,7 +80,7 @@ export function agendarPreloadQuartoOcioso(estaNaObraAinda: () => boolean): void
 		if (!estaNaObraAinda() || semWebGL || promOcioso) return;
 		promOcioso = carregarMod()
 			.then((mod) => (garantirControlavelOcioso(mod) ? ((precarregado = true), true) : ((semWebGL = true), false)))
-			.catch(() => ((semWebGL = true), false));
+			.catch(() => ((promOcioso = null), false));
 	};
 	const agendar = (): void => {
 		requestAnimationFrame(() =>
@@ -95,6 +111,7 @@ export function pausarInteracaoQuarto(): void {
 }
 
 export function pausarQuarto(): void {
+	encerrarSplashAtivaSeHouver();
 	pausarInteracaoQuarto();
 	const palco = obterPalcoAtivo();
 	if (palco) {
@@ -104,7 +121,6 @@ export function pausarQuarto(): void {
 		const c = document.querySelector<HTMLCanvasElement>('[data-palco]');
 		if (c) c.style.opacity = '0';
 	}
-	encerrarSplashAtivaSeHouver();
 	document.documentElement.classList.remove('quarto-ativo');
 }
 
@@ -124,32 +140,53 @@ export async function garantirERetomarQuarto(
 	signal?: AbortSignal,
 	ignorarSimples = false,
 ): Promise<boolean> {
+	ultimoErroQuarto = null;
 	if (signal?.aborted || (!ignorarSimples && estaModoSimplesAtivo())) return false;
 	cancelarPreloadOciosoPendente();
 	if (semWebGL || window.__wrSplashEstado?.motivoFallback === 'sem-webgl') {
 		semWebGL = true;
+		ultimoErroQuarto = 'sem-webgl';
 		return false;
 	}
 	let palco = obterPalcoAtivo();
+	if (palcoContextoPerdido(palco)) {
+		ultimoErroQuarto = 'sem-webgl';
+		return false;
+	}
 	if (!palco) {
 		if (promOcioso) {
-			if (!(await promOcioso) || signal?.aborted) return false;
-		} else {
+			const okOcioso = await promOcioso;
+			if (signal?.aborted) return false;
+			if (!okOcioso && semWebGL) {
+				ultimoErroQuarto = 'sem-webgl';
+				return false;
+			}
+		}
+		if (!obterPalcoAtivo()) {
 			try {
 				const mod = await carregarMod();
-				if (signal?.aborted || !garantirControlavelOcioso(mod)) {
-					if (!signal?.aborted) semWebGL = true;
+				if (signal?.aborted) return false;
+				if (!garantirControlavelOcioso(mod)) {
+					semWebGL = true;
+					ultimoErroQuarto = 'sem-webgl';
 					return false;
 				}
-			} catch {
-				if (!signal?.aborted) semWebGL = true;
+			} catch (err) {
+				if (!signal?.aborted) {
+					const ehWebgl = err instanceof Error && (err.name === 'ErroSemWebGL' || /webgl/i.test(err.message));
+					if (ehWebgl) semWebGL = true;
+					ultimoErroQuarto = ehWebgl ? 'sem-webgl' : 'rede';
+				}
 				return false;
 			}
 		}
 		if (signal?.aborted) return false;
 		palco = obterPalcoAtivo();
 	}
-	if (signal?.aborted || !palco?.obterCenaAtiva()) return false;
+	if (signal?.aborted || !palco?.obterCenaAtiva() || palcoContextoPerdido(palco)) {
+		if (!signal?.aborted && palcoContextoPerdido(palco)) ultimoErroQuarto = 'sem-webgl';
+		return false;
+	}
 	encerrarSplashAtivaSeHouver();
 	mostrarERetomarPalco(palco, iniciarOculto ? '0' : '1', true);
 	return true;
@@ -169,7 +206,11 @@ export function notificarRetomadaQuarto(mainEl?: HTMLElement | null): void {
 export function restaurarVisualQuartoAposCancelamento(noQuarto: boolean): void {
 	const palco = obterPalcoAtivo();
 	if (noQuarto && !estaModoSimplesAtivo()) {
-		if (!semWebGL && palco?.obterCenaAtiva()) mostrarERetomarPalco(palco, '1', false);
+		if (!semWebGL && palco?.obterCenaAtiva() && !palcoContextoPerdido(palco)) {
+			mostrarERetomarPalco(palco, '1', false);
+		} else if (palcoContextoPerdido(palco)) {
+			pausarQuarto();
+		}
 	} else if ((palco && !palco.estaPausado()) || document.documentElement.classList.contains('quarto-ativo')) {
 		pausarQuarto();
 	}

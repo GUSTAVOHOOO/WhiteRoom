@@ -1,9 +1,21 @@
 import { obterMain } from './rotas/caminho';
-import { garantirERetomarQuarto, notificarRetomadaQuarto, obterPalcoAtivo, pausarQuarto } from './rotas/palco-ciclo';
+import {
+	garantirERetomarQuarto,
+	notificarRetomadaQuarto,
+	obterPalcoAtivo,
+	obterUltimoErroQuarto,
+	palcoContextoPerdido,
+	pausarQuarto,
+} from './rotas/palco-ciclo';
 import { definirModoSimplesSessao, estaModoSimplesAtivo } from './rotas/splash-estado';
+
+const MSG_SEM_WEBGL = 'Quarto em 3D indisponível neste navegador.';
+const MSG_ERRO_REDE = 'Falha de rede ao carregar o 3D. Tente novamente.';
 
 let iniciado = false;
 let webglOk: boolean | null = null;
+let erroRede = false;
+let ac3d: AbortController | null = null;
 
 const root = () => document.documentElement;
 const qs = <T extends Element>(s: string): T | null => document.querySelector<T>(s);
@@ -11,16 +23,22 @@ const anunciar = (t: string): void => {
 	const el = document.getElementById('wr-anuncio');
 	if (el) el.textContent = t;
 };
+const fecharMenuAberto = (): void => {
+	const menu = qs<HTMLDetailsElement>('[data-menu-obras][open]');
+	if (menu) menu.open = false;
+};
 
 function temWebgl(): boolean {
 	const m = window.__wrSplashEstado?.motivoFallback;
 	if (m === 'sem-webgl' || m === 'erro' || /falha/i.test(location.search)) return (webglOk = false);
-	if (obterPalcoAtivo()) return (webglOk = true);
+	const palco = obterPalcoAtivo();
+	if (palco) return !palcoContextoPerdido(palco);
 	if (webglOk !== null) return webglOk;
 	try {
 		const gl = document.createElement('canvas').getContext('webgl2');
+		const ok = Boolean(gl && !gl.isContextLost());
 		(gl?.getExtension('WEBGL_lose_context') as { loseContext?: () => void } | null)?.loseContext?.();
-		return (webglOk = Boolean(gl));
+		return (webglOk = ok);
 	} catch {
 		return (webglOk = false);
 	}
@@ -38,13 +56,28 @@ function sincronizar(): void {
 		return;
 	}
 	const ok = !sem && temWebgl();
-	if (btn) btn.hidden = btn.disabled = !ok;
-	if (aviso) aviso.hidden = ok;
+	if (btn) {
+		btn.hidden = !ok;
+		if (!btn.hasAttribute('aria-busy')) btn.disabled = !ok;
+	}
+	if (aviso) {
+		if (!ok) {
+			aviso.textContent = MSG_SEM_WEBGL;
+			aviso.hidden = false;
+		} else if (erroRede) {
+			aviso.textContent = MSG_ERRO_REDE;
+			aviso.hidden = false;
+		} else {
+			aviso.hidden = true;
+		}
+	}
 }
 
 function ativarSimples(): void {
-	const menu = qs<HTMLDetailsElement>('[data-menu-obras][open]');
-	if (menu) menu.open = false;
+	ac3d?.abort();
+	ac3d = null;
+	erroRede = false;
+	fecharMenuAberto();
 	definirModoSimplesSessao(true);
 	root().dataset.fraseDispensada = '1';
 	pausarQuarto();
@@ -56,7 +89,14 @@ function ativarSimples(): void {
 }
 
 async function ativar3d(btn: HTMLButtonElement): Promise<void> {
-	if (btn.disabled) return;
+	if (btn.disabled || root().dataset.wrPassagem === '1') return;
+	if (!temWebgl()) {
+		sincronizar();
+		anunciar(MSG_SEM_WEBGL);
+		return;
+	}
+	fecharMenuAberto();
+	erroRede = false;
 	btn.disabled = true;
 	btn.setAttribute('aria-busy', 'true');
 	definirModoSimplesSessao(false);
@@ -67,15 +107,35 @@ async function ativar3d(btn: HTMLButtonElement): Promise<void> {
 			history.replaceState(history.state, '', u.pathname + u.search + u.hash);
 		} catch {}
 	}
-	const ok = await garantirERetomarQuarto(false, undefined, true);
+	ac3d?.abort();
+	const ac = (ac3d = new AbortController());
+	const ok = await garantirERetomarQuarto(false, ac.signal, true);
+	if (ac3d === ac) ac3d = null;
 	btn.removeAttribute('aria-busy');
-	if (!ok) {
-		root().dataset.wrSemWebgl = '1';
-		webglOk = false;
+	if (ac.signal.aborted) {
+		btn.disabled = false;
 		sincronizar();
-		anunciar(qs('[data-aviso-sem-webgl]')?.textContent?.trim() || 'Quarto em 3D indisponível.');
 		return;
 	}
+	if (!ok) {
+		if (obterUltimoErroQuarto() === 'rede') {
+			definirModoSimplesSessao(true);
+			erroRede = true;
+			btn.disabled = false;
+			sincronizar();
+			anunciar(MSG_ERRO_REDE);
+			btn.focus({ preventScroll: true });
+			return;
+		}
+		if (!obterPalcoAtivo()) {
+			root().dataset.wrSemWebgl = '1';
+			webglOk = false;
+		}
+		sincronizar();
+		anunciar(MSG_SEM_WEBGL);
+		return;
+	}
+	btn.disabled = false;
 	notificarRetomadaQuarto(obterMain());
 	sincronizar();
 	anunciar('Quarto em 3D ativado.');
@@ -105,10 +165,29 @@ export function iniciarModoSimples(): void {
 			}
 		}
 	});
-	addEventListener('wr:rota-dom', sincronizar);
+	const aoTrocarRota = (): void => {
+		ac3d?.abort();
+		ac3d = null;
+		erroRede = false;
+		sincronizar();
+	};
+	addEventListener('wr:rota-dom', aoTrocarRota);
 	addEventListener('wr:navegacao-fim', sincronizar);
 	addEventListener('wr:sem-webgl', () => {
 		webglOk = false;
 		sincronizar();
+	});
+	const canvas = qs<HTMLCanvasElement>('[data-palco]');
+	canvas?.addEventListener('webglcontextlost', () => {
+		const r = root();
+		if (r.classList.contains('quarto-ativo') || r.classList.contains('splash-ativa')) {
+			pausarQuarto();
+			anunciar(MSG_SEM_WEBGL);
+		}
+		sincronizar();
+	});
+	canvas?.addEventListener('webglcontextrestored', () => {
+		webglOk = null;
+		queueMicrotask(sincronizar);
 	});
 }

@@ -1,7 +1,6 @@
 import {
 	assinaturaModoEspecial,
 	ehCaminhoForaDoRoteador,
-	ehEstadoInternoQuarto,
 	ehRotaQuarto,
 	extrairSlugObra,
 	limparOpacidade,
@@ -9,6 +8,7 @@ import {
 	normalizarCaminho,
 	obterMain,
 	prefereMovimentoReduzido,
+	searchSemSimples,
 	urlParaObra,
 } from './caminho';
 import { criarCicloPagina } from './ciclo-pagina';
@@ -342,7 +342,8 @@ export function criarRoteador(): Roteador {
 		const destinoCaminho = normalizarCaminho(destino.pathname);
 		cancelarNavegacaoAtiva();
 
-		if (destinoCaminho === caminhoAtual && destino.search === searchAtual) {
+		if (destinoCaminho === caminhoAtual && searchSemSimples(destino.search) === searchSemSimples(searchAtual)) {
+			searchAtual = destino.search;
 			const seqRest = ++navegacaoSeq;
 			const travaCancel = ehRotaQuarto(destinoCaminho) ? travaPassagem : null;
 			abortAtual = null;
@@ -642,7 +643,6 @@ export function criarRoteador(): Roteador {
 			}
 
 			const caminhoDestino = normalizarCaminho(destino.pathname);
-			const estadoDestino = evento.destination.getState?.();
 			const destIdx = typeof evento.destination.index === 'number' ? evento.destination.index : -1;
 
 			if (travaPassagem !== null) {
@@ -681,8 +681,12 @@ export function criarRoteador(): Roteador {
 				}
 			}
 
-			if (!navegacaoEmCurso && caminhoDestino === caminhoAtual && destino.search === searchAtual) {
-				if (ehEstadoInternoQuarto(estadoDestino) || ehEstadoInternoQuarto(history.state)) return;
+			if (
+				(!navegacaoEmCurso || evento.navigationType === 'replace') &&
+				caminhoDestino === caminhoAtual &&
+				searchSemSimples(destino.search) === searchSemSimples(searchAtual)
+			) {
+				searchAtual = destino.search;
 				return;
 			}
 
