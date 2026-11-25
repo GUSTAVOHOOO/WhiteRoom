@@ -175,7 +175,8 @@ function pluginMinificarGlsl() {
 		apply: 'build',
 		enforce: 'pre',
 		transform(code, id) {
-			if (id.includes('node_modules')) return null;
+			const ehLineMaterial = /three[/\\]examples[/\\]jsm[/\\]lines[/\\]LineMaterial\.js$/.test(id);
+			if (id.includes('node_modules') && !ehLineMaterial) return null;
 			if (!/\.[cm]?[jt]sx?$/.test(id)) return null;
 			if (!code.includes('glsl')) return null;
 			const transformado = minificarGlslEmCodigo(code);

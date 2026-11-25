@@ -565,7 +565,7 @@ function criarCamadaLine2(
 					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;\nuniform vec3 uInvEscala2;\nattribute vec2 aSegInfo;\nattribute vec3 aNorm1;\nattribute vec3 aNorm2;\nvarying float vWrCapRedondo;',
 			)
 			.replace(
-				'vec4 clipStart = projectionMatrix * start;',
+				/vec4 clipStart\s*=\s*projectionMatrix\s*\*\s*start;/,
 				/* glsl */ `vWrCapRedondo = aSegInfo.y;
 			bool wrCularCostas = false;
 			vec3 wrN1Loc = aNorm1 * uInvEscala2;
@@ -587,11 +587,11 @@ function criarCamadaLine2(
 			vec4 clipStart = projectionMatrix * start;`,
 			)
 			.replace(
-				'offset *= linewidth;',
+				/offset\s*\*=\s*linewidth;/,
 				'offset *= ( linewidth + 2.0 * uAaPadPx );',
 			)
 			.replace(
-				'gl_Position = clip;',
+				/gl_Position\s*=\s*clip;/,
 				comMascaraDireitaR
 					? /* glsl */ `vec3 wrWStart = ( modelMatrix * vec4( instanceStart, 1.0 ) ).xyz;
 				vec3 wrWEnd = ( modelMatrix * vec4( instanceEnd, 1.0 ) ).xyz;
@@ -607,7 +607,7 @@ function criarCamadaLine2(
 					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uDpr;\nvarying float vWrCapRedondo;',
 			)
 			.replace(
-				/#ifdef USE_ALPHA_TO_COVERAGE\s+\/\/ artifacts appear[\s\S]*?#endif/,
+				/#ifdef USE_ALPHA_TO_COVERAGE\s*(?:\/\/[^\n]*\n\s*)?float a\s*=\s*vUv\.x;[\s\S]*?#endif/,
 				/* glsl */ `				${comMascaraDireitaR ? 'if ( uMascaraDireitaR > 0.5 && wrEstaADireitaDoRNaTela( vWrWorldPos, cameraPosition, uEscalaR, uRazaoProjYX ) ) discard;\n\t\t\t\t' : ''}if ( uAaPadPx > 0.001 ) {
 					float wrHalfW = linewidth * 0.5;
 					float wrRaioQuad = wrHalfW + uAaPadPx;
