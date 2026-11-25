@@ -47,7 +47,7 @@ const META_PASSAPORTE_SALTO_D2_MAX_M = 0.002;
 const META_PASSAPORTE_PARADA_MAX_S = 1.62;
 const META_CONTRASTE_HEADER_MIN = 7.0;
 const LIMIAR_TINTA_MASCARA_SRGB = 16;
-const RECUO_PAISAGEM_ESTREITA_PX = 0;
+const RECUO_PAISAGEM_ESTREITA_PX = 26;
 const TIMEOUT_SCRIPT_MS = 5 * 60 * 1000;
 const LIMITE_ARTEFATOS_MB = rodada >= 2 ? 3 : 8;
 const META_ARTEFATOS_MAX_BYTES = LIMITE_ARTEFATOS_MB * 1024 * 1024;
@@ -2920,6 +2920,117 @@ try {
 				};
 			}
 
+			// 6g-extra. Paisagem estreita (max-height: 500px): 667x375, 740x360, 932x430 + continuidade sem salto em 844x390
+			const paisagemEstreitaExtras = { ok: false, viewports: {}, continuidade844x390: null };
+			{
+				const extrasVp = [
+					{ id: '667x375', width: 667, height: 375, dpr: 2, isMobile: true, hasTouch: true },
+					{ id: '740x360', width: 740, height: 360, dpr: 3, isMobile: true, hasTouch: true },
+					{ id: '932x430', width: 932, height: 430, dpr: 3, isMobile: true, hasTouch: true },
+				];
+				for (const vp of extrasVp) {
+					const ctx = await browser.newContext({
+						viewport: { width: vp.width, height: vp.height },
+						deviceScaleFactor: vp.dpr,
+						isMobile: vp.isMobile,
+						hasTouch: vp.hasTouch,
+					});
+					const page = await ctx.newPage();
+					anexarColetaConsole(page, `header-paisagem-${vp.id}`, consoleMensagens);
+					await page.goto(`${URL_BASE}/?quarto`, { waitUntil: 'networkidle' });
+					await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
+					await aguardar2Raf(page);
+					const geo = await lerGeometriaEEstiloHeader(page);
+					const bufCom = await page.screenshot();
+					await page.evaluate(() => {
+						const h = document.querySelector('header');
+						if (h) h.style.opacity = '0';
+					});
+					await aguardar2Raf(page);
+					const bufSem = await page.screenshot();
+					await page.evaluate(() => {
+						const h = document.querySelector('header');
+						if (h) h.style.removeProperty('opacity');
+					});
+					await aguardar2Raf(page);
+					const rawCom = await decodificarRawRgba(bufCom);
+					const rawSem = await decodificarRawRgba(bufSem);
+					const cLogo = await medirContrastePixelsReais(page, rawSem, vp.dpr, 'contorno');
+					const cNome = await medirContrastePixelsReais(page, rawSem, vp.dpr, 'nome');
+					await ctx.close();
+					const transp = medirTransparenciaFaixaHeader(rawCom, rawSem, vp.dpr, geo.rects.header, geo.rects.link);
+					const cssOk = validarCssHeaderTransparente(geo.estilos);
+					const pior = Math.min(cLogo.piorContraste, cNome.piorContraste);
+					const xEsperado = 24 + RECUO_PAISAGEM_ESTREITA_PX;
+					const deltaX = Number(Math.abs(geo.rects.link.x - xEsperado).toFixed(3));
+					paisagemEstreitaExtras.viewports[vp.id] = {
+						ok:
+							cssOk &&
+							transp.diferentes === 0 &&
+							deltaX === 0 &&
+							cLogo.pixelsMascara > 0 &&
+							cNome.pixelsMascara > 0 &&
+							pior >= META_CONTRASTE_HEADER_MIN,
+						linkX: geo.rects.link.x,
+						xEsperado,
+						deltaX,
+						transparenciaDiferentes: transp.diferentes,
+						contrasteLogo: cLogo,
+						contrasteNome: cNome,
+						piorContraste: pior,
+					};
+				}
+
+				// Continuidade em 844x390: fim da splash (t=0 da entrada), desenho em traço (1,18..1,68 s) e pose final sem salto
+				const ctxC = await browser.newContext({
+					viewport: { width: 844, height: 390 },
+					deviceScaleFactor: 3,
+					isMobile: true,
+					hasTouch: true,
+				});
+				const pageC = await ctxC.newPage();
+				anexarColetaConsole(pageC, 'header-continuidade-844x390', consoleMensagens);
+				await pageC.goto(`${URL_BASE}/?quarto=entrada&t=0`, { waitUntil: 'networkidle' });
+				await pageC.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
+				const pontosTempo = [0, 1.06, 1.18, 1.3, 1.42, 1.54, 1.68, 1.74];
+				const posicoes = [];
+				for (const tQ of pontosTempo) {
+					await pageC.evaluate((t) => window.__wrQuarto?.seek(t), tQ);
+					await aguardar2Raf(pageC);
+					const geo = await lerGeometriaEEstiloHeader(pageC);
+					posicoes.push({
+						tQuartoS: tQ,
+						linkX: geo.rects.link.x,
+						linkY: geo.rects.link.y,
+						alvoX: geo.rects.alvo.x,
+						alvoY: geo.rects.alvo.y,
+					});
+				}
+				await ctxC.close();
+
+				const refX = poseFinal4['844x390'].posicaoVs0981091.deslocamentoXRealLink + refAntesQuarto['844x390'].geo.rects.link.x;
+				const refAlvoY = refAntesQuarto['844x390'].geo.rects.alvo.y;
+				let maxSaltoPx = 0;
+				for (const p of posicoes) {
+					maxSaltoPx = Math.max(
+						maxSaltoPx,
+						Math.abs(p.linkX - refX),
+						Math.abs(p.alvoX - refX),
+						Math.abs(p.alvoY - refAlvoY),
+					);
+				}
+				maxSaltoPx = Number(maxSaltoPx.toFixed(3));
+				paisagemEstreitaExtras.continuidade844x390 = {
+					ok: maxSaltoPx === 0,
+					xEsperado: refX,
+					maxSaltoPx,
+					amostras: posicoes,
+				};
+				paisagemEstreitaExtras.ok =
+					Object.values(paisagemEstreitaExtras.viewports).every((v) => v.ok) &&
+					paisagemEstreitaExtras.continuidade844x390.ok;
+			}
+
 			// 6h. Artefato rodada 2: recorte 2× do topo (antes 0981091 vs depois HEAD em 1440×900 e 390×844)
 			if (rodada >= 2) {
 				const wPainel = 1120;
@@ -3001,11 +3112,14 @@ try {
 					splashAte260Ok &&
 					htmlEOutrasOk &&
 					ponteiroEFoco.ok &&
-					sabotagemFundo.ok,
+					sabotagemFundo.ok &&
+					paisagemEstreitaExtras.ok,
 				metaContrasteMin: META_CONTRASTE_HEADER_MIN,
+				recuoPaisagemEstreitaPx: RECUO_PAISAGEM_ESTREITA_PX,
 				imagemMascaraProva,
 				poseFinal4,
 				descida12Quadros: descida12,
+				paisagemEstreitaExtras,
 				semClarao: { ok: claroesOk, fluxos: claroes },
 				splashAte260Vs0981091: { ok: splashAte260Ok, resultados: splashAte260 },
 				htmlEOutrasPaginas: { ok: htmlEOutrasOk, resultados: htmlEOutrasPaginas },
@@ -3014,7 +3128,7 @@ try {
 			};
 
 			console.log(
-				`  header transparente: 4tamanhos=${poseFinal4Ok} (${Object.entries(poseFinal4).map(([k, v]) => `${k}:${v.piorContraste}:1`).join(', ')}) · descida=${descida12Ok} (${Object.entries(descida12).map(([k, v]) => `${k}:${v.piorContraste}:1`).join(', ')}) · claroes=${claroesOk} · splash260=${splashAte260Ok} · html/outras=${htmlEOutrasOk} · ponteiro/foco=${ponteiroEFoco.ok} · sabotagem=${sabotagemFundo.ok}`,
+				`  header transparente: 4tamanhos=${poseFinal4Ok} (${Object.entries(poseFinal4).map(([k, v]) => `${k}:${v.piorContraste}:1`).join(', ')}) · descida=${descida12Ok} (${Object.entries(descida12).map(([k, v]) => `${k}:${v.piorContraste}:1`).join(', ')}) · paisagemExtras=${paisagemEstreitaExtras.ok} · claroes=${claroesOk} · splash260=${splashAte260Ok} · html/outras=${htmlEOutrasOk} · ponteiro/foco=${ponteiroEFoco.ok} · sabotagem=${sabotagemFundo.ok}`,
 			);
 		}
 	} finally {

@@ -73,6 +73,12 @@ html.quarto-ativo header a {
 	pointer-events: auto;
 }
 
+@media (orientation: landscape) and (max-height: 500px) {
+	html.quarto-ativo header > div {
+		padding-inline-start: calc(1.5rem + 26px);
+	}
+}
+
 html.quarto-entrada-header header {
 	opacity: 0;
 	pointer-events: none;
