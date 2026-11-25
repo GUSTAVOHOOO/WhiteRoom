@@ -479,11 +479,14 @@ function calcularAtributosSegmentos(
 				(papel === 'fd' && perto(ax, B) && perto(az, -B)));
 		const ehTraseiraOlhoR =
 			papel === 'r' && !noTopo && ax < 0.45 && bx < 0.45 && (ay > 0.12 || by > 0.12);
-		const ehInteriorFD = papel === 'fd' && !noTopo;
+		const ehFundoOcultoFD =
+			papel === 'fd' &&
+			!noTopo &&
+			(az < -B - EPS || bz < -B - EPS || (perto(ay, -0.5) && perto(by, -0.5)));
 		const naBaseInferior = perto(ay, -0.5) && perto(by, -0.5);
 		if (ehQuinaInternaSobTopo) {
 			fatorBias = 0.08;
-		} else if (ehTraseiraOlhoR || ehInteriorFD) {
+		} else if (ehTraseiraOlhoR || ehFundoOcultoFD) {
 			fatorBias = 0.14;
 		} else if (!noTopo && !naBaseInferior) {
 			if ((papel === 'r' || papel === 'fe') && dx > 0.05 && dy < 0.01 && dz < 0.01) {
