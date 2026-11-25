@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ABRIGO, H, h } from '../medidas';
 import {
 	CORES_ID,
+	CORES_PALCO,
 	PALETA_V0,
 	criarMaterialFabricado,
 	criarMaterialLuzJanela,
@@ -15,6 +16,8 @@ import {
 
 export interface OpcoesAbrigo {
 	modoCor: ModoCor;
+	/** Apenas para prova de sabotagem no gate A4 juntas (nunca ativo em produção) */
+	sabotagem?: 'parede-escura';
 }
 
 /**
@@ -49,10 +52,11 @@ export const paleta = {
 export const semente = ficha.id;
 
 /**
- * Variação controlada em grupo de faces (Regra 9, ΔL = +0,034 <= 0,035, ΔC = -0,002, L = 0,894 <= 0,94)
- * a partir de pedra-abrigo claro (#d8d0c1), mantendo o tom caiado morno limpo do Estudo A.
+ * Reboco caiado branco da Casa do Mel (A3 aprovada e Estudo A: CORES_PALCO.casaCaiada = #F2EEE4).
+ * Regras v0 (Regra 9/11) que reprovam #F2EEE4 ficam registradas no gate como proposta para a A5.
  */
-const COR_PAREDE_CAIADA = '#e6dfd1';
+const COR_PAREDE_CAIADA = CORES_PALCO.casaCaiada;
+const COR_PAREDE_SABOTAGEM_ESCURA = '#e6dfd1';
 
 /**
  * Auxiliar interno: monta BufferGeometry não-indexada a partir de vértices e quads com orientação
@@ -278,12 +282,13 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 	const hCorpo = h(0.138);
 	const chanfroTopoCorpo = h(0.0052); // 0,52% H (dentro de 0,5–0,8% H)
 
-	// 3a) Volume principal caiado claro (#e4ded3 = pedra-abrigo[0] + ΔL 0,033) — 72% direitos
+	// 3a) Volume principal caiado branco (CORES_PALCO.casaCaiada = #F2EEE4) — 72% direitos
 	const wBranco = wCorpo * 0.72;
 	const xBranco = wCorpo * 0.5 - wBranco * 0.5;
+	const corParede = opcoes.sabotagem === 'parede-escura' ? COR_PAREDE_SABOTAGEM_ESCURA : COR_PAREDE_CAIADA;
 	const corpoBranco = pintarConstante(
 		criarPlacaBordaChanfrada(wBranco, hCorpo, dCorpo, chanfroTopoCorpo, chanfroTopoCorpo),
-		cor(COR_PAREDE_CAIADA),
+		cor(corParede),
 	);
 	transformarGeometria(corpoBranco, { pos: [xBranco, yCorpoBase + hCorpo * 0.5, 0] });
 	partes.push(corpoBranco);
