@@ -24,6 +24,11 @@ const { titulo, descricao } = Astro.props;
 		<slot name="head" />
 	</head>
 	<body class="bg-papel text-carbono antialiased">
+		<canvas
+			data-palco
+			aria-hidden="true"
+			class="pointer-events-none fixed inset-0 z-0 block h-full w-full opacity-0"
+		></canvas>
 		<Header />
 		<slot />
 	</body>
