@@ -170,8 +170,9 @@ function contarGeometria(objeto: THREE.Object3D): { triangulos: number; chamadas
 	let chamadasDesenho = 0;
 	objeto.traverse((no) => {
 		if (!no.visible || !(no instanceof THREE.Mesh)) return;
-		chamadasDesenho += 1;
 		const geo = no.geometry as THREE.BufferGeometry;
+		const grupos = geo.groups?.length ?? 0;
+		chamadasDesenho += Array.isArray(no.material) && grupos > 0 ? grupos : 1;
 		const idx = geo.getIndex();
 		const pos = geo.attributes.position;
 		const mult = no instanceof THREE.InstancedMesh ? no.count : 1;
