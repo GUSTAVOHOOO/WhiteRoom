@@ -1096,6 +1096,19 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		(_ax, _ay, az, _bx, _by, bz) => perto(az, 0.5) && perto(bz, 0.5),
 		excluirW,
 	);
+	// Quina superior esquerda do pilar direito do W (0,2815; 0,5; 0,5): as 3 arestas incidentes ficam
+	// todas no semiplano direito (+30°, -30°, -90°), deixando um micro-entalhe de 1 px à esquerda sem miter.
+	quinasW.push({
+		vx: 0.2815,
+		vy: 0.5,
+		vz: 0.5,
+		ax: 0.2815,
+		ay: 0.5,
+		az: B,
+		bx: 0.2815,
+		by: -0.135,
+		bz: 0.5,
+	});
 	// Pico traseiro central visível do W em z = B (0,0055, 0,2585, B)
 	const quinasWTras = coletarQuinasMiterNoPlano(
 		segWBruto.posicoes,
