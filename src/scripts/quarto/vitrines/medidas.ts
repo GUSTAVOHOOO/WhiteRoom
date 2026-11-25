@@ -61,8 +61,8 @@ export const MEDIDAS_FAMILIA_VITRINE = {
 	/** Espessura da barra fina geométrica das 12 arestas do vidro (7 mm — nítida sem virar gaiola) */
 	espessuraBarraVidroM: 0.007,
 	/** Plaqueta frontal da base branca */
-	plaquetaLarguraM: 0.3,
-	plaquetaAlturaM: 0.064,
+	plaquetaLarguraM: 0.34,
+	plaquetaAlturaM: 0.074,
 	plaquetaProfundidadeM: 0.009,
 	/** Extensão da sombra de contato suave no piso ao redor do pedestal */
 	margemSombraContatoM: 0.085,

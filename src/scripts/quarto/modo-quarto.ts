@@ -6,7 +6,6 @@ import {
 	type PecasReaproveitadas,
 } from './index';
 import { anexarTelemetriaQuarto } from './telemetria';
-import { anexarTelemetriaVitrines } from './vitrines/telemetria';
 
 export interface OpcoesIniciarModoQuarto {
 	modo: 'parado' | 'entrada';
@@ -303,7 +302,11 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		},
 		pularAnimacao,
 	});
-	anexarTelemetriaVitrines(() => quartoAtual);
+	if (new URLSearchParams(window.location.search).has('quarto')) {
+		void import('./vitrines/telemetria').then(({ anexarTelemetriaVitrines }) => {
+			anexarTelemetriaVitrines(() => quartoAtual);
+		});
+	}
 
 	document.documentElement.dataset.quartoPronto = '1';
 }

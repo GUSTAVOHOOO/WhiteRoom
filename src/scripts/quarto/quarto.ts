@@ -31,6 +31,7 @@ import {
 	criarConjuntoVitrinesQuarto,
 	type ConjuntoVitrinesQuarto,
 	type EstadoLuzVitrines,
+	type ModoEntradaVitrines,
 } from './vitrines';
 
 export interface PecasReaproveitadas {
@@ -48,6 +49,7 @@ export interface OpcoesCriarQuarto {
 	iniciarNaPoseFinal?: boolean;
 	vitrines?: boolean;
 	futuras?: boolean;
+	modoEntradaVitrines?: ModoEntradaVitrines;
 }
 
 export interface InstanciaQuarto {
@@ -176,10 +178,15 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
 	const incluirVitrines = opcoes?.vitrines ?? !(paramsUrl?.has('vazio') ?? false);
 	const incluirFuturas = opcoes?.futuras ?? (paramsUrl?.has('futuras') ?? false);
+	const modoVitrinesUrl = (paramsUrl?.get('vitrines') ?? '').trim().toLowerCase();
+	const modoEntradaVitrines: ModoEntradaVitrines =
+		opcoes?.modoEntradaVitrines ??
+		(modoVitrinesUrl === 'esmaecem' ? 'esmaecem' : 'sobem');
 	const vitrines: ConjuntoVitrinesQuarto | null = incluirVitrines
 		? criarConjuntoVitrinesQuarto({
 				estadoLuz: luz.estado,
 				futuras: incluirFuturas,
+				modoEntrada: modoEntradaVitrines,
 				luzVitrines: opcoes?.estadoLuzVitrines,
 			})
 		: null;
@@ -451,8 +458,18 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		matPiso.dispose();
 	};
 
-	// Inicializa dimensões e pose (padrão: pose final parada)
+	// Inicializa dimensões, aquece variantes de shader das Vitrines (0 recompilações na descida) e desenha pose inicial
 	palco.redimensionarAgora();
+	if (vitrines && !palco.estaContextoPerdido()) {
+		const estadoAquecimento = avaliar(PARAMETROS_QUARTO.duracaoEntradaS, larguraAtual, alturaAtual, dprAtual);
+		sincronizarCena(estadoAquecimento);
+		vitrines.aquecerShaders(renderer, scene, camera);
+		luz.marcarSombraSuja();
+		prepararMomentosAntesDoRender(camera);
+		const estadoReal = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
+		sincronizarCena(estadoReal);
+		luz.marcarSombraSuja();
+	}
 	palco.desenharAgora();
 
 	return {

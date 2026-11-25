@@ -10,9 +10,16 @@ import {
 	U_POR_METRO,
 	type IdObra,
 	type InstanciaVitrine,
-	type ModoSabotagemVitrines,
+	type ModoEntradaVitrines,
 } from './index';
-import { Y_PISO_MUNDO } from './medidas';
+import { metrosParaMundo, Y_PISO_MUNDO } from './medidas';
+
+export type ModoSabotagemVitrines =
+	| 'nenhuma'
+	| 'sem-sombra-contato'
+	| 'base-flutuando-3cm'
+	| 'luz-propria-3x'
+	| 'obra-atras-da-outra';
 
 export interface MetricaObraQ3 {
 	id: IdObra;
@@ -66,6 +73,8 @@ export interface ApiTelemetriaVitrinesQ3 {
 	definirFuturas: (futuras: boolean) => void;
 	definirLuzPropriaAtiva: (ativo: boolean, escalaGlobal?: number) => void;
 	definirSabotagem: (modo: ModoSabotagemVitrines) => void;
+	forcarRecompilacaoEm14s: () => void;
+	obterModoEntrada: () => ModoEntradaVitrines;
 	renderizarVitrineAngulo: (obraId: IdObra, angulo: 'frente' | 'tres-quartos' | 'pe') => boolean;
 	restaurarCameraChegada: () => void;
 	obterHtmlObras: () => Array<{ id: string; nome: string; tipo: string }>;
@@ -230,10 +239,50 @@ function medirInterpenetracaoParedes(
 }
 
 /**
- * Anexa a telemetria do gate Q3 (`window.__wrVitrines`), carregada somente em `/?quarto*`.
+ * Anexa a telemetria do gate Q3 (`window.__wrVitrines`), carregada sob demanda via `import()`
+ * somente quando a URL tem `?quarto`. Todas as sabotagens vivem exclusivamente aqui (nunca no produto).
  */
 export function anexarTelemetriaVitrines(obterQuarto: () => InstanciaQuarto | null): void {
 	const camDetalhe = new THREE.PerspectiveCamera(42, 1, 0.01, 50);
+	let sabotagemAtual: ModoSabotagemVitrines = 'nenhuma';
+
+	const aplicarSabotagemAtiva = (q: InstanciaQuarto): void => {
+		if (!q.vitrines) return;
+		const cfgLuz = q.vitrines.obterLuzVitrines();
+		cfgLuz.escalaGlobal = sabotagemAtual === 'luz-propria-3x' ? 3.0 : 1.0;
+		q.vitrines.definirLuzVitrines(cfgLuz);
+
+		const ativas = q.vitrines.obterAtivas();
+		if (sabotagemAtual === 'sem-sombra-contato') {
+			for (const inst of ativas) {
+				inst.definirSombraContato(false);
+			}
+			q.luz.marcarSombraSuja();
+		} else if (sabotagemAtual === 'base-flutuando-3cm') {
+			for (const inst of ativas) {
+				inst.atualizarPoseMundo({
+					xMundo: inst.obbMundo.cx,
+					zMundo: inst.obbMundo.cz,
+					rotY: inst.rotY,
+					elevacaoBaseM: 0.03,
+				});
+			}
+			q.luz.marcarSombraSuja();
+		} else if (sabotagemAtual === 'obra-atras-da-outra') {
+			const tf = q.vitrines.instancias.tracefarm;
+			const pde = q.vitrines.instancias.pde;
+			if (tf?.visivel && pde?.visivel) {
+				const p = metrosParaMundo(tf.uMetros - 1.35, 0, tf.vMetros - 1.35);
+				pde.atualizarPoseMundo({
+					xMundo: p.x,
+					zMundo: p.z,
+					rotY: pde.rotY,
+					elevacaoBaseM: 0,
+				});
+				q.luz.marcarSombraSuja();
+			}
+		}
+	};
 
 	const api: ApiTelemetriaVitrinesQ3 = {
 		medirChegada(): MetricaChegadaQ3 {
@@ -747,9 +796,31 @@ export function anexarTelemetriaVitrines(obterQuarto: () => InstanciaQuarto | nu
 		definirSabotagem(modo: ModoSabotagemVitrines) {
 			const q = obterQuarto();
 			if (!q || !q.vitrines) return;
-			q.vitrines.definirSabotagem(modo);
+			sabotagemAtual = modo;
 			const { estado } = q.obterEstado();
-			q.aplicarEntrada(estado.t, true);
+			q.aplicarEntrada(estado.t, false);
+			aplicarSabotagemAtiva(q);
+			q.palco.desenharAgora();
+		},
+
+		forcarRecompilacaoEm14s() {
+			const q = obterQuarto();
+			if (!q || !q.vitrines) return;
+			q.aplicarEntrada(1.4, false);
+			const tf = q.vitrines.instancias.tracefarm;
+			const mat = tf?.materiaisSuperficie[0];
+			if (mat) {
+				// Sabotagem: força troca de chave/transparent com needsUpdate no meio da entrada (t = 1,4 s)
+				mat.transparent = !mat.transparent;
+				mat.customProgramCacheKey = () => `wr-sabotagem-needsupdate-${Date.now()}`;
+				mat.needsUpdate = true;
+			}
+			q.palco.desenharAgora();
+		},
+
+		obterModoEntrada(): ModoEntradaVitrines {
+			const q = obterQuarto();
+			return q?.vitrines?.modoEntrada ?? 'sobem';
 		},
 
 		renderizarVitrineAngulo(obraId: IdObra, angulo: 'frente' | 'tres-quartos' | 'pe'): boolean {
@@ -834,14 +905,31 @@ export function anexarTelemetriaVitrines(obterQuarto: () => InstanciaQuarto | nu
 			camDetalhe.updateMatrixWorld(true);
 			camDetalhe.updateProjectionMatrix();
 
-			q.renderizarComCamera(camDetalhe, 0);
+			if (sabotagemAtual === 'nenhuma') {
+				q.renderizarComCamera(camDetalhe, 0);
+			} else {
+				q.aplicarPoseFinal(false);
+				aplicarSabotagemAtiva(q);
+				const st = q.obterEstado().estado;
+				q.luz.atualizar({
+					renderer: q.palco.renderer,
+					expansaoQuarto: st.expansaoQuarto,
+					progressoSol: st.progressoSol,
+				});
+				if (q.luz.precisaAtualizarMomentos()) {
+					q.luz.atualizarPiramideMomentos(q.palco.renderer, q.scene, camDetalhe);
+				}
+				q.palco.renderer.render(q.scene, camDetalhe);
+			}
 			return true;
 		},
 
 		restaurarCameraChegada() {
 			const q = obterQuarto();
 			if (!q) return;
-			q.aplicarPoseFinal(true);
+			q.aplicarPoseFinal(false);
+			aplicarSabotagemAtiva(q);
+			q.palco.desenharAgora();
 		},
 
 		obterHtmlObras() {

@@ -27,16 +27,18 @@ import {
 	type MateriaisCompartilhadosVitrines,
 } from './vitrine';
 
-export type ModoSabotagemVitrines =
-	| 'nenhuma'
-	| 'sem-sombra-contato'
-	| 'base-flutuando-3cm'
-	| 'luz-propria-3x'
-	| 'obra-atras-da-outra';
+/**
+ * Modos de entrada das Vitrines (mantidos temporariamente para comparação do dono via `?vitrines=sobem|esmaecem`):
+ * - `sobem` (padrão): sobem sólidas do piso com recorte no plano do chão, sombra crescendo junto,
+ *   em onda da porta/fundo para o visitante (inOut, prontas até 1,46 s), com o Passaporte pousando por último.
+ * - `esmaecem`: esmaecimento em opacidade sem recompilação de shader.
+ */
+export type ModoEntradaVitrines = 'sobem' | 'esmaecem';
 
 export interface OpcoesCriarConjuntoVitrines {
 	estadoLuz: EstadoLuz;
 	futuras?: boolean;
+	modoEntrada?: ModoEntradaVitrines;
 	luzVitrines?: EstadoLuzVitrines;
 	largura?: number;
 	altura?: number;
@@ -47,13 +49,17 @@ export interface ConjuntoVitrinesQuarto {
 	readonly instancias: Record<IdObra, InstanciaVitrine>;
 	readonly uniformesLuz: readonly UniformesLuzQuarto[];
 	readonly elementoHtmlObras: HTMLElement | null;
+	readonly modoEntrada: ModoEntradaVitrines;
 	obterAtivas: () => InstanciaVitrine[];
 	definirFuturas: (futuras: boolean) => boolean;
 	obterFuturas: () => boolean;
 	definirLuzVitrines: (novoEstado: EstadoLuzVitrines) => void;
 	obterLuzVitrines: () => EstadoLuzVitrines;
-	definirSabotagem: (modo: ModoSabotagemVitrines) => boolean;
-	obterSabotagem: () => ModoSabotagemVitrines;
+	aquecerShaders: (
+		renderer: THREE.WebGLRenderer,
+		scene: THREE.Scene,
+		camera: THREE.Camera,
+	) => void;
 	atualizarEntrada: (opts: {
 		t: number;
 		expansaoQuarto: number;
@@ -67,9 +73,24 @@ export interface ConjuntoVitrinesQuarto {
 	destruir: () => void;
 }
 
-// Janela suave de entrada das Vitrines (invisíveis até 0,96 s → 0% em t=0 e 0 furos na parede)
-const VITRINES_ENTRADA_INICIO_S = 0.96;
-const VITRINES_ENTRADA_FIM_S = 1.44;
+// Janelas temporais do modo esmaecem
+const ESMAECEM_INICIO_S = 0.96;
+const ESMAECEM_FIM_S = 1.44;
+
+// Janelas temporais do modo sobem (da porta/fundo para o visitante, inOut, prontas até 1,46 s)
+const JANELAS_SOBEM: Record<IdObra, readonly [number, number]> = {
+	sobre: [0.96, 1.28],
+	rastreabilidade: [0.99, 1.31],
+	contato: [1.02, 1.34],
+	setac2: [0.98, 1.30],
+	clipes: [1.04, 1.36],
+	pde: [1.09, 1.40],
+	tracefarm: [1.14, 1.42],
+};
+const PASSAPORTE_POUSO_INICIO_S = 1.28;
+const PASSAPORTE_POUSO_FIM_S = 1.46;
+// Altura extra de descida do Passaporte (acima do topo do quadro em 1440×900 e 390×844, dentro dos 5,71 m)
+const PASSAPORTE_ALTURA_DESCIDA_M = 2.25;
 
 function criarListaHtmlObras(): HTMLElement | null {
 	if (typeof document === 'undefined' || !document.body) return null;
@@ -113,17 +134,20 @@ export function criarConjuntoVitrinesQuarto(
 	const grupo = new THREE.Group();
 	grupo.name = 'quarto-vitrines';
 
+	const modoEntrada: ModoEntradaVitrines = opcoes.modoEntrada ?? 'sobem';
+	const usarEsmaecimento = modoEntrada === 'esmaecem';
+
 	const estadoLuzVitrines = opcoes.luzVitrines
 		? clonarEstadoLuzVitrines(opcoes.luzVitrines)
 		: criarEstadoLuzVitrinesPadrao();
 
 	let futurasAtivas = Boolean(opcoes.futuras);
-	let sabotagemAtual: ModoSabotagemVitrines = 'nenhuma';
 	let ultimaAssinaturaSombra = '';
+	let ultimaAssinaturaHtml = '';
 
-	// Materiais compartilhados globalmente entre todas as Vitrines (corte drástico de trocas de estado WebGL)
+	// Materiais compartilhados globalmente (transparent fixo desde a criação → 0 recompilações na descida)
 	const compartilhados: MateriaisCompartilhadosVitrines = {
-		barras: criarMaterialBarrasVidro(opcoes.estadoLuz),
+		barras: criarMaterialBarrasVidro(opcoes.estadoLuz, usarEsmaecimento),
 		vidro: criarMaterialVidroCompartilhado({
 			direcaoSol: opcoes.estadoLuz.direcaoSol,
 		}),
@@ -140,6 +164,7 @@ export function criarConjuntoVitrinesQuarto(
 			estadoLuz: opcoes.estadoLuz,
 			luzPropria: estadoLuzVitrines.porObra[pos.obraId],
 			compartilhados,
+			usarEsmaecimento,
 		});
 		inst.grupo.visible = false;
 		grupo.add(inst.grupo);
@@ -150,8 +175,7 @@ export function criarConjuntoVitrinesQuarto(
 	const elementoHtmlObras = criarListaHtmlObras();
 
 	const aplicarLuzEmTodas = (): void => {
-		const fatorSabotagem = sabotagemAtual === 'luz-propria-3x' ? 3.0 : 1.0;
-		const escala = estadoLuzVitrines.ativo ? estadoLuzVitrines.escalaGlobal * fatorSabotagem : 0.0;
+		const escala = estadoLuzVitrines.ativo ? estadoLuzVitrines.escalaGlobal : 0.0;
 		for (const pos of COMPOSICAO_C) {
 			const cfg = estadoLuzVitrines.porObra[pos.obraId];
 			instancias[pos.obraId].aplicarLuzPropria(cfg.cor, cfg.intensidade * escala);
@@ -161,6 +185,35 @@ export function criarConjuntoVitrinesQuarto(
 	const obterAtivas = (): InstanciaVitrine[] =>
 		COMPOSICAO_C.map((p) => instancias[p.obraId]).filter((i) => i.visivel);
 
+	const sincronizarHtmlSeMudou = (): void => {
+		const ativas = obterAtivas();
+		const assinatura = ativas.map((a) => `${a.spec.id}:${a.spec.nome}`).join('|');
+		if (assinatura !== ultimaAssinaturaHtml) {
+			ultimaAssinaturaHtml = assinatura;
+			sincronizarListaHtmlObras(elementoHtmlObras, ativas);
+		}
+	};
+
+	const aquecerShaders: ConjuntoVitrinesQuarto['aquecerShaders'] = (renderer, scene, camera) => {
+		const estadosAntes = COMPOSICAO_C.map((p) => {
+			const inst = instancias[p.obraId];
+			return {
+				inst,
+				visible: inst.grupo.visible,
+				visivelFlag: inst.visivel,
+			};
+		});
+		for (const item of estadosAntes) {
+			item.inst.grupo.visible = true;
+			item.inst.definirSombraContato(true);
+		}
+		renderer.compile(scene, camera);
+		for (const item of estadosAntes) {
+			item.inst.grupo.visible = item.visible;
+			item.inst.visivel = item.visivelFlag;
+		}
+	};
+
 	const aplicarLayoutEPosicoes = (opts: {
 		t: number;
 		bordaMinInterna: number;
@@ -168,52 +221,29 @@ export function criarConjuntoVitrinesQuarto(
 		retrato: boolean;
 		direcaoSol: THREE.Vector3;
 	}): boolean => {
-		const opacidadeEntrada =
-			opts.t <= VITRINES_ENTRADA_INICIO_S
-				? 0
-				: smootherstep(
-						(opts.t - VITRINES_ENTRADA_INICIO_S) /
-							(VITRINES_ENTRADA_FIM_S - VITRINES_ENTRADA_INICIO_S),
-					);
-		const visivelNaEntrada = opacidadeEntrada > 0.005;
-
-		// Atualiza materiais compartilhados 1 única vez por quadro
-		compartilhados.barras.uniforms.uDirLuz.value.copy(opts.direcaoSol);
-		compartilhados.barras.uniforms.uOpacidadeEntrada.value = opacidadeEntrada;
-		const barrasPrecisaBlend = opacidadeEntrada < 0.995;
-		if (compartilhados.barras.transparent !== barrasPrecisaBlend) {
-			compartilhados.barras.transparent = barrasPrecisaBlend;
-			compartilhados.barras.needsUpdate = true;
-		}
-		compartilhados.vidro.uniforms.uDirLuz.value.copy(opts.direcaoSol);
-		compartilhados.vidro.uniforms.uOpacidadeEntrada.value = opacidadeEntrada;
-
 		const posicoes = obterPosicoesComposicaoC({
 			futuras: futurasAtivas,
 			retrato: opts.retrato,
 		});
-
-		if (sabotagemAtual === 'obra-atras-da-outra') {
-			const tfIdx = posicoes.findIndex((p) => p.obraId === 'tracefarm');
-			const pdeIdx = posicoes.findIndex((p) => p.obraId === 'pde');
-			if (tfIdx >= 0 && pdeIdx >= 0) {
-				const tf = posicoes[tfIdx];
-				posicoes[pdeIdx] = {
-					...posicoes[pdeIdx],
-					uMetros: tf.uMetros - 1.35,
-					vMetros: tf.vMetros - 1.35,
-				};
-			}
-		}
-
 		const mapaPos = new Map(posicoes.map((p) => [p.obraId, p]));
-		const elevacaoBaseM = sabotagemAtual === 'base-flutuando-3cm' ? 0.03 : 0.0;
-		const sombraContatoAtiva = sabotagemAtual !== 'sem-sombra-contato';
+
+		const opacidadeEsmaecem =
+			opts.t <= ESMAECEM_INICIO_S
+				? 0
+				: smootherstep((opts.t - ESMAECEM_INICIO_S) / (ESMAECEM_FIM_S - ESMAECEM_INICIO_S));
+
+		compartilhados.barras.uniforms.uDirLuz.value.copy(opts.direcaoSol);
+		compartilhados.barras.uniforms.uOpacidadeEntrada.value = usarEsmaecimento
+			? opacidadeEsmaecem
+			: 1.0;
+		compartilhados.vidro.uniforms.uDirLuz.value.copy(opts.direcaoSol);
+		compartilhados.vidro.uniforms.uOpacidadeEntrada.value = usarEsmaecimento
+			? opacidadeEsmaecem
+			: 1.0;
 
 		const assinaturaPartes: string[] = [
-			visivelNaEntrada ? '1' : '0',
+			modoEntrada,
 			futurasAtivas ? '7' : '4',
-			sabotagemAtual,
 			opts.retrato ? 'R' : 'P',
 		];
 
@@ -231,9 +261,6 @@ export function criarConjuntoVitrinesQuarto(
 			inst.visivel = true;
 			inst.uMetros = pos.uMetros;
 			inst.vMetros = pos.vMetros;
-			inst.grupo.visible = visivelNaEntrada;
-			inst.aplicarOpacidadeEntrada(opacidadeEntrada);
-			inst.definirSombraContato(visivelNaEntrada && sombraContatoAtiva);
 
 			const rotY = calcularRotYFrente(pos.uMetros, pos.vMetros, pos.alvoFrenteU, pos.alvoFrenteV);
 			const cosR = Math.abs(Math.cos(rotY));
@@ -252,22 +279,69 @@ export function criarConjuntoVitrinesQuarto(
 				bordaMaxInterna: opts.bordaMaxInterna,
 			});
 
-			inst.atualizarPoseMundo({
-				xMundo,
-				zMundo,
-				rotY,
-				elevacaoBaseM,
-			});
+			if (usarEsmaecimento) {
+				const visivelNaEntrada = opacidadeEsmaecem > 0.005;
+				inst.grupo.visible = visivelNaEntrada;
+				inst.aplicarOpacidadeEntrada(opacidadeEsmaecem);
+				inst.definirSombraContato(visivelNaEntrada);
+				inst.atualizarPoseMundo({
+					xMundo,
+					zMundo,
+					rotY,
+					elevacaoBaseM: 0,
+					deslocYPassaporteM: 0,
+					passaporteVisivel: visivelNaEntrada,
+				});
+				if (visivelNaEntrada) {
+					assinaturaPartes.push(`${item.obraId}:${xMundo.toFixed(4)},${zMundo.toFixed(4)}`);
+				}
+			} else {
+				// Modo "sobem": surgem sólidas do piso em onda da porta para o visitante (inOut, até 1,46 s)
+				const [tIni, tFim] = JANELAS_SOBEM[item.obraId];
+				const pSubida =
+					opts.t <= tIni ? 0 : smootherstep((opts.t - tIni) / Math.max(1e-4, tFim - tIni));
+				const visivelNaEntrada = pSubida > 0.002;
+				const elevacaoBaseM = -(1 - pSubida) * (inst.alturaCorpoSemPassaporteM + 0.02);
 
-			if (visivelNaEntrada) {
-				assinaturaPartes.push(
-					`${item.obraId}:${xMundo.toFixed(4)},${zMundo.toFixed(4)},${elevacaoBaseM.toFixed(3)}`,
-				);
+				// Passaporte pousa por último vindo de cima do quadro (1,28 → 1,46 s, inOut)
+				let passaporteVisivel = false;
+				let deslocYPassaporteM = 0;
+				if (inst.spec.passaporte) {
+					const pPass =
+						opts.t <= PASSAPORTE_POUSO_INICIO_S
+							? 0
+							: smootherstep(
+									(opts.t - PASSAPORTE_POUSO_INICIO_S) /
+										(PASSAPORTE_POUSO_FIM_S - PASSAPORTE_POUSO_INICIO_S),
+								);
+					passaporteVisivel = pPass > 0.002;
+					deslocYPassaporteM = (1 - pPass) * PASSAPORTE_ALTURA_DESCIDA_M;
+				}
+
+				inst.grupo.visible = visivelNaEntrada;
+				inst.aplicarOpacidadeEntrada(1.0);
+				// Sombra de contato cresce junto conforme a Vitrine emerge do piso
+				inst.definirSombraContato(visivelNaEntrada);
+				inst.aplicarFatorSombraContato(smootherstep(pSubida / 0.45));
+				inst.atualizarPoseMundo({
+					xMundo,
+					zMundo,
+					rotY,
+					elevacaoBaseM,
+					deslocYPassaporteM,
+					passaporteVisivel,
+				});
+
+				if (visivelNaEntrada) {
+					assinaturaPartes.push(
+						`${item.obraId}:${xMundo.toFixed(4)},${zMundo.toFixed(4)},${elevacaoBaseM.toFixed(3)},${deslocYPassaporteM.toFixed(3)},${passaporteVisivel ? 1 : 0}`,
+					);
+				}
 			}
 		}
 
 		aplicarLuzEmTodas();
-		sincronizarListaHtmlObras(elementoHtmlObras, obterAtivas());
+		sincronizarHtmlSeMudou();
 
 		const novaAssinatura = assinaturaPartes.join('|');
 		const mudouSombra = novaAssinatura !== ultimaAssinaturaSombra;
@@ -292,14 +366,6 @@ export function criarConjuntoVitrinesQuarto(
 			estadoLuzVitrines.porObra[pos.obraId].intensidade = src.intensidade;
 		}
 		aplicarLuzEmTodas();
-	};
-
-	const definirSabotagem = (modo: ModoSabotagemVitrines): boolean => {
-		if (sabotagemAtual === modo) return false;
-		sabotagemAtual = modo;
-		ultimaAssinaturaSombra = '';
-		aplicarLuzEmTodas();
-		return true;
 	};
 
 	const atualizarEntrada: ConjuntoVitrinesQuarto['atualizarEntrada'] = ({
@@ -338,13 +404,13 @@ export function criarConjuntoVitrinesQuarto(
 		instancias,
 		uniformesLuz,
 		elementoHtmlObras,
+		modoEntrada,
 		obterAtivas,
 		definirFuturas,
 		obterFuturas: () => futurasAtivas,
 		definirLuzVitrines,
 		obterLuzVitrines: () => clonarEstadoLuzVitrines(estadoLuzVitrines),
-		definirSabotagem,
-		obterSabotagem: () => sabotagemAtual,
+		aquecerShaders,
 		atualizarEntrada,
 		atualizarQuadroMiniMundos,
 		destruir,

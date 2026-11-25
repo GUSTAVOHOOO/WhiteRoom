@@ -1,0 +1,371 @@
+{
+  "rodada": 2,
+  "dataIso": "2026-11-25T01:31:31.815Z",
+  "porta": 4414,
+  "checkBuild": {
+    "checkOk": true,
+    "buildOk": true
+  },
+  "bytesQuarto": {
+    "antesR1": {
+      "modoQuartoRaw": 135571,
+      "modoQuartoGz": 43630
+    },
+    "depoisModoQuarto": {
+      "arquivo": "modo-quarto.B-Gu_1-T.js",
+      "raw": 126475,
+      "gz": 40446
+    },
+    "telemetriaSobDemanda": {
+      "arquivo": "telemetria.BgV8edk7.js",
+      "raw": 13355,
+      "gz": 5468
+    },
+    "deltaModoQuartoGz": -3184,
+    "deltaModoQuartoRaw": -9096,
+    "telemetriaSeparada": true
+  },
+  "visibilidade": {
+    "paisagem4": {
+      "todas4Visiveis": true,
+      "oclusaoMax": 0.0455,
+      "alturaVidroPx": {
+        "tracefarm": 221.6,
+        "pde": 173.3,
+        "clipes": 143.5,
+        "setac2": 141.1
+      },
+      "passagemMinM": 1.42,
+      "parMaisProximo": [
+        "pde",
+        "setac2"
+      ],
+      "portaVisivelFrac": 1,
+      "janelaVisivelFrac": 1,
+      "manchasWRVisiveisFrac": 0.638,
+      "interpenetracaoM": 0
+    },
+    "paisagem7": {
+      "totalVitrines": 7,
+      "oclusaoMax": 1,
+      "passagemMinM": 1.42,
+      "parMaisProximo": [
+        "pde",
+        "setac2"
+      ],
+      "portaVisivelFrac": 1,
+      "janelaVisivelFrac": 1,
+      "manchasWRVisiveisFrac": 0.512
+    },
+    "retrato4": {
+      "tracefarmInteira": true,
+      "tracefarmVidroPx": 160.4,
+      "outrasConvidandoAoGesto": 1,
+      "oclusaoMax": 0,
+      "portaVisivelFrac": 0.68,
+      "janelaVisivelFrac": 0.6
+    },
+    "ok": true
+  },
+  "luminancia": {
+    "comLuzPropria": {
+      "porObra": {
+        "tracefarm": {
+          "nome": "TraceFarm",
+          "amostras": 232,
+          "mediaSrgb": 193.2,
+          "p99Srgb": 241.43,
+          "maxSrgb": 243.29,
+          "estouradosPct": 0
+        },
+        "clipes": {
+          "nome": "Clipes",
+          "amostras": 243,
+          "mediaSrgb": 182.7,
+          "p99Srgb": 230.99,
+          "maxSrgb": 251.93,
+          "estouradosPct": 0
+        },
+        "pde": {
+          "nome": "PDE Solver Studio",
+          "amostras": 262,
+          "mediaSrgb": 178.27,
+          "p99Srgb": 229.22,
+          "maxSrgb": 236.16,
+          "estouradosPct": 0
+        },
+        "setac2": {
+          "nome": "SETAC² 2026",
+          "amostras": 277,
+          "mediaSrgb": 189.77,
+          "p99Srgb": 232.85,
+          "maxSrgb": 247.64,
+          "estouradosPct": 0
+        }
+      },
+      "minSrgb": 178.27,
+      "maxSrgb": 193.2,
+      "spreadRelativoPct": 7.73,
+      "tracefarmMaisClara": true,
+      "semEstourarBranco": true,
+      "ok": true
+    },
+    "semLuzPropria": {
+      "porObra": {
+        "tracefarm": {
+          "nome": "TraceFarm",
+          "amostras": 232,
+          "mediaSrgb": 144.2,
+          "p99Srgb": 186.3,
+          "maxSrgb": 192.3,
+          "estouradosPct": 0
+        },
+        "clipes": {
+          "nome": "Clipes",
+          "amostras": 243,
+          "mediaSrgb": 174.28,
+          "p99Srgb": 226.92,
+          "maxSrgb": 243.72,
+          "estouradosPct": 0
+        },
+        "pde": {
+          "nome": "PDE Solver Studio",
+          "amostras": 262,
+          "mediaSrgb": 157.14,
+          "p99Srgb": 195.93,
+          "maxSrgb": 228.07,
+          "estouradosPct": 0
+        },
+        "setac2": {
+          "nome": "SETAC² 2026",
+          "amostras": 277,
+          "mediaSrgb": 189.77,
+          "p99Srgb": 232.85,
+          "maxSrgb": 247.64,
+          "estouradosPct": 0
+        }
+      },
+      "minSrgb": 144.2,
+      "maxSrgb": 189.77,
+      "spreadRelativoPct": 24.01,
+      "tracefarmMaisClara": false,
+      "semEstourarBranco": true,
+      "ok": false
+    }
+  },
+  "manchasForaVitrines": {
+    "pixelsForaMascara": 848503,
+    "pixelsAlteradosFora": 0,
+    "porcentagemForaMascara": 0,
+    "maxDeltaSrgbFora": 0,
+    "ok": true
+  },
+  "custo": {
+    "vazio": {
+      "chamadas": 14,
+      "triangulos": 5368,
+      "medianaMs": 0.16,
+      "p95Ms": 0.26
+    },
+    "quatroVitrines": {
+      "chamadas": 42,
+      "triangulos": 9504,
+      "medianaMs": 0.39,
+      "p95Ms": 0.63
+    },
+    "seteVitrines": {
+      "chamadas": 60,
+      "triangulos": 10676,
+      "medianaMs": 0.39,
+      "p95Ms": 0.64
+    },
+    "deltaMs4SobreVazioPct": 143.8,
+    "ok": true
+  },
+  "entrada": {
+    "sobem": {
+      "paisagemDiffT0Pct": 0,
+      "retratoDiffT0Pct": 0,
+      "interpenetracaoMaxMetros": 0
+    },
+    "esmaecem": {
+      "paisagemDiffT0Pct": 0,
+      "retratoDiffT0Pct": 0,
+      "interpenetracaoMaxMetros": 0
+    },
+    "passosAmostrados": 26,
+    "passoSeg": 0.06,
+    "ok": true
+  },
+  "compilacoesEntrada": {
+    "sobemPaisagem": {
+      "antes09": {
+        "compileShader": 32,
+        "linkProgram": 16,
+        "programs": 16
+      },
+      "depois16": {
+        "compileShader": 32,
+        "linkProgram": 16,
+        "programs": 16
+      },
+      "deltaCompileShader": 0,
+      "deltaLinkProgram": 0,
+      "deltaPrograms": 0,
+      "ok": true
+    },
+    "sobemRetrato": {
+      "antes09": {
+        "compileShader": 32,
+        "linkProgram": 16,
+        "programs": 16
+      },
+      "depois16": {
+        "compileShader": 32,
+        "linkProgram": 16,
+        "programs": 16
+      },
+      "deltaCompileShader": 0,
+      "deltaLinkProgram": 0,
+      "deltaPrograms": 0,
+      "ok": true
+    },
+    "esmaecemPaisagem": {
+      "antes09": {
+        "compileShader": 32,
+        "linkProgram": 16,
+        "programs": 16
+      },
+      "depois16": {
+        "compileShader": 32,
+        "linkProgram": 16,
+        "programs": 16
+      },
+      "deltaCompileShader": 0,
+      "deltaLinkProgram": 0,
+      "deltaPrograms": 0,
+      "ok": true
+    },
+    "esmaecemRetrato": {
+      "antes09": {
+        "compileShader": 32,
+        "linkProgram": 16,
+        "programs": 16
+      },
+      "depois16": {
+        "compileShader": 32,
+        "linkProgram": 16,
+        "programs": 16
+      },
+      "deltaCompileShader": 0,
+      "deltaLinkProgram": 0,
+      "deltaPrograms": 0,
+      "ok": true
+    },
+    "ok": true
+  },
+  "paradoEMemoria": {
+    "parado1200ms": {
+      "renders": 0,
+      "passesSombra": 0
+    },
+    "reRender5x": {
+      "renders": 5,
+      "passesSombra": 0
+    },
+    "memoria20Ciclos": {
+      "antes": {
+        "geometries": 43,
+        "textures": 7,
+        "programs": 15
+      },
+      "depois": {
+        "geometries": 43,
+        "textures": 7,
+        "programs": 15
+      },
+      "semCrescimento": true
+    },
+    "ok": true
+  },
+  "sabotagens": {
+    "semSombraContato": {
+      "diffClosePePct": 1.6608,
+      "lumPeNormalSrgb": 191.72,
+      "lumPeSemSombraSrgb": 205.13,
+      "deltaSrgb": 13.41,
+      "reprovouComoEsperado": true
+    },
+    "base3cmAcimaPiso": {
+      "diffClosePePct": 7.9236,
+      "reprovouComoEsperado": true
+    },
+    "luzPropria3x": {
+      "spreadRelativoPct": 21.93,
+      "semEstourarBranco": false,
+      "tfMediaSrgb": 243.07,
+      "tfP99Srgb": 255,
+      "reprovouComoEsperado": true
+    },
+    "obraAtrasDaOutra": {
+      "oclusaoMax": 1,
+      "reprovouComoEsperado": true
+    },
+    "needsUpdateEm14s": {
+      "deltaCompileShader": 2,
+      "deltaLinkProgram": 1,
+      "deltaPrograms": 1,
+      "reprovouComoEsperado": true
+    },
+    "ok": true
+  },
+  "htmlObras": [
+    {
+      "id": "tracefarm",
+      "nome": "TraceFarm",
+      "tipo": "obra"
+    },
+    {
+      "id": "clipes",
+      "nome": "Clipes",
+      "tipo": "obra"
+    },
+    {
+      "id": "pde",
+      "nome": "PDE Solver Studio",
+      "tipo": "obra"
+    },
+    {
+      "id": "setac2",
+      "nome": "SETAC² 2026",
+      "tipo": "obra"
+    }
+  ],
+  "console": {
+    "erros": 0,
+    "pageErrors": 0,
+    "avisosWebgl": 0,
+    "detalhesErros": [],
+    "detalhesPageErrors": [],
+    "detalhesAvisosWebgl": [],
+    "ok": true
+  },
+  "criterios": {
+    "checkBuildConsole": true,
+    "visibilidadeChegada": true,
+    "luminanciaVitrines": true,
+    "semManchasForaVitrines": true,
+    "custoChamadasEMs": true,
+    "entradaT0ESemInterpenetracao": true,
+    "zeroCompilacoes09a16": true,
+    "telemetriaSobDemanda": true,
+    "poseParadaEMemoria20x": true,
+    "sabotagensReprovaram": true,
+    "nomesEmHtml": true,
+    "artefatosAte8Mb": true
+  },
+  "erroGate": null,
+  "artefatosBytes": 6385000,
+  "artefatosMb": 6.09,
+  "passou": true
+}
