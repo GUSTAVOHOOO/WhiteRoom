@@ -157,3 +157,7 @@ O dono aprovou ("sim, header transparente"): com o Quarto na tela, só a logo e 
 
 ## "O detalhe" no começo da entrada (2026-11-25)
 O dono explicou: "é que quando o R encosta no W, quando eles estão começando a virar a sala, buga um em cima do outro; ache esse problema, faça um debug dessa animação". Depurado pelo orquestrador com relógio travado: no topo branco, em 3 quadros depois da troca, a emenda entre o W e o R vira uma linha preta e o contorno é mordido, então o R parece pousar em cima do W. Causa: a malha das linhas 3D tem arestas internas que o HLR da splash esconde, mais os selos do topo. A Q24 (`60411c6`) já tira essa linha, mas abriu outra no fim da barra do R e afina metade do contorno de uma vez: os cinco achados (A a E) foram mandados a ela. Nenhum merge antes de o dono ver a folha do encontro W|R.
+
+## Respostas do dono (2026-11-25, madrugada)
+- **Qualidade automática no celular autorizada** ("sobre a qualidade automatica pode ligar"): confirma a proposta de "Depois do teste nos celulares (2026-11-25)". Em movimento, dpr até 2, descendo a 1,5 se os quadros passarem de 20 ms; parado, um quadro em dpr cheio; sombra leve (`2048` sem momentos) só como último degrau. Desktop não muda.
+- **Folha do debug W|R confirmada** ("as imagens mostram os defeitos perfeitamente"): valida a folha do encontro do R em cima do W usada como referência visual para os consertos e o aceite da Q24 antes do merge.
