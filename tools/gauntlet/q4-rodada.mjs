@@ -17,6 +17,8 @@ const PORTA = Number(process.env.WR_GAUNTLET_PORT || 4423);
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
 const REF_BASE_COMMIT = '0981091';
+const CONTROLE_R1_COMMIT = '47877f8';
+const TETO_MODO_QUARTO_Q3_GZ = 43630;
 
 const argRodada = process.argv[2] ?? '1';
 if (!/^\d+$/.test(argRodada)) {
@@ -28,6 +30,7 @@ const outDir = path.join(ROOT_DIR, 'docs', 'gauntlet', 'q4', `rodada-${rodada}`)
 const tmpRealDir = fs.realpathSync.native(os.tmpdir());
 const tempBaseDir = path.join(tmpRealDir, `wr-q4-r${rodada}-${Date.now()}`);
 const tempRefRepoDir = path.join(tempBaseDir, 'ref-0981091');
+const tempControleRepoDir = path.join(tempBaseDir, 'controle-47877f8');
 const tempCapturasDir = path.join(tempBaseDir, 'capturas');
 
 fs.mkdirSync(outDir, { recursive: true });
@@ -264,6 +267,525 @@ function medirDistGzipHome(distDir) {
 	return { totalHomeGz, telemetriaGz, detalhes };
 }
 
+function medirModoQuartoENavegacaoGz(distDir) {
+	const astroDir = path.join(distDir, '_astro');
+	const arquivos = fs.existsSync(astroDir) ? fs.readdirSync(astroDir).sort() : [];
+	const gz = (p) => zlib.gzipSync(fs.readFileSync(p), { level: 9 }).length;
+	let modoQuartoGz = 0;
+	let navegacaoGz = 0;
+	const arquivosModoQuarto = [];
+	const arquivosNavegacao = [];
+	for (const nome of arquivos) {
+		if (!nome.endsWith('.js')) continue;
+		const s = gz(path.join(astroDir, nome));
+		if (nome.startsWith('modo-quarto.') || nome.startsWith('vitrines.')) {
+			modoQuartoGz += s;
+			arquivosModoQuarto.push(nome);
+		} else if (nome.startsWith('navegacao.')) {
+			navegacaoGz += s;
+			arquivosNavegacao.push(nome);
+		}
+	}
+	return { modoQuartoGz, navegacaoGz, arquivosModoQuarto, arquivosNavegacao };
+}
+
+async function rodarCasosCriticoR2(browser, distDir, rotulo, consoleBucketOpt) {
+	// Caso 1: Arrasto solto sobre header, Voltar, fora da janela, blur e lostpointercapture
+	let caso1ArrastoSoltoFora;
+	{
+		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const page = await ctx.newPage();
+		if (consoleBucketOpt) anexarColetaConsole(page, `c1-${rotulo}`, consoleBucketOpt);
+		await page.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
+		await aguardarNavegacaoPronta(page);
+
+		const lerEstadoCursor = () =>
+			page.evaluate(() => ({
+				st: window.__wrNavegacao.obterEstado(),
+				cursor: document.querySelector('[data-nav-superficie]')?.style?.cursor ?? '',
+			}));
+
+		// 1a. Soltar sobre <header>
+		await page.mouse.move(720, 450);
+		await page.mouse.down();
+		await page.mouse.move(820, 260, { steps: 6 });
+		await page.mouse.move(820, 20, { steps: 4 });
+		await page.mouse.up();
+		await page.waitForTimeout(1300);
+		const aposHeaderUp = await lerEstadoCursor();
+		await page.mouse.move(460, 460, { steps: 6 });
+		await page.waitForTimeout(300);
+		const aposHeaderHover = await lerEstadoCursor();
+		const soltarHeaderOk =
+			aposHeaderUp.cursor !== 'grabbing' &&
+			aposHeaderHover.cursor !== 'grabbing' &&
+			!aposHeaderHover.st.emMovimento &&
+			Math.abs(aposHeaderHover.st.yawGraus - aposHeaderUp.st.yawGraus) < 0.5;
+
+		// 1b. Soltar sobre botão Voltar (sem acionar clique acidental nem travar cursor)
+		await page.evaluate(() => window.__wrNavegacao.aproximarObra('tracefarm', true));
+		await aguardar2Raf(page);
+		const rectVoltar = await page.evaluate(() =>
+			document.querySelector('[data-nav-voltar]')?.getBoundingClientRect().toJSON() ?? null,
+		);
+		let soltarVoltarOk = false;
+		if (rectVoltar) {
+			await page.mouse.move(720, 450);
+			await page.mouse.down();
+			await page.mouse.move(rectVoltar.left + rectVoltar.width * 0.5, rectVoltar.top + rectVoltar.height * 0.5, {
+				steps: 6,
+			});
+			await page.mouse.up();
+			await page.waitForTimeout(350);
+			const aposVoltar = await lerEstadoCursor();
+			soltarVoltarOk =
+				aposVoltar.st.nivel === 'obra' &&
+				!aposVoltar.st.emMovimento &&
+				aposVoltar.cursor !== 'grabbing';
+		}
+		await page.evaluate(() => window.__wrNavegacao.voltarAoQuarto(true));
+		await aguardar2Raf(page);
+
+		// 1c. Soltar fora da janela
+		await page.mouse.move(720, 450);
+		await page.mouse.down();
+		await page.mouse.move(620, 400, { steps: 5 });
+		await page.mouse.move(-30, -30, { steps: 3 });
+		await page.mouse.up();
+		await page.waitForTimeout(1300);
+		const aposFora = await lerEstadoCursor();
+		const soltarForaOk = aposFora.cursor !== 'grabbing' && !aposFora.st.emMovimento;
+
+		// 1d. blur durante arrasto
+		await page.mouse.move(720, 450);
+		await page.mouse.down();
+		await page.mouse.move(790, 420, { steps: 5 });
+		await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+		await page.mouse.up();
+		await page.waitForTimeout(1300);
+		const aposBlur = await lerEstadoCursor();
+		const blurOk = aposBlur.cursor !== 'grabbing' && !aposBlur.st.emMovimento;
+
+		// 1e. lostpointercapture encerra arrasto
+		await page.evaluate(() => {
+			const sup = document.querySelector('[data-nav-superficie]');
+			sup?.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 77, pointerType: 'mouse', button: 0, clientX: 720, clientY: 450, bubbles: true }));
+			sup?.dispatchEvent(new PointerEvent('pointermove', { pointerId: 77, pointerType: 'mouse', clientX: 780, clientY: 430, bubbles: true }));
+			sup?.dispatchEvent(new PointerEvent('lostpointercapture', { pointerId: 77, pointerType: 'mouse', bubbles: true }));
+		});
+		await page.waitForTimeout(1300);
+		const aposLost = await lerEstadoCursor();
+		const lostCaptureOk = aposLost.cursor !== 'grabbing' && !aposLost.st.emMovimento;
+
+		await ctx.close();
+		caso1ArrastoSoltoFora = {
+			soltarHeaderOk,
+			cursorPosHeader: aposHeaderHover.cursor,
+			emMovPosHeader: aposHeaderHover.st.emMovimento,
+			deltaYawHoverPosHeader: Number(Math.abs(aposHeaderHover.st.yawGraus - aposHeaderUp.st.yawGraus).toFixed(3)),
+			soltarVoltarOk,
+			soltarForaOk,
+			blurOk,
+			lostCaptureOk,
+			ok: soltarHeaderOk && soltarVoltarOk && soltarForaOk && blurOk && lostCaptureOk,
+		};
+	}
+
+	// Caso 2: Etiqueta e destaque 3D só no nível 'quarto'; no celular nome permanece visível na barra sem duplicar
+	let caso2EtiquetaEDestaqueSoNoQuarto;
+	{
+		const ctxDesk = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const page = await ctxDesk.newPage();
+		if (consoleBucketOpt) anexarColetaConsole(page, `c2-desk-${rotulo}`, consoleBucketOpt);
+		await page.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
+		await aguardarNavegacaoPronta(page);
+
+		const ptTfQuarto = await page.evaluate(() => window.__wrNavegacao.obterPontoVitrineTela('tracefarm'));
+		await page.mouse.move(ptTfQuarto.x, ptTfQuarto.y);
+		await aguardar2Raf(page);
+		const etiquetaQuarto = await page.evaluate(() => {
+			const et = document.querySelector('[data-nav-etiqueta]');
+			return { visivel: Boolean(et && !et.hasAttribute('hidden')), texto: et?.textContent?.trim() ?? '' };
+		});
+
+		await page.mouse.click(ptTfQuarto.x, ptTfQuarto.y);
+		await aguardarAssentar(page);
+
+		// Fora da Vitrine na Obra aproximada
+		await page.mouse.move(10, 10);
+		await aguardar2Raf(page);
+		const pOff = path.join(tempCapturasDir, `c2-${rotulo}-off.png`);
+		await page.screenshot({ path: pOff });
+
+		// Hover sobre a Vitrine já aproximada
+		const ptTfObra = await page.evaluate(() => window.__wrNavegacao.obterPontoVitrineTela('tracefarm'));
+		await page.mouse.move(ptTfObra.x, ptTfObra.y);
+		await aguardar2Raf(page);
+		const etiquetaHoverObraOculta = await page.evaluate(() => {
+			const et = document.querySelector('[data-nav-etiqueta]');
+			return Boolean(!et || et.hasAttribute('hidden'));
+		});
+		const pHover = path.join(tempCapturasDir, `c2-${rotulo}-hover.png`);
+		await page.screenshot({ path: pHover });
+
+		// Foco de teclado no item da Obra já aproximada
+		await page.mouse.move(10, 10);
+		await page.evaluate(() => {
+			const btn = document.querySelector('main [data-quarto-obras] [data-obra-botao="tracefarm"]');
+			if (btn instanceof HTMLElement) btn.focus();
+		});
+		await aguardar2Raf(page);
+		const etiquetaFocoObraOculta = await page.evaluate(() => {
+			const et = document.querySelector('[data-nav-etiqueta]');
+			return Boolean(!et || et.hasAttribute('hidden'));
+		});
+		const pFoco = path.join(tempCapturasDir, `c2-${rotulo}-foco.png`);
+		await page.screenshot({ path: pFoco });
+
+		const diffHover = await compararPng(pOff, pHover, { limiar: 0.05 });
+		const diffFoco = await compararPng(pOff, pFoco, { limiar: 0.05 });
+		await ctxDesk.close();
+
+		// Celular: no nível 'obra', barra móvel continua exibindo o nome e etiqueta flutuante continua oculta
+		const ctxMob = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const pageMob = await ctxMob.newPage();
+		if (consoleBucketOpt) anexarColetaConsole(pageMob, `c2-mob-${rotulo}`, consoleBucketOpt);
+		await pageMob.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
+		await aguardarNavegacaoPronta(pageMob);
+		await pageMob.evaluate(() => window.__wrNavegacao.aproximarObra('tracefarm', true));
+		await aguardar2Raf(pageMob);
+		const mobInfo = await pageMob.evaluate(() => {
+			const barra = document.querySelector('[data-nav-barra-movel]');
+			const nome = document.querySelector('[data-nav-nome-movel]');
+			const et = document.querySelector('[data-nav-etiqueta]');
+			return {
+				barraVisivel: Boolean(barra && !barra.hasAttribute('hidden')),
+				nome: nome?.textContent?.trim() ?? '',
+				etiquetaOculta: Boolean(!et || et.hasAttribute('hidden')),
+			};
+		});
+		await ctxMob.close();
+
+		const movelOk = mobInfo.barraVisivel && mobInfo.nome === 'TraceFarm' && mobInfo.etiquetaOculta;
+		caso2EtiquetaEDestaqueSoNoQuarto = {
+			etiquetaQuartoOk: etiquetaQuarto.visivel && etiquetaQuarto.texto === 'TraceFarm',
+			etiquetaHoverObraOculta,
+			etiquetaFocoObraOculta,
+			diffHoverObraPct: diffHover.porcentagem,
+			diffFocoObraPct: diffFoco.porcentagem,
+			movel: mobInfo,
+			ok:
+				etiquetaQuarto.visivel &&
+				etiquetaQuarto.texto === 'TraceFarm' &&
+				etiquetaHoverObraOculta &&
+				etiquetaFocoObraOculta &&
+				diffHover.porcentagem === 0 &&
+				diffFoco.porcentagem === 0 &&
+				movelOk,
+		};
+	}
+
+	// Caso 3: Enter no botão Voltar devolve foco ao item da Obra na lista
+	let caso3EnterVoltarDevolveFoco;
+	{
+		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const page = await ctx.newPage();
+		if (consoleBucketOpt) anexarColetaConsole(page, `c3-${rotulo}`, consoleBucketOpt);
+		await page.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
+		await aguardarNavegacaoPronta(page);
+
+		await page.evaluate(() => {
+			const btn = document.querySelector('main [data-quarto-obras] [data-obra-botao="setac2"]');
+			if (btn instanceof HTMLElement) btn.focus();
+		});
+		await page.keyboard.press('Enter');
+		await aguardarAssentar(page);
+		const obraAntes = await page.evaluate(() => window.__wrNavegacao.obterEstado().obraAtual);
+
+		await page.evaluate(() => {
+			const voltar = document.querySelector('[data-nav-voltar]');
+			if (voltar instanceof HTMLElement) voltar.focus();
+		});
+		await page.keyboard.press('Enter');
+		await aguardarAssentar(page);
+
+		const posVoltar = await page.evaluate(() => {
+			const el = document.activeElement;
+			const et = document.querySelector('[data-nav-etiqueta]');
+			return {
+				nivel: window.__wrNavegacao.obterEstado().nivel,
+				tag: el?.tagName ?? '',
+				obraFocada: el instanceof HTMLElement ? (el.dataset.obraBotao ?? el.closest('[data-obra-id]')?.getAttribute('data-obra-id') ?? null) : null,
+				etiquetaVisivel: Boolean(et && !et.hasAttribute('hidden') && et.getAttribute('data-foco') === '1'),
+				etiquetaTexto: et?.textContent?.trim() ?? '',
+			};
+		});
+		await ctx.close();
+
+		caso3EnterVoltarDevolveFoco = {
+			obraAntes,
+			...posVoltar,
+			ok:
+				obraAntes === 'setac2' &&
+				posVoltar.nivel === 'quarto' &&
+				posVoltar.obraFocada === 'setac2' &&
+				posVoltar.etiquetaVisivel &&
+				posVoltar.etiquetaTexto.includes('SETAC'),
+		};
+	}
+
+	// Caso 4: Arrasto com foco não aloca por quadro (cantos em cache em poses.ts)
+	let caso4ArrastoComFocoSemAlocacao;
+	{
+		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const page = await ctx.newPage();
+		if (consoleBucketOpt) anexarColetaConsole(page, `c4-${rotulo}`, consoleBucketOpt);
+		await page.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
+		await aguardarNavegacaoPronta(page);
+
+		await page.evaluate(() => {
+			const btn = document.querySelector('main [data-quarto-obras] [data-obra-botao="pde"]');
+			if (btn instanceof HTMLElement) btn.focus();
+		});
+		await aguardar2Raf(page);
+
+		const cdp = await ctx.newCDPSession(page);
+		await cdp.send('HeapProfiler.enable');
+		await cdp.send('HeapProfiler.startSampling', { samplingInterval: 64 });
+
+		// Dirige arrasto contínuo ao longo de 70 quadros reais (rAF) com foco ativo
+		await page.evaluate(async () => {
+			const sup = document.querySelector('[data-nav-superficie]');
+			const btn = document.querySelector('main [data-quarto-obras] [data-obra-botao="pde"]');
+			if (btn instanceof HTMLElement) btn.focus();
+			sup?.dispatchEvent(
+				new PointerEvent('pointerdown', {
+					pointerId: 55,
+					pointerType: 'mouse',
+					button: 0,
+					clientX: 720,
+					clientY: 450,
+					bubbles: true,
+				}),
+			);
+			if (btn instanceof HTMLElement) btn.focus();
+			for (let f = 0; f < 70; f++) {
+				const x = 720 + Math.round(Math.sin(f * 0.25) * 140);
+				const y = 450 + Math.round(Math.cos(f * 0.2) * 30);
+				sup?.dispatchEvent(
+					new PointerEvent('pointermove', {
+						pointerId: 55,
+						pointerType: 'mouse',
+						clientX: x,
+						clientY: y,
+						bubbles: true,
+					}),
+				);
+				await new Promise((r) => requestAnimationFrame(r));
+			}
+			sup?.dispatchEvent(
+				new PointerEvent('pointerup', {
+					pointerId: 55,
+					pointerType: 'mouse',
+					clientX: 720,
+					clientY: 450,
+					bubbles: true,
+				}),
+			);
+		});
+		await aguardarAssentar(page);
+
+		const { profile } = await cdp.send('HeapProfiler.stopSampling');
+		await cdp.send('HeapProfiler.disable');
+
+		const idsCantos = new Set();
+		const percorrer = (node, emCantos) => {
+			const fn = node.callFrame?.functionName ?? '';
+			const dentro = emCantos || fn.includes('obterCantosTotalMundo') || fn.includes('projetarCaixaMundo');
+			if (dentro) idsCantos.add(node.id);
+			if (Array.isArray(node.children)) {
+				for (const filho of node.children) percorrer(filho, dentro);
+			}
+		};
+		percorrer(profile.head, false);
+
+		let amostrasCantos = 0;
+		let bytesCantos = 0;
+		for (const s of profile.samples ?? []) {
+			if (idsCantos.has(s.nodeId)) {
+				amostrasCantos++;
+				bytesCantos += s.size ?? 0;
+			}
+		}
+		const stFinal = await page.evaluate(() => window.__wrNavegacao.obterEstado());
+		await ctx.close();
+
+		caso4ArrastoComFocoSemAlocacao = {
+			amostrasCantos,
+			bytesCantos,
+			focoPermaneceu: stFinal.obraFocoTeclado === 'pde',
+			ok: stFinal.obraFocoTeclado === 'pde' && amostrasCantos === 0 && bytesCantos === 0,
+		};
+	}
+
+	// Caso 5: navegacao/ sob demanda durante a descida, teto modo-quarto < 43.630 B gz, atraso com toque preservado e falha graciosa
+	let caso5NavegacaoSobDemanda;
+	{
+		const bytesMq = medirModoQuartoENavegacaoGz(distDir);
+		const modoQuartoCabeTeto = bytesMq.modoQuartoGz < TETO_MODO_QUARTO_Q3_GZ;
+		const chunkSeparado = bytesMq.navegacaoGz > 0;
+
+		let foraDoT0 = false;
+		let prontoNaDescida = false;
+		let toqueAntesDeCarregarOk = false;
+		let falhaGraciosaOk = false;
+
+		if (chunkSeparado) {
+			// 5a. Não carrega navegacao.*.js em t=0
+			const ctxT0 = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pageT0 = await ctxT0.newPage();
+			const reqsT0 = [];
+			pageT0.on('request', (r) => {
+				if (/\/_astro\/navegacao\.[^/]+\.js/.test(r.url())) reqsT0.push(r.url());
+			});
+			await pageT0.goto(`${URL_BASE}/?quarto=entrada&t=0`, { waitUntil: 'load' });
+			await aguardarProntoQuarto(pageT0);
+			await pageT0.waitForTimeout(250);
+			foraDoT0 = reqsT0.length === 0;
+			await ctxT0.close();
+
+			// 5b. Carrega durante a descida e fica pronto assim que a descida conclui
+			const ctxDesc = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pageDesc = await ctxDesc.newPage();
+			if (consoleBucketOpt) anexarColetaConsole(pageDesc, `c5-desc-${rotulo}`, consoleBucketOpt);
+			const reqsDesc = [];
+			pageDesc.on('request', (r) => {
+				if (/\/_astro\/navegacao\.[^/]+\.js/.test(r.url())) reqsDesc.push(r.url());
+			});
+			await pageDesc.goto(`${URL_BASE}/?quarto=entrada`, { waitUntil: 'load' });
+			await pageDesc.waitForFunction(
+				() => Boolean(window.__wrQuarto?.obterEstado()?.concluida),
+				undefined,
+				{ timeout: 15000 },
+			);
+			const stNaConclusao = await pageDesc.evaluate(() => window.__wrNavegacao?.obterEstado() ?? null);
+			prontoNaDescida = reqsDesc.length >= 1 && Boolean(stNaConclusao?.ativa);
+			await ctxDesc.close();
+
+			// 5c. Download atrasado: toque dado antes de carregar não se perde nem trava
+			const ctxAtraso = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pageAtraso = await ctxAtraso.newPage();
+			if (consoleBucketOpt) anexarColetaConsole(pageAtraso, `c5-atraso-${rotulo}`, consoleBucketOpt);
+			let liberarChunk = null;
+			const esperaChunk = new Promise((resolve) => {
+				liberarChunk = resolve;
+			});
+			await pageAtraso.route('**/_astro/navegacao.*.js', async (route) => {
+				await esperaChunk;
+				await route.continue();
+			});
+			await pageAtraso.goto(`${URL_BASE}/?quarto`, { waitUntil: 'load' });
+			await pageAtraso.waitForFunction(
+				() => Boolean(window.__wrQuarto && window.__wrVitrines),
+				undefined,
+				{ timeout: 15000 },
+			);
+			const estadoAntesChunk = await pageAtraso.evaluate(() => window.__wrNavegacao?.obterEstado() ?? null);
+			const pontoTf = await pageAtraso.evaluate(() => {
+				const tf = window.__wrVitrines.medirChegada().obras.find((o) => o.id === 'tracefarm');
+				if (!tf) return null;
+				return {
+					x: Math.round((tf.bboxTela.minX + tf.bboxTela.maxX) * 0.5),
+					y: Math.round((tf.bboxTela.minY + tf.bboxTela.maxY) * 0.5),
+				};
+			});
+			if (pontoTf) {
+				await pageAtraso.mouse.click(pontoTf.x, pontoTf.y);
+			}
+			await pageAtraso.waitForTimeout(150);
+			liberarChunk?.();
+			await aguardarNavegacaoPronta(pageAtraso);
+			await aguardarAssentar(pageAtraso);
+			const estadoAposChunk = await pageAtraso.evaluate(() => window.__wrNavegacao.obterEstado());
+			toqueAntesDeCarregarOk =
+				estadoAntesChunk === null &&
+				estadoAposChunk.ativa &&
+				estadoAposChunk.nivel === 'obra' &&
+				estadoAposChunk.obraAtual === 'tracefarm';
+			await ctxAtraso.close();
+
+			// 5d. Falha no download: Quarto segue vivo e entrada conclui sem exceção
+			const ctxFalha = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pageFalha = await ctxFalha.newPage();
+			const pageErrorsFalha = [];
+			pageFalha.on('pageerror', (err) => pageErrorsFalha.push(err.message));
+			await pageFalha.route('**/_astro/navegacao.*.js', (route) => route.abort('failed'));
+			await pageFalha.goto(`${URL_BASE}/?quarto=entrada`, { waitUntil: 'load' });
+			await pageFalha.waitForFunction(
+				() => Boolean(window.__wrQuarto?.obterEstado()?.concluida),
+				undefined,
+				{ timeout: 15000 },
+			);
+			await pageFalha.mouse.click(720, 450);
+			await pageFalha.waitForTimeout(200);
+			const infoFalha = await pageFalha.evaluate(() => {
+				const canvas = document.querySelector('[data-palco]');
+				const r = canvas?.getBoundingClientRect();
+				return {
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+					navEstado: document.documentElement.dataset.navEstado ?? '',
+					concluida: Boolean(window.__wrQuarto?.obterEstado()?.concluida),
+					canvasVivo: Boolean(r && r.width > 0 && r.height > 0 && getComputedStyle(canvas).opacity === '1'),
+				};
+			});
+			falhaGraciosaOk =
+				pageErrorsFalha.length === 0 &&
+				infoFalha.quartoAtivo &&
+				infoFalha.concluida &&
+				infoFalha.canvasVivo &&
+				infoFalha.navEstado === 'indisponivel';
+			await ctxFalha.close();
+		}
+
+		caso5NavegacaoSobDemanda = {
+			...bytesMq,
+			tetoModoQuartoGz: TETO_MODO_QUARTO_Q3_GZ,
+			modoQuartoCabeTeto,
+			chunkSeparado,
+			foraDoT0,
+			prontoNaDescida,
+			toqueAntesDeCarregarOk,
+			falhaGraciosaOk,
+			ok:
+				modoQuartoCabeTeto &&
+				chunkSeparado &&
+				foraDoT0 &&
+				prontoNaDescida &&
+				toqueAntesDeCarregarOk &&
+				falhaGraciosaOk,
+		};
+	}
+
+	return {
+		caso1ArrastoSoltoFora,
+		caso2EtiquetaEDestaqueSoNoQuarto,
+		caso3EnterVoltarDevolveFoco,
+		caso4ArrastoComFocoSemAlocacao,
+		caso5NavegacaoSobDemanda,
+		ok:
+			caso1ArrastoSoltoFora.ok &&
+			caso2EtiquetaEDestaqueSoNoQuarto.ok &&
+			caso3EnterVoltarDevolveFoco.ok &&
+			caso4ArrastoComFocoSemAlocacao.ok &&
+			caso5NavegacaoSobDemanda.ok,
+	};
+}
+
 function prepararDistCommit(commitSha, destDir) {
 	fs.mkdirSync(destDir, { recursive: true });
 	const tarPath = path.join(tempBaseDir, `${commitSha}.tar`);
@@ -399,6 +921,8 @@ const resultados = {
 	desempenhoMemoria: {},
 	acessibilidade: {},
 	sabotagens: {},
+	correcoesCriticoR2: {},
+	controle47877f8: {},
 	artefatos: {},
 };
 
@@ -1323,6 +1847,38 @@ try {
 		};
 		console.log(`  A11y: ok=${resultados.acessibilidade.ok} · Sabotagens: 4/4 reprovaram=${resultados.sabotagens.ok}`);
 	}
+
+	// === G. Casos 1 a 5 da crítica R1 + Controle obrigatório na 47877f8 (reprova 5/5) ===
+	console.log(`[Q4 rodada ${rodada}] 9/9 Validando casos 1..5 da crítica no HEAD e controle obrigatório na ${CONTROLE_R1_COMMIT}...`);
+	{
+		srv.definirDist(distAtual);
+		const r2Head = await rodarCasosCriticoR2(browser, distAtual, 'head', consoleBucket);
+		resultados.correcoesCriticoR2 = r2Head;
+
+		const distControle = prepararDistCommit(CONTROLE_R1_COMMIT, tempControleRepoDir);
+		srv.definirDist(distControle);
+		const r2Controle = await rodarCasosCriticoR2(browser, distControle, 'controle-47877f8', null);
+		const reprovouPorCaso = {
+			caso1Reprovou: !r2Controle.caso1ArrastoSoltoFora.ok,
+			caso2Reprovou: !r2Controle.caso2EtiquetaEDestaqueSoNoQuarto.ok,
+			caso3Reprovou: !r2Controle.caso3EnterVoltarDevolveFoco.ok,
+			caso4Reprovou: !r2Controle.caso4ArrastoComFocoSemAlocacao.ok,
+			caso5Reprovou: !r2Controle.caso5NavegacaoSobDemanda.ok,
+		};
+		resultados.controle47877f8 = {
+			commit: CONTROLE_R1_COMMIT,
+			...reprovouPorCaso,
+			detalhes: r2Controle,
+			ok: Object.values(reprovouPorCaso).every(Boolean),
+		};
+		srv.definirDist(distAtual);
+		console.log(
+			`  Casos R2 (HEAD): ok=${r2Head.ok} [c1=${r2Head.caso1ArrastoSoltoFora.ok}, c2=${r2Head.caso2EtiquetaEDestaqueSoNoQuarto.ok}, c3=${r2Head.caso3EnterVoltarDevolveFoco.ok}, c4=${r2Head.caso4ArrastoComFocoSemAlocacao.ok}, c5=${r2Head.caso5NavegacaoSobDemanda.ok}]`,
+		);
+		console.log(
+			`  Controle ${CONTROLE_R1_COMMIT} (reprovou 5/5): ok=${resultados.controle47877f8.ok} [c1=${reprovouPorCaso.caso1Reprovou}, c2=${reprovouPorCaso.caso2Reprovou}, c3=${reprovouPorCaso.caso3Reprovou}, c4=${reprovouPorCaso.caso4Reprovou}, c5=${reprovouPorCaso.caso5Reprovou}]`,
+		);
+	}
 } finally {
 	if (browser) await browser.close();
 	if (srv) await srv.fechar();
@@ -1353,6 +1909,8 @@ const resumoPass = {
 	bytesHomeAte12KbGz: resultados.bytes.ok,
 	acessibilidade: resultados.acessibilidade.ok,
 	sabotagens4de4: resultados.sabotagens.ok,
+	correcoesCriticoR2: resultados.correcoesCriticoR2.ok,
+	controle47877f8Reprovou5de5: resultados.controle47877f8.ok,
 	artefatosAte8Mb: resultados.artefatos.ok,
 };
 
