@@ -46,6 +46,10 @@ export interface OpcoesVitrine {
 	mostrarMiniMundo?: boolean;
 	/** Apenas para a prova de sabotagem do gate: desativa a suavização PCF local do tampo */
 	sabotagemVsm?: boolean;
+	/** Apenas para a prova de sabotagem A4 juntas: instancia 5 malhas separadas em vez de 1 InstancedMesh */
+	sabotagemColmeiasSemInstancia?: boolean;
+	/** Apenas para a prova de sabotagem A4 juntas: volta parede escura (#e6dfd1) na Casa do Mel */
+	sabotagemAbrigoParedeEscura?: boolean;
 }
 
 export interface ReferenciasVitrine {
@@ -62,6 +66,7 @@ export interface ReferenciasVitrine {
 	trilha: THREE.Object3D;
 	arvore: THREE.Object3D;
 	colmeias: THREE.Object3D[];
+	colmeiasInstanced: THREE.InstancedMesh | null;
 	abrigo: THREE.Object3D;
 	pedras: THREE.Object3D[];
 	vegetacao: THREE.Object3D;
@@ -416,20 +421,61 @@ export function criarVitrine(opcoes: OpcoesVitrine): ReferenciasVitrine {
 	arvore.rotation.y = ARVORE_POS_FRAC.rotY;
 	miniMundo.add(arvore);
 
-	// Massa 2: 5 Colmeias Langstroth em arco com leves giros (13% H, peça-régua)
+	// Massa 2: 5 Colmeias Langstroth em 1 único InstancedMesh (mesmas posições, rotações e sombra; 4 chamadas a menos)
 	const colmeias: THREE.Object3D[] = [];
-	for (const cPos of COLMEIAS_POS_FRAC) {
-		const col = criarColmeia({ modoCor: opcoes.modoCor, nome: cPos.id });
-		const cx = cPos.x * H;
-		const cz = cPos.z * H;
-		col.position.set(cx, alturaTerreno(cx, cz), cz);
-		col.rotation.y = cPos.rotY;
-		miniMundo.add(col);
-		colmeias.push(col);
+	let colmeiasInstanced: THREE.InstancedMesh | null = null;
+	if (opcoes.sabotagemColmeiasSemInstancia) {
+		for (const cPos of COLMEIAS_POS_FRAC) {
+			const col = criarColmeia({ modoCor: opcoes.modoCor, nome: cPos.id });
+			const cx = cPos.x * H;
+			const cz = cPos.z * H;
+			col.position.set(cx, alturaTerreno(cx, cz), cz);
+			col.rotation.y = cPos.rotY;
+			miniMundo.add(col);
+			colmeias.push(col);
+		}
+	} else {
+		const colBase = criarColmeia({ modoCor: opcoes.modoCor, nome: 'colmeias-instanciadas' }) as THREE.Mesh;
+		colmeiasInstanced = new THREE.InstancedMesh(colBase.geometry, colBase.material, COLMEIAS_POS_FRAC.length);
+		colmeiasInstanced.name = 'colmeias-instanciadas';
+		colmeiasInstanced.castShadow = true;
+		colmeiasInstanced.receiveShadow = true;
+
+		const grupoColmeiasRef = new THREE.Group();
+		grupoColmeiasRef.name = 'colmeias-referencia-encaixe';
+		grupoColmeiasRef.visible = false;
+
+		const dummy = new THREE.Object3D();
+		COLMEIAS_POS_FRAC.forEach((cPos, idx) => {
+			const cx = cPos.x * H;
+			const cz = cPos.z * H;
+			const cy = alturaTerreno(cx, cz);
+			dummy.position.set(cx, cy, cz);
+			dummy.rotation.set(0, cPos.rotY, 0);
+			dummy.scale.set(1, 1, 1);
+			dummy.updateMatrix();
+			colmeiasInstanced!.setMatrixAt(idx, dummy.matrix);
+
+			const refMesh = new THREE.Mesh(colBase.geometry, colBase.material);
+			refMesh.name = cPos.id;
+			refMesh.position.set(cx, cy, cz);
+			refMesh.rotation.y = cPos.rotY;
+			refMesh.visible = false;
+			grupoColmeiasRef.add(refMesh);
+			colmeias.push(refMesh);
+		});
+		colmeiasInstanced.instanceMatrix.needsUpdate = true;
+		colmeiasInstanced.computeBoundingBox();
+		colmeiasInstanced.computeBoundingSphere();
+		miniMundo.add(colmeiasInstanced);
+		conjuntoVitrine.add(grupoColmeiasRef);
 	}
 
 	// Massa 3: Casa do Mel rural brasileira (26% H, Patamar 3)
-	const abrigo = criarAbrigo({ modoCor: opcoes.modoCor });
+	const abrigo = criarAbrigo({
+		modoCor: opcoes.modoCor,
+		sabotagem: opcoes.sabotagemAbrigoParedeEscura ? 'parede-escura' : undefined,
+	});
 	const xAbr = ABRIGO_POS_FRAC.x * H;
 	const zAbr = ABRIGO_POS_FRAC.z * H;
 	abrigo.position.set(xAbr, alturaTerreno(xAbr, zAbr), zAbr);
@@ -501,6 +547,7 @@ export function criarVitrine(opcoes: OpcoesVitrine): ReferenciasVitrine {
 		trilha,
 		arvore,
 		colmeias,
+		colmeiasInstanced,
 		abrigo,
 		pedras,
 		vegetacao,

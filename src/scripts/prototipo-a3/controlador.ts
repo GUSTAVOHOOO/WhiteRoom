@@ -29,6 +29,8 @@ export interface EstadoA3 {
 	pecaIsolada: NomePecaIsolada | null;
 	soPassaporte: boolean;
 	sabotagemVsm: boolean;
+	sabotagemColmeiasSemInstancia: boolean;
+	sabotagemAbrigoParedeEscura: boolean;
 }
 
 export interface ApiJanelaA3 {
@@ -125,6 +127,8 @@ function lerParametrosUrl(): EstadoA3 {
 	const soPassaporte =
 		cam === 'passaporte-frente' || cam === 'passaporte-34' || cam === 'passaporte-perfil';
 	const sabotagemVsm = params.get('sombra') === 'vsm';
+	const sabotagemColmeiasSemInstancia = params.get('colmeias') === 'sem-instancia';
+	const sabotagemAbrigoParedeEscura = params.get('casa') === 'parede-escura';
 
 	const mqReduzido = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 	const reduzido = mqReduzido || (params.has('reduzido') && params.get('reduzido') !== '0');
@@ -144,6 +148,8 @@ function lerParametrosUrl(): EstadoA3 {
 		pecaIsolada,
 		soPassaporte,
 		sabotagemVsm,
+		sabotagemColmeiasSemInstancia,
+		sabotagemAbrigoParedeEscura,
 	};
 }
 
@@ -156,10 +162,11 @@ function contarGeometria(objeto: THREE.Object3D): { triangulos: number; chamadas
 		const geo = no.geometry as THREE.BufferGeometry;
 		const idx = geo.getIndex();
 		const pos = geo.attributes.position;
+		const mult = no instanceof THREE.InstancedMesh ? no.count : 1;
 		if (idx) {
-			triangulos += Math.floor(idx.count / 3);
+			triangulos += Math.floor(idx.count / 3) * mult;
 		} else if (pos) {
-			triangulos += Math.floor(pos.count / 3);
+			triangulos += Math.floor(pos.count / 3) * mult;
 		}
 	});
 	return { triangulos, chamadasDesenho };
@@ -243,6 +250,8 @@ export function iniciarControladorA3(elementos: {
 				mostrarBase: !estado.soPassaporte,
 				mostrarMiniMundo: !estado.soPassaporte,
 				sabotagemVsm: estado.sabotagemVsm,
+				sabotagemColmeiasSemInstancia: estado.sabotagemColmeiasSemInstancia,
+				sabotagemAbrigoParedeEscura: estado.sabotagemAbrigoParedeEscura,
 			});
 			cena.add(vitrineRef.raiz);
 			vitrineRef.raiz.updateMatrixWorld(true);
@@ -879,6 +888,8 @@ export function iniciarControladorA3(elementos: {
 				},
 				vaoPassaporteM: vaoReal,
 				vaoPassaporteFracH: vaoReal / H,
+				colmeiasInstanciadas: Boolean(vitrineRef.colmeiasInstanced),
+				colmeiasInstancedCount: vitrineRef.colmeiasInstanced?.count ?? 0,
 				encaixes,
 			};
 		},
