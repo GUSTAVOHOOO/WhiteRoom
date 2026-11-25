@@ -1,0 +1,214 @@
+{
+  "checkBuildBytes": {
+    "ok": true,
+    "homeCriticoGz": 49375,
+    "deltaCriticoGz": 7581,
+    "totalHome3dGz": 265357,
+    "deltaTotal3dGz": 8024,
+    "obraCriticoGz": 14999,
+    "obraSemThree": true,
+    "p404CriticoGz": 14739
+  },
+  "vinteIdasEVoltas": {
+    "ok": false,
+    "desktop": {
+      "ok": false,
+      "piorQuadro4xMs": 199.7,
+      "mediana4xMs": 8.3,
+      "p95_4xMs": 8.4,
+      "meta50Ms": false,
+      "mesmoCanvasSempre": true,
+      "contextoId": 1,
+      "perdasContexto": 0,
+      "novasCompilacoes": 0,
+      "novosLinks": 0,
+      "drawsNaExposicao": 0,
+      "memEstavel": true,
+      "recursosAtivos": 4,
+      "q4StatePreservado": true,
+      "obrasPrebuscadas": [
+        "tracefarm"
+      ],
+      "splashExecucoes": 1,
+      "focoOkTodas": true,
+      "anuncioUnicoOk": true,
+      "voltouParaHomeTodas": true
+    },
+    "mobile": {
+      "ok": false,
+      "piorQuadro4xMs": 124.9,
+      "mediana4xMs": 8.3,
+      "p95_4xMs": 8.4,
+      "meta50Ms": false,
+      "mesmoCanvasSempre": true,
+      "contextoId": 1,
+      "perdasContexto": 0,
+      "novasCompilacoes": 0,
+      "novosLinks": 0,
+      "drawsNaExposicao": 0,
+      "memEstavel": true,
+      "recursosAtivos": 4,
+      "q4StatePreservado": true,
+      "obrasPrebuscadas": [
+        "tracefarm"
+      ],
+      "splashExecucoes": 1,
+      "focoOkTodas": true,
+      "anuncioUnicoOk": true,
+      "voltouParaHomeTodas": true
+    }
+  },
+  "cancelamentosEBordas": {
+    "ok": true,
+    "cancelDuploOk": true,
+    "cancelMeioOk": true,
+    "avancarOk": true,
+    "duasVoltasOk": true,
+    "escOk": true,
+    "hashOk": true,
+    "reloadObraOk": true,
+    "novaAbaOk": true,
+    "semMainOk": true,
+    "erroRedeOk": true,
+    "reduzidoOk": true,
+    "durRedMs": 122
+  },
+  "splashEModoSemApi": {
+    "ok": true,
+    "comApiOk": true,
+    "semApiOk": true,
+    "comApi": {
+      "sHome": {
+        "execucoesNaPagina": 1,
+        "execucoesNaSessao": 1,
+        "puladaPorVolta": false,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": false
+      },
+      "sVolta": {
+        "execucoesNaPagina": 1,
+        "execucoesNaSessao": 1,
+        "puladaPorVolta": false,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": false
+      },
+      "sBf": {
+        "execucoesNaPagina": 1,
+        "execucoesNaSessao": 1,
+        "puladaPorVolta": false,
+        "puladaPorBfcache": true,
+        "barraDiretaExibida": false
+      },
+      "sReload": {
+        "execucoesNaPagina": 1,
+        "execucoesNaSessao": 2,
+        "puladaPorVolta": false,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": false
+      },
+      "sDireto": {
+        "execucoesNaPagina": 0,
+        "execucoesNaSessao": 0,
+        "puladaPorVolta": false,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": true
+      }
+    },
+    "semApi": {
+      "semHome": {
+        "modo": "carga",
+        "splash": {
+          "execucoesNaPagina": 1,
+          "execucoesNaSessao": 1,
+          "puladaPorVolta": false,
+          "puladaPorBfcache": false,
+          "barraDiretaExibida": false
+        }
+      },
+      "semObra": {
+        "path": "/obras/tracefarm/",
+        "splash": {
+          "execucoesNaPagina": 0,
+          "execucoesNaSessao": 1,
+          "puladaPorVolta": false,
+          "puladaPorBfcache": false,
+          "barraDiretaExibida": true
+        }
+      },
+      "semVoltaLink": {
+        "execucoesNaPagina": 0,
+        "execucoesNaSessao": 1,
+        "puladaPorVolta": true,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": false
+      },
+      "semVoltaBack": {
+        "execucoesNaPagina": 0,
+        "execucoesNaSessao": 1,
+        "puladaPorVolta": true,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": false
+      },
+      "semReload": {
+        "execucoesNaPagina": 1,
+        "execucoesNaSessao": 2,
+        "puladaPorVolta": false,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": false
+      }
+    }
+  },
+  "linkDireto3GLento": {
+    "ok": true,
+    "h1VisivelMs": 708,
+    "primeiroByteThreeMs": 2386,
+    "h1AntesDoThree": true,
+    "piorQuadroVolta1xMs": 33.3,
+    "splashExecucoes": 0
+  },
+  "canvasDepoisDaVolta": {
+    "ok": true,
+    "diffNormalPct": 0,
+    "diffAbaOcultaPct": 0,
+    "diffRotacaoPct": 0,
+    "diffContextoPerdidoPct": 0,
+    "perdaSimulada": true
+  },
+  "seguranca404": {
+    "ok": true,
+    "spa": {
+      "xssExecutou": false,
+      "imgsNoMain": 0,
+      "textoCode": "/%3Cimg%20src=x%20onerror=window.__xss404=1%3E/",
+      "h1": "Página não encontrada"
+    },
+    "direto": {
+      "xssExecutou": false,
+      "imgsNoMain": 0,
+      "textoCode": "/%3Cimg%20src%3Dx%20onerror%3Dwindow.__xss404%3D1%3E/"
+    }
+  },
+  "semJsESemWebGL": {
+    "ok": true,
+    "semJsOk": true,
+    "semWebglOk": true,
+    "titulosUnicos": 6,
+    "descricoesUnicas": 6
+  },
+  "sabotagens": {
+    "ok": true,
+    "recriarCanvasDetectada": true,
+    "repetirSplashDetectada": true,
+    "desmontarAntesDetectada": true,
+    "innerHtml404Detectada": true
+  },
+  "consoleLimpo": {
+    "ok": true,
+    "erros": []
+  },
+  "artefatosAte5Mb": {
+    "ok": true,
+    "bytes": 358426,
+    "mb": 0.34
+  }
+}

@@ -1,0 +1,31 @@
+---
+/**
+ * Barra discreta exibida somente no carregamento direto de uma Obra (sem splash).
+ * Nunca cobre o <h1>: o texto da Exposição aparece imediatamente antes de qualquer byte do 3D.
+ */
+---
+
+<div
+	data-wr-barra-direta="1"
+	data-barra-estado="carregando"
+	role="progressbar"
+	aria-label="Carregando"
+	aria-valuemin="0"
+	aria-valuemax="100"
+	aria-valuenow="18"
+	class="pointer-events-none fixed inset-x-0 top-0 z-[9993] h-[2px] bg-parede opacity-100 transition-opacity duration-200"
+>
+	<div
+		data-wr-barra-direta-fill
+		class="h-full w-full origin-left bg-carbono"
+		style="transform:scaleX(0.18);"
+	></div>
+</div>
+
+<noscript>
+	<style>
+		[data-wr-barra-direta] {
+			display: none !important;
+		}
+	</style>
+</noscript>

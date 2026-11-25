@@ -1,0 +1,32 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base
+	titulo="Página não encontrada — WhiteRoom"
+	descricao="O endereço solicitado não foi encontrado na WhiteRoom Software House."
+>
+	<main id="wr-conteudo" data-wr-pagina="404" class="relative z-10 mx-auto max-w-3xl px-6 py-16 sm:py-24">
+		<div class="border-t border-parede pt-10">
+			<p class="text-xs tracking-widest text-ocre uppercase">404</p>
+			<h1 tabindex="-1" class="mt-3 text-4xl font-semibold tracking-tight text-carbono outline-none sm:text-5xl">
+				Página não encontrada
+			</h1>
+			<p class="mt-5 text-base text-carbono/75">
+				O endereço solicitado não existe neste espaço.<span data-wr-caminho-404-wrap hidden>
+					{' '}(<code data-wr-caminho-404 class="font-mono text-sm text-carbono"></code>)
+				</span>
+			</p>
+
+			<nav aria-label="Retorno ao Quarto" class="mt-14 border-t border-parede pt-8">
+				<a
+					href="/"
+					data-voltar-quarto="1"
+					class="inline-flex min-h-11 items-center border border-carbono px-5 py-2.5 text-sm font-semibold text-carbono no-underline hover:bg-carbono hover:text-papel"
+				>
+					Voltar ao Quarto
+				</a>
+			</nav>
+		</div>
+	</main>
+</Base>

@@ -1,10 +1,7 @@
 ---
-import { Image } from 'astro:assets';
-import { getCollection } from 'astro:content';
 import Splash from '../components/Splash.astro';
+import { OBRAS_LANCAMENTO } from '../data/obras';
 import Base from '../layouts/Base.astro';
-
-const projetos = (await getCollection('projetos')).sort((a, b) => a.data.ordem - b.data.ordem);
 ---
 
 <Base titulo="WhiteRoom Software House" descricao="Portfólio da WhiteRoom Software House.">
@@ -27,6 +24,22 @@ const projetos = (await getCollection('projetos')).sort((a, b) => a.data.ordem -
 					return;
 				}
 				root.classList.add('quarto-entrada');
+			}
+
+			// Sem Navigation API: marca de volta impede repetir a splash ao retornar de uma Obra (nunca em reload)
+			try {
+				const navEntry = performance.getEntriesByType?.('navigation')?.[0];
+				const ehReload = Boolean(navEntry && 'type' in navEntry && navEntry.type === 'reload');
+				if (window.sessionStorage.getItem('wr_voltar_sem_splash') === '1') {
+					window.sessionStorage.removeItem('wr_voltar_sem_splash');
+					if (!ehReload) {
+						root.dataset.wrVoltaSemSplash = '1';
+						root.classList.add('quarto-ativo');
+						return;
+					}
+				}
+			} catch {
+				// ignora sessionStorage indisponível
 			}
 
 			// Restauração pelo histórico (bfcache) preserva a página como estava, sem repetir a splash
@@ -64,19 +77,18 @@ const projetos = (await getCollection('projetos')).sort((a, b) => a.data.ordem -
 
 	<Splash />
 
-	<main class="relative z-10 mx-auto max-w-5xl px-6 py-24">
-		<h1 class="text-5xl font-bold">WhiteRoom</h1>
+	<main id="wr-conteudo" data-wr-pagina="quarto" class="relative z-10 mx-auto max-w-5xl px-6 py-24">
+		<h1 tabindex="-1" class="text-5xl font-bold outline-none">WhiteRoom</h1>
 		<p class="mt-2 text-ocre">Software House</p>
 
 		<ul data-quarto-obras="1" aria-label="Obras no Quarto" class="mt-16 grid gap-8 sm:grid-cols-2">
 			{
-				projetos.map(({ data }) => (
-					<li data-obra-estatica="1">
-						<a href={data.link} target="_blank" rel="noopener">
-							<Image src={data.capa} alt={data.capaAlt} widths={[480, 960]} sizes="(min-width: 640px) 50vw, 100vw" />
-							<h2 class="mt-4 text-xl font-semibold">{data.titulo}</h2>
+				OBRAS_LANCAMENTO.map((obra) => (
+					<li data-obra-estatica="1" data-obra-id={obra.id} data-tipo={obra.tipo} class="border border-parede p-6">
+						<a href={obra.url} data-obra-link={obra.id} class="block text-carbono no-underline">
+							<h2 class="text-xl font-semibold">{obra.nome}</h2>
+							<p class="mt-1 text-sm text-carbono/70">{obra.subtitulo}</p>
 						</a>
-						<p>{data.resumo}</p>
 					</li>
 				))
 			}
