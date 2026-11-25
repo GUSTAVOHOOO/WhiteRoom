@@ -1,904 +1,352 @@
 import type { IdObra } from '../quarto/vitrines/medidas';
-import {
-	agendarAlvoAposVolta,
-	assinarCameraQuarto,
-	obterPonteQuarto,
-	type AlvoNavbarId,
-	type SnapshotCameraQuarto,
-} from './ponte-quarto';
+import type { AlvoNavbarId, PonteQuartoGlobal, SnapshotCameraQuarto } from './ponte-quarto';
 
-export type GanchoMenuObras = (idObra: IdObra, url: string) => boolean | void;
+type Pt = readonly [number, number];
+type Sg = readonly [Pt, Pt];
 
-interface Pt2 {
-	x: number;
-	y: number;
-}
-
-interface SpecParede {
-	readonly id: AlvoNavbarId;
-	readonly parede: 'esq' | 'dir';
-	readonly s: number;
-	readonly yawMob: number;
-}
-
-// Todos os nomes ficam na MESMA cota Y (0,395) e MESMA altura física (0,068 u) na parede,
-// acima da janela (0,325) e da porta (0,175) e abaixo da quina do teto (0,500), no azimute real de cada peça.
-const Y_TETO = 0.5;
-const Y_LETREIRO = 0.395;
-const H_MUNDO = 0.068;
-
-const SPECS_PAREDE: readonly SpecParede[] = [
-	{ id: 'pde', parede: 'esq', s: -0.09, yawMob: 32 },
-	{ id: 'porta', parede: 'esq', s: -0.5126, yawMob: 18 },
-	{ id: 'setac2', parede: 'esq', s: -0.96, yawMob: 8 },
-	{ id: 'tracefarm', parede: 'dir', s: -0.97, yawMob: -7 },
-	{ id: 'clipes', parede: 'dir', s: -0.22, yawMob: -24 },
+const Y_T = 0.5, Y_L = 0.255, H_M = 0.06, STEP = 54, DIA = '0,-4.5 4,0 0,4.5 -4,0';
+const SP: readonly (readonly [AlvoNavbarId, 0 | 1, number, number])[] = [
+	['pde', 0, -0.17, 32], ['porta', 0, -0.5126, 18], ['setac2', 0, -0.96, 8],
+	['tracefarm', 1, -0.98, -7], ['clipes', 1, -0.15, -24],
 ];
-const MAPA_SPEC = new Map<AlvoNavbarId, SpecParede>(SPECS_PAREDE.map((s) => [s.id, s]));
-const MOB_STEP = 54;
-const NS = 'http://www.w3.org/2000/svg';
+let init = false;
 
-let navbarIniciada = false;
+const norm = (p: string) => (p || '/').replace(/\/index\.html$/, '/').replace(/\/?$/, '/');
+const cl = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
+const f1 = (n: number) => n.toFixed(1), f5 = (n: number) => n.toFixed(5);
+const fmt = (s: Sg) => `M${f1(s[0][0])},${f1(s[0][1])}L${f1(s[1][0])},${f1(s[1][1])}`;
+const sa = (e: Element, k: string, v: string | number) => e.setAttribute(k, String(v));
+const on = (e: EventTarget | null | undefined, ev: string, fn: EventListener, o?: boolean | AddEventListenerOptions) => e?.addEventListener(ev, fn, o);
+const tr = (e: HTMLElement | SVGElement, v: string) => (e.style.transform = v);
+const t3 = (x: number | string, y: number | string = 0) => `translate3d(${x}px,${y}px,0)`;
+const cw = (m: ArrayLike<number>, x: number, y: number, z: number) => m[3] * x + m[7] * y + m[11] * z + m[15];
 
-function normPath(p: string): string {
-	if (!p || p === '/' || p === '/index.html') return '/';
-	const s = p.replace(/\/+/g, '/');
-	return s.endsWith('/') ? s : `${s}/`;
+function proj(m: ArrayLike<number>, x: number, y: number, z: number, w: number, h: number): Pt | null {
+	const c = cw(m, x, y, z);
+	return c <= 0.025 ? null : [(((m[0] * x + m[4] * y + m[8] * z + m[12]) / c) * 0.5 + 0.5) * w, (0.5 - ((m[1] * x + m[5] * y + m[9] * z + m[13]) / c) * 0.5) * h];
 }
 
-function clamp(v: number, lo: number, hi: number): number {
-	return v < lo ? lo : v > hi ? hi : v;
-}
-
-function projMvp(m: ArrayLike<number>, x: number, y: number, z: number, w: number, h: number): { x: number; y: number; cw: number } | null {
-	const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
-	const cy = m[1] * x + m[5] * y + m[9] * z + m[13];
-	const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
-	if (cw <= 0.025) return null;
-	return { x: ((cx / cw) * 0.5 + 0.5) * w, y: (0.5 - (cy / cw) * 0.5) * h, cw };
-}
-
-function clipSeg3D(
-	m: ArrayLike<number>,
-	ax: number, ay: number, az: number,
-	bx: number, by: number, bz: number,
-	w: number, h: number,
-): readonly [Pt2, Pt2] | null {
-	const cwa = m[3] * ax + m[7] * ay + m[11] * az + m[15];
-	const cwb = m[3] * bx + m[7] * by + m[11] * bz + m[15];
-	const near = 0.03;
-	if (cwa <= near && cwb <= near) return null;
-	let x0 = ax, y0 = ay, z0 = az, x1 = bx, y1 = by, z1 = bz;
-	if (cwa <= near) {
-		const t = (near - cwa) / (cwb - cwa);
-		x0 += (x1 - x0) * t; y0 += (y1 - y0) * t; z0 += (z1 - z0) * t;
-	} else if (cwb <= near) {
-		const t = (near - cwb) / (cwa - cwb);
-		x1 += (x0 - x1) * t; y1 += (y0 - y1) * t; z1 += (z0 - z1) * t;
-	}
-	const p0 = projMvp(m, x0, y0, z0, w, h);
-	const p1 = projMvp(m, x1, y1, z1, w, h);
-	if (!p0 || !p1) return null;
+function clip2(a: Pt, b: Pt, l: number, t: number, r: number, bt: number): Sg | null {
 	let t0 = 0, t1 = 1;
-	const dx = p1.x - p0.x, dy = p1.y - p0.y;
-	const c = (p: number, q: number): boolean => {
-		if (Math.abs(p) < 1e-9) return q >= 0;
-		const r = q / p;
-		if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
-		else { if (r < t0) return false; if (r < t1) t1 = r; }
-		return true;
-	};
-	if (!c(-dx, p0.x) || !c(dx, w - p0.x) || !c(-dy, p0.y) || !c(dy, h - p0.y)) return null;
-	return [{ x: p0.x + t0 * dx, y: p0.y + t0 * dy }, { x: p0.x + t1 * dx, y: p0.y + t1 * dy }];
-}
-
-function segCruzaCaixa(a: Pt2, b: Pt2, l: number, t: number, r: number, bt: number): boolean {
-	let t0 = 0, t1 = 1;
-	const dx = b.x - a.x, dy = b.y - a.y;
-	const c = (p: number, q: number): boolean => {
+	const dx = b[0] - a[0], dy = b[1] - a[1];
+	const k = (p: number, q: number) => {
 		if (Math.abs(p) < 1e-9) return q >= 0;
 		const u = q / p;
-		if (p < 0) { if (u > t1) return false; if (u > t0) t0 = u; }
-		else { if (u < t0) return false; if (u < t1) t1 = u; }
+		if (p < 0) { if (u > t1) return false; if (u > t0) t0 = u; } else { if (u < t0) return false; if (u < t1) t1 = u; }
 		return true;
 	};
-	return c(-dx, a.x - l) && c(dx, r - a.x) && c(-dy, a.y - t) && c(dy, bt - a.y);
+	return k(-dx, a[0] - l) && k(dx, r - a[0]) && k(-dy, a[1] - t) && k(dy, bt - a[1])
+		? [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]] : null;
 }
 
-function homografia(w: number, h: number, p0: Pt2, p1: Pt2, p2: Pt2, p3: Pt2): string | null {
-	const dx1 = p1.x - p3.x, dx2 = p2.x - p3.x, sx = p0.x - p1.x + p3.x - p2.x;
-	const dy1 = p1.y - p3.y, dy2 = p2.y - p3.y, sy = p0.y - p1.y + p3.y - p2.y;
-	const det = dx1 * dy2 - dx2 * dy1;
+function clip3(m: ArrayLike<number>, ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number, h: number): Sg | null {
+	const ca = cw(m, ax, ay, az), cb = cw(m, bx, by, bz);
+	if (ca <= 0.03 && cb <= 0.03) return null;
+	if (ca <= 0.03 || cb <= 0.03) {
+		const f = (0.03 - ca) / (cb - ca), nx = ax + (bx - ax) * f, ny = ay + (by - ay) * f, nz = az + (bz - az) * f;
+		if (ca <= 0.03) { ax = nx; ay = ny; az = nz; } else { bx = nx; by = ny; bz = nz; }
+	}
+	const p0 = proj(m, ax, ay, az, w, h), p1 = proj(m, bx, by, bz, w, h);
+	return p0 && p1 ? clip2(p0, p1, 0, 0, w, h) : null;
+}
+
+function hom(w: number, h: number, p0: Pt, p1: Pt, p2: Pt, p3: Pt): string | null {
+	const d1 = p1[0] - p3[0], d2 = p2[0] - p3[0], sx = p0[0] - p1[0] + p3[0] - p2[0];
+	const e1 = p1[1] - p3[1], e2 = p2[1] - p3[1], sy = p0[1] - p1[1] + p3[1] - p2[1], det = d1 * e2 - d2 * e1;
 	if (Math.abs(det) < 1e-5) return null;
-	const g0 = (sx * dy2 - dx2 * sy) / det;
-	const h0 = (dx1 * sy - sx * dy1) / det;
-	const a = (p1.x - p0.x + g0 * p1.x) / w;
-	const b = (p2.x - p0.x + h0 * p2.x) / h;
-	const d = (p1.y - p0.y + g0 * p1.y) / w;
-	const e = (p2.y - p0.y + h0 * p2.y) / h;
-	return `matrix3d(${a.toFixed(6)},${d.toFixed(6)},0,${(g0 / w).toFixed(7)},${b.toFixed(6)},${e.toFixed(6)},0,${(h0 / h).toFixed(7)},0,0,1,0,${p0.x.toFixed(2)},${p0.y.toFixed(2)},0,1)`;
-}
-
-function svgEl(tag: string, attrs: Record<string, string | number>): SVGElement {
-	const el = document.createElementNS(NS, tag);
-	for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-	return el;
+	const g = (sx * e2 - d2 * sy) / det, hh = (d1 * sy - sx * e1) / det;
+	return `matrix3d(${f5((p1[0] - p0[0] + g * p1[0]) / w)},${f5((p1[1] - p0[1] + g * p1[1]) / w)},0,${f5(g / w)},${f5((p2[0] - p0[0] + hh * p2[0]) / h)},${f5((p2[1] - p0[1] + hh * p2[1]) / h)},0,${f5(hh / h)},0,0,1,0,${f1(p0[0])},${f1(p0[1])},0,1)`;
 }
 
 export function iniciarNavbar(): void {
-	if (navbarIniciada) return;
-	navbarIniciada = true;
-
+	if (init) return;
+	init = true;
 	const root = document.documentElement;
 	root.classList.add('wr-js');
+	const hdr = document.querySelector<HTMLElement>('header'), nav = hdr?.querySelector<HTMLElement>('[data-wr-nav]');
+	if (!hdr || !nav) return;
 
-	const header = document.querySelector<HTMLElement>('header');
-	const nav = header?.querySelector<HTMLElement>('[data-wr-nav]');
-	if (!header || !nav) return;
+	const pg: PonteQuartoGlobal = (window.__wrPonte ??= { a: null, s: null, o: new Set(), p: null });
+	const mD = SP.map((_, i) => `M${52 + i * STEP},7V20`).join('');
+	nav.insertAdjacentHTML(
+		'beforeend',
+		`<svg class="wr" data-vis="1" aria-hidden="true"><path data-wr-regua-repouso class="wsr"/><path data-wr-regua-cheia class="wsf"/><g class="wk"><path class="wsu"/><path class="wta"/><path class="wta" data-ativa="1"/></g><polygon class="wag" points="${DIA}"/><g class="wm"><path class="wml"/><polygon class="wmp" points="${DIA}"/></g></svg>` +
+			`<div data-nav-barra-movel hidden class="wmb"><button type="button" data-nav-nome-movel class="wmn">TraceFarm</button><div class="wmr"><button type="button" data-nav-ant aria-label="Anterior" class="wms">‹</button><div data-wr-mob-trilho class="wmj" aria-hidden="true"><svg class="wmv" width="320" height="22" viewBox="0 0 320 22"><path d="M12,14H308${mD}" stroke-width="1.4"/><line x1="20" y1="16" x2="304" y2="16" stroke-width="4" stroke-dasharray="1 8" opacity=".4"/></svg><svg class="wma" viewBox="-5 -5 10 10"><polygon points="${DIA}"/></svg></div><button type="button" data-nav-prox aria-label="Próxima" class="wms">›</button></div></div>`,
+	);
 
-	const logoA = header.querySelector<HTMLAnchorElement>(':scope > div > a');
-	const details = nav.querySelector<HTMLDetailsElement>('[data-menu-obras]');
-	const summary = nav.querySelector<HTMLElement>('[data-wr-gatilho]');
-	const painel = nav.querySelector<HTMLElement>('[data-wr-painel]');
-	const linkContato = nav.querySelector<HTMLAnchorElement>('[data-wr-contato]');
-	const btnVoltar = nav.querySelector<HTMLButtonElement>('[data-wr-voltar]');
-	const reguaSvg = nav.querySelector<SVGSVGElement>('[data-wr-regua-svg]');
-	const pathRep = nav.querySelector<SVGPathElement>('[data-wr-regua-repouso]');
-	const pathFull = nav.querySelector<SVGPathElement>('[data-wr-regua-cheia]');
-	const ticksG = nav.querySelector<SVGGElement>('[data-wr-ticks]');
-	const agulha = nav.querySelector<SVGPolygonElement>('[data-wr-agulha]');
-	const miraG = nav.querySelector<SVGGElement>('[data-wr-mira]');
-	const miraLinha = nav.querySelector<SVGLineElement>('[data-wr-mira-linha]');
-	const miraPonto = nav.querySelector<SVGPolygonElement>('[data-wr-mira-ponto]');
-	const mobDock = nav.querySelector<HTMLElement>('[data-wr-mob-regua]');
-	const mobNome = nav.querySelector<HTMLButtonElement>('[data-wr-mob-nome]');
-	const mobLabel = mobNome?.querySelector<HTMLElement>('[data-mob-label]') ?? null;
-	const mobAnt = nav.querySelector<HTMLButtonElement>('[data-wr-mob-ant]');
-	const mobProx = nav.querySelector<HTMLButtonElement>('[data-wr-mob-prox]');
-	const mobTrilho = nav.querySelector<HTMLElement>('[data-wr-mob-trilho]');
-	const mobSvg = nav.querySelector<SVGSVGElement>('[data-wr-mob-svg]');
+	const logoA = hdr.querySelector<HTMLAnchorElement>(':scope > div > a');
+	const [btnV, det, lC, , svgR, mDk] = nav.children as unknown as [HTMLButtonElement, HTMLDetailsElement, HTMLAnchorElement, HTMLElement, SVGSVGElement, HTMLElement];
+	const [sum, pnl] = det.children as unknown as [HTMLElement, HTMLElement];
+	const [pR, pF, gK, ag, mG] = svgR.children as unknown as [SVGPathElement, SVGPathElement, SVGGElement, SVGPolygonElement, SVGGElement];
+	const [pS, pT, pTa] = gK.children as unknown as [SVGPathElement, SVGPathElement, SVGPathElement];
+	const [mL, mP] = mG.children as unknown as [SVGPathElement, SVGPolygonElement];
+	const [mNm, mRow] = mDk.children as unknown as [HTMLButtonElement, HTMLElement];
+	const [mAnt, mTr, mProx] = mRow.children as unknown as [HTMLButtonElement, HTMLElement, HTMLButtonElement];
+	const mSv = mTr.firstElementChild as SVGSVGElement;
+	const its = Array.from(pnl.querySelectorAll<HTMLAnchorElement>('.wi'));
+	const idDe = (a: HTMLAnchorElement): AlvoNavbarId => (a.dataset.menuObra as IdObra | undefined) ?? 'porta';
+	const byId = (id: AlvoNavbarId) => its.find((a) => idDe(a) === id)!;
 
-	const itensLinks = Array.from(nav.querySelectorAll<HTMLAnchorElement>('[data-wr-parede-item]'));
-	const mapaLinks = new Map<AlvoNavbarId, HTMLAnchorElement>();
-	for (const a of itensLinks) {
-		const id = a.dataset.alvoId as AlvoNavbarId | undefined;
-		if (id) mapaLinks.set(id, a);
-	}
+	const pf: number[] = ((window as unknown as Record<string, number[]>).__wrNavbarPerf = []);
+	const pre = (id: AlvoNavbarId) => { if (id !== 'porta') window.__wrRotas?.prebuscarObra?.(id); };
 
-	// Prepara ticks reutilizáveis no SVG da quina (0 createElement por quadro!)
-	const ticksAlvo = new Map<AlvoNavbarId, SVGLineElement>();
-	const subTicks: SVGLineElement[] = [];
-	if (ticksG) {
-		for (let i = 0; i < 22; i++) {
-			const ln = svgEl('line', { class: 'wr-tick-sub' }) as SVGLineElement;
-			ln.style.display = 'none';
-			ticksG.appendChild(ln);
-			subTicks.push(ln);
-		}
-		for (const sp of SPECS_PAREDE) {
-			const ln = svgEl('line', { class: 'wr-tick-alvo', 'data-tick': sp.id }) as SVGLineElement;
-			ln.style.display = 'none';
-			ticksG.appendChild(ln);
-			ticksAlvo.set(sp.id, ln);
-		}
-	}
+	let bW = innerWidth, bH = innerHeight, lR = 180, vW = 84, vX = 260, obB = [900, 10, 64, 44], ctB = [980, 10, 78, 44];
+	const dims: Partial<Record<AlvoNavbarId, Pt>> = {};
+	let ab = false, hov: AlvoNavbarId | null = null, modo: 'parede' | 'piso' = 'parede', sn: SnapshotCameraQuarto | null = null;
+	let mI = 3, mD2 = false, mX0 = 0, mY0 = 0, mOff = 0, tV = false;
+	const isRet = (w = bW, h = bH) => w <= 639 && h > w;
 
-	// Desenha o trilho graduado da régua móvel 1 única vez
-	if (mobSvg) {
-		mobSvg.appendChild(svgEl('line', { x1: 12, y1: 14, x2: 308, y2: 14, stroke: '#171717', 'stroke-width': 1.25 }));
-		for (let x = 20; x <= 300; x += 9) {
-			mobSvg.appendChild(svgEl('line', { x1: x, y1: 14, x2: x, y2: 18, stroke: '#171717', 'stroke-width': 0.8, opacity: 0.4 }));
-		}
-		for (let i = 0; i < SPECS_PAREDE.length; i++) {
-			const tx = 52 + i * MOB_STEP;
-			mobSvg.appendChild(svgEl('line', { x1: tx, y1: 7, x2: tx, y2: 20, stroke: '#171717', 'stroke-width': 1.8 }));
-		}
-	}
-
-	// Telemetria leve de performance para o gate CPU 4x (<= 1 ms/quadro)
-	const perfAmostras: number[] = [];
-	(window as Window & { __wrNavbarPerf?: { resetar: () => void; obter: () => { quadros: number; medMs: number; p95Ms: number; maxMs: number } } }).__wrNavbarPerf = {
-		resetar: () => { perfAmostras.length = 0; },
-		obter: () => {
-			if (!perfAmostras.length) return { quadros: 0, medMs: 0, p95Ms: 0, maxMs: 0 };
-			const s = [...perfAmostras].sort((a, b) => a - b);
-			return {
-				quadros: s.length,
-				medMs: Number(s[Math.floor(s.length * 0.5)].toFixed(3)),
-				p95Ms: Number(s[Math.min(s.length - 1, Math.floor(s.length * 0.95))].toFixed(3)),
-				maxMs: Number(s[s.length - 1].toFixed(3)),
-			};
-		},
+	const medir = () => {
+		bW = innerWidth; bH = innerHeight;
+		lR = logoA?.getBoundingClientRect().right ?? 180;
+		vX = Math.round(lR + (bW >= 1500 ? 116 : bW < 960 ? 28 : 36));
+		nav.style.setProperty('--vx', `${vX}px`);
+		const rv = btnV.getBoundingClientRect(); if (rv.width > 10) vW = rv.width;
+		tr(sum, ''); const ro = sum.getBoundingClientRect(); if (ro.width > 0) obB = [ro.left, ro.top, ro.width, ro.height];
+		tr(lC, ''); const rc = lC.getBoundingClientRect(); if (rc.width > 0) ctB = [rc.left, rc.top, rc.width, rc.height];
+		for (const a of its) dims[idDe(a)] ??= [Math.max(88, (a.textContent || '').trim().length * 11.5 + 34), 44];
 	};
 
-	// ===== Cache de medidas de layout (lido SOMENTE no mount/resize/abertura — NUNCA por quadro!) =====
-	let baseW = window.innerWidth;
-	let baseH = window.innerHeight;
-	let logoRight = 180;
-	let obrasBase = { left: 900, top: 10, width: 64, height: 44 };
-	let contatoBase = { left: 980, top: 10, width: 78, height: 44 };
-	let voltarW = 84;
-	let voltarX = 260;
-	const itemDims = new Map<AlvoNavbarId, { w: number; h: number }>();
+	const updMob = () => {
+		mNm.textContent = byId((SP[mI] ?? SP[3])[0]).lastElementChild?.textContent?.trim() || 'TraceFarm';
+		tr(mSv, t3(f1(-(52 + mI * STEP) + mOff)));
+	};
 
-	let aberto = false;
-	let hoverId: AlvoNavbarId | null = null;
-	let modoAtual: 'parede' | 'piso' = 'parede';
-	let ultimoSnap: SnapshotCameraQuarto | null = null;
-	let mobIdx = 3; // TraceFarm na chegada
-	let mobDrag = false;
-	let mobStartX = 0;
-	let mobStartYaw = 0;
-	let mobOffset = 0;
-	let tecVoltar = false;
-
-	const ehRetrato = (w = baseW, h = baseH): boolean => w <= 639 && h > w;
-
-	const medirBase = (): void => {
-		baseW = window.innerWidth;
-		baseH = window.innerHeight;
-		const lr = logoA?.getBoundingClientRect();
-		logoRight = lr ? lr.right : 180;
-		const gapVoltar = baseW < 960 ? 28 : 36;
-		voltarX = Math.round(logoRight + gapVoltar);
-		if (btnVoltar) {
-			nav.style.setProperty('--wr-voltar-x', `${voltarX}px`);
-			const vr = btnVoltar.getBoundingClientRect();
-			if (vr.width > 10) voltarW = vr.width;
-		}
-		// Remove temporariamente transforms para ler posição natural no max-w-5xl
-		if (summary) {
-			summary.style.transform = '';
-			const r = summary.getBoundingClientRect();
-			if (r.width > 0) obrasBase = { left: r.left, top: r.top, width: r.width, height: r.height };
-		}
-		if (linkContato) {
-			linkContato.style.transform = '';
-			const r = linkContato.getBoundingClientRect();
-			if (r.width > 0) contatoBase = { left: r.left, top: r.top, width: r.width, height: r.height };
-		}
-		// Mede dimensões naturais dos itens 1 vez
-		for (const [id, a] of mapaLinks) {
-			const r = a.getBoundingClientRect();
-			if (r.width > 20 && r.height > 10) {
-				itemDims.set(id, { w: r.width, h: Math.max(44, r.height) });
-			} else if (!itemDims.has(id)) {
-				const len = (a.textContent || '').trim().length;
-				itemDims.set(id, { w: Math.max(88, len * 12 + 30), h: 44 });
-			}
+	const syncAria = (p: string) => {
+		const at = norm(p);
+		for (const a of hdr.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+			if (norm(a.getAttribute('href') || '') === at) sa(a, 'aria-current', 'page'); else a.removeAttribute('aria-current');
 		}
 	};
 
-	const atualizarMobVisual = (): void => {
-		if (!mobDock || !mobLabel || !mobSvg || !mobNome) return;
-		const sp = SPECS_PAREDE[mobIdx] ?? SPECS_PAREDE[3];
-		const link = mapaLinks.get(sp.id);
-		const nome = link?.querySelector('.wr-item-nome')?.textContent?.trim() || (sp.id === 'porta' ? 'Contato' : 'TraceFarm');
-		mobLabel.textContent = nome;
-		mobNome.setAttribute('aria-label', `${nome} — levar câmera à frente`);
-		const tx = -(52 + mobIdx * MOB_STEP) + mobOffset;
-		mobSvg.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0)`;
-	};
-
-	const sincronizarAriaRota = (pathname: string): void => {
-		const atual = normPath(pathname);
-		for (const a of header.querySelectorAll<HTMLAnchorElement>('a[href]')) {
-			let dest = '/';
-			try { dest = normPath(new URL(a.href, location.origin).pathname); } catch { continue; }
-			if (dest === atual) a.setAttribute('aria-current', 'page');
-			else a.removeAttribute('aria-current');
-		}
-	};
-
-	const atualizarVoltar = (visivel: boolean): void => {
-		if (!btnVoltar) return;
-		const v = visivel ? '1' : '0';
-		if (btnVoltar.dataset.visivel !== v) {
-			btnVoltar.dataset.visivel = v;
-			btnVoltar.dataset.ativo = v;
-			btnVoltar.tabIndex = visivel ? 0 : -1;
-			btnVoltar.setAttribute('aria-hidden', visivel ? 'false' : 'true');
-		}
-		nav.dataset.obra = v;
-	};
-
-	const esconderMira = (): void => {
-		if (miraG) miraG.dataset.wrMiraAtiva = '0';
-	};
-
-	const definirAberto = (novoEstado: boolean, devolverFoco = false): void => {
-		aberto = novoEstado;
-		nav.dataset.aberto = novoEstado ? '1' : '0';
-		if (details) details.open = novoEstado;
-		summary?.setAttribute('aria-expanded', novoEstado ? 'true' : 'false');
-		if (novoEstado) {
-			// Pré-busca páginas das Obras ao abrir
-			for (const a of itensLinks) {
-				const id = a.dataset.menuObra as IdObra | undefined;
-				if (id) window.__wrRotas?.prebuscarObra?.(id);
-			}
-			// Garante medidas reais dos itens recém-visíveis (1 leitura única fora do loop de câmera)
-			for (const [id, a] of mapaLinks) {
-				if (a.dataset.modo !== 'parede') {
-					const w = a.offsetWidth;
-					const h = a.offsetHeight;
-					if (w > 20 && h > 10) itemDims.set(id, { w, h: Math.max(44, h) });
-				}
+	const setAb = (v: boolean, fc = false) => {
+		ab = v; nav.dataset.aberto = v ? '1' : '0'; det.open = v; sa(sum, 'aria-expanded', String(v));
+		if (v) {
+			for (const a of its) {
+				const id = idDe(a), pr = a.style.transform, pm = a.dataset.modo;
+				pre(id); a.dataset.modo = 'parede'; tr(a, 'none');
+				if (a.offsetWidth > 20) dims[id] = [a.offsetWidth, Math.max(44, a.offsetHeight)];
+				tr(a, pr); if (pm) a.dataset.modo = pm;
 			}
 		} else {
-			if (hoverId !== null) {
-				hoverId = null;
-				obterPonteQuarto()?.destacarAlvo(null);
-			}
-			esconderMira();
-			if (devolverFoco) summary?.focus({ preventScroll: true });
+			if (hov) { hov = null; pg.a?.[3](null); }
+			mG.dataset.wrMiraAtiva = '0';
+			if (fc) sum.focus({ preventScroll: true });
 		}
-		if (ultimoSnap) atualizarQuadro(ultimoSnap);
+		if (sn) upd(sn);
 	};
 
-	// Calcula deslocamento horizontal mínimo para OBRAS/CONTATO sem cruzar arestas 3D da sala
-	const posicionarTopoSemAresta = (
-		segsArestas: readonly (readonly [Pt2, Pt2])[],
-		w: number,
-		voltarVisivel: boolean,
-		retrato: boolean,
-	): void => {
-		if (retrato || !summary) {
-			if (summary) summary.style.transform = '';
-			if (linkContato) linkContato.style.transform = '';
-			return;
-		}
-		const minX = (voltarVisivel ? voltarX + voltarW + 24 : logoRight + 28);
-		const maxX = w - 14;
-		const cruza = (l: number, r: number, t: number, b: number): boolean => {
-			for (let i = 0; i < segsArestas.length; i++) {
-				const [a, p] = segsArestas[i];
-				if (segCruzaCaixa(a, p, l - 7, t + 6, r + 7, b - 6)) return true;
-			}
-			return false;
-		};
-		const acharDx = (base: typeof obrasBase, limEsq: number, limDir: number): number => {
-			if (!cruza(base.left, base.left + base.width, base.top, base.top + base.height)) return 0;
-			for (let step = 12; step <= 420; step += 12) {
-				for (const dir of [-1, 1]) {
-					const nl = base.left + dir * step;
-					const nr = nl + base.width;
-					if (nl < limEsq || nr > limDir) continue;
-					if (!cruza(nl, nr, base.top, base.top + base.height)) return dir * step;
-				}
-			}
-			return 0;
-		};
-
-		let dxC = 0;
-		let cLeft = maxX;
-		if (linkContato && contatoBase.width > 0) {
-			dxC = acharDx(contatoBase, minX + obrasBase.width + 16, maxX);
-			linkContato.style.transform = dxC ? `translate3d(${dxC}px,0,0)` : '';
-			cLeft = contatoBase.left + dxC;
-		}
-		const dxO = acharDx(obrasBase, minX, cLeft - 14);
-		summary.style.transform = dxO ? `translate3d(${dxO}px,0,0)` : '';
-	};
-
-	const atualizarQuadro = (snap: SnapshotCameraQuarto): void => {
+	const upd = (s: SnapshotCameraQuarto) => {
 		const t0 = performance.now();
-		ultimoSnap = snap;
-		const { largura: w, altura: h, mvp, sala, ativa } = snap;
-		const noQuarto = ativa && root.classList.contains('quarto-ativo') && normPath(location.pathname) === '/';
-		const retrato = ehRetrato(w, h);
-		const voltarVis = noQuarto && snap.nivel === 'obra';
-		atualizarVoltar(voltarVis);
+		sn = s;
+		const [ativa, w, h, ehOb, obAt, obEnq, pAp, emV, yaw, px, pz, ax, az, mvp, sala, alvos] = s;
+		const noQ = ativa && root.classList.contains('quarto-ativo') && norm(location.pathname) === '/';
+		const ret = isRet(w, h), vVis = noQ && ehOb;
+		const vv = vVis ? '1' : '0';
+		if (btnV.dataset.visivel !== vv) { btnV.dataset.visivel = vv; btnV.tabIndex = vVis ? 0 : -1; sa(btnV, 'aria-hidden', String(!vVis)); }
+		const atId: AlvoNavbarId | null = vVis ? (pAp ? 'porta' : obAt) : null;
+		const shM = noQ && ret && !ab && !ehOb;
+		if (mDk.hidden === shM) mDk.hidden = !shM;
+		if (shM && !mD2) { const i = SP.findIndex((x) => x[0] === (obEnq ?? 'tracefarm')); if (i >= 0 && i !== mI) { mI = i; updMob(); } }
 
-		// Atualiza marcador de item ativo (obra aproximada ou porta aproximada)
-		const alvoAtivo: AlvoNavbarId | null = noQuarto && snap.nivel === 'obra'
-			? (snap.portaAproximada ? 'porta' : snap.obraAtual)
-			: null;
-		for (const [id, a] of mapaLinks) {
-			const emPag = a.getAttribute('aria-current') === 'page';
-			a.dataset.ativa = (emPag || alvoAtivo === id) ? '1' : '0';
+		if (!noQ) {
+			svgR.dataset.vis = '0'; tr(sum, ''); tr(lC, '');
+			for (const a of its) { a.dataset.modo = 'lista'; tr(a, ''); }
+			mG.dataset.wrMiraAtiva = '0'; return;
 		}
-
-		// Régua deslizante do celular em retrato (substitui ‹ TraceFarm ›)
-		if (mobDock) {
-			const mostrarMob = noQuarto && retrato && !aberto && snap.nivel === 'quarto';
-			mobDock.hidden = !mostrarMob;
-			if (mostrarMob && !mobDrag) {
-				const alvoEnq: AlvoNavbarId = snap.obraEnquadrada ?? 'tracefarm';
-				const idx = SPECS_PAREDE.findIndex((s) => s.id === alvoEnq);
-				if (idx >= 0) mobIdx = idx;
-				atualizarMobVisual();
+		if (ab) for (const a of its) a.dataset.ativa = a.getAttribute('aria-current') === 'page' || atId === idDe(a) ? '1' : '0';
+		if (ret) {
+			svgR.dataset.vis = '0'; tr(sum, ''); tr(lC, '');
+			if (ab) {
+				const y0 = h - (vVis ? 66 : 24) - Math.ceil(its.length / 2) * 44;
+				its.forEach((a, k) => {
+					const bw = Math.min(w * 0.45, (dims[idDe(a)]?.[0] ?? 115) * 0.85);
+					const cx = k === its.length - 1 && its.length % 2 ? w * 0.5 : k % 2 ? w * 0.73 : w * 0.27;
+					a.dataset.modo = 'piso'; tr(a, t3(Math.round(cl(cx - bw * 0.5, 10, w - bw - 10)), Math.round(y0 + ((k / 2) | 0) * 44)));
+				});
 			}
+			mG.dataset.wrMiraAtiva = '0'; pf.push(performance.now() - t0); return;
 		}
 
-		if (!noQuarto) {
-			if (reguaSvg) reguaSvg.dataset.vis = '0';
-			if (summary) summary.style.transform = '';
-			if (linkContato) linkContato.style.transform = '';
-			for (const a of mapaLinks.values()) {
-				a.dataset.modo = 'lista';
-				a.style.transform = '';
-				a.removeAttribute('data-altura-mundo');
-				a.removeAttribute('data-y-mundo');
-			}
-			esconderMira();
-			return;
-		}
+		const [mn, mx, , , xJ] = sala;
+		const segs: Sg[] = [];
+		const add3 = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => { const g = clip3(mvp, x0, y0, z0, x1, y1, z1, w, h); if (g) segs.push(g); return g; };
+		const sE = add3(mn, Y_T, mx, mn, Y_T, mn), sD = add3(mn, Y_T, mn, mx, Y_T, mn);
+		add3(mn, -0.5, mn, mn, Y_T, mn); add3(mn, Y_T, mx, mx, Y_T, mx); add3(mx, Y_T, mn, mx, Y_T, mx);
+		add3(mn, -0.5, mx, mn, Y_T, mx); add3(mx, -0.5, mn, mx, Y_T, mn); add3(xJ - 0.19, 0.325, mn, xJ + 0.19, 0.325, mn);
+		if (atId === 'clipes' || yaw < -16) segs.push([[w * 0.54, 0], [w * 0.80, 64]]);
+		else if (atId === 'pde') segs.push([[w * 0.68, 0], [w * 0.78, 64]]);
 
-		const [bMin, bMax, , zPorta, xJan] = sala;
-
-		// 1. Projeta a quina REAL parede-teto (Y = 0.500) com recorte analítico exato contra o frustum
-		const segEsq = clipSeg3D(mvp, bMin, Y_TETO, bMax, bMin, Y_TETO, bMin, w, h);
-		const segDir = clipSeg3D(mvp, bMin, Y_TETO, bMin, bMax, Y_TETO, bMin, w, h);
-
-		// Arestas 3D da sala para desvio automático de OBRAS e CONTATO
-		const segsArestas: (readonly [Pt2, Pt2])[] = [];
-		const addSeg = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): void => {
-			const s = clipSeg3D(mvp, ax, ay, az, bx, by, bz, w, h);
-			if (s) segsArestas.push(s);
+		const minX = vVis && h > 440 ? vX + vW + 24 : lR + 28, maxX = h < 440 ? Math.round(w * 0.80) : w - 14;
+		const okX = (l: number, b: number[], lo: number, hi: number) => l >= lo && l + b[2] <= hi && !segs.some(([a, p]) => clip2(a, p, l - 10, b[1] + 4, l + b[2] + 10, b[1] + b[3] - 4));
+		const dxDe = (b: number[], lo: number, hi: number) => {
+			if (okX(b[0], b, lo, hi)) return 0;
+			for (let st = 12; st <= 640; st += 12) for (const d of [-1, 1]) if (okX(b[0] + d * st, b, lo, hi)) return d * st;
+			return cl(hi - b[2], lo, hi) - b[0];
 		};
-		if (segEsq) segsArestas.push(segEsq);
-		if (segDir) segsArestas.push(segDir);
-		addSeg(bMin, -0.5, bMin, bMin, Y_TETO, bMin); // quina vertical de fundo
-		addSeg(bMin, Y_TETO, bMax, bMax, Y_TETO, bMax); // topo W
-		addSeg(bMax, Y_TETO, bMin, bMax, Y_TETO, bMax); // topo R
-		addSeg(bMin, -0.5, bMax, bMin, Y_TETO, bMax); // quina vertical esq-frente
-		addSeg(bMax, -0.5, bMin, bMax, Y_TETO, bMin); // quina vertical dir-frente
-		addSeg(xJan - 0.19, 0.325, bMin, xJan + 0.19, 0.325, bMin); // topo janela
-		addSeg(bMin, 0.175, zPorta - 0.13, bMin, 0.175, zPorta + 0.13); // topo porta
+		let cL = maxX;
+		if (ctB[2] > 0) { const dxC = dxDe(ctB, minX + obB[2] + 18, maxX); tr(lC, dxC ? t3(dxC) : ''); cL = ctB[0] + dxC; }
+		const dxO = dxDe(obB, minX, cL - 16);
+		tr(sum, dxO ? t3(dxO) : '');
 
-		posicionarTopoSemAresta(segsArestas, w, voltarVis, retrato);
-
-		// 2. Desenho da régua na quina real (desktop e celular paisagem)
-		const lenSeg = (s: readonly [Pt2, Pt2] | null): number =>
-			s ? Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y) : 0;
-		const quinaVisivel = !retrato && (lenSeg(segEsq) >= 24 || lenSeg(segDir) >= 24);
-
-		if (reguaSvg && pathFull && pathRep && agulha) {
-			if (!quinaVisivel) {
-				reguaSvg.dataset.vis = '0';
-				pathFull.setAttribute('d', '');
-				pathRep.setAttribute('d', '');
-			} else {
-				reguaSvg.dataset.vis = '1';
-				const dPartes: string[] = [];
-				if (segEsq) dPartes.push(`M${segEsq[0].x.toFixed(1)},${segEsq[0].y.toFixed(1)}L${segEsq[1].x.toFixed(1)},${segEsq[1].y.toFixed(1)}`);
-				if (segDir) dPartes.push(`M${segDir[0].x.toFixed(1)},${segDir[0].y.toFixed(1)}L${segDir[1].x.toFixed(1)},${segDir[1].y.toFixed(1)}`);
-				pathFull.setAttribute('d', dPartes.join(' '));
-
-				// Calcula ponto da agulha ocre sobre a quina real (acompanha olhar real e para na Obra/apontada)
-				const [px, , pz] = snap.pos;
-				const fx = snap.alvo[0] - px;
-				const fz = snap.alvo[2] - pz;
-				let agParede: 'esq' | 'dir' | null = null;
-				let agS = bMin;
-				const refId = hoverId ?? alvoAtivo;
-				if (refId && !snap.emViagem) {
-					const sp = MAPA_SPEC.get(refId);
-					if (sp) { agParede = sp.parede; agS = sp.s; }
-				}
-				if (!agParede) {
-					let bestT = Infinity;
-					if (fx < -1e-4) {
-						const t = (bMin - px) / fx;
-						const z = pz + t * fz;
-						if (t > 0 && z >= bMin - 0.02 && z <= bMax + 0.02) { bestT = t; agParede = 'esq'; agS = clamp(z, bMin, bMax); }
-					}
-					if (fz < -1e-4) {
-						const t = (bMin - pz) / fz;
-						const x = px + t * fx;
-						if (t > 0 && x >= bMin - 0.02 && x <= bMax + 0.02 && t < bestT) { agParede = 'dir'; agS = clamp(x, bMin, bMax); }
-					}
-				}
-
-				const ptSanca = (par: 'esq' | 'dir', s: number, y = Y_TETO): [number, number, number] =>
-					par === 'esq' ? [bMin, y, s] : [s, y, bMin];
-
-				let agVis = false;
-				if (agParede) {
-					const pa = projMvp(mvp, ...ptSanca(agParede, agS, Y_TETO), w, h);
-					if (pa && pa.x >= 8 && pa.x <= w - 8 && pa.y >= 2 && pa.y <= h - 12) {
-						agulha.setAttribute('transform', `translate(${pa.x.toFixed(1)},${pa.y.toFixed(1)})`);
-						agulha.style.display = '';
-						agVis = true;
-						const s0 = clamp(agS - 0.16, bMin, bMax);
-						const s1 = clamp(agS + 0.16, bMin, bMax);
-						const rSeg = clipSeg3D(mvp, ...ptSanca(agParede, s0), ...ptSanca(agParede, s1), w, h);
-						pathRep.setAttribute('d', rSeg ? `M${rSeg[0].x.toFixed(1)},${rSeg[0].y.toFixed(1)}L${rSeg[1].x.toFixed(1)},${rSeg[1].y.toFixed(1)}` : '');
-					}
-				}
-				if (!agVis) {
-					agulha.style.display = 'none';
-					// Fallback em repouso: mostra a quina visível sutil se agulha saiu do quadro
-					pathRep.setAttribute('d', dPartes.join(' '));
-				}
-
-				// Ticks dos alvos e sub-ticks somente quando aberto
-				let subIdx = 0;
-				if (aberto) {
-					for (const par of ['esq', 'dir'] as const) {
-						for (let k = 1; k < 12; k++) {
-							const ln = subTicks[subIdx++];
-							if (!ln) break;
-							const s = bMin + (k / 12) * (bMax - bMin);
-							const a = projMvp(mvp, ...ptSanca(par, s, Y_TETO), w, h);
-							const b = projMvp(mvp, ...ptSanca(par, s, Y_TETO - 0.014), w, h);
-							if (a && b && a.x >= 8 && a.x <= w - 8 && a.y >= 2 && a.y <= h - 8) {
-								ln.setAttribute('x1', a.x.toFixed(1)); ln.setAttribute('y1', a.y.toFixed(1));
-								ln.setAttribute('x2', b.x.toFixed(1)); ln.setAttribute('y2', b.y.toFixed(1));
-								ln.style.display = '';
-							} else {
-								ln.style.display = 'none';
-							}
-						}
-					}
-				} else {
-					for (let i = 0; i < subTicks.length; i++) subTicks[i].style.display = 'none';
-				}
-
-				for (const sp of SPECS_PAREDE) {
-					const tk = ticksAlvo.get(sp.id);
-					if (!tk) continue;
-					if (!aberto) { tk.style.display = 'none'; continue; }
-					const a = projMvp(mvp, ...ptSanca(sp.parede, sp.s, Y_TETO), w, h);
-					const b = projMvp(mvp, ...ptSanca(sp.parede, sp.s, Y_TETO - 0.028), w, h);
-					if (a && b && a.x >= 8 && a.x <= w - 8 && a.y >= 2 && a.y <= h - 8) {
-						tk.setAttribute('x1', a.x.toFixed(1)); tk.setAttribute('y1', a.y.toFixed(1));
-						tk.setAttribute('x2', b.x.toFixed(1)); tk.setAttribute('y2', b.y.toFixed(1));
-						tk.dataset.ativa = (alvoAtivo === sp.id || hoverId === sp.id) ? '1' : '0';
-						tk.style.display = '';
-					} else {
-						tk.style.display = 'none';
+		const lS = (sg: Sg | null) => (sg ? Math.hypot(sg[1][0] - sg[0][0], sg[1][1] - sg[0][1]) : 0);
+		const p3 = (par: 0 | 1, sv: number, y = Y_T) => proj(mvp, par ? sv : mn, y, par ? mn : sv, w, h);
+		const inB = (p: Pt | null) => Boolean(p && p[0] >= 8 && p[0] <= w - 8 && p[1] >= 2 && p[1] <= h - 8);
+		if (lS(sE) < 24 && lS(sD) < 24) { svgR.dataset.vis = '0'; sa(pF, 'd', ''); sa(pR, 'd', ''); }
+		else {
+			svgR.dataset.vis = '1';
+			const dAll = `${sE ? fmt(sE) : ''} ${sD ? fmt(sD) : ''}`.trim();
+			sa(pF, 'd', dAll);
+			let aP: 0 | 1 | -1 = -1, aS = mn;
+			const ref = hov ?? atId;
+			if (ref && !emV) { const sp = SP.find((x) => x[0] === ref); if (sp) { aP = sp[1]; aS = sp[2]; } }
+			if (aP < 0) {
+				let bt = Infinity;
+				for (const [p, f, g, o, q] of [[0, ax - px, az - pz, px, pz], [1, az - pz, ax - px, pz, px]] as const) {
+					if (f < -1e-4) {
+						const t = (mn - o) / f, v = q + t * g;
+						if (t > 0 && t < bt && v >= mn - 0.02 && v <= mx + 0.02) { bt = t; aP = p; aS = cl(v, mn, mx); }
 					}
 				}
 			}
+			const pa = aP >= 0 ? p3(aP as 0 | 1, aS) : null;
+			if (inB(pa)) {
+				sa(ag, 'transform', `translate(${f1(pa![0])},${f1(pa![1])})`); ag.style.display = '';
+				const sa0 = cl(aS - 0.16, mn, mx), sa1 = cl(aS + 0.16, mn, mx);
+				const rs = clip3(mvp, aP ? sa0 : mn, Y_T, aP ? mn : sa0, aP ? sa1 : mn, Y_T, aP ? mn : sa1, w, h);
+				sa(pR, 'd', rs ? fmt(rs) : '');
+			} else { ag.style.display = 'none'; sa(pR, 'd', dAll); }
+
+			let ds = '', dt = '', da = '';
+			if (ab) {
+				for (let p = 0; p < 2; p++) for (let k = 1; k < 12; k++) {
+					const sv = mn + (k / 12) * (mx - mn), a = p3(p as 0 | 1, sv), b = p3(p as 0 | 1, sv, Y_T - 0.014);
+					if (inB(a) && inB(b)) ds += fmt([a!, b!]);
+				}
+				for (const [id, par, sv] of SP) {
+					const a = p3(par, sv), b = p3(par, sv, Y_T - 0.028);
+					if (inB(a) && inB(b)) { const d = fmt([a!, b!]); if (atId === id || hov === id) da += d; else dt += d; }
+				}
+			}
+			sa(pS, 'd', ds); sa(pT, 'd', dt); sa(pTa, 'd', da);
 		}
 
-		// 3. Posicionamento dos nomes (somente quando o menu está aberto!)
-		if (!aberto) {
-			esconderMira();
-			perfAmostras.push(performance.now() - t0);
-			return;
-		}
+		if (!ab) { mG.dataset.wrMiraAtiva = '0'; pf.push(performance.now() - t0); return; }
 
-		// Testa se TODOS os 5 nomes cabem limpos na parede (mesma altura H_MUNDO e mesma linha Y_LETREIRO)
-		// Com histerese de yaw (13° para sair, 10° para voltar) para nunca piscar durante o giro!
-		const yawLim = modoAtual === 'parede' ? 13 : 10;
-		let todosNaParede = !retrato && snap.nivel === 'quarto' && h >= 520 && Math.abs(snap.yawGraus) <= yawLim;
-		const matrizes = new Map<AlvoNavbarId, { mat: string; cx: number; cy: number }>();
-
-		if (todosNaParede) {
-			const hh = H_MUNDO * 0.5;
-			for (const sp of SPECS_PAREDE) {
-				const dim = itemDims.get(sp.id) ?? { w: 130, h: 44 };
-				const hw = H_MUNDO * (dim.w / Math.max(24, dim.h)) * 0.5;
-				let cTL, cTR, cBL, cBR;
-				if (sp.parede === 'esq') {
-					cTL = projMvp(mvp, bMin, Y_LETREIRO + hh, sp.s + hw, w, h);
-					cTR = projMvp(mvp, bMin, Y_LETREIRO + hh, sp.s - hw, w, h);
-					cBL = projMvp(mvp, bMin, Y_LETREIRO - hh, sp.s + hw, w, h);
-					cBR = projMvp(mvp, bMin, Y_LETREIRO - hh, sp.s - hw, w, h);
-				} else {
-					cTL = projMvp(mvp, sp.s - hw, Y_LETREIRO + hh, bMin, w, h);
-					cTR = projMvp(mvp, sp.s + hw, Y_LETREIRO + hh, bMin, w, h);
-					cBL = projMvp(mvp, sp.s - hw, Y_LETREIRO - hh, bMin, w, h);
-					cBR = projMvp(mvp, sp.s + hw, Y_LETREIRO - hh, bMin, w, h);
-				}
-				if (!cTL || !cTR || !cBL || !cBR) { todosNaParede = false; break; }
-				const minX = Math.min(cTL.x, cTR.x, cBL.x, cBR.x);
-				const maxX = Math.max(cTL.x, cTR.x, cBL.x, cBR.x);
-				const minY = Math.min(cTL.y, cTR.y, cBL.y, cBR.y);
-				const maxY = Math.max(cTL.y, cTR.y, cBL.y, cBR.y);
-				const quadW = maxX - minX;
-				const quadH = maxY - minY;
-				const inView = minX >= 16 && maxX <= w - 16 && minY >= 64 && maxY <= h - 48;
-				const semLogo = !(minX < logoRight + 20 && minY < 70);
-				// Verifica se nenhuma aresta da sala cruza o quad do letreiro
-				let cruza = false;
-				for (let i = 0; i < segsArestas.length; i++) {
-					const [sa, sb] = segsArestas[i];
-					if (segCruzaCaixa(sa, sb, minX + 4, minY + 4, maxX - 4, maxY - 4)) { cruza = true; break; }
-				}
-				const mat = inView && semLogo && !cruza && cTR.x > cTL.x + 24 && quadW >= 54 && quadH >= 14
-					? homografia(dim.w, dim.h, cTL, cTR, cBL, cBR)
-					: null;
-				if (!mat) { todosNaParede = false; break; }
-				matrizes.set(sp.id, { mat, cx: (cBL.x + cBR.x) * 0.5, cy: (cBL.y + cBR.y) * 0.5 });
+		let naP = !ehOb && h >= 520 && Math.abs(yaw) <= (modo === 'parede' ? 13 : 10);
+		const ms: [AlvoNavbarId, string, number, number][] = [];
+		if (naP) {
+			const hh = H_M * 0.5;
+			for (const [id, par, sv] of SP) {
+				const [bw, bh] = dims[id] ?? [130, 44], hw = H_M * (bw / Math.max(24, bh)) * 0.5;
+				const s0 = par ? sv - hw : sv + hw, s1 = par ? sv + hw : sv - hw;
+				const c0 = p3(par, s0, Y_L + hh), c1 = p3(par, s1, Y_L + hh), c2 = p3(par, s0, Y_L - hh), c3 = p3(par, s1, Y_L - hh);
+				if (!c0 || !c1 || !c2 || !c3) { naP = false; break; }
+				const x0 = Math.min(c0[0], c2[0]), x1 = Math.max(c1[0], c3[0]), y0 = Math.min(c0[1], c1[1]), y1 = Math.max(c2[1], c3[1]);
+				const m3 = x0 >= 14 && x1 <= w - 14 && y0 >= 56 && y1 <= h - 48 && !(x0 < lR + 14 && y0 < 62) && !segs.some(([a, b]) => clip2(a, b, x0 + 3, y0 + 3, x1 - 3, y1 - 3)) && c1[0] > c0[0] + 24 && x1 - x0 >= 48 && y1 - y0 >= 13
+					? hom(bw, bh, c0, c1, c2, c3) : null;
+				if (!m3) { naP = false; break; }
+				ms.push([id, m3, (c2[0] + c3[0]) * 0.5, (c2[1] + c3[1]) * 0.5]);
 			}
 		}
 
-		modoAtual = todosNaParede ? 'parede' : 'piso';
-		let miraVis = false;
+		modo = naP ? 'parede' : 'piso';
+		let mVis = false;
+		const mira = (id: AlvoNavbarId, ox: number, oy: number, tp: boolean) => {
+			if (hov !== id) return;
+			const v = alvos.find((a) => a[0] === id), vp = v ? proj(mvp, v[1], tp ? v[4] : v[2], v[3], w, h) : null;
+			if (vp && Math.abs(vp[1] - oy) > 16) {
+				const py = tp ? vp[1] - 6 : vp[1];
+				sa(mL, 'd', fmt([[ox, oy], [vp[0], py]]));
+				sa(mP, 'transform', `translate(${f1(vp[0])},${f1(py)})`); mG.dataset.wrMiraAtiva = '1'; mVis = true;
+			}
+		};
 
-		if (todosNaParede) {
-			for (const sp of SPECS_PAREDE) {
-				const a = mapaLinks.get(sp.id);
-				const info = matrizes.get(sp.id);
-				if (!a || !info) continue;
-				a.dataset.modo = 'parede';
-				a.dataset.alturaMundo = H_MUNDO.toFixed(4);
-				a.dataset.yMundo = Y_LETREIRO.toFixed(4);
-				a.style.transform = info.mat;
-				if (hoverId === sp.id && miraG && miraLinha && miraPonto) {
-					const alvo3 = snap.alvos.find((v) => v.id === sp.id);
-					if (alvo3) {
-						const vp = projMvp(mvp, alvo3.cx, alvo3.topoY, alvo3.cz, w, h);
-						if (vp && vp.y > info.cy + 16) {
-							miraLinha.setAttribute('x1', info.cx.toFixed(1));
-							miraLinha.setAttribute('y1', (info.cy + 2).toFixed(1));
-							miraLinha.setAttribute('x2', vp.x.toFixed(1));
-							miraLinha.setAttribute('y2', (vp.y - 6).toFixed(1));
-							miraPonto.setAttribute('transform', `translate(${vp.x.toFixed(1)},${(vp.y - 6).toFixed(1)})`);
-							miraG.dataset.wrMiraAtiva = '1';
-							miraVis = true;
-						}
-					}
-				}
+		if (naP) {
+			for (const [id, m3, cx, cy] of ms) {
+				const a = byId(id);
+				a.dataset.modo = 'parede'; a.dataset.alturaMundo = '0.06'; a.dataset.yMundo = '0.255';
+				tr(a, m3); mira(id, cx, cy + 2, true);
 			}
 		} else {
-			// Lista curta e alinhada no piso limpo (mesmo conjunto inteiro, sem misturar nem piscar)
-			const visiveis = itensLinks.filter((a) => mapaLinks.has(a.dataset.alvoId as AlvoNavbarId));
-			if (retrato) {
-				const rows = Math.ceil(visiveis.length / 2);
-				const baseTop = h - (voltarVis ? 66 : 24) - rows * 44;
-				visiveis.forEach((a, k) => {
-					const id = a.dataset.alvoId as AlvoNavbarId;
-					const bw = Math.min(w * 0.45, itemDims.get(id)?.w ?? 120);
-					const col = k % 2;
-					const row = Math.floor(k / 2);
-					const solo = k === visiveis.length - 1 && visiveis.length % 2 === 1;
-					const cx = solo ? w * 0.5 : (col === 0 ? w * 0.27 : w * 0.73);
-					const x = Math.round(clamp(cx - bw * 0.5, 10, w - bw - 10));
-					const y = Math.round(baseTop + row * 44);
-					a.dataset.modo = 'piso';
-					a.removeAttribute('data-altura-mundo');
-					a.removeAttribute('data-y-mundo');
-					a.style.transform = `translate3d(${x}px,${y}px,0)`;
-				});
-			} else {
-				const gap = h < 500 ? 10 : 18;
-				const yBase = Math.round(h - 52);
-				const largs = visiveis.map((a) => {
-					const id = a.dataset.alvoId as AlvoNavbarId;
-					return Math.min(180, (itemDims.get(id)?.w ?? 110) * 0.82);
-				});
-				const totalW = largs.reduce((s, v) => s + v + gap, -gap);
-				let curX = Math.max(16, (w - totalW) * 0.5);
-				visiveis.forEach((a, k) => {
-					const id = a.dataset.alvoId as AlvoNavbarId;
-					a.dataset.modo = 'piso';
-					a.removeAttribute('data-altura-mundo');
-					a.removeAttribute('data-y-mundo');
-					a.style.transform = `translate3d(${Math.round(curX)}px,${yBase}px,0)`;
-					if (hoverId === id && miraG && miraLinha && miraPonto) {
-						const alvo3 = snap.alvos.find((v) => v.id === id);
-						if (alvo3) {
-							const vp = projMvp(mvp, alvo3.cx, alvo3.cy, alvo3.cz, w, h);
-							const cx = curX + largs[k] * 0.5;
-							if (vp && vp.y < yBase - 12) {
-								miraLinha.setAttribute('x1', cx.toFixed(1));
-								miraLinha.setAttribute('y1', String(yBase));
-								miraLinha.setAttribute('x2', vp.x.toFixed(1));
-								miraLinha.setAttribute('y2', vp.y.toFixed(1));
-								miraPonto.setAttribute('transform', `translate(${vp.x.toFixed(1)},${vp.y.toFixed(1)})`);
-								miraG.dataset.wrMiraAtiva = '1';
-								miraVis = true;
-							}
-						}
-					}
-					curX += largs[k] + gap;
-				});
-			}
+			const gap = h < 500 ? 10 : 18, y0 = Math.round(h - 52);
+			const ls = its.map((a) => Math.min(180, (dims[idDe(a)]?.[0] ?? 115) * 0.82));
+			let x = Math.max(16, (w - ls.reduce((ac, v) => ac + v + gap, -gap)) * 0.5);
+			its.forEach((a, k) => { a.dataset.modo = 'piso'; tr(a, t3(Math.round(x), y0)); mira(idDe(a), x + ls[k] * 0.5, y0, false); x += ls[k] + gap; });
 		}
-
-		if (!miraVis) esconderMira();
-		perfAmostras.push(performance.now() - t0);
+		if (!mVis) mG.dataset.wrMiraAtiva = '0';
+		pf.push(performance.now() - t0);
 	};
 
-	// ===== Regra nova de escolha =====
-	const escolherAlvo = (id: AlvoNavbarId, href: string, ev: Event): void => {
-		definirAberto(false);
-		const ponte = obterPonteQuarto();
-		const emRotaQuarto = normPath(location.pathname) === '/';
-		const temWebGL = root.classList.contains('quarto-ativo') || window.__wrSplashEstado?.motivoFallback !== 'sem-webgl';
-
-		if (emRotaQuarto && ponte) {
-			// No Quarto com WebGL: sempre leva a câmera à frente da Vitrine (ou porta) e PARA ALI!
-			ev.preventDefault();
-			if (id === 'porta') void ponte.aproximarPorta();
-			else void ponte.aproximarObra(id);
-			return;
-		}
-		if (!emRotaQuarto && id !== 'porta' && temWebGL && window.__wrRotas?.navegarPara) {
-			// De dentro de uma Exposição: volta ao Quarto e para na frente da Vitrine escolhida!
-			ev.preventDefault();
-			agendarAlvoAposVolta(id);
-			window.__wrRotas.navegarPara('/');
-			return;
-		}
-		// Sem WebGL ou Contato a partir de subpágina: segue o link normal <a href>
-		if (window.__wrRotas?.navegarPara && href) {
-			ev.preventDefault();
-			window.__wrRotas.navegarPara(href);
-		}
+	const escolher = (id: AlvoNavbarId, href: string, ev: Event) => {
+		setAb(false);
+		const p = pg.a, emQ = norm(location.pathname) === '/';
+		const gl = root.classList.contains('quarto-ativo') || window.__wrSplashEstado?.motivoFallback !== 'sem-webgl';
+		if (emQ && p) { ev.preventDefault(); void (id === 'porta' ? p[1]() : p[0](id)); return; }
+		if (!emQ && id !== 'porta' && gl && window.__wrRotas?.navegarPara) { ev.preventDefault(); pg.p = id; window.__wrRotas.navegarPara('/'); return; }
+		if (window.__wrRotas?.navegarPara && href) { ev.preventDefault(); window.__wrRotas.navegarPara(href); }
 	};
 
-	// ===== Eventos de interação =====
-	if (summary && details) {
-		summary.addEventListener('click', (ev) => {
-			ev.preventDefault();
-			definirAberto(!aberto);
-		});
-		summary.addEventListener('keydown', (ev) => {
-			if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') {
-				ev.preventDefault(); ev.stopPropagation();
-				definirAberto(true);
-				itensLinks[0]?.focus({ preventScroll: true });
-			} else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') {
-				ev.preventDefault(); ev.stopPropagation();
-				definirAberto(true);
-				itensLinks[itensLinks.length - 1]?.focus({ preventScroll: true });
-			}
-		});
-	}
-
-	if (painel) {
-		painel.addEventListener('keydown', (ev) => {
-			if (!aberto) return;
-			const idx = itensLinks.indexOf(document.activeElement as HTMLAnchorElement);
-			if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') {
-				ev.preventDefault(); ev.stopPropagation();
-				itensLinks[(idx + 1) % itensLinks.length]?.focus({ preventScroll: true });
-			} else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') {
-				ev.preventDefault(); ev.stopPropagation();
-				itensLinks[(idx <= 0 ? itensLinks.length : idx) - 1]?.focus({ preventScroll: true });
-			} else if (ev.key === 'Home') {
-				ev.preventDefault(); ev.stopPropagation();
-				itensLinks[0]?.focus({ preventScroll: true });
-			} else if (ev.key === 'End') {
-				ev.preventDefault(); ev.stopPropagation();
-				itensLinks[itensLinks.length - 1]?.focus({ preventScroll: true });
-			}
-		});
-	}
-
-	for (const a of itensLinks) {
-		const id = a.dataset.alvoId as AlvoNavbarId | undefined;
-		if (!id) continue;
-		const onApontar = (): void => {
-			hoverId = id;
-			if (id !== 'porta') window.__wrRotas?.prebuscarObra?.(id);
-			obterPonteQuarto()?.destacarAlvo(id);
-			if (ultimoSnap) atualizarQuadro(ultimoSnap);
-		};
-		const onSair = (): void => {
-			if (hoverId === id) {
-				hoverId = null;
-				obterPonteQuarto()?.destacarAlvo(null);
-				if (ultimoSnap) atualizarQuadro(ultimoSnap);
-			}
-		};
-		a.addEventListener('pointerenter', onApontar);
-		a.addEventListener('pointerleave', onSair);
-		a.addEventListener('focus', onApontar);
-		a.addEventListener('blur', onSair);
-		a.addEventListener('click', (ev) => {
-			if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-			escolherAlvo(id, a.getAttribute('href') ?? '', ev);
-		});
-	}
-
-	if (linkContato) {
-		const onHoverCont = (): void => { obterPonteQuarto()?.destacarAlvo('porta'); };
-		const onSairCont = (): void => { obterPonteQuarto()?.destacarAlvo(null); };
-		linkContato.addEventListener('pointerenter', onHoverCont);
-		linkContato.addEventListener('pointerleave', onSairCont);
-		linkContato.addEventListener('focus', onHoverCont);
-		linkContato.addEventListener('blur', onSairCont);
-		linkContato.addEventListener('click', (ev) => {
-			if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-			escolherAlvo('porta', '/contato/', ev);
-		});
-	}
-
-	if (btnVoltar) {
-		btnVoltar.addEventListener('keydown', (ev) => {
-			if (ev.key === 'Enter' || ev.key === ' ' || ev.code === 'Space') tecVoltar = true;
-		});
-		btnVoltar.addEventListener('click', (ev) => {
-			if (root.dataset.wrPassagem === '1') return;
-			const porTec = ev.detail === 0 || tecVoltar;
-			tecVoltar = false;
-			definirAberto(false);
-			void obterPonteQuarto()?.voltarAoQuarto(porTec);
-		});
-	}
-
-	// Régua deslizante do celular em retrato: arrastar gira a sala junto; soltar assenta na Obra mais próxima!
-	if (mobTrilho) {
-		mobTrilho.addEventListener('pointerdown', (ev) => {
-			if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-			mobDrag = true;
-			mobStartX = ev.clientX;
-			mobStartYaw = ultimoSnap?.yawGraus ?? SPECS_PAREDE[mobIdx].yawMob;
-			mobOffset = 0;
-			try { mobTrilho.setPointerCapture(ev.pointerId); } catch {}
-		});
-		mobTrilho.addEventListener('pointermove', (ev) => {
-			if (!mobDrag) return;
-			const dx = ev.clientX - mobStartX;
-			mobOffset = clamp(dx, -MOB_STEP * 2.5, MOB_STEP * 2.5);
-			const novoYaw = clamp(mobStartYaw + dx * 0.34, -35, 35);
-			obterPonteQuarto()?.girarPorRegua(novoYaw, true);
-			atualizarMobVisual();
-		});
-		const encerrarMobDrag = (ev: PointerEvent): void => {
-			if (!mobDrag) return;
-			mobDrag = false;
-			try { if (mobTrilho.hasPointerCapture(ev.pointerId)) mobTrilho.releasePointerCapture(ev.pointerId); } catch {}
-			const yawAtual = ultimoSnap?.yawGraus ?? mobStartYaw;
-			let melhor = mobIdx;
-			let minD = Infinity;
-			for (let i = 0; i < SPECS_PAREDE.length; i++) {
-				const d = Math.abs(SPECS_PAREDE[i].yawMob - yawAtual);
-				if (d < minD) { minD = d; melhor = i; }
-			}
-			mobIdx = melhor;
-			mobOffset = 0;
-			obterPonteQuarto()?.enquadrarAlvoMovel(SPECS_PAREDE[mobIdx].id);
-			atualizarMobVisual();
-		};
-		mobTrilho.addEventListener('pointerup', encerrarMobDrag);
-		mobTrilho.addEventListener('pointercancel', encerrarMobDrag);
-	}
-
-	const moverMob = (delta: 1 | -1): void => {
-		mobIdx = (mobIdx + delta + SPECS_PAREDE.length) % SPECS_PAREDE.length;
-		mobOffset = 0;
-		obterPonteQuarto()?.enquadrarAlvoMovel(SPECS_PAREDE[mobIdx].id);
-		atualizarMobVisual();
+	const navT = (ev: Event, ds: boolean) => {
+		const e = ev as KeyboardEvent, k = e.key, n = its.length;
+		if (!ds && !ab) return;
+		const i = ds ? -1 : its.indexOf(document.activeElement as HTMLAnchorElement);
+		const d = k === 'ArrowDown' || k === 'ArrowRight' ? (ds ? 0 : (i + 1) % n)
+			: k === 'ArrowUp' || k === 'ArrowLeft' ? (ds ? n - 1 : (i + n - 1) % n)
+			: !ds && k === 'Home' ? 0 : !ds && k === 'End' ? n - 1 : -1;
+		if (d < 0) return;
+		e.preventDefault(); e.stopPropagation(); if (ds) setAb(true); its[d]?.focus({ preventScroll: true });
 	};
-	mobAnt?.addEventListener('click', () => moverMob(-1));
-	mobProx?.addEventListener('click', () => moverMob(1));
-	mobNome?.addEventListener('click', (ev) => {
-		const sp = SPECS_PAREDE[mobIdx] ?? SPECS_PAREDE[3];
-		const link = mapaLinks.get(sp.id);
-		escolherAlvo(sp.id, link?.getAttribute('href') ?? '/', ev);
+	on(sum, 'click', (e) => { e.preventDefault(); const n = !ab; setAb(n); if (n && (e as MouseEvent).detail === 0) its[0]?.focus({ preventScroll: true }); });
+	on(sum, 'keydown', (e) => navT(e, true));
+	on(pnl, 'keydown', (e) => navT(e, false));
+	on(det, 'focusout', (e) => { const rt = (e as FocusEvent).relatedTarget as Node | null; if (ab && rt && !det.contains(rt)) setAb(false); });
+
+	const alvoDe = (t: EventTarget | null) => (t as Element | null)?.closest<HTMLAnchorElement>('.wi, [data-navbar-contato]') ?? null;
+	const setHov = (a: HTMLAnchorElement | null, ativo: boolean) => {
+		if (!a) return;
+		const ehC = a === lC, id: AlvoNavbarId = ehC ? 'porta' : idDe(a);
+		if (ativo) { if (!ehC) hov = id; pre(id); pg.a?.[3](id); if (!ehC && sn) upd(sn); }
+		else if (ehC) pg.a?.[3](null);
+		else if (hov === id) { hov = null; pg.a?.[3](null); if (sn) upd(sn); }
+	};
+	for (const [ev, v] of [['pointerover', 1], ['pointerout', 0], ['focusin', 1], ['focusout', 0]] as const) {
+		on(nav, ev, (e) => {
+			const a = alvoDe(e.target);
+			if (a && (ev[0] === 'f' || !a.contains((e as PointerEvent).relatedTarget as Node | null))) setHov(a, Boolean(v));
+		});
+	}
+	on(nav, 'click', (ev) => {
+		const e = ev as MouseEvent, a = alvoDe(e.target);
+		if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		escolher(a === lC ? 'porta' : idDe(a), a.getAttribute('href') ?? '', e);
 	});
 
-	// Escape fecha o menu antes da Q4/roteador; clique fora fecha o menu
-	window.addEventListener('keydown', (ev) => {
-		if (ev.key !== 'Escape' || !aberto) return;
-		ev.preventDefault();
-		ev.stopPropagation();
-		ev.stopImmediatePropagation();
-		definirAberto(false, true);
-	}, true);
+	on(btnV, 'keydown', (ev) => { const k = (ev as KeyboardEvent).key; if (k === 'Enter' || k === ' ') tV = true; });
+	on(btnV, 'click', (ev) => { if (root.dataset.wrPassagem === '1') return; const pt = (ev as MouseEvent).detail === 0 || tV; tV = false; setAb(false); void pg.a?.[2](pt); });
 
-	document.addEventListener('pointerdown', (ev) => {
-		if (!aberto) return;
-		const t = ev.target as Node | null;
-		if (t && details?.contains(t)) return;
-		definirAberto(false);
-	});
-
-	window.addEventListener('resize', () => {
-		medirBase();
-		if (ultimoSnap) atualizarQuadro(ultimoSnap);
-	}, { passive: true });
-
-	const onRota = (ev: Event): void => {
-		definirAberto(false);
-		const dest = (ev as CustomEvent<{ destino?: string }>).detail?.destino ?? location.pathname;
-		sincronizarAriaRota(dest);
-		medirBase();
-		if (ultimoSnap) atualizarQuadro(ultimoSnap);
+	const snapM = (i: number) => { mI = i; mOff = 0; pg.a?.[5](SP[mI][0]); updMob(); };
+	on(mTr, 'pointerdown', (ev) => { const e = ev as PointerEvent; if (e.button) return; mD2 = true; mX0 = e.clientX; mY0 = sn?.[8] ?? SP[mI][3]; mOff = 0; try { mTr.setPointerCapture(e.pointerId); } catch {} });
+	on(mTr, 'pointermove', (ev) => { if (!mD2) return; const dx = (ev as PointerEvent).clientX - mX0; mOff = cl(dx, -STEP * 2.5, STEP * 2.5); pg.a?.[4](cl(mY0 + dx * 0.34, -35, 35), true); updMob(); });
+	const fimM = (ev: Event) => {
+		if (!mD2) return;
+		mD2 = false; try { mTr.releasePointerCapture((ev as PointerEvent).pointerId); } catch {}
+		const y = sn?.[8] ?? mY0; let m = mI, md = Infinity;
+		SP.forEach((s, i) => { const d = Math.abs(s[3] - y); if (d < md) { md = d; m = i; } });
+		snapM(m);
 	};
-	window.addEventListener('wr:rota-dom', onRota);
-	window.addEventListener('wr:navegacao-fim', onRota);
+	on(mTr, 'pointerup', fimM); on(mTr, 'pointercancel', fimM);
+	on(mAnt, 'click', () => snapM((mI + SP.length - 1) % SP.length));
+	on(mProx, 'click', () => snapM((mI + 1) % SP.length));
+	on(mNm, 'click', (e) => { const sp = SP[mI] ?? SP[3]; escolher(sp[0], byId(sp[0]).getAttribute('href') ?? '/', e); });
 
-	sincronizarAriaRota(location.pathname);
-	medirBase();
-	atualizarMobVisual();
-	assinarCameraQuarto(atualizarQuadro);
+	on(window, 'keydown', (ev) => { const e = ev as KeyboardEvent; if (e.key === 'Escape' && ab) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); setAb(false, true); } }, true);
+	on(document, 'pointerdown', (e) => { if (ab && !det.contains(e.target as Node | null)) setAb(false); });
+	on(window, 'resize', () => { medir(); if (sn) upd(sn); }, { passive: true });
+	const onR = (e: Event) => { syncAria((e as CustomEvent<{ destino?: string }>).detail?.destino ?? location.pathname); medir(); };
+	on(window, 'wr:rota-dom', (e) => { setAb(false); onR(e); if (sn) upd(sn); });
+	on(window, 'wr:navegacao-fim', onR);
+
+	syncAria(location.pathname); medir(); updMob();
+	pg.o.add(upd); if (pg.s) upd(pg.s);
 }

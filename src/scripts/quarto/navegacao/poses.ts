@@ -264,41 +264,15 @@ export function calcularPoseAproximacaoObra(
 	return { p: posF, a: alvF, f: fov };
 }
 
-/**
- * Calcula pose limpa à frente da porta "Contato" (parede X = bMin, normal +X),
- * mantendo folga >= 0,32 m de todas as Vitrines (em especial SETAC²).
- */
 export function calcularPoseAproximacaoPorta(
 	porta: PortaInterativa,
 	au: AreaUtilQuarto,
 	ativas: readonly InstanciaVitrine[],
 ): PoseCameraNavegacao {
-	const [, , , , w, h] = au;
-	const fov = h > w ? cfg[6] : cfg[5];
-	const uM = cfg[2];
-	const px = porta.grupo.position.x;
-	const pz = porta.grupo.position.z;
-	const yAlvo = Y_PISO + 0.34;
-	const yCam = Y_PISO + 0.28;
-	const alvo = new V3(px, yAlvo, pz);
-	let melhorD = h > w ? 0.44 : 0.41;
-	let melhorZ = pz;
-	let melhorFolga = -Infinity;
-	for (const d of [0.41, 0.44, 0.38, 0.47, 0.35]) {
-		for (const dz of [0, 0.04, -0.04, 0.08, -0.08]) {
-			_pT.set(px + d, yCam, pz + dz);
-			const folga = calcularFolgaCameraMetros(_pT, ativas)[0];
-			if (folga > melhorFolga) {
-				melhorFolga = folga;
-				melhorD = d;
-				melhorZ = pz + dz;
-			}
-			if (folga >= 0.36 && dz === 0 && d === (h > w ? 0.44 : 0.41)) break;
-		}
-		if (melhorFolga >= 0.36 && melhorZ === pz) break;
-	}
-	const dist = Math.max(0.32, Math.min(cfg[1] - MARGEM_PAREDE * uM - px, melhorD));
-	return { p: new V3(px + dist, yCam, melhorZ), a: alvo, f: fov };
+	const { x: px, z: pz } = porta.grupo.position, r = au[5] > au[4];
+	const x = px + Math.min(cfg[1] - MARGEM_PAREDE * cfg[2] - px, r ? 0.44 : 0.41), y = Y_PISO + 0.28;
+	const z = calcularFolgaCameraMetros(_pT.set(x, y, pz), ativas)[0] < 0.34 ? pz + 0.05 : pz;
+	return { p: new V3(x, y, z), a: new V3(px, Y_PISO + 0.34, pz), f: r ? cfg[6] : cfg[5] };
 }
 
 /**

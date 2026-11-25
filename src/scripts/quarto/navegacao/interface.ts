@@ -50,14 +50,7 @@ export function criarControladorInterface(
 	const movel = (w: number, h: number): boolean =>
 		h > w || w <= 768 || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 
-	const syncVv = (): void => {
-		const vv = visualViewport;
-		raiz.style.setProperty('--t', `${vv ? Math.max(0, Math.round(vv.offsetTop)) : 0}px`);
-		raiz.style.setProperty('--b', `${vv ? Math.max(0, Math.round(innerHeight - (vv.height + vv.offsetTop))) : 0}px`);
-	};
-
 	const onVv = (): void => {
-		syncVv();
 		auC = null;
 		onVp();
 	};
@@ -98,7 +91,6 @@ export function criarControladorInterface(
 		ligar(s) {
 			ouvir(visualViewport, [['resize', onVv], ['scroll', onVv]], s);
 			auC = null;
-			syncVv();
 			raiz.hidden = false;
 			raiz.dataset.navAtiva = '1';
 			sup.style.cursor = 'grab';
@@ -191,8 +183,6 @@ export function criarControladorInterface(
 			if (total) {
 				delete raiz.dataset.navNivel;
 				delete raiz.dataset.navModo;
-				raiz.style.removeProperty('--t');
-				raiz.style.removeProperty('--b');
 				if (live) live.textContent = '';
 				ultMsg = '';
 			}

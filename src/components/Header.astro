@@ -3,17 +3,14 @@ import { OBRAS_LANCAMENTO } from '../data/obras';
 import { normalizarCaminho } from '../scripts/rotas/caminho';
 import { LOGO_HEADER_SVG } from '../scripts/splash/logo';
 
-const caminhoAtual = Astro.url.pathname;
-const rotaAtual = normalizarCaminho(caminhoAtual);
-const ehHome = rotaAtual === '/';
-const ehContato = rotaAtual === '/contato/';
+const rota = normalizarCaminho(Astro.url.pathname);
 ---
 
 <header class="relative z-30 h-16 border-b border-parede bg-papel">
 	<div class="mx-auto flex h-full max-w-5xl items-center justify-between gap-4 px-6">
 		<a
 			href="/"
-			aria-current={ehHome ? 'page' : undefined}
+			aria-current={rota === '/' ? 'page' : undefined}
 			class="inline-flex items-center gap-3 rounded-sm text-carbono no-underline"
 		>
 			<span
@@ -26,133 +23,36 @@ const ehContato = rotaAtual === '/contato/';
 			<span class="text-lg font-semibold tracking-tight">WhiteRoom</span>
 		</a>
 
-		<nav
-			data-wr-nav
-			data-aberto="0"
-			data-obra="0"
-			aria-label="Navegação principal"
-			class="wr-nav flex items-center gap-3 sm:gap-5"
-		>
-			<button
-				type="button"
-				data-nav-voltar
-				data-wr-voltar
-				data-visivel="0"
-				data-ativo="0"
-				tabindex="-1"
-				aria-hidden="true"
-				aria-label="Voltar ao Quarto"
-				class="wr-voltar"
-			>
-				<span class="wr-origem" aria-hidden="true"></span>
-				<span>Voltar</span>
+		<nav data-wr-nav data-aberto="0" aria-label="Navegação principal" class="wn flex items-center gap-3 sm:gap-5">
+			<button type="button" data-nav-voltar data-visivel="0" tabindex="-1" aria-hidden="true" aria-label="Voltar ao Quarto" class="wv">
+				<span class="wo" aria-hidden="true"></span><span>Voltar</span>
 			</button>
 
-			<details data-menu-obras class="wr-obras-det relative">
-				<summary
-					data-menu-obras-gatilho
-					data-wr-gatilho
-					aria-expanded="false"
-					aria-controls="wr-menu-obras-painel"
-					class="wr-topo-item"
-				>
+			<details data-menu-obras class="relative">
+				<summary data-menu-obras-gatilho aria-expanded="false" aria-controls="wr-menu-obras-painel" class="wt">
 					<span>Obras</span>
 				</summary>
-
-				<div id="wr-menu-obras-painel" data-menu-obras-painel data-wr-painel class="wr-painel">
-					<ul data-menu-obras-lista class="wr-lista">
+				<div id="wr-menu-obras-painel" data-menu-obras-painel class="wp">
+					<ul data-menu-obras-lista class="wl">
 						{
-							OBRAS_LANCAMENTO.map((obra) => {
-								const ativa = rotaAtual === normalizarCaminho(obra.url);
-								return (
-									<li>
-										<a
-											href={obra.url}
-											data-menu-obra={obra.id}
-											data-wr-parede-item
-											data-alvo-id={obra.id}
-											data-alvo-tipo="obra"
-											data-modo="lista"
-											data-ativa={ativa ? '1' : '0'}
-											aria-current={ativa ? 'page' : undefined}
-											class="wr-item"
-										>
-											<span class="wr-pin" aria-hidden="true"></span>
-											<span class="wr-item-nome">{obra.nome}</span>
-										</a>
-									</li>
-								);
-							})
+							OBRAS_LANCAMENTO.map((o) => (
+								<li>
+									<a href={o.url} data-menu-obra={o.id} aria-current={rota === normalizarCaminho(o.url) ? 'page' : undefined} class="wi">
+										<span class="wd" aria-hidden="true"></span><span>{o.nome}</span>
+									</a>
+								</li>
+							))
 						}
-						<li class="wr-item-contato-li">
-							<a
-								href="/contato/"
-								data-menu-contato
-								data-wr-parede-item
-								data-alvo-id="porta"
-								data-alvo-tipo="porta"
-								data-modo="lista"
-								data-ativa={ehContato ? '1' : '0'}
-								aria-current={ehContato ? 'page' : undefined}
-								class="wr-item"
-							>
-								<span class="wr-pin" aria-hidden="true"></span>
-								<span class="wr-item-nome">Contato</span>
+						<li class="wc">
+							<a href="/contato/" data-menu-contato aria-current={rota === '/contato/' ? 'page' : undefined} class="wi">
+								<span class="wd" aria-hidden="true"></span><span>Contato</span>
 							</a>
 						</li>
 					</ul>
 				</div>
 			</details>
 
-			<a
-				href="/contato/"
-				data-navbar-contato
-				data-wr-contato
-				aria-current={ehContato ? 'page' : undefined}
-				class="wr-topo-item wr-topo-contato"
-			>
-				Contato
-			</a>
-
-			<svg data-wr-regua-svg class="wr-regua-svg" aria-hidden="true">
-				<path data-wr-regua-repouso class="wr-sanca-rep"></path>
-				<path data-wr-regua-cheia class="wr-sanca-full"></path>
-				<g data-wr-ticks class="wr-ticks"></g>
-				<polygon data-wr-agulha class="wr-agulha" points="0,-4.5 4,0 0,4.5 -4,0"></polygon>
-				<g data-wr-mira class="wr-mira">
-					<line data-wr-mira-linha class="wr-mira-linha" x1="0" y1="0" x2="0" y2="0"></line>
-					<polygon data-wr-mira-ponto class="wr-mira-ponto" points="0,-4 4,0 0,4 -4,0"></polygon>
-				</g>
-			</svg>
-
-			<div
-				data-nav-barra-movel
-				data-wr-mob-regua
-				hidden
-				role="group"
-				aria-label="Navegação entre Obras"
-				class="wr-mob-dock"
-			>
-				<button type="button" data-nav-nome-movel data-wr-mob-nome class="wr-mob-nome">
-					<span class="wr-mob-dot" aria-hidden="true"></span>
-					<span data-mob-label>TraceFarm</span>
-				</button>
-				<div class="wr-mob-linha">
-					<button type="button" data-nav-ant data-wr-mob-ant aria-label="Obra anterior" class="wr-mob-seta">
-						‹
-					</button>
-					<div data-wr-mob-trilho class="wr-mob-janela" aria-hidden="true">
-						<svg data-wr-mob-svg class="wr-mob-svg" width="320" height="22" viewBox="0 0 320 22"></svg>
-						<svg class="wr-mob-ag" viewBox="-5 -5 10 10">
-							<polygon points="0,-4.5 4,0 0,4.5 -4,0" fill="#cd9016" stroke="#171717" stroke-width="0.9"></polygon>
-						</svg>
-					</div>
-					<button type="button" data-nav-prox data-wr-mob-prox aria-label="Próxima Obra" class="wr-mob-seta">
-						›
-					</button>
-				</div>
-			</div>
-
+			<a href="/contato/" data-navbar-contato aria-current={rota === '/contato/' ? 'page' : undefined} class="wt wtc">Contato</a>
 			<div data-navbar-idioma="fase-6" hidden></div>
 		</nav>
 	</div>

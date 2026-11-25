@@ -128,7 +128,7 @@ function medirBytesDist(distDir) {
 	const baseJs = soma(/^Base\..*\.js$/);
 	const splashJs = soma(/^Splash\..*\.js$/);
 	const rotasJs = soma(/^rotas\..*\.js$/);
-	const navbarJs = soma(/^navbar\..*\.js$/);
+	const navbarJs = soma(/^navbar\..*\.js$/) + soma(/^ponte-quarto\..*\.js$/);
 	const animJs = soma(/^animacao\..*\.js$/);
 	const pecasJs = soma(/^pecas\..*\.js$/);
 	const modoQuartoJs = soma(/^modo-quarto\..*\.js$/);
@@ -443,15 +443,21 @@ async function coletarEstadoDom(page) {
 			}
 		}
 
-		// Itens de obra/parede visíveis
-		const itensSel = document.querySelectorAll('[data-wr-parede-item], .wr-v2-parede-item, [data-menu-obras][open] [data-menu-obra]');
+		// Itens de obra/parede visíveis (só quando o menu está aberto)
+		const aberto =
+			document.querySelector('[data-wr-nav]')?.getAttribute('data-aberto') === '1' ||
+			document.querySelector('[data-wr-v2]')?.getAttribute('data-aberto') === '1' ||
+			Boolean(document.querySelector('[data-menu-obras][open]'));
+		const itensSel = aberto
+			? document.querySelectorAll('.wi, .wr-item, [data-wr-parede-item], .wr-v2-parede-item, [data-menu-obras][open] [data-menu-obra]')
+			: [];
 		const itens = [];
 		for (const el of itensSel) {
 			const r = norm(el);
 			if (!r) continue;
 			const tr = textRect(el);
 			itens.push({
-				id: el.getAttribute('data-alvo-id') || el.getAttribute('data-menu-obra') || el.textContent?.trim(),
+				id: el.getAttribute('data-alvo-id') || el.getAttribute('data-menu-obra') || (el.hasAttribute('data-menu-contato') ? 'porta' : el.textContent?.trim()),
 				modo: el.getAttribute('data-modo') || 'lista',
 				ativa: el.getAttribute('data-ativa') === '1',
 				rect: r,
@@ -466,11 +472,6 @@ async function coletarEstadoDom(page) {
 		const mobNome = document.querySelector('[data-wr-mob-nome], [data-nav-nome-movel]');
 		const mobAnt = document.querySelector('[data-wr-mob-ant], [data-nav-ant]');
 		const mobProx = document.querySelector('[data-wr-mob-prox], [data-nav-prox]');
-
-		const aberto =
-			document.querySelector('[data-wr-nav]')?.getAttribute('data-aberto') === '1' ||
-			document.querySelector('[data-wr-v2]')?.getAttribute('data-aberto') === '1' ||
-			Boolean(document.querySelector('[data-menu-obras][open]'));
 
 		const pose = window.__wrNavegacao?.obterPoseAtual?.() ?? null;
 		const navSt = window.__wrNavegacao?.obterEstado?.() ?? null;
@@ -666,6 +667,7 @@ async function abrirMenu(page) {
 
 async function fecharMenuEsc(page) {
 	await page.keyboard.press('Escape');
+	await page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur());
 	await page.waitForTimeout(120);
 	await raf2(page);
 }
@@ -797,7 +799,21 @@ async function main() {
 
 				// Volta ao Quarto + Extremos + Voo amostrado a cada 50 ms (em 1440x900 e 1635x664)
 				await page.evaluate(() => window.__wrNavegacao?.voltarAoQuarto(true));
+				await page.waitForTimeout(120);
 				await raf2(page);
+				if (vp.id === '1440x900') {
+					deskResultados.push(await auditarEstado(page, vp, '1440x900:volta-quarto', { medirPixel: true }));
+					// Extremos de giro (esquerda e direita)
+					for (const [tag, yawDeg] of [['extremo-esq', -30], ['extremo-dir', 30]]) {
+						await page.evaluate((y) => window.__wrPonte?.a?.[4](y, false), yawDeg);
+						await page.waitForTimeout(550);
+						await raf2(page);
+						deskResultados.push(await auditarEstado(page, vp, `1440x900:${tag}`, { medirPixel: true }));
+					}
+					await page.evaluate(() => window.__wrPonte?.a?.[4](0, false));
+					await page.waitForTimeout(550);
+					await raf2(page);
+				}
 
 				if (vp.id === '1440x900' || vp.id === '1635x664') {
 					// Voo real quarto -> setac2 -> quarto amostrado a cada 50 ms
@@ -829,6 +845,9 @@ async function main() {
 			falhas: deskResultados.filter((r) => !r.ok),
 		};
 		console.log(`  [Desktop] ${deskResultados.filter((r) => r.ok).length}/${deskResultados.length} PASS`);
+		for (const f of relatorio.checks.desktop.falhas.slice(0, 8)) {
+			console.log(`    FAIL ${f.label}: regua=${f.regua?.motivo}, distV=${f.distVoltarLogo}, base=${f.baselineDiffPx}, col=${JSON.stringify(f.colisoes)}, alv=${JSON.stringify(f.alvosPequenos)}, cx=${JSON.stringify(f.caixasProibidas)}, cruz=${JSON.stringify(f.pixel?.cruzamentos)}, cr=${f.pixel?.piorContraste}`);
+		}
 
 		// =====================================================================
 		// 2. REGRA NOVA DE ESCOLHA (MOUSE, TECLADO, EXPOSIÇÃO, CONTATO, DESTAQUE 3D)
@@ -842,114 +861,98 @@ async function main() {
 				await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
 				await aguardarQuarto(page);
 
-				// a) Mouse no menu/parede -> fecha menu, leva à frente da Vitrine, PARA ALI (fica em '/')
-				await abrirMenu(page);
-				const selPde = (await page.$('[data-alvo-id="pde"]')) ? '[data-alvo-id="pde"]' : '[data-menu-obra="pde"]';
-				await page.hover(selPde);
-				await page.waitForTimeout(160);
-				await raf2(page);
-				const hoverDestaque3d = await page.evaluate(() => window.__wrNavegacao?.obterEstado()?.obraHover === 'pde' || Boolean(document.querySelector('[data-wr-mira-ativa="1"]')));
-				await page.click(selPde);
-				await page.waitForTimeout(1400);
-				await raf2(page);
-				const aposCliquePde = await page.evaluate(() => ({
-					path: location.pathname,
-					aberto: document.querySelector('[data-wr-nav]')?.getAttribute('data-aberto') === '1' || Boolean(document.querySelector('[data-menu-obras][open]')),
-					st: window.__wrNavegacao?.obterEstado(),
-				}));
-				const mouseParaNaVitrineOk =
-					aposCliquePde.path === '/' &&
-					!aposCliquePde.aberto &&
-					aposCliquePde.st?.nivel === 'obra' &&
-					aposCliquePde.st?.obraAtual === 'pde';
+				let hoverDestaque3d = false, mouseParaNaVitrineOk = false, segundoCliqueNomeFicaNoQuarto = false;
+				let vitrineAbrePaginaOk = false, exposicaoParaNaVitrineOk = { ok: false, splashExecs: -1 };
+				let hoverPortaAcende = false, contatoParaNaPortaOk = false, portaAbreContatoOk = false, tecladoOk = false;
+				let erroRegra = null;
+				try {
+					await abrirMenu(page);
+					const selPde = (await page.$('[data-alvo-id="pde"]')) ? '[data-alvo-id="pde"]' : '[data-menu-obra="pde"]';
+					await page.hover(selPde);
+					await page.waitForTimeout(160);
+					await raf2(page);
+					hoverDestaque3d = await page.evaluate(() => window.__wrNavegacao?.obterEstado()?.obraHover === 'pde' || Boolean(document.querySelector('[data-wr-mira-ativa="1"]')));
+					await page.click(selPde);
+					await page.waitForTimeout(1400);
+					await raf2(page);
+					const aposCliquePde = await page.evaluate(() => ({
+						path: location.pathname,
+						aberto: document.querySelector('[data-wr-nav]')?.getAttribute('data-aberto') === '1' || Boolean(document.querySelector('[data-menu-obras][open]')),
+						st: window.__wrNavegacao?.obterEstado(),
+					}));
+					mouseParaNaVitrineOk = aposCliquePde.path === '/' && !aposCliquePde.aberto && aposCliquePde.st?.nivel === 'obra' && aposCliquePde.st?.obraAtual === 'pde';
 
-				// b) Clicar no mesmo nome de novo NÃO abre a página; só a Vitrine abre!
-				await abrirMenu(page);
-				await page.click(selPde);
-				await page.waitForTimeout(600);
-				const segundoCliqueNomeFicaNoQuarto = await page.evaluate(() => location.pathname === '/');
+					await abrirMenu(page);
+					await page.click(selPde);
+					await page.waitForTimeout(300);
+					segundoCliqueNomeFicaNoQuarto = await page.evaluate(() => location.pathname === '/');
 
-				// c) Clicar na própria Vitrine (ou Enter com ela em foco) abre /obras/pde/
-				await page.evaluate(() => {
-					const l = document.querySelector('main [data-quarto-obras] a[data-obra-link="pde"]');
-					l?.click();
-				});
-				await page.waitForFunction(() => location.pathname === '/obras/pde/', { timeout: 10_000 });
-				const vitrineAbrePaginaOk = true;
+					await page.evaluate(() => document.querySelector('main [data-quarto-obras] a[data-obra-link="pde"]')?.click());
+					await page.waitForFunction(() => location.pathname === '/obras/pde/' && document.documentElement.dataset.wrPassagem !== '1', { timeout: 10_000 });
+					vitrineAbrePaginaOk = true;
 
-				// d) De dentro da Exposição (/obras/pde/), escolher TraceFarm volta ao Quarto e PARA na frente da TraceFarm!
-				await abrirMenu(page);
-				const selTf = (await page.$('[data-alvo-id="tracefarm"]')) ? '[data-alvo-id="tracefarm"]' : '[data-menu-obra="tracefarm"]';
-				await page.click(selTf);
-				await page.waitForFunction(
-					() => location.pathname === '/' && window.__wrNavegacao?.obterEstado()?.nivel === 'obra' && window.__wrNavegacao?.obterEstado()?.obraAtual === 'tracefarm' && !window.__wrNavegacao?.obterEstado()?.emViagem,
-					{ timeout: 12_000 },
-				);
-				const exposicaoParaNaVitrineOk = await page.evaluate(() => ({
-					ok: location.pathname === '/' && window.__wrNavegacao?.obterEstado()?.obraAtual === 'tracefarm',
-					splashExecs: window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? 0,
-				}));
+					await abrirMenu(page);
+					const selTf = (await page.$('[data-alvo-id="tracefarm"]')) ? '[data-alvo-id="tracefarm"]' : '[data-menu-obra="tracefarm"]';
+					await page.click(selTf);
+					await page.waitForFunction(
+						() => location.pathname === '/' && window.__wrNavegacao?.obterEstado()?.nivel === 'obra' && window.__wrNavegacao?.obterEstado()?.obraAtual === 'tracefarm' && !window.__wrNavegacao?.obterEstado()?.emViagem,
+						{ timeout: 12_000 },
+					);
+					exposicaoParaNaVitrineOk = await page.evaluate(() => ({
+						ok: location.pathname === '/' && window.__wrNavegacao?.obterEstado()?.obraAtual === 'tracefarm',
+						splashExecs: window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? 0,
+					}));
 
-				// e) Volta ao Quarto -> hover em Contato acende luz da porta -> clique em Contato leva à frente da porta (fica em '/')
-				await page.evaluate(() => window.__wrNavegacao?.voltarAoQuarto(true));
-				await raf2(page);
-				const selCont = (await page.$('[data-wr-contato]')) ? '[data-wr-contato]' : '[data-navbar-contato]';
-				await page.hover(selCont);
-				await page.waitForTimeout(350);
-				const hoverPortaAcende = await page.evaluate(() => (window.__wrPorta?.obterEstado?.()?.progresso ?? 0) > 0.2);
-				await page.click(selCont);
-				await page.waitForTimeout(1300);
-				await raf2(page);
-				const aposCliqueContato = await page.evaluate(() => ({
-					path: location.pathname,
-					voltarVis: document.querySelector('[data-nav-voltar]')?.getAttribute('data-visivel') === '1' || document.querySelector('[data-wr-voltar]')?.getAttribute('data-ativo') === '1',
-					portaProgresso: window.__wrPorta?.obterEstado?.()?.progresso ?? 0,
-				}));
-				const contatoParaNaPortaOk = aposCliqueContato.path === '/' && aposCliqueContato.voltarVis;
+					await page.evaluate(() => window.__wrNavegacao?.voltarAoQuarto(true));
+					await raf2(page);
+					const selCont = (await page.$('[data-wr-contato]')) ? '[data-wr-contato]' : '[data-navbar-contato]';
+					await page.hover(selCont);
+					await page.waitForTimeout(350);
+					hoverPortaAcende = await page.evaluate(() => (window.__wrPorta?.obterEstado?.()?.progresso ?? 0) > 0.2);
+					await page.click(selCont);
+					await page.waitForTimeout(1300);
+					await raf2(page);
+					const aposCliqueContato = await page.evaluate(() => ({
+						path: location.pathname,
+						voltarVis: document.querySelector('[data-nav-voltar]')?.getAttribute('data-visivel') === '1' || document.querySelector('[data-wr-voltar]')?.getAttribute('data-ativo') === '1',
+					}));
+					contatoParaNaPortaOk = aposCliqueContato.path === '/' && aposCliqueContato.voltarVis;
 
-				// f) Acionar a porta abre /contato/
-				await page.evaluate(() => document.querySelector('main [data-porta-contato-link]')?.click());
-				await page.waitForFunction(() => location.pathname === '/contato/', { timeout: 10_000 });
-				const portaAbreContatoOk = true;
+					await page.evaluate(() => document.querySelector('main [data-porta-contato-link]')?.click());
+					await page.waitForFunction(() => location.pathname === '/contato/', { timeout: 10_000 });
+					portaAbreContatoOk = true;
 
-				// g) Teclado: voltar ao Quarto, Tab até OBRAS, Enter/ArrowDown, Enter em Clipes -> para na frente de Clipes
-				await page.click('main a[data-voltar-quarto]');
-				await page.waitForFunction(() => location.pathname === '/' && document.documentElement.classList.contains('quarto-ativo'), { timeout: 10_000 });
-				await raf2(page);
-				const gatSel = (await page.$('[data-wr-gatilho]')) ? '[data-wr-gatilho]' : '[data-menu-obras-gatilho]';
-				await page.focus(gatSel);
-				await page.keyboard.press('ArrowDown');
-				await page.waitForTimeout(150);
-				await page.keyboard.press('ArrowDown'); // Clipes (2º item de OBRAS_LANCAMENTO)
-				await page.waitForTimeout(150);
-				await page.keyboard.press('Enter');
-				await page.waitForTimeout(1400);
-				const tecInfo = await page.evaluate(() => ({
-					path: location.pathname,
-					st: window.__wrNavegacao?.obterEstado(),
-				}));
-				const tecladoOk = tecInfo.path === '/' && tecInfo.st?.nivel === 'obra' && tecInfo.st?.obraAtual === 'clipes';
+					await page.click('main a[data-voltar-quarto]');
+					await page.waitForFunction(
+						() =>
+							location.pathname === '/' &&
+							document.documentElement.classList.contains('quarto-ativo') &&
+							document.documentElement.dataset.wrPassagem !== '1' &&
+							document.documentElement.dataset.navEstado === 'pronta',
+						{ timeout: 12_000 },
+					);
+					await page.waitForTimeout(220);
+					await raf2(page);
+					const gatSel = (await page.$('[data-wr-gatilho]')) ? '[data-wr-gatilho]' : '[data-menu-obras-gatilho]';
+					await page.focus(gatSel);
+					await page.keyboard.press('ArrowDown');
+					await page.waitForTimeout(180);
+					await page.keyboard.press('ArrowDown');
+					await page.waitForTimeout(180);
+					await page.keyboard.press('Enter');
+					await page.waitForFunction(
+						() => location.pathname === '/' && window.__wrNavegacao?.obterEstado()?.nivel === 'obra' && window.__wrNavegacao?.obterEstado()?.obraAtual === 'clipes' && !window.__wrNavegacao?.obterEstado()?.emViagem,
+						{ timeout: 8_000 },
+					);
+					const tecInfo = await page.evaluate(() => ({ path: location.pathname, st: window.__wrNavegacao?.obterEstado() }));
+					tecladoOk = tecInfo.path === '/' && tecInfo.st?.nivel === 'obra' && tecInfo.st?.obraAtual === 'clipes';
+				} catch (err) {
+					erroRegra = String(err?.message || err).slice(0, 180);
+				}
 
 				relatorio.checks.regraNova = {
-					ok:
-						hoverDestaque3d &&
-						mouseParaNaVitrineOk &&
-						segundoCliqueNomeFicaNoQuarto &&
-						vitrineAbrePaginaOk &&
-						exposicaoParaNaVitrineOk.ok &&
-						hoverPortaAcende &&
-						contatoParaNaPortaOk &&
-						portaAbreContatoOk &&
-						tecladoOk,
-					hoverDestaque3d,
-					mouseParaNaVitrineOk,
-					segundoCliqueNomeFicaNoQuarto,
-					vitrineAbrePaginaOk,
-					exposicaoParaNaVitrineOk,
-					hoverPortaAcende,
-					contatoParaNaPortaOk,
-					portaAbreContatoOk,
-					tecladoOk,
+					ok: !erroRegra && hoverDestaque3d && mouseParaNaVitrineOk && segundoCliqueNomeFicaNoQuarto && vitrineAbrePaginaOk && exposicaoParaNaVitrineOk.ok && hoverPortaAcende && contatoParaNaPortaOk && portaAbreContatoOk && tecladoOk,
+					hoverDestaque3d, mouseParaNaVitrineOk, segundoCliqueNomeFicaNoQuarto, vitrineAbrePaginaOk, exposicaoParaNaVitrineOk, hoverPortaAcende, contatoParaNaPortaOk, portaAbreContatoOk, tecladoOk, erroRegra,
 				};
 			} finally {
 				await ctx.close();
@@ -1013,10 +1016,11 @@ async function main() {
 				await fecharMenuEsc(page);
 
 				await page.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', true));
+				await page.waitForTimeout(160);
 				await raf2(page);
 				const ob = await auditarEstado(page, vp, `${vp.id}:obra-tracefarm`, {
 					medirPixel: true,
-					salvarPath: SALVAR_CAPTURAS && vp.retrato ? path.join(OUT_IDEIAS, '09-mob-390x844-obra.png') : null,
+					salvarPath: SALVAR_CAPTURAS ? path.join(OUT_IDEIAS, `09-mob-${vp.id}-obra.png`) : null,
 				});
 				mobRes.push(ob);
 			} finally {
@@ -1073,15 +1077,21 @@ async function main() {
 			await pPerf.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
 			await aguardarQuarto(pPerf);
 			await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-			await pPerf.evaluate(() => window.__wrNavbarPerf?.resetar?.());
+			const lerPerf = () => pPerf.evaluate(() => {
+				const a = Array.isArray(window.__wrNavbarPerf) ? [...window.__wrNavbarPerf] : [];
+				a.sort((x, y) => x - y);
+				const n = a.length, g = (p) => (n ? Number(a[Math.min(n - 1, Math.floor(n * p))].toFixed(3)) : 0);
+				return { quadros: n, medMs: g(0.5), p95Ms: g(0.95), maxMs: g(1) };
+			});
+			await pPerf.evaluate(() => { if (Array.isArray(window.__wrNavbarPerf)) window.__wrNavbarPerf.length = 0; });
 			await pPerf.evaluate(() => window.__wrNavegacao?.aproximarObra('setac2', false));
 			await pPerf.waitForTimeout(100);
 			await pPerf.evaluate(() => window.__wrNavegacao?.voltarAoQuarto(false));
-			const perfVoo = await pPerf.evaluate(() => window.__wrNavbarPerf?.obter?.() ?? null);
+			const perfVoo = await lerPerf();
 			// Parado: 0 chamadas em 1000 ms
-			await pPerf.evaluate(() => window.__wrNavbarPerf?.resetar?.());
+			await pPerf.evaluate(() => { if (Array.isArray(window.__wrNavbarPerf)) window.__wrNavbarPerf.length = 0; });
 			await pPerf.waitForTimeout(1000);
-			const perfParado = await pPerf.evaluate(() => window.__wrNavbarPerf?.obter?.() ?? null);
+			const perfParado = await lerPerf();
 			await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 			await ctxPerf.close();
 
@@ -1185,6 +1195,28 @@ async function main() {
 		if (!URL_EXTERNA && !SOMENTE_CONTROLE) {
 			fs.mkdirSync(OUT_DOCS, { recursive: true });
 			fs.writeFileSync(path.join(OUT_DOCS, 'relatorio.json'), JSON.stringify(relatorio, null, 2));
+			if (SALVAR_CAPTURAS) {
+				const tiles = [
+					'01-chegada-1440x900.png', '02-aberto-1440x900.png', '03-apontado-1440x900.png',
+					'04-obra-tracefarm-1440x900.png', '04-obra-clipes-1440x900.png', '04-obra-pde-1440x900.png',
+					'04-obra-setac2-1440x900.png', '05-print5-setac2-1635x664.png', '06-print8-pde-1103x848.png',
+					'07-mob-390x844-repouso.png', '08-mob-390x844-aberto.png', '09-mob-390x844-obra.png',
+				].map((n) => path.join(OUT_IDEIAS, n)).filter((p) => fs.existsSync(p));
+				if (tiles.length) {
+					const cols = 3, tw = 520, th = 325, gap = 16;
+					const rows = Math.ceil(tiles.length / cols);
+					const comp = await Promise.all(
+						tiles.map(async (p, idx) => ({
+							input: await sharp(p).resize(tw, th, { fit: 'contain', background: '#f2f2ee' }).png().toBuffer(),
+							left: gap + (idx % cols) * (tw + gap),
+							top: gap + Math.floor(idx / cols) * (th + gap),
+						})),
+					);
+					await sharp({
+						create: { width: cols * (tw + gap) + gap, height: rows * (th + gap) + gap, channels: 4, background: '#e8e7e2' },
+					}).composite(comp).png().toFile(path.join(OUT_IDEIAS, 'folha-navbar-r1.png'));
+				}
+			}
 		}
 
 		console.log(`\n=== NAVBAR GATE: ${tudoOk ? 'PASS' : 'FAIL'} (${(relatorio.duracaoMs / 1000).toFixed(1)}s) ===`);
