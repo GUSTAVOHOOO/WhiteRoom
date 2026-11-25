@@ -2,7 +2,61 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { codificarPngRgb } from './png.mjs';
-import { linearParaSrgb } from './cor.mjs';
+import { linearParaSrgb, hexParaOklab, linearSrgbParaOklab, deltaEOklab } from './cor.mjs';
+
+/** Cores oficiais de identificação da Vitrine (espelha src/scripts/prototipo-a3/paleta.ts:37-44) */
+export const CORES_ID_VITRINE = {
+  fundo: { hex: '#000000', rgb: [0, 0, 0] },
+  miniMundo: { hex: '#204080', rgb: [32, 64, 128] },
+  trilha: { hex: '#FF00FF', rgb: [255, 0, 255] },
+  acento: { hex: '#FFFF00', rgb: [255, 255, 0] },
+  passaporte: { hex: '#00AA66', rgb: [0, 170, 102] },
+  base: { hex: '#404040', rgb: [64, 64, 64] },
+};
+
+/**
+ * Escolhe a cor oficial do modo ID da Vitrine que nunca se confunde com as cores dominantes da peça.
+ * Usa CORES_ID.passaporte (#00AA66) para objeto-símbolo e CORES_ID.miniMundo (#204080) para demais peças,
+ * recorrendo a CORES_ID.trilha (#FF00FF) se alguma cor dominante (>= 5% da área) ficar perto (ΔE < 0,18).
+ */
+export function escolherCorIdPeca(geomInfo, ficha = {}) {
+  const buckets = new Map();
+  let areaTotal = 0;
+  for (const f of geomInfo.facetas ?? []) {
+    const ch = f.corLinear.map((v) => Math.round(v * 20)).join(',');
+    const prev = buckets.get(ch) ?? { area: 0, cor: f.corLinear };
+    prev.area += f.area;
+    areaTotal += f.area;
+    buckets.set(ch, prev);
+  }
+  const labsDominantes = [];
+  if (areaTotal > 0) {
+    for (const b of buckets.values()) {
+      if (b.area / areaTotal >= 0.05) {
+        labsDominantes.push(linearSrgbParaOklab(b.cor[0], b.cor[1], b.cor[2]));
+      }
+    }
+  }
+  const candidatos =
+    ficha?.tipo === 'objeto-simbolo'
+      ? [
+          { ...CORES_ID_VITRINE.passaporte, categoria: 'passaporte' },
+          { ...CORES_ID_VITRINE.trilha, categoria: 'trilha' },
+          { ...CORES_ID_VITRINE.miniMundo, categoria: 'miniMundo' },
+        ]
+      : [
+          { ...CORES_ID_VITRINE.miniMundo, categoria: 'miniMundo' },
+          { ...CORES_ID_VITRINE.trilha, categoria: 'trilha' },
+          { ...CORES_ID_VITRINE.passaporte, categoria: 'passaporte' },
+        ];
+
+  for (const cand of candidatos) {
+    const labCand = hexParaOklab(cand.hex);
+    const perto = labsDominantes.some((labP) => deltaEOklab(labCand, labP) < 0.18);
+    if (!perto) return cand;
+  }
+  return { ...CORES_ID_VITRINE.trilha, categoria: 'trilha' };
+}
 
 /**
  * Lista oficial de conferência visual obrigatória (10 perguntas auto-contidas).
@@ -240,8 +294,8 @@ function rasterizarTrianguloRgb(rgb, zBuf, w, h, p0, p1, p2, corRgb, alpha = 1, 
   }
 }
 
-function iluminarCorLinear(corLinear, normal, modo) {
-  if (modo === 'id') return [230, 184, 0]; // cor chapada de identificação da peça
+function iluminarCorLinear(corLinear, normal, modo, corIdRgb = CORES_ID_VITRINE.miniMundo.rgb) {
+  if (modo === 'id') return corIdRgb; // cor oficial de identificação da Vitrine (CORES_ID)
   const base = modo === 'cinza' ? [0.60, 0.585, 0.56] : corLinear;
   const ndotl = Math.max(0, normal[0] * SOL_DIR[0] + normal[1] * SOL_DIR[1] + normal[2] * SOL_DIR[2]);
   const tHemi = 0.5 * normal[1] + 0.5;
@@ -294,12 +348,19 @@ export function renderizarVistaRgb(geomInfo, opcoes = {}) {
   const fatorDist = opcoes.fatorDist ?? 1.45;
   const linhaChaoY0 = opcoes.linhaChaoY0 ?? (modo !== 'id');
   const alturaH = opcoes.alturaH ?? 1.0;
+  const apoio = opcoes.apoio ?? 'chao';
+  const corIdRgb = opcoes.corIdRgb ?? CORES_ID_VITRINE.miniMundo.rgb;
+  const desenharPedestal = opcoes.desenharPedestal ?? (modo === 'vitrine' || modo === 'id');
 
   const box = geomInfo.caixaMundo;
   const cx = box.centro[0];
   const cz = box.centro[2];
-  // Enquadramento inclui y=0 para que peça flutuante apareça claramente acima da linha y=0!
-  const yMinEnq = Math.min(0, box.min[1]);
+  // Para peça flutuante declarada (ex.: Passaporte), o pedestal fica ABAIXO da peça com folga real (nunca engole o livro!)
+  const yPedestalTopo = apoio === 'flutuante' ? Math.min(0, box.min[1] - 0.08 * alturaH) : 0;
+  const espPedestal = 0.045 * alturaH;
+  // Enquadramento inclui y=0 (e o pedestal abaixo de peça flutuante) para que flutuação apareça claramente!
+  const yMinBase = modo === 'vitrine' || modo === 'id' ? yPedestalTopo - espPedestal : Math.min(0, box.min[1]);
+  const yMinEnq = Math.min(0, box.min[1], yMinBase);
   const yMaxEnq = Math.max(0.05 * alturaH, box.max[1]);
   const cy = opcoes.alvoY ?? (yMinEnq + yMaxEnq) * 0.5;
   const tamX = Math.max(box.tamanho[0], 0.04 * alturaH);
@@ -312,7 +373,7 @@ export function renderizarVistaRgb(geomInfo, opcoes = {}) {
 
   const rgb = new Uint8Array(w * h * 3);
   const zBuf = new Float32Array(w * h).fill(Infinity);
-  const fundo = modo === 'id' ? [0, 0, 0] : [250, 249, 247]; // #faf9f7 galeria / #000000 id
+  const fundo = modo === 'id' ? CORES_ID_VITRINE.fundo.rgb : [250, 249, 247]; // #faf9f7 galeria / #000000 id
   for (let i = 0; i < w * h; i++) {
     rgb[i * 3] = fundo[0];
     rgb[i * 3 + 1] = fundo[1];
@@ -320,11 +381,10 @@ export function renderizarVistaRgb(geomInfo, opcoes = {}) {
   }
 
   // Pedestal/piso da Vitrine (em modo vitrine ou id)
-  if (modo === 'vitrine' || modo === 'id') {
+  if (desenharPedestal) {
     const rBase = Math.max(raio * 1.45, 0.25 * alturaH);
-    const esp = 0.045 * alturaH;
-    const y0 = 0;
-    const y1 = -esp;
+    const y0 = yPedestalTopo;
+    const y1 = y0 - espPedestal;
     const pTop = [
       [cx - rBase, y0, cz - rBase],
       [cx + rBase, y0, cz - rBase],
@@ -337,8 +397,8 @@ export function renderizarVistaRgb(geomInfo, opcoes = {}) {
       [cx + rBase, y1, cz + rBase],
       [cx - rBase, y1, cz + rBase],
     ];
-    const corTopo = modo === 'id' ? [56, 60, 68] : [238, 235, 229];
-    const corLado = modo === 'id' ? [42, 45, 52] : [220, 216, 208];
+    const corTopo = modo === 'id' ? CORES_ID_VITRINE.base.rgb : [238, 235, 229];
+    const corLado = modo === 'id' ? [48, 48, 48] : [220, 216, 208];
     const quads = [
       { pts: [pTop[0], pTop[1], pTop[2], pTop[3]], cor: corTopo },
       { pts: [pTop[3], pTop[2], pBot[2], pBot[3]], cor: corLado },
@@ -358,14 +418,15 @@ export function renderizarVistaRgb(geomInfo, opcoes = {}) {
     }
   }
 
-  // Sombra projetada no plano y = 0 (revela imediatamente peça ou escora flutuando!)
+  // Sombra projetada no plano de apoio (y = 0 ou topo do pedestal sob peça flutuante)
   if (modo !== 'id') {
     const mascaraSombra = new Uint8Array(w * h);
     const sx = SOL_DIR[0] / SOL_DIR[1];
     const sz = SOL_DIR[2] / SOL_DIR[1];
+    const ySombra = modo === 'vitrine' ? yPedestalTopo : 0;
     const projSombra = (pt) => {
-      const yy = Math.max(0, pt[1]);
-      return [pt[0] - yy * sx, 0.0002, pt[2] - yy * sz];
+      const yy = Math.max(0, pt[1] - ySombra);
+      return [pt[0] - yy * sx, ySombra + 0.0002, pt[2] - yy * sz];
     };
     for (const tri of geomInfo.triangulosMundo) {
       if (tri.degenerado) continue;
@@ -423,7 +484,7 @@ export function renderizarVistaRgb(geomInfo, opcoes = {}) {
     const p1 = projetar(tri.pontos[1], m, w, h);
     const p2 = projetar(tri.pontos[2], m, w, h);
     if (!p0 || !p1 || !p2) continue;
-    const corRgb = iluminarCorLinear(tri.corLinear, tri.normal, modoCor);
+    const corRgb = iluminarCorLinear(tri.corLinear, tri.normal, modoCor, corIdRgb);
     rasterizarTrianguloRgb(rgb, zBuf, w, h, p0, p1, p2, corRgb, 1, true, true);
   }
 
@@ -503,6 +564,8 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
   const dirAbs = path.resolve(pastaSaida);
   fs.mkdirSync(dirAbs, { recursive: true });
   const alturaH = relatorio.ficha?.alturaH ?? 1.0;
+  const apoio = relatorio.ficha?.apoio ?? 'chao';
+  const corId = escolherCorIdPeca(geomInfo, relatorio.ficha);
   const geomSimp = opcoes.geomSimp ?? null;
 
   const gravar = (nome, buf) => {
@@ -511,10 +574,10 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
   };
 
   // 1) Frente e 3/4 em cor e cinza (com linha do chão y = 0)
-  const bufFrenteCor = renderizarVistaRgb(geomInfo, { largura: 420, altura: 340, modo: 'cor', azimuteGraus: 0, elevacaoGraus: 14, alturaH });
-  const bufFrenteCinza = renderizarVistaRgb(geomInfo, { largura: 420, altura: 340, modo: 'cinza', azimuteGraus: 0, elevacaoGraus: 14, alturaH });
-  const buf34Cor = renderizarVistaRgb(geomInfo, { largura: 420, altura: 340, modo: 'cor', azimuteGraus: 32, elevacaoGraus: 18, alturaH });
-  const buf34Cinza = renderizarVistaRgb(geomInfo, { largura: 420, altura: 340, modo: 'cinza', azimuteGraus: 32, elevacaoGraus: 18, alturaH });
+  const bufFrenteCor = renderizarVistaRgb(geomInfo, { largura: 420, altura: 340, modo: 'cor', azimuteGraus: 0, elevacaoGraus: 14, alturaH, apoio });
+  const bufFrenteCinza = renderizarVistaRgb(geomInfo, { largura: 420, altura: 340, modo: 'cinza', azimuteGraus: 0, elevacaoGraus: 14, alturaH, apoio });
+  const buf34Cor = renderizarVistaRgb(geomInfo, { largura: 420, altura: 340, modo: 'cor', azimuteGraus: 32, elevacaoGraus: 18, alturaH, apoio });
+  const buf34Cinza = renderizarVistaRgb(geomInfo, { largura: 420, altura: 340, modo: 'cinza', azimuteGraus: 32, elevacaoGraus: 18, alturaH, apoio });
 
   gravar('vista-frente-cor.png', bufFrenteCor);
   gravar('vista-frente-cinza.png', bufFrenteCinza);
@@ -533,6 +596,7 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
       azimuteGraus: azs[i],
       elevacaoGraus: 18,
       alturaH,
+      apoio,
     });
     cells8.push({ input: b, left: i * cw8, top: 26 });
   }
@@ -550,20 +614,24 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
     .toBuffer();
   gravar('vista-8-azimutes-cinza.png', buf8Az);
 
-  // 3) Celular 390 px SEM pós-processamento nem supersampling (1× bruto!)
+  // 3) Celular 390 px SEM pós-processamento nem supersampling (1× bruto, embutida 1:1 na folha sem redução!)
+  const celW = 390;
+  const celH = 310; // altura oficial H ≈ 310 px no celular 390 px
   const bufCel390 = renderizarVistaRgb(geomInfo, {
-    largura: 390,
-    altura: 355,
+    largura: celW,
+    altura: celH,
     supersample: 1,
     modo: 'cor',
     azimuteGraus: 12,
     elevacaoGraus: 16,
-    fatorDist: 1.55,
+    fatorDist: 1.50,
+    linhaChaoY0: apoio !== 'flutuante',
     alturaH,
+    apoio,
   });
   gravar('vista-celular-390px.png', bufCel390);
 
-  // 4) Vitrine em cor e modo id (mesma câmera a 12°)
+  // 4) Vitrine em cor e modo id (mesma câmera a 12°; pedestal abaixo de peça flutuante; cor oficial CORES_ID)
   const bufVitCor = renderizarVistaRgb(geomInfo, {
     largura: 420,
     altura: 340,
@@ -571,7 +639,9 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
     azimuteGraus: 12,
     elevacaoGraus: 16,
     fatorDist: 1.65,
+    linhaChaoY0: apoio !== 'flutuante',
     alturaH,
+    apoio,
   });
   const bufVitId = renderizarVistaRgb(geomInfo, {
     largura: 420,
@@ -583,6 +653,8 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
     fatorDist: 1.65,
     linhaChaoY0: false,
     alturaH,
+    apoio,
+    corIdRgb: corId.rgb,
   });
   gravar('vista-vitrine-cor.png', bufVitCor);
   gravar('vista-vitrine-id.png', bufVitId);
@@ -596,7 +668,9 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
     azimuteGraus: 12,
     elevacaoGraus: 18,
     fatorDist: 2.85,
+    linhaChaoY0: apoio !== 'flutuante',
     alturaH,
+    apoio,
   });
   const bufAprox = renderizarVistaRgb(geomInfo, {
     largura: 420,
@@ -605,7 +679,9 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
     azimuteGraus: 12,
     elevacaoGraus: 16,
     fatorDist: 1.38,
+    linhaChaoY0: apoio !== 'flutuante',
     alturaH,
+    apoio,
   });
   const svgQA = Buffer.from(
     `<svg width="840" height="26" xmlns="http://www.w3.org/2000/svg">
@@ -631,8 +707,9 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
   const headerH = 82;
   const row1Y = headerH + 12; // Painel 1 (3 silhuetas) + Painel 2 (Frente/3/4 cor e cinza)
   const row2Y = row1Y + 382; // Painel 3 (8 azimutes em cinza — largura total 1680)
-  const row3Y = row2Y + 236; // Painel 4 (390px) + Painel 5 (Vitrine cor + id) + Painel 6 (Quarto vs Aproximação)
-  const qStartY = row3Y + 390;
+  const row3Y = row2Y + 236; // Painel 4 (390x310 1:1!) + Painel 5 (Vitrine cor + id) + Painel 6 (Quarto vs Aproximação)
+  const row3H = 382;
+  const qStartY = row3Y + row3H + 16;
 
   // Renderiza as 3 silhuetas do Quarto em miniatura para o Painel 1 (reaproveitando buffers do gate se disponíveis)
   const silNomes = [
@@ -650,17 +727,29 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
     }
   }
 
-  // Redimensiona vistas para encaixe limpo na grade de 1680 px
+  // Redimensiona vistas de Painel 2 e 6; Painel 4 usa bufCel390 1:1 (ZERO resize!) e Painel 5 ID renderiza nativo 292×260!
   const pFCor = await sharp(bufFrenteCor).resize(272, 220).png().toBuffer();
   const pFCin = await sharp(bufFrenteCinza).resize(272, 220).png().toBuffer();
   const p34Cor = await sharp(buf34Cor).resize(272, 220).png().toBuffer();
   const p34Cin = await sharp(buf34Cinza).resize(272, 220).png().toBuffer();
 
-  const pCel = await sharp(bufCel390).resize(312, 284, { kernel: 'nearest' }).png().toBuffer();
-  const pVCor = await sharp(bufVitCor).resize(320, 260).png().toBuffer();
-  const pVId = await sharp(bufVitId).resize(320, 260, { kernel: 'nearest' }).png().toBuffer();
-  const pQuarto = await sharp(bufQuarto).resize(320, 260).png().toBuffer();
-  const pAprox = await sharp(bufAprox).resize(320, 260).png().toBuffer();
+  const pCel = bufCel390; // EXATO 390×310 sem redução nem vizinho mais próximo!
+  const pVCor = await sharp(bufVitCor).resize(292, 260).png().toBuffer();
+  const pVId = renderizarVistaRgb(geomInfo, {
+    largura: 292,
+    altura: 260,
+    supersample: 1,
+    modo: 'id',
+    azimuteGraus: 12,
+    elevacaoGraus: 16,
+    fatorDist: 1.65,
+    linhaChaoY0: false,
+    alturaH,
+    apoio,
+    corIdRgb: corId.rgb,
+  });
+  const pQuarto = await sharp(bufQuarto).resize(292, 260).png().toBuffer();
+  const pAprox = await sharp(bufAprox).resize(292, 260).png().toBuffer();
 
   // Monta bloco SVG das 10 perguntas numeradas em 2 colunas (5 à esquerda, 5 à direita)
   const colW = 808;
@@ -741,18 +830,18 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
       <rect x="0" y="${row2Y}" width="${W}" height="222" fill="#ffffff" stroke="#d5d0c7"/>
       <text x="20" y="${row2Y + 18}" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#222">Painel 3 — 8 Azimutes em Argila Cinza (0° a 315° · linha vermelha y = 0)</text>
 
-      <rect x="16" y="${row3Y}" width="336" height="372" rx="6" fill="#ffffff" stroke="#d5d0c7"/>
-      <text x="28" y="${row3Y + 24}" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#222">Painel 4 — Celular 390 px (sem pós)</text>
+      <rect x="16" y="${row3Y}" width="414" height="${row3H}" rx="6" fill="#ffffff" stroke="#d5d0c7"/>
+      <text x="28" y="${row3Y + 24}" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#222">Painel 4 — Celular 390×310 px (1:1 sem pós)</text>
 
-      <rect x="366" y="${row3Y}" width="648" height="372" rx="6" fill="#ffffff" stroke="#d5d0c7"/>
-      <text x="378" y="${row3Y + 24}" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#222">Painel 5 — Vitrine em Cor e Modo ID (12°)</text>
-      <text x="530" y="${row3Y + 324}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="12" fill="#444">Vitrine (Cor · luz oficial)</text>
-      <text x="854" y="${row3Y + 324}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="12" fill="#444">Vitrine (Modo ID)</text>
+      <rect x="442" y="${row3Y}" width="606" height="${row3H}" rx="6" fill="#ffffff" stroke="#d5d0c7"/>
+      <text x="454" y="${row3Y + 24}" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#222">Painel 5 — Vitrine em Cor e Modo ID (12° · ${escaparXml(corId.hex)})</text>
+      <text x="598" y="${row3Y + 332}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="12" fill="#444">Vitrine (Cor · luz oficial${apoio === 'flutuante' ? ' · suspensa' : ''})</text>
+      <text x="896" y="${row3Y + 332}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="12" fill="#444">Vitrine (Modo ID · peça ${escaparXml(corId.hex)} · base #404040)</text>
 
-      <rect x="1028" y="${row3Y}" width="636" height="372" rx="6" fill="#ffffff" stroke="#d5d0c7"/>
-      <text x="1040" y="${row3Y + 24}" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#222">Painel 6 — Quarto (Longe) × Aproximação (Perto)</text>
-      <text x="1192" y="${row3Y + 324}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="12" fill="#444">Quarto${geomSimp ? ' (Simplificada)' : ''}</text>
-      <text x="1504" y="${row3Y + 324}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="12" fill="#444">Aproximação (Completa)</text>
+      <rect x="1060" y="${row3Y}" width="604" height="${row3H}" rx="6" fill="#ffffff" stroke="#d5d0c7"/>
+      <text x="1072" y="${row3Y + 24}" font-family="Segoe UI, Arial" font-size="14" font-weight="700" fill="#222">Painel 6 — Quarto (Longe) × Aproximação (Perto)</text>
+      <text x="1216" y="${row3Y + 332}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="12" fill="#444">Quarto${geomSimp ? ' (Simplificada)' : ''}</text>
+      <text x="1512" y="${row3Y + 332}" text-anchor="middle" font-family="Segoe UI, Arial" font-size="12" fill="#444">Aproximação (Completa)</text>
 
       <!-- Seção das 10 perguntas numeradas -->
       <text x="20" y="${qStartY + 28}" font-family="Segoe UI, Arial" font-size="18" font-weight="700" fill="#181818">Lista de Conferência Visual Obrigatória (10 perguntas auto-contidas — exige 10/10 SIM)</text>
@@ -760,6 +849,8 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
     </svg>`,
   );
 
+  const celLeft = 28;
+  const celTop = row3Y + 46;
   const camadas = [{ input: svgChrome, left: 0, top: 0 }];
   for (let i = 0; i < silBufs.length; i++) {
     camadas.push({ input: silBufs[i], left: 22 + i * 178, top: row1Y + 96 });
@@ -770,11 +861,11 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
     { input: p34Cor, left: 1128, top: row1Y + 38 },
     { input: p34Cin, left: 1400, top: row1Y + 38 },
     { input: buf8Az, left: 0, top: row2Y + 22 },
-    { input: pCel, left: 28, top: row3Y + 46 },
-    { input: pVCor, left: 374, top: row3Y + 46 },
-    { input: pVId, left: 694, top: row3Y + 46 },
-    { input: pQuarto, left: 1036, top: row3Y + 46 },
-    { input: pAprox, left: 1344, top: row3Y + 46 },
+    { input: pCel, left: celLeft, top: celTop },
+    { input: pVCor, left: 452, top: row3Y + 46 },
+    { input: pVId, left: 750, top: row3Y + 46 },
+    { input: pQuarto, left: 1070, top: row3Y + 46 },
+    { input: pAprox, left: 1366, top: row3Y + 46 },
   );
 
   const bufFolha = await sharp({
@@ -790,6 +881,8 @@ export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, op
 
   return {
     pasta: dirAbs,
+    corIdUsada: corId,
+    posicaoPainelCelular390: { left: celLeft, top: celTop, width: celW, height: celH },
     arquivos: [
       'vista-frente-cor.png',
       'vista-frente-cinza.png',
