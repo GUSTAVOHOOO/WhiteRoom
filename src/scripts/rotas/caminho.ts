@@ -1,24 +1,29 @@
 import type { IdObra } from './tipos';
 
-const REGEX_OBRA = /^\/obras\/([^/]+)\/$/;
-const REGEX_EXTENSAO_NAO_HTML = /\.[a-z0-9]+$/i;
-const PARAMS_MODO_ESPECIAL = ['debug', 'quarto', 'splash', 'vazio', 'futuras', 'medir', 'gate'];
+const RE_OBRA = /^\/obras\/([^/]+)\/$/;
+const RE_EXT = /\.[a-z0-9]+$/i;
+const PARAMS_ESP = ['debug', 'quarto', 'splash', 'vazio', 'futuras', 'medir', 'gate'];
+
+export const obterMain = (): HTMLElement | null =>
+	document.getElementById('wr-conteudo') ?? document.querySelector<HTMLElement>('main');
+
+export const limparOpacidade = (el: HTMLElement | null): void => {
+	if (!el) return;
+	el.style.removeProperty('opacity');
+	if (!el.getAttribute('style')) el.removeAttribute('style');
+};
 
 export function normalizarCaminho(pathname: string): string {
 	if (!pathname) return '/';
-	const semMultiplas = pathname.replace(/\/+/g, '/');
-	if (semMultiplas === '/' || semMultiplas === '/index.html') return '/';
-	if (semMultiplas.endsWith('.html')) return semMultiplas;
-	return semMultiplas.endsWith('/') ? semMultiplas : `${semMultiplas}/`;
+	const s = pathname.replace(/\/+/g, '/');
+	if (s === '/' || s === '/index.html') return '/';
+	return s.endsWith('.html') || s.endsWith('/') ? s : `${s}/`;
 }
 
-export function ehRotaQuarto(pathname: string): boolean {
-	return normalizarCaminho(pathname) === '/';
-}
+export const ehRotaQuarto = (pathname: string): boolean => normalizarCaminho(pathname) === '/';
 
 export function extrairSlugObra(pathname: string): string | null {
-	const limpo = normalizarCaminho(pathname);
-	const m = REGEX_OBRA.exec(limpo);
+	const m = RE_OBRA.exec(normalizarCaminho(pathname));
 	if (!m) return null;
 	try {
 		return decodeURIComponent(m[1]);
@@ -27,37 +32,26 @@ export function extrairSlugObra(pathname: string): string | null {
 	}
 }
 
-export function urlParaObra(id: IdObra): string {
-	return `/obras/${encodeURIComponent(id)}/`;
-}
+export const urlParaObra = (id: IdObra): string => `/obras/${encodeURIComponent(id)}/`;
 
-export function mesmaOrigem(url: URL): boolean {
-	return url.origin === window.location.origin;
-}
+export const mesmaOrigem = (url: URL): boolean => url.origin === location.origin;
 
-/**
- * Contrato com a Q4: ignora navegações no mesmo caminho que carregam estado interno `{ wr: ... }`.
- */
-export function ehEstadoInternoQuarto(state: unknown): boolean {
-	if (!state || typeof state !== 'object') return false;
-	return 'wr' in state && (state as { wr?: unknown }).wr != null;
-}
+export const ehEstadoInternoQuarto = (state: unknown): boolean =>
+	Boolean(state && typeof state === 'object' && (state as { wr?: unknown }).wr != null);
 
 export function ehCaminhoForaDoRoteador(pathname: string): boolean {
-	const limpo = normalizarCaminho(pathname);
-	if (limpo.startsWith('/prototipo-t1/')) return true;
-	if (limpo.endsWith('.html')) return false;
-	return REGEX_EXTENSAO_NAO_HTML.test(limpo.replace(/\/$/, ''));
+	const s = normalizarCaminho(pathname);
+	if (s.startsWith('/prototipo-t1/')) return true;
+	return !s.endsWith('.html') && RE_EXT.test(s.replace(/\/$/, ''));
 }
 
 export function assinaturaModoEspecial(search: string): string {
 	if (!search) return '';
-	const params = new URLSearchParams(search);
-	return PARAMS_MODO_ESPECIAL.filter((k) => params.has(k))
-		.map((k) => `${k}=${params.get(k) ?? ''}`)
+	const p = new URLSearchParams(search);
+	return PARAMS_ESP.filter((k) => p.has(k))
+		.map((k) => `${k}=${p.get(k) ?? ''}`)
 		.join('&');
 }
 
-export function prefereMovimentoReduzido(): boolean {
-	return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-}
+export const prefereMovimentoReduzido = (): boolean =>
+	Boolean(matchMedia?.('(prefers-reduced-motion: reduce)').matches);

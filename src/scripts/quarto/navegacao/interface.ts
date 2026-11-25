@@ -2,6 +2,8 @@ import type { IdObra, InstanciaVitrine } from '../vitrines';
 import { calcularAreaUtil, projetarAncoraEtiquetaTela } from './poses';
 import type { AreaUtilQuarto, EstadoInternoNav } from './tipos';
 
+export const emPassagem = (): boolean => document.documentElement.dataset.wrPassagem === '1';
+
 export function ouvir(
 	alvo: EventTarget | null | undefined,
 	itens: readonly (readonly [string, EventListenerOrEventListenerObject, AddEventListenerOptions?])[],
@@ -126,6 +128,7 @@ export function criarControladorInterface(
 					[
 						'click',
 						(ev) => {
+							if (emPassagem()) return;
 							const p = (ev as MouseEvent).detail === 0 || tecV;
 							tecV = false;
 							onVoltar(p);
@@ -134,9 +137,9 @@ export function criarControladorInterface(
 				],
 				s,
 			);
-			ouvir(btnA, [['click', () => onTrocar(-1)]], s);
-			ouvir(btnP, [['click', () => onTrocar(1)]], s);
-			ouvir(btnN, [['click', onNome]], s);
+			ouvir(btnA, [['click', () => { if (!emPassagem()) onTrocar(-1); }]], s);
+			ouvir(btnP, [['click', () => { if (!emPassagem()) onTrocar(1); }]], s);
+			ouvir(btnN, [['click', () => { if (!emPassagem()) onNome(); }]], s);
 			auC = null;
 			syncVv();
 			raiz.hidden = false;
@@ -232,9 +235,13 @@ export function criarControladorInterface(
 				raf = 0;
 			}
 			cancelFn = null;
+			sup.style.cursor = '';
+			if (!total && emPassagem()) {
+				delete raiz.dataset.navAtiva;
+				return;
+			}
 			raiz.hidden = true;
 			delete raiz.dataset.navAtiva;
-			sup.style.cursor = '';
 			setVoltar(false);
 			ocultarEtq();
 			if (barra) barra.hidden = true;

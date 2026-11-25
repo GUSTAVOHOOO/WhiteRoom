@@ -1,5 +1,5 @@
 import type { IdObra } from '../vitrines';
-import { ouvir } from './interface';
+import { emPassagem, ouvir } from './interface';
 import type { EstadoInternoNav } from './tipos';
 
 export interface ControladorTecladoQuarto {
@@ -39,6 +39,7 @@ export function criarControladorTeclado(
 	};
 
 	const onKey = (ev: Event): void => {
+		if (emPassagem()) return;
 		const e = ev as KeyboardEvent;
 		if (e.ctrlKey || e.metaKey || e.altKey) return;
 		const t = e.target;
@@ -81,6 +82,7 @@ export function criarControladorTeclado(
 						if (focada !== null) { focada = null; foc(null); }
 					}],
 					['click', (ev) => {
+						if (emPassagem()) return;
 						const id = obraDe(ev.target);
 						if (!id) return;
 						ev.preventDefault();

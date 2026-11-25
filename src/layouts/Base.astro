@@ -1,5 +1,6 @@
 ---
 import Header from '../components/Header.astro';
+import NavegacaoQuarto from '../components/NavegacaoQuarto.astro';
 import '../styles/global.css';
 
 interface Props {
@@ -31,6 +32,7 @@ const { titulo, descricao, lang = 'pt-BR' } = Astro.props;
 			class="pointer-events-none fixed inset-0 z-0 block h-full w-full opacity-0"
 		></canvas>
 		<Header />
+		<NavegacaoQuarto />
 		<div id="wr-anuncio" data-wr-anuncio aria-live="polite" aria-atomic="true" class="sr-only"></div>
 		<slot />
 		<script>

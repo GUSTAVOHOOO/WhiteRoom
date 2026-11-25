@@ -12,66 +12,53 @@ export interface GerenciadorCicloPagina {
 }
 
 export function criarCicloPagina(prebuscarObra: (id: IdObra) => void): GerenciadorCicloPagina {
-	let desmontarAtualFn: (() => void) | null = null;
+	let ac: AbortController | null = null;
 	let recursosAtivos = 0;
 
 	const desmontarAtual = (): void => {
-		if (!desmontarAtualFn) return;
-		const fn = desmontarAtualFn;
-		desmontarAtualFn = null;
-		fn();
+		if (!ac) return;
+		ac.abort();
+		ac = null;
+		recursosAtivos = 0;
 	};
 
 	const montarPaginaAtual = (mainEl: HTMLElement, pathnameAtual: string): void => {
 		desmontarAtual();
-
+		ac = new AbortController();
+		const { signal } = ac;
 		const tipo = (mainEl.dataset.wrPagina ?? 'desconhecida') as TipoPagina | 'desconhecida';
-		const limpezasLocais: Array<() => void> = [];
-		const vincularPrebusca = (el: HTMLAnchorElement, id: IdObra): void => {
-			const aoInteresse = (): void => prebuscarObra(id);
-			el.addEventListener('focus', aoInteresse);
-			el.addEventListener('pointerenter', aoInteresse);
+		const vincular = (el: HTMLAnchorElement, id: IdObra): void => {
+			const fn = (): void => prebuscarObra(id);
+			el.addEventListener('focus', fn, { signal });
+			el.addEventListener('pointerenter', fn, { signal });
 			recursosAtivos += 1;
-			limpezasLocais.push(() => {
-				el.removeEventListener('focus', aoInteresse);
-				el.removeEventListener('pointerenter', aoInteresse);
-				recursosAtivos = Math.max(0, recursosAtivos - 1);
-			});
 		};
 
 		if (tipo === 'quarto') {
 			const links = mainEl.querySelectorAll<HTMLAnchorElement>('[data-quarto-obras] a[data-obra-link]');
-			const primeiraObra = links[0]?.dataset.obraLink as IdObra | undefined;
-			if (primeiraObra) prebuscarObra(primeiraObra);
-			for (const link of links) {
-				const id = link.dataset.obraLink as IdObra | undefined;
-				if (id) vincularPrebusca(link, id);
+			const primeira = links[0]?.dataset.obraLink as IdObra | undefined;
+			if (primeira) prebuscarObra(primeira);
+			for (const l of links) {
+				const id = l.dataset.obraLink as IdObra | undefined;
+				if (id) vincular(l, id);
 			}
 		} else if (tipo === 'exposicao') {
-			const linkProxima = mainEl.querySelector<HTMLAnchorElement>('a[data-proxima-obra]');
-			const proxId = linkProxima?.dataset.proximaObra as IdObra | undefined;
-			if (linkProxima && proxId) vincularPrebusca(linkProxima, proxId);
+			const prox = mainEl.querySelector<HTMLAnchorElement>('a[data-proxima-obra]');
+			const id = prox?.dataset.proximaObra as IdObra | undefined;
+			if (prox && id) vincular(prox, id);
 		} else if (tipo === '404') {
 			const slot = mainEl.querySelector<HTMLElement>('[data-wr-caminho-404]');
 			const wrap = mainEl.querySelector<HTMLElement>('[data-wr-caminho-404-wrap]');
 			if (slot) {
-				// Sempre textContent — nunca innerHTML (impede injeção via URL)
 				slot.textContent = pathnameAtual;
 				if (wrap) wrap.hidden = false;
 			}
 		}
-
-		desmontarAtualFn = () => {
-			for (const fn of limpezasLocais) fn();
-		};
 	};
 
 	return {
 		montarPaginaAtual,
 		desmontarAtual,
-		obterTelemetria: () => ({
-			paginaMontada: desmontarAtualFn !== null,
-			recursosAtivos,
-		}),
+		obterTelemetria: () => ({ paginaMontada: ac !== null, recursosAtivos }),
 	};
 }

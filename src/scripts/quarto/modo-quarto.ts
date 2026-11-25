@@ -18,31 +18,18 @@ import type {
 } from './navegacao/tipos';
 import type { IdObra } from './vitrines';
 
-let quartoAtivoGlobal: InstanciaQuarto | null = null;
-
-export function obterQuartoAtivo(): InstanciaQuarto | null {
-	return quartoAtivoGlobal;
-}
-
-/**
- * Monta o Quarto silenciosamente em segundo plano (pose final, canvas oculto e pausado)
- * para link direto em Obra: 0 quadros/s enquanto o visitante lê a Exposição e retorno
- * instantâneo ao Quarto já pousado, sem splash e sem compilação na volta.
- */
-export function prepararQuartoOcioso(): InstanciaQuarto | null {
-	if (quartoAtivoGlobal) return quartoAtivoGlobal;
+export function prepararQuartoOcioso(opcoes?: {
+	aoEntrar?: (obra: IdObra) => void;
+	aoEnquadrar?: (obra: IdObra) => void;
+}): ControladorModoQuarto | null {
+	if (modoQuartoAtivo) return modoQuartoAtivo;
 	try {
-		const palco = obterPalco();
-		palco.canvas.style.opacity = '0';
-		palco.canvas.style.visibility = 'hidden';
-		const quarto = criarQuarto({
-			palco,
-			iniciarNaPoseFinal: true,
+		return iniciarModoQuarto({
+			modo: 'parado',
+			iniciarPausado: true,
+			aoEntrar: opcoes?.aoEntrar,
+			aoEnquadrar: opcoes?.aoEnquadrar,
 		});
-		quartoAtivoGlobal = quarto;
-		palco.pausar();
-		document.documentElement.dataset.quartoPronto = '1';
-		return quarto;
 	} catch (err) {
 		if (err instanceof ErroSemWebGL) {
 			return null;
@@ -71,6 +58,7 @@ export interface OpcoesIniciarModoQuarto {
 	overlayEl?: HTMLElement | null;
 	reduzido?: boolean;
 	pularImediato?: boolean;
+	iniciarPausado?: boolean;
 	aoEntrar?: (obra: IdObra) => void;
 	aoEnquadrar?: (obra: IdObra) => void;
 	aoConcluir?: (info: InfoConclusaoQuarto) => void;
@@ -154,9 +142,15 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		Boolean(opcoes.reduzido) ||
 		(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-	root.classList.add('quarto-ativo');
-	canvas.style.visibility = 'visible';
-	canvas.style.opacity = '1';
+	const iniciarPausado = Boolean(opcoes.iniciarPausado);
+	if (iniciarPausado) {
+		canvas.style.opacity = '0';
+		canvas.style.visibility = 'hidden';
+	} else {
+		root.classList.add('quarto-ativo');
+		canvas.style.visibility = 'visible';
+		canvas.style.opacity = '1';
+	}
 
 	const svgHlr = opcoes.svgLinhas ?? criarSvgHlrTemporario();
 	let overlayEl = opcoes.overlayEl ?? null;
@@ -198,8 +192,6 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			iniciarEmMovimento: entradaAnimada,
 		});
 	}
-	quartoAtivoGlobal = quartoAtual;
-
 	const logoHeader = criarControladorLogoHeader();
 	type ModNav = typeof import('./navegacao/navegacao');
 	let nav: ControladorNavegacaoQuarto | null = null;
@@ -209,12 +201,20 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	let tent = 0;
 	let urlNav = '';
 	let pedida = false;
-	let pausado = false;
+	let pausado = iniciarPausado;
 	let destruido = false;
 	let pendente: GestoPendentePreCarga | null = null;
 	const ptsPre = new Map<number, PonteiroPreCarga>();
 	let pincaPre = false;
 	let acPre: AbortController | null = null;
+	let timerCarregarNav: number | null = null;
+
+	const limparTimerNav = (): void => {
+		if (timerCarregarNav !== null) {
+			clearTimeout(timerCarregarNav);
+			timerCarregarNav = null;
+		}
+	};
 
 	const desarmarPre = (): void => {
 		acPre?.abort();
@@ -294,6 +294,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	};
 
 	const ativarNav = (): void => {
+		limparTimerNav();
 		if (destruido || pausado || nav || !quartoAtual || tempoUrl !== null || !modNav) return;
 		const pts = [...ptsPre.values()];
 		const eraP = pincaPre;
@@ -309,6 +310,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	};
 
 	const carregarNav = (): void => {
+		limparTimerNav();
 		if (destruido || tempoUrl !== null || modNav || promNav) return;
 		falhou = false;
 		const n = tent++;
@@ -348,7 +350,17 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		}
 	};
 
-	if (tempoUrl === null) carregarNav();
+	if (tempoUrl === null && !iniciarPausado) {
+		if (opcoes.modo === 'entrada' && !movimentoReduzido && !pularDireto) {
+			// Evita concorrer com o quadro de troca splash->Quarto (t=2,60 s); ainda conclui >1 s antes do fim da chegada
+			timerCarregarNav = setTimeout(() => {
+				timerCarregarNav = null;
+				if (!destruido && !pausado) carregarNav();
+			}, 350);
+		} else {
+			carregarNav();
+		}
+	}
 	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';
 	let encerrarEntradaLocal: (() => void) | null = null;
 	const desregistrarPausa = (): void => {
@@ -417,6 +429,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	};
 
 	const pularAnimacao = (): Promise<number> => {
+		if (!pausado) carregarNav();
 		if (concluida) return Promise.resolve(0);
 		if (pulando) {
 			return new Promise<number>((resolve) => {
@@ -510,15 +523,16 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			cancelarAnimacao();
 			quartoAtual?.aplicarPoseFinal(true);
 			cameraPousou = true;
-			logoHeader.concluirImediatamente();
-			concluida = true;
-			removerListenersEntrada();
-			notificarConclusao();
+			finalizarEntrada();
 		};
 		w.__wrEncerrarEntradaQuarto = encerrarEntradaLocal;
 	}
 
-	if (tempoUrl !== null) {
+	if (iniciarPausado) {
+		palco.pausar();
+		cameraPousou = concluida = true;
+		root.dataset.headerLogoPronta = '1';
+	} else if (tempoUrl !== null) {
 		limparOverlaySplash();
 		quartoAtual.aplicarEntrada(Math.min(tempoUrl, durCenaS), true);
 		logoHeader.aplicarTempo(tempoUrl);
@@ -621,6 +635,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		limparBloqueioClick();
 		cancelarAnimacao();
 		pendente = null;
+		limparTimerNav();
 		desarmarPre();
 		nav?.destruir();
 		nav = null;
@@ -641,8 +656,13 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			return quartoAtual!;
 		},
 		pausar() {
-			if (destruido || pausado) return;
+			if (destruido) return;
+			if (pausado) {
+				nav?.pausar();
+				return;
+			}
 			pausado = true;
+			limparTimerNav();
 			desarmarPre();
 			pendente = null;
 			nav?.pausar();

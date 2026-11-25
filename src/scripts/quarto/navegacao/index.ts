@@ -2,7 +2,7 @@ import type { InstanciaQuarto } from '../quarto';
 import type { IdObra, InstanciaVitrine } from '../vitrines';
 import { criarControladorGestos } from './gestos';
 import { criarControladorHistorico } from './historico';
-import { criarControladorInterface, ouvir } from './interface';
+import { criarControladorInterface, emPassagem, ouvir } from './interface';
 import {
 	aplicarLimiteMacio,
 	aplicarOlharNaChegadaEm,
@@ -424,8 +424,10 @@ export function criarNavegacaoQuarto(
 	};
 
 	const historico = criarControladorHistorico((n, o) => {
-		if (n === 'obra' && o && instDe(o)) void aproximar(o, false, false);
-		else void voltarDir(false);
+		if (n === 'obra' && o && instDe(o)) {
+			if (st.n === 'obra' && st.o === o && !st.v) return;
+			void aproximar(o, false, false);
+		} else void voltarDir(false);
 	});
 
 	const gestos = criarControladorGestos(
@@ -483,6 +485,9 @@ export function criarNavegacaoQuarto(
 			st.o = null;
 		}
 		if (!st.e || !instDe(st.e)) st.e = st.a[0]?.spec.id ?? null;
+		// Garante barra móvel visível antes de calcular area útil em retrato (evita fallback 72 px vs altura real na volta)
+		syncUi();
+		ui.inv();
 
 		if (curva) {
 			const dec = Math.max(0, (performance.now() - iniV) / 1000);
@@ -542,8 +547,14 @@ export function criarNavegacaoQuarto(
 		ui.ligar(s);
 		gestos.ligar(s);
 		teclado.ligar(s, lista);
-		if (retomando) historico.retomar(s);
-		else historico.iniciar(s);
+		if (retomando) {
+			const w = historico.retomar(s);
+			if (w?.[0] === 'obra' && w[1] && instDe(w[1])) {
+				setDest('obra', w[1]);
+			} else if (w !== null || st.n === 'obra') {
+				setDest('quarto', null);
+			}
+		} else historico.iniciar(s);
 	};
 
 	const desligarTodos = (total: boolean): void => {
@@ -565,7 +576,6 @@ export function criarNavegacaoQuarto(
 	st.e = st.a[0]?.spec.id ?? null;
 	ligarTodos(vitrines.elementoHtmlObras, false);
 	syncUi();
-	for (let i = 0; i < st.a.length; i++) poseCache(st.a[i]);
 	if (pre) {
 		const [pts, eraP, g] = pre;
 		if (pts.length) gestos.pre(pts, eraP);
@@ -581,7 +591,11 @@ export function criarNavegacaoQuarto(
 
 	return {
 		pausar() {
-			if (dest || pausada) return;
+			if (dest) return;
+			if (pausada) {
+				if (!emPassagem()) ui.pausar(false);
+				return;
+			}
 			pausada = true;
 			pausadoEm = performance.now();
 			desligarTodos(false);
@@ -609,7 +623,7 @@ export function criarNavegacaoQuarto(
 		},
 		_t: [
 			() => [
-				!dest && !pausada,
+				!dest && !pausada && !emPassagem(),
 				pausada,
 				st.n,
 				st.o,

@@ -402,11 +402,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		renderer.clear(true, true, true);
 	};
 
-	const redimensionarAgora = (
-		largura?: number,
-		altura?: number,
-		dprForcado?: number,
-	): void => {
+	const redimensionarAgora = (largura?: number, altura?: number, dprForcado?: number): void => {
 		if (dimensoesFixas && largura === undefined && altura === undefined && dprForcado === undefined) {
 			aplicarTamanhoRenderer(dimensoesFixas.largura, dimensoesFixas.altura, dimensoesFixas.dpr);
 		} else {
@@ -477,7 +473,6 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		pausado = false;
 		qualReiniciar();
 		if (!cenaAtiva || contextoPerdido || emPagehide) return;
-
 		if (restauracaoPendente) {
 			restauracaoPendente = false;
 			restaurarCena();
@@ -493,7 +488,6 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			}
 			desenharAgora();
 		}
-
 		if (modoContinuo) agendarRaf();
 	};
 
@@ -646,12 +640,6 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		pararContinuo,
 		limparTela,
 	};
-}
-
-export function obterPalcoExistente(canvas?: HTMLCanvasElement): Palco | null {
-	const alvo = canvas ?? document.querySelector<HTMLCanvasElement>('[data-palco]');
-	if (!alvo) return null;
-	return instanciasPorCanvas.get(alvo) ?? null;
 }
 
 export function obterCanvasPalco(): HTMLCanvasElement {

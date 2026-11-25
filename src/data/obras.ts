@@ -1,4 +1,5 @@
-import { ESPECIFICACOES_OBRAS, type IdObra, type TipoVitrine } from '../scripts/quarto/vitrines/medidas';
+import { COMPOSICAO_C } from '../scripts/quarto/vitrines/composicao';
+import { MAPA_ESPECIFICACOES_OBRAS, type IdObra, type TipoVitrine } from '../scripts/quarto/vitrines/medidas';
 
 export interface ObraPublicada {
 	readonly id: IdObra;
@@ -14,7 +15,9 @@ export interface ObraPublicada {
 	readonly proximaUrl: string;
 }
 
-const baseLancamento = ESPECIFICACOES_OBRAS.filter((obra) => !obra.futura && obra.tipo === 'obra');
+const baseLancamento = COMPOSICAO_C.map((pos) => MAPA_ESPECIFICACOES_OBRAS[pos.obraId]).filter(
+	(obra) => !obra.futura && obra.tipo === 'obra',
+);
 
 export const OBRAS_LANCAMENTO: readonly ObraPublicada[] = baseLancamento.map((obra, indice) => {
 	const proxima = baseLancamento[(indice + 1) % baseLancamento.length];
