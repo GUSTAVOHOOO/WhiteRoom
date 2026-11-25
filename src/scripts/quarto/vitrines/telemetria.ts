@@ -10,7 +10,6 @@ import {
 	U_POR_METRO,
 	type IdObra,
 	type InstanciaVitrine,
-	type ModoEntradaVitrines,
 } from './index';
 import { metrosParaMundo, Y_PISO_MUNDO } from './medidas';
 
@@ -74,7 +73,6 @@ export interface ApiTelemetriaVitrinesQ3 {
 	definirLuzPropriaAtiva: (ativo: boolean, escalaGlobal?: number) => void;
 	definirSabotagem: (modo: ModoSabotagemVitrines) => void;
 	forcarRecompilacaoEm14s: () => void;
-	obterModoEntrada: () => ModoEntradaVitrines;
 	renderizarVitrineAngulo: (obraId: IdObra, angulo: 'frente' | 'tres-quartos' | 'pe') => boolean;
 	restaurarCameraChegada: () => void;
 	obterHtmlObras: () => Array<{ id: string; nome: string; tipo: string }>;
@@ -816,11 +814,6 @@ export function anexarTelemetriaVitrines(obterQuarto: () => InstanciaQuarto | nu
 				mat.needsUpdate = true;
 			}
 			q.palco.desenharAgora();
-		},
-
-		obterModoEntrada(): ModoEntradaVitrines {
-			const q = obterQuarto();
-			return q?.vitrines?.modoEntrada ?? 'sobem';
 		},
 
 		renderizarVitrineAngulo(obraId: IdObra, angulo: 'frente' | 'tres-quartos' | 'pe'): boolean {

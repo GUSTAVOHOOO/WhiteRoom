@@ -32,7 +32,6 @@ import {
 	criarConjuntoVitrinesQuarto,
 	type ConjuntoVitrinesQuarto,
 	type EstadoLuzVitrines,
-	type ModoEntradaVitrines,
 } from './vitrines';
 
 export interface LinhasHlrReaproveitadas {
@@ -58,7 +57,6 @@ export interface OpcoesCriarQuarto {
 	preaquecer?: boolean;
 	vitrines?: boolean;
 	futuras?: boolean;
-	modoEntradaVitrines?: ModoEntradaVitrines;
 }
 
 export interface OpcoesAtivarQuarto {
@@ -233,15 +231,10 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
 	const incluirVitrines = opcoes?.vitrines ?? !(paramsUrl?.has('vazio') ?? false);
 	const incluirFuturas = opcoes?.futuras ?? (paramsUrl?.has('futuras') ?? false);
-	const modoVitrinesUrl = (paramsUrl?.get('vitrines') ?? '').trim().toLowerCase();
-	const modoEntradaVitrines: ModoEntradaVitrines =
-		opcoes?.modoEntradaVitrines ??
-		(modoVitrinesUrl === 'esmaecem' ? 'esmaecem' : 'sobem');
 	const vitrines: ConjuntoVitrinesQuarto | null = incluirVitrines
 		? criarConjuntoVitrinesQuarto({
 				estadoLuz: luz.estado,
 				futuras: incluirFuturas,
-				modoEntrada: modoEntradaVitrines,
 				luzVitrines: opcoes?.estadoLuzVitrines,
 			})
 		: null;

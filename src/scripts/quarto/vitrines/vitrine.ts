@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import type { EstadoLuz } from '../luz';
 import type { UniformesLuzQuarto } from '../materiais';
 import {
-	aplicarOpacidadeMaterialVitrine,
 	criarMaterialSuperficieVitrine,
 	type ConfigLuzPropriaVitrine,
 	type UniformesMaterialVitrine,
@@ -66,7 +65,6 @@ export interface InstanciaVitrine {
 		deslocYPassaporteM?: number;
 		passaporteVisivel?: boolean;
 	}) => void;
-	aplicarOpacidadeEntrada: (opacidade: number) => void;
 	aplicarFatorSombraContato: (fator: number) => void;
 	aplicarLuzPropria: (cor: THREE.Color, intensidade: number) => void;
 	definirSombraContato: (ativa: boolean) => void;
@@ -240,7 +238,6 @@ export function criarMaterialVidroCompartilhado(opts: {
 		side: THREE.FrontSide,
 		uniforms: {
 			uDirLuz: { value: opts.direcaoSol.clone().normalize() },
-			uOpacidadeEntrada: { value: 1.0 },
 			uYPisoMundo: { value: Y_PISO_MUNDO },
 		},
 		vertexShader: /* glsl */ `
@@ -258,7 +255,6 @@ export function criarMaterialVidroCompartilhado(opts: {
 		`,
 		fragmentShader: /* glsl */ `
 			uniform vec3 uDirLuz;
-			uniform float uOpacidadeEntrada;
 			uniform float uYPisoMundo;
 			varying vec3 vWorldPos;
 			varying vec3 vWorldNormal;
@@ -283,7 +279,7 @@ export function criarMaterialVidroCompartilhado(opts: {
 				vec3 cor = mix( corVidro, corBrilho, clamp( spec + fresnel * 0.4 + brilhoTopo * 2.4 + ehTopo * 0.16, 0.0, 1.0 ) );
 
 				float alphaBase = 0.032 + 0.165 * fresnel + 0.22 * spec + brilhoTopo + 0.032 * ehTopo;
-				float alpha = clamp( alphaBase * vLado * uOpacidadeEntrada, 0.0, 0.40 );
+				float alpha = clamp( alphaBase * vLado, 0.0, 0.40 );
 				gl_FragColor = vec4( cor, alpha );
 			}
 		`,
@@ -302,7 +298,7 @@ function criarMaterialSombraContato(wPed: number, dPed: number, margem: number):
 			uMeiaCaixa: { value: new THREE.Vector2(wPed * 0.5, dPed * 0.5) },
 			uPlano: { value: new THREE.Vector2((wPed + 2 * margem) * 0.5, (dPed + 2 * margem) * 0.5) },
 			uMargem: { value: margem },
-			uOpacidadeEntrada: { value: 1.0 },
+			uFatorContato: { value: 1.0 },
 			uIntensidade: { value: 1.0 },
 		},
 		vertexShader: /* glsl */ `
@@ -316,7 +312,7 @@ function criarMaterialSombraContato(wPed: number, dPed: number, margem: number):
 			uniform vec2 uMeiaCaixa;
 			uniform vec2 uPlano;
 			uniform float uMargem;
-			uniform float uOpacidadeEntrada;
+			uniform float uFatorContato;
 			uniform float uIntensidade;
 			varying vec2 vUv;
 			void main() {
@@ -327,7 +323,7 @@ function criarMaterialSombraContato(wPed: number, dPed: number, margem: number):
 				float fora = max( dist, 0.0 );
 				float queda = exp( -fora * 34.0 ) * ( 1.0 - smoothstep( uMargem * 0.32, uMargem * 0.96, fora ) );
 				float sobBase = 1.0 - smoothstep( -0.02, 0.008, dist );
-				float alpha = clamp( max( queda * 0.34, sobBase * 0.30 ) * uOpacidadeEntrada * uIntensidade, 0.0, 0.42 );
+				float alpha = clamp( max( queda * 0.34, sobBase * 0.30 ) * uFatorContato * uIntensidade, 0.0, 0.42 );
 				if ( alpha < 0.002 ) discard;
 
 				gl_FragColor = vec4( vec3( 0.22, 0.25, 0.30 ), alpha );
@@ -342,9 +338,8 @@ export function criarVitrine(opts: {
 	estadoLuz: EstadoLuz;
 	luzPropria: ConfigLuzPropriaVitrine;
 	compartilhados: MateriaisCompartilhadosVitrines;
-	usarEsmaecimento: boolean;
 }): InstanciaVitrine {
-	const { spec, alturaPedestalM, estadoLuz, luzPropria, compartilhados, usarEsmaecimento } = opts;
+	const { spec, alturaPedestalM, estadoLuz, luzPropria, compartilhados } = opts;
 	const descartaveisGeom: THREE.BufferGeometry[] = [];
 	const descartaveisMat: THREE.Material[] = [];
 	const descartaveisTex: THREE.Texture[] = [];
@@ -375,7 +370,6 @@ export function criarVitrine(opts: {
 			estadoLuz,
 			vertexColors: true,
 			pesoLuzVitrine: 1.0,
-			transparente: usarEsmaecimento,
 			dimensoesVitrineM,
 			luzPropria,
 		}),
@@ -389,7 +383,6 @@ export function criarVitrine(opts: {
 			albedoHex: '#ffffff',
 			texturaPlaqueta: texPlaqueta,
 			pesoLuzVitrine: 0.78,
-			transparente: usarEsmaecimento,
 			dimensoesVitrineM,
 			luzPropria,
 		}),
@@ -420,7 +413,6 @@ export function criarVitrine(opts: {
 	grupo.add(grupoCorpo);
 
 	const malhasOpacas: THREE.Mesh[] = [];
-	const ordemSolido = usarEsmaecimento ? 3 : 0;
 
 	// 2a. Pedestal (pé 100% plano em y = 0) + friso + base branca 12% H + apoio da plaqueta
 	const partesBase: THREE.BufferGeometry[] = [];
@@ -463,7 +455,6 @@ export function criarVitrine(opts: {
 	descartaveisGeom.push(geomPedestalEBase);
 	const meshPedestalEBase = new THREE.Mesh(geomPedestalEBase, matCorpo);
 	meshPedestalEBase.name = `vitrine-${spec.id}-base`;
-	meshPedestalEBase.renderOrder = ordemSolido;
 	meshPedestalEBase.castShadow = true;
 	meshPedestalEBase.receiveShadow = true;
 	grupoCorpo.add(meshPedestalEBase);
@@ -475,7 +466,6 @@ export function criarVitrine(opts: {
 	const meshPlaqueta = new THREE.Mesh(geomPlaqueta, matPlaqueta);
 	meshPlaqueta.name = `vitrine-${spec.id}-plaqueta`;
 	meshPlaqueta.position.set(0, yPlaq, zPlaqBase + pPlaq * 0.5 + 0.0014);
-	meshPlaqueta.renderOrder = ordemSolido;
 	meshPlaqueta.castShadow = false;
 	meshPlaqueta.receiveShadow = true;
 	grupoCorpo.add(meshPlaqueta);
@@ -494,7 +484,6 @@ export function criarVitrine(opts: {
 
 	miniMundo.objeto.traverse((obj) => {
 		if (obj instanceof THREE.Mesh) {
-			obj.renderOrder = ordemSolido;
 			malhasOpacas.push(obj);
 		}
 	});
@@ -523,7 +512,6 @@ export function criarVitrine(opts: {
 		}
 		miniMundo.objetoSimbolo.traverse((obj) => {
 			if (obj instanceof THREE.Mesh) {
-				obj.renderOrder = ordemSolido;
 				malhasOpacas.push(obj);
 			}
 		});
@@ -540,7 +528,6 @@ export function criarVitrine(opts: {
 	descartaveisGeom.push(geomBarras);
 	const meshBarras = new THREE.Mesh(geomBarras, compartilhados.barras);
 	meshBarras.name = `vitrine-${spec.id}-barras`;
-	meshBarras.renderOrder = usarEsmaecimento ? 4 : 0;
 	meshBarras.castShadow = false;
 	meshBarras.receiveShadow = false;
 	grupoCorpo.add(meshBarras);
@@ -613,7 +600,6 @@ export function criarVitrine(opts: {
 
 			if (grupoPassaporteExterno) {
 				grupoPassaporteExterno.visible = passaporteVisivel;
-				// No modo esmaecem/repouso acompanha elevacaoBaseM (para sabotagem 3cm); no modo sobem usa deslocYPassaporteM
 				const yOffPass =
 					elevacaoBaseM > 0 ? elevacaoBaseM + deslocYPassaporteM : deslocYPassaporteM;
 				grupoPassaporteExterno.position.y = yPassaporteRepousoM + yOffPass;
@@ -643,15 +629,8 @@ export function criarVitrine(opts: {
 				u.uVitrineRot.value.set(sinR, cosR);
 			}
 		},
-		aplicarOpacidadeEntrada(opacidade: number) {
-			const op = Math.max(0, Math.min(1, opacidade));
-			for (const m of materiaisSuperficie) {
-				aplicarOpacidadeMaterialVitrine(m, op);
-			}
-			matSombraContato.uniforms.uOpacidadeEntrada.value = op;
-		},
 		aplicarFatorSombraContato(fator: number) {
-			matSombraContato.uniforms.uOpacidadeEntrada.value = Math.max(0, Math.min(1, fator));
+			matSombraContato.uniforms.uFatorContato.value = Math.max(0, Math.min(1, fator));
 		},
 		aplicarLuzPropria(cor: THREE.Color, intensidade: number) {
 			for (const u of uniformesVitrine) {

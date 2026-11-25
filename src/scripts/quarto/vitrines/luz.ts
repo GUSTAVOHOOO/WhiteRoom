@@ -28,7 +28,6 @@ export interface UniformesMaterialVitrine extends UniformesLuzQuarto {
 	uUsarCorVertice: { value: number };
 	uUsarTextura: { value: number };
 	uTexturaPlaqueta: { value: THREE.Texture | null };
-	uOpacidadeEntrada: { value: number };
 	// Luz própria discreta de museu (contida na Vitrine; zero vazamento para piso/paredes)
 	uLuzVitrineCor: { value: THREE.Color };
 	uLuzVitrineIntensidade: { value: number };
@@ -108,8 +107,6 @@ export interface OpcoesMaterialVitrine {
 	vertexColors?: boolean;
 	texturaPlaqueta?: THREE.Texture | null;
 	pesoLuzVitrine?: number;
-	/** Fixo desde a criação (nunca alternado com needsUpdate durante a entrada) */
-	transparente?: boolean;
 	dimensoesVitrineM: {
 		larguraVidroM: number;
 		alturaVidroM: number;
@@ -123,7 +120,7 @@ export interface OpcoesMaterialVitrine {
  * - Usa exatamente a mesma iluminação do Quarto (sol, céu, rebatimento, 4-MSM).
  * - Soma a luz própria discreta de museu calculada no referencial real da Vitrine (via mundo),
  *   funcionando de forma idêntica para base, pedestal, Mini-mundo e Objeto-símbolo rotacionado.
- * - Suporta opacidade de entrada sem ghosting interno (`depthWrite: true`).
+ * - Sempre opaco com recorte limpo no plano do piso (`y = -0,5`).
  */
 export function criarMaterialSuperficieVitrine(
 	opcoes: OpcoesMaterialVitrine,
@@ -136,7 +133,6 @@ export function criarMaterialSuperficieVitrine(
 		uUsarCorVertice: { value: opcoes.vertexColors ? 1.0 : 0.0 },
 		uUsarTextura: { value: usarTex ? 1.0 : 0.0 },
 		uTexturaPlaqueta: { value: opcoes.texturaPlaqueta ?? null },
-		uOpacidadeEntrada: { value: 1.0 },
 		uLuzVitrineCor: { value: opcoes.luzPropria.cor.clone() },
 		uLuzVitrineIntensidade: { value: opcoes.luzPropria.intensidade },
 		uVitrineOrigemMundo: { value: new THREE.Vector4(0, Y_PISO_MUNDO, 0, Y_PISO_MUNDO) },
@@ -152,15 +148,14 @@ export function criarMaterialSuperficieVitrine(
 		uPesoLuzVitrine: { value: opcoes.pesoLuzVitrine ?? 1.0 },
 	};
 
-	const transparenteFixo = Boolean(opcoes.transparente);
 	const material = new THREE.MeshLambertMaterial({
 		color: 0xffffff,
 		vertexColors: Boolean(opcoes.vertexColors),
-		transparent: transparenteFixo,
+		transparent: false,
 		depthWrite: true,
 	});
 
-	const chave = `wr-quarto-vitrine-sup-v4-vc${opcoes.vertexColors ? 1 : 0}-tx${usarTex ? 1 : 0}-tr${transparenteFixo ? 1 : 0}`;
+	const chave = `wr-quarto-vitrine-sup-v5-vc${opcoes.vertexColors ? 1 : 0}-tx${usarTex ? 1 : 0}`;
 	material.customProgramCacheKey = () => chave;
 
 	material.onBeforeCompile = (shader) => {
@@ -196,7 +191,6 @@ export function criarMaterialSuperficieVitrine(
 				uniform float uUsarCorVertice;
 				uniform float uUsarTextura;
 				uniform sampler2D uTexturaPlaqueta;
-				uniform float uOpacidadeEntrada;
 				uniform vec3 uLuzVitrineCor;
 				uniform float uLuzVitrineIntensidade;
 				uniform vec4 uVitrineOrigemMundo;
@@ -249,7 +243,7 @@ float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
 			.replace(
 				'#include <opaque_fragment>',
 				/* glsl */ `
-				// Recorte limpo no plano do piso (y = -0,5): no modo "sobem", nada aparece abaixo do chão
+				// Recorte limpo no plano do piso (y = -0,5): nada aparece abaixo do chão
 				if ( vWrWorldPos.y < uVitrineOrigemMundo.w - 0.0004 ) {
 					discard;
 				}
@@ -326,7 +320,6 @@ float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
 				}
 
 				outgoingLight = wrCorBase;
-				diffuseColor.a = uOpacidadeEntrada;
 
 				#include <opaque_fragment>
 				`,
@@ -341,12 +334,9 @@ float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
  * Material leve e compartilhado para as 12 barras finas das arestas do vidro (sem shadow map 4-MSM),
  * acompanhando o sol e o céu do Quarto com custo mínimo de fragmento e 1 único estado de material.
  */
-export function criarMaterialBarrasVidro(
-	estadoLuz: EstadoLuz,
-	transparente = false,
-): THREE.ShaderMaterial {
+export function criarMaterialBarrasVidro(estadoLuz: EstadoLuz): THREE.ShaderMaterial {
 	return new THREE.ShaderMaterial({
-		transparent: transparente,
+		transparent: false,
 		depthWrite: true,
 		depthTest: true,
 		uniforms: {
@@ -354,7 +344,6 @@ export function criarMaterialBarrasVidro(
 			uDirLuz: { value: estadoLuz.direcaoSol.clone().normalize() },
 			uCorSol: { value: estadoLuz.corSol.clone() },
 			uCorCeu: { value: estadoLuz.corCeu.clone() },
-			uOpacidadeEntrada: { value: 1.0 },
 			uYPisoMundo: { value: Y_PISO_MUNDO },
 		},
 		vertexShader: /* glsl */ `
@@ -372,7 +361,6 @@ export function criarMaterialBarrasVidro(
 			uniform vec3 uDirLuz;
 			uniform vec3 uCorSol;
 			uniform vec3 uCorCeu;
-			uniform float uOpacidadeEntrada;
 			uniform float uYPisoMundo;
 			varying vec3 vWorldPos;
 			varying vec3 vWorldNormal;
@@ -382,20 +370,9 @@ export function criarMaterialBarrasVidro(
 				float ndotl = max( dot( N, normalize( uDirLuz ) ), 0.0 );
 				float ceu = 0.55 + 0.45 * max( N.y, 0.0 );
 				vec3 cor = uCorBase * ( vec3( 0.46 ) + uCorCeu * ( 0.34 * ceu ) + uCorSol * ( 0.22 * ndotl ) );
-				gl_FragColor = vec4( clamp( cor, 0.0, 0.96 ), uOpacidadeEntrada );
+				gl_FragColor = vec4( clamp( cor, 0.0, 0.96 ), 1.0 );
 				#include <colorspace_fragment>
 			}
 		`,
 	});
-}
-
-export function aplicarOpacidadeMaterialVitrine(
-	material: THREE.MeshLambertMaterial,
-	opacidade: number,
-): void {
-	const u = material.userData.uniformesVitrine as UniformesMaterialVitrine | undefined;
-	if (!u) return;
-	// Apenas atualiza o uniforme — nunca alterna material.transparent nem chama needsUpdate
-	// (0 recompilações de shader durante toda a descida e pouso).
-	u.uOpacidadeEntrada.value = Math.max(0, Math.min(1, opacidade));
 }
