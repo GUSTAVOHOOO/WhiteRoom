@@ -577,7 +577,6 @@ export function criarVitrine(opts: {
 	descartaveisGeom.push(geomBarras);
 	const meshBarras = new THREE.Mesh(geomBarras, matBarrasInst);
 	meshBarras.name = `vitrine-${spec.id}-barras`;
-	meshBarras.renderOrder = 9;
 	meshBarras.castShadow = false;
 	meshBarras.receiveShadow = false;
 	grupoTopoVitrine.add(meshBarras);

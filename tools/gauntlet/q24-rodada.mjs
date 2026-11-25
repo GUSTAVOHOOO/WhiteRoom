@@ -1754,11 +1754,11 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 					seriesReg[nome].push(rect ? mediaRegiao(raw, rect) : null);
 				}
 				// Sonda o piso interno livre na transição do tom da sala (pisoTomSalaInicioS = 0,95..1,38 s)
-				// em área aberta do corredor (longe do batente da porta e das Vitrines).
-				if (tQuarto >= 1.02 && tQuarto <= 1.42) {
+				// logo dentro da porta (área sempre livre de Vitrines em paisagem e retrato).
+				if (tQuarto >= 0.98 && tQuarto <= 1.42) {
 					const bMin = -BORDA_INTERNA - cam.expansao;
 					const zPorta = 0.025 - 0.56 * cam.expansao;
-					const rectSala = caixaRegiaoProjetada(cam, [bMin + 0.34, -0.5, zPorta], vp.width < 500 ? 18 : 28, W, H);
+					const rectSala = caixaRegiaoProjetada(cam, [bMin + 0.1, -0.5, zPorta], vp.width < 500 ? 12 : 20, W, H);
 					seriesReg.pisoDentroSala.push(rectSala ? mediaRegiao(raw, rectSala) : null);
 				} else {
 					seriesReg.pisoDentroSala.push(null);
