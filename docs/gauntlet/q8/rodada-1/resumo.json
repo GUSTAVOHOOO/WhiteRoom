@@ -1,0 +1,575 @@
+{
+  "rodada": 1,
+  "data": "2026-11-25T18:36:51.151Z",
+  "porta": 4428,
+  "commitBase": "4ea7185",
+  "ok": true,
+  "resultados": {
+    "controleBase": {
+      "ok": true,
+      "tag": "4ea7185",
+      "distAlvo": "C:\\Users\\Windows 11\\AppData\\Roaming\\orca\\acp-temp\\antigravity\\run-nodVur\\wr-q8-r1-2136-1795631684526\\base-4ea7185\\dist",
+      "temBtnSimples": false,
+      "temBtnVer3d": false,
+      "antesRed": {
+        "q": false,
+        "n": false,
+        "attr": null
+      },
+      "depoisRed": {
+        "q": false,
+        "n": false,
+        "attr": null
+      },
+      "liveReducedReagiu": false,
+      "simplesUrlRespeitado": false,
+      "avisoFalhaPresente": false,
+      "reprovouTodosCasosNovos": true
+    },
+    "semJsESemWebGL": {
+      "ok": true,
+      "semJs": {
+        "1440x900": {
+          "ok": true,
+          "st": {
+            "quartoAtivo": false,
+            "splashAtiva": false,
+            "wrModoSimples": null,
+            "mainVisivel": true,
+            "rolavel": true,
+            "headerSolido": true,
+            "h1": "WhiteRoom",
+            "temFrase": true,
+            "temContato": true,
+            "linksObras": [
+              {
+                "id": "tracefarm",
+                "href": "/obras/tracefarm/",
+                "nome": "TraceFarm"
+              },
+              {
+                "id": "clipes",
+                "href": "/obras/clipes/",
+                "nome": "Clipes"
+              },
+              {
+                "id": "pde",
+                "href": "/obras/pde/",
+                "nome": "PDE Solver Studio"
+              },
+              {
+                "id": "setac2",
+                "href": "/obras/setac2/",
+                "nome": "SETAC² 2026"
+              }
+            ],
+            "btnVer3dExiste": true,
+            "btnVer3dVisivel": false,
+            "btnVer3dRect": {
+              "w": 0,
+              "h": 0
+            },
+            "avisoSemWebglVisivel": false,
+            "btnSimplesVisiveis": 0,
+            "temEnOuEmBreve": false,
+            "overflowX": false
+          },
+          "temNoscript": true,
+          "ordemOk": true,
+          "obraPath": "/obras/tracefarm/",
+          "voltaPath": "/",
+          "contatoPath": "/contato/",
+          "status404": 404,
+          "volta404Path": "/"
+        },
+        "390x844": {
+          "ok": true,
+          "st": {
+            "quartoAtivo": false,
+            "splashAtiva": false,
+            "wrModoSimples": null,
+            "mainVisivel": true,
+            "rolavel": true,
+            "headerSolido": true,
+            "h1": "WhiteRoom",
+            "temFrase": true,
+            "temContato": true,
+            "linksObras": [
+              {
+                "id": "tracefarm",
+                "href": "/obras/tracefarm/",
+                "nome": "TraceFarm"
+              },
+              {
+                "id": "clipes",
+                "href": "/obras/clipes/",
+                "nome": "Clipes"
+              },
+              {
+                "id": "pde",
+                "href": "/obras/pde/",
+                "nome": "PDE Solver Studio"
+              },
+              {
+                "id": "setac2",
+                "href": "/obras/setac2/",
+                "nome": "SETAC² 2026"
+              }
+            ],
+            "btnVer3dExiste": true,
+            "btnVer3dVisivel": false,
+            "btnVer3dRect": {
+              "w": 0,
+              "h": 0
+            },
+            "avisoSemWebglVisivel": false,
+            "btnSimplesVisiveis": 0,
+            "temEnOuEmBreve": false,
+            "overflowX": false
+          },
+          "temNoscript": true,
+          "ordemOk": true,
+          "obraPath": "/obras/tracefarm/",
+          "voltaPath": "/",
+          "contatoPath": "/contato/",
+          "status404": 404,
+          "volta404Path": "/"
+        }
+      },
+      "semWebgl": {
+        "ok": true,
+        "st": {
+          "quartoAtivo": false,
+          "splashAtiva": false,
+          "wrModoSimples": null,
+          "mainVisivel": true,
+          "rolavel": true,
+          "headerSolido": true,
+          "h1": "WhiteRoom",
+          "temFrase": true,
+          "temContato": true,
+          "linksObras": [
+            {
+              "id": "tracefarm",
+              "href": "/obras/tracefarm/",
+              "nome": "TraceFarm"
+            },
+            {
+              "id": "clipes",
+              "href": "/obras/clipes/",
+              "nome": "Clipes"
+            },
+            {
+              "id": "pde",
+              "href": "/obras/pde/",
+              "nome": "PDE Solver Studio"
+            },
+            {
+              "id": "setac2",
+              "href": "/obras/setac2/",
+              "nome": "SETAC² 2026"
+            }
+          ],
+          "btnVer3dExiste": true,
+          "btnVer3dVisivel": false,
+          "btnVer3dRect": {
+            "w": 0,
+            "h": 0
+          },
+          "avisoSemWebglVisivel": true,
+          "btnSimplesVisiveis": 0,
+          "temEnOuEmBreve": false,
+          "overflowX": false
+        },
+        "pdeOk": true,
+        "stVolta": {
+          "quartoAtivo": false,
+          "splashAtiva": false,
+          "wrModoSimples": null,
+          "mainVisivel": true,
+          "rolavel": true,
+          "headerSolido": true,
+          "h1": "WhiteRoom",
+          "temFrase": true,
+          "temContato": true,
+          "linksObras": [
+            {
+              "id": "tracefarm",
+              "href": "/obras/tracefarm/",
+              "nome": "TraceFarm"
+            },
+            {
+              "id": "clipes",
+              "href": "/obras/clipes/",
+              "nome": "Clipes"
+            },
+            {
+              "id": "pde",
+              "href": "/obras/pde/",
+              "nome": "PDE Solver Studio"
+            },
+            {
+              "id": "setac2",
+              "href": "/obras/setac2/",
+              "nome": "SETAC² 2026"
+            }
+          ],
+          "btnVer3dExiste": true,
+          "btnVer3dVisivel": false,
+          "btnVer3dRect": {
+            "w": 0,
+            "h": 0
+          },
+          "avisoSemWebglVisivel": true,
+          "btnSimplesVisiveis": 0,
+          "temEnOuEmBreve": false,
+          "overflowX": false
+        }
+      },
+      "splashFalha": {
+        "ok": true,
+        "st": {
+          "quartoAtivo": false,
+          "splashAtiva": false,
+          "wrModoSimples": null,
+          "mainVisivel": true,
+          "rolavel": true,
+          "headerSolido": true,
+          "h1": "WhiteRoom",
+          "temFrase": true,
+          "temContato": true,
+          "linksObras": [
+            {
+              "id": "tracefarm",
+              "href": "/obras/tracefarm/",
+              "nome": "TraceFarm"
+            },
+            {
+              "id": "clipes",
+              "href": "/obras/clipes/",
+              "nome": "Clipes"
+            },
+            {
+              "id": "pde",
+              "href": "/obras/pde/",
+              "nome": "PDE Solver Studio"
+            },
+            {
+              "id": "setac2",
+              "href": "/obras/setac2/",
+              "nome": "SETAC² 2026"
+            }
+          ],
+          "btnVer3dExiste": true,
+          "btnVer3dVisivel": false,
+          "btnVer3dRect": {
+            "w": 0,
+            "h": 0
+          },
+          "avisoSemWebglVisivel": true,
+          "btnSimplesVisiveis": 0,
+          "temEnOuEmBreve": false,
+          "overflowX": false
+        }
+      }
+    },
+    "alternanciaEContexto": {
+      "ok": true,
+      "fluxoPrincipal": {
+        "ok": true,
+        "inicio": {
+          "ctxId": 1,
+          "perdas": 0,
+          "splashExec": 1,
+          "quartoAtivo": true
+        },
+        "desenhosEmPausa": 0,
+        "aposSimples": {
+          "palco": {
+            "contextoId": 1,
+            "quadrosDesenhados": 508,
+            "perdasContexto": 0,
+            "restauracoesContexto": 0,
+            "pausado": true,
+            "geometries": 55,
+            "textures": 11,
+            "programs": 19
+          },
+          "sessao": "1"
+        },
+        "naObra": {
+          "path": "/obras/tracefarm/",
+          "h1": "TraceFarm",
+          "pausado": true
+        },
+        "noContato": true,
+        "na404": true,
+        "escMenuSimplesOk": true,
+        "duploCliqueOk": true,
+        "aposVolta3d": {
+          "quartoAtivo": true,
+          "sessao": null,
+          "palco": {
+            "contextoId": 1,
+            "quadrosDesenhados": 510,
+            "perdasContexto": 0,
+            "restauracoesContexto": 0,
+            "pausado": false,
+            "geometries": 55,
+            "textures": 11,
+            "programs": 19
+          },
+          "splashExec": 1,
+          "navAtiva": true
+        },
+        "aposReloadSimples": {
+          "quartoAtivo": false,
+          "headerSolido": true,
+          "btnVer3dVisivel": true,
+          "splashAposReload": 0
+        }
+      },
+      "urlDireta": {
+        "ok": true,
+        "antes": {
+          "quartoAtivo": false,
+          "mainVisivel": true,
+          "btnVer3dVisivel": true
+        },
+        "palcoAntes": {
+          "palco": null,
+          "splashExec": 0
+        },
+        "depois": {
+          "quartoAtivo": true,
+          "palco": {
+            "contextoId": 1,
+            "quadrosDesenhados": 5,
+            "perdasContexto": 0,
+            "restauracoesContexto": 0,
+            "pausado": false,
+            "geometries": 49,
+            "textures": 11,
+            "programs": 19
+          },
+          "splashExec": 0,
+          "navAtiva": true,
+          "search": ""
+        }
+      },
+      "diretoContatoSimples": {
+        "ok": true,
+        "palcoNoContato": null,
+        "palcoNaHome": null,
+        "quartoAtivo": false
+      }
+    },
+    "movimentoReduzido": {
+      "ok": true,
+      "reduzidoInicial": {
+        "ok": true,
+        "estadoChegada": {
+          "quartoAtivo": true,
+          "movimentoReduzido": true,
+          "cameraMoveu": false,
+          "wrMovRed": "1",
+          "fadeInicioMs": 609.0999999940395,
+          "fadeFimMs": 881.5999999940395,
+          "btnSimplesVisivel": true
+        },
+        "durFadeChegadaMs": 272.5,
+        "diffPx2s": 0,
+        "pctDiff2s": 0,
+        "draws2s": 0,
+        "durPassagemIdaMs": 144,
+        "durPassagemVoltaMs": 141
+      },
+      "reduzidoAoVivo": {
+        "ok": true,
+        "antes": {
+          "q": false,
+          "n": false,
+          "attr": "0"
+        },
+        "ligado": {
+          "q": true,
+          "n": true,
+          "attr": "1"
+        },
+        "durAproxRedMs": 236,
+        "diffLivePx": 0,
+        "desligado": {
+          "q": false,
+          "n": false,
+          "attr": "0"
+        }
+      }
+    },
+    "layoutEAcessibilidade": {
+      "ok": true,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "onde": "canto-inferior",
+          "ov3dTotal": 0,
+          "btnAlvo": {
+            "w": 112,
+            "h": 44
+          },
+          "btnVer3dRect": {
+            "w": 108,
+            "h": 44
+          },
+          "overflow3d": false,
+          "overflowSimples": false
+        },
+        "1920x1080": {
+          "ok": true,
+          "onde": "canto-inferior",
+          "ov3dTotal": 0,
+          "btnAlvo": {
+            "w": 112,
+            "h": 44
+          },
+          "btnVer3dRect": {
+            "w": 108,
+            "h": 44
+          },
+          "overflow3d": false,
+          "overflowSimples": false
+        },
+        "390x844": {
+          "ok": true,
+          "onde": "menu-obras",
+          "ov3dTotal": 0,
+          "btnAlvo": {
+            "w": 342,
+            "h": 48
+          },
+          "btnVer3dRect": {
+            "w": 108,
+            "h": 44
+          },
+          "overflow3d": false,
+          "overflowSimples": false
+        },
+        "844x390": {
+          "ok": true,
+          "onde": "canto-inferior",
+          "ov3dTotal": 0,
+          "btnAlvo": {
+            "w": 112,
+            "h": 44
+          },
+          "btnVer3dRect": {
+            "w": 108,
+            "h": 44
+          },
+          "overflow3d": false,
+          "overflowSimples": false
+        },
+        "720x450": {
+          "ok": true,
+          "onde": "menu-obras",
+          "ov3dTotal": 0,
+          "btnAlvo": {
+            "w": 194,
+            "h": 44
+          },
+          "btnVer3dRect": {
+            "w": 108,
+            "h": 44
+          },
+          "overflow3d": false,
+          "overflowSimples": false
+        },
+        "320x568": {
+          "ok": true,
+          "onde": "menu-obras",
+          "ov3dTotal": 0,
+          "btnAlvo": {
+            "w": 272,
+            "h": 48
+          },
+          "btnVer3dRect": {
+            "w": 108,
+            "h": 44
+          },
+          "overflow3d": false,
+          "overflowSimples": false
+        }
+      },
+      "tabEntreModos": {
+        "ok": true,
+        "achouSimples": true,
+        "aposEnterSimples": {
+          "quartoAtivo": false,
+          "focoNoVer3d": true
+        },
+        "focadoVer3d": true,
+        "aposEnter3d": {
+          "quartoAtivo": true,
+          "ctxId": 1,
+          "focoNoSimples": true
+        }
+      }
+    },
+    "checkBuildBytes": {
+      "ok": true,
+      "bytesBase": {
+        "htmlGz": 6232,
+        "critAssetsGz": 37561,
+        "preloadGz": 0,
+        "homeCriticoGz": 43793,
+        "homeCriticoTransitivoGz": 51487,
+        "totalHome3dGz": 287471,
+        "headerScriptSeparado": 0,
+        "scriptsObraCount": 1,
+        "porArquivo": {
+          "animacao.D8TLZUqw.js": 4296,
+          "Base.astro_astro_type_script_index_0_lang.DQidseQr.js": 130,
+          "Base.sd-KPYLM.css": 5516,
+          "modo-quarto.DGtDvhzx.js": 50196,
+          "navbar.DW4FZdbi.js": 1763,
+          "navegacao.D1jaZHdy.js": 9966,
+          "pecas.Dw2XYbHL.js": 169763,
+          "rotas.C7iOpHUR.js": 7694,
+          "Splash.astro_astro_type_script_index_0_lang.DnSaka_w.js": 31915
+        }
+      },
+      "bytesAtual": {
+        "htmlGz": 6702,
+        "critAssetsGz": 37793,
+        "preloadGz": 0,
+        "homeCriticoGz": 44495,
+        "homeCriticoTransitivoGz": 52359,
+        "totalHome3dGz": 289370,
+        "headerScriptSeparado": 0,
+        "scriptsObraCount": 1,
+        "porArquivo": {
+          "animacao.xF9M7EoF.js": 4296,
+          "Base.astro_astro_type_script_index_0_lang.CZAVaLKS.js": 197,
+          "Base.Br_9Epl0.css": 5632,
+          "modo-quarto.pLVdO5QI.js": 50352,
+          "navbar.DiQW-QSo.js": 2634,
+          "navegacao.D1jaZHdy.js": 9966,
+          "pecas.Dw2XYbHL.js": 169763,
+          "rotas.C3aJln3j.js": 7864,
+          "Splash.astro_astro_type_script_index_0_lang.Dzfa2FFe.js": 31964
+        }
+      },
+      "deltaCriticoGz": 702,
+      "deltaCriticoTransitivoGz": 872,
+      "deltaTotal3dGz": 1899,
+      "tetoBytesGz": 5120,
+      "alvoBytesGz": 3072,
+      "dentroDoAlvo3Kb": true
+    },
+    "consoleLimpo": {
+      "ok": true,
+      "erros": [],
+      "avisosWebglX4000ConhecidosQ24": 0,
+      "avisosWebglOutros": []
+    }
+  }
+}
