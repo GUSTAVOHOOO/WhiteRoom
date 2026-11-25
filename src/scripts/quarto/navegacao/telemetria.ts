@@ -214,7 +214,8 @@ function medirAreaUtilAtual(largura: number, altura: number) {
 	const vv = window.visualViewport;
 	const barraNav = vv ? Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)) : 0;
 	let base = barraNav;
-	if (movel) {
+	const barraLateral = movel && altura <= 440 && largura / Math.max(1, altura) >= 1.75;
+	if (movel && !barraLateral) {
 		const hBarra = barra && !barra.hidden ? Math.ceil(barra.getBoundingClientRect().height) + 12 : 72;
 		base += hBarra;
 	}

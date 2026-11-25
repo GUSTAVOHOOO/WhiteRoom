@@ -85,6 +85,9 @@ export function criarControladorInterface(
 	const ehModoMovel = (largura: number, altura: number): boolean =>
 		altura > largura || largura <= 768 || ehPonteiroGrosso();
 
+	const ehBarraCentralMovel = (largura: number, altura: number): boolean =>
+		ehModoMovel(largura, altura) && !(altura <= 440 && largura / Math.max(1, altura) >= 1.75);
+
 	const sincronizarVisualViewport = (): void => {
 		const vv = window.visualViewport;
 		const topo = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
@@ -141,12 +144,12 @@ export function criarControladorInterface(
 	};
 
 	const medirBaseReservadaPx = (largura: number, altura: number): number => {
-		const movel = ehModoMovel(largura, altura);
-		if (cacheBaseReservadaPx !== null && cacheModoMovelBase === movel) return cacheBaseReservadaPx;
+		const reservaBarra = ehBarraCentralMovel(largura, altura);
+		if (cacheBaseReservadaPx !== null && cacheModoMovelBase === reservaBarra) return cacheBaseReservadaPx;
 		const vv = window.visualViewport;
 		const barraNav = vv ? Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)) : 0;
-		cacheModoMovelBase = movel;
-		if (!movel) {
+		cacheModoMovelBase = reservaBarra;
+		if (!reservaBarra) {
 			cacheBaseReservadaPx = barraNav;
 			return barraNav;
 		}

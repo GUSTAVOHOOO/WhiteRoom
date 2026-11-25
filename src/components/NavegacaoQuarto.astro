@@ -169,6 +169,15 @@
 		max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
 	}
 
+	/* Paisagem baixa em celular (ex.: 844×390): atraca a barra na base esquerda para não comprimir nem recuar a Vitrine */
+	@media (max-height: 440px) and (min-aspect-ratio: 7/4) {
+		.wr-nav-barra-movel {
+			left: max(12px, env(safe-area-inset-left, 0px));
+			bottom: calc(var(--vv-b) + env(safe-area-inset-bottom, 0px) + 10px);
+			transform: none;
+		}
+	}
+
 	.wr-nav-seta,
 	.wr-nav-nome-movel {
 		justify-content: center;
