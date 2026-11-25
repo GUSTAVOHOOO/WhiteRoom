@@ -8,7 +8,7 @@ const ESPESSURA_CAPA = h(0.0114);
 const CHANFRO_CAPA = h(0.005); // 0,50% H (dentro de 0,5–0,8% H)
 const LARGURA_LOMBADA = h(0.0235);
 const FOLGA_VINCO = h(0.0016); // folga > (ESPESSURA_CAPA/2)*sin(13°) = 0,128% H -> zero interpenetração na dobradiça!
-const PROFUNDIDADE_ASSINATURA = h(0.0010); // 0,0010 H (faixa 0,0008–0,0012 H): relevo esculpido legível em argila cinza sem emissivo
+const PROFUNDIDADE_ASSINATURA = h(0.0022); // 0,0022 H: relevo esculpido legível em 1440×900 aproximacao-cinza sem emissivo em cinza
 const FOLGA_Z_ASSINATURA = h(0.00055); // > tolerância de solda (1e-4) e zero z-fighting em dpr 1..3
 
 export type QualidadeAssinatura = 'completa' | 'simplificada';
@@ -41,7 +41,7 @@ export const ficha = {
 	fraseMinima:
 		'passaporte = capa verde-mata dobrada em lombada vincada + miolo aparente + assinatura vetorial',
 	decisaoManual:
-		'Capa em canto reto como na capa real (quatro cantos iguais com o mesmo chanfro fino de 0,50% H), costura interna fechada na raiz da lombada em todos os azimutes, folha interna #FFE100 dobrada a 7,8° lida como fita limpa pela abertura de 13° sobre o miolo creme recuado e contracapa reta; capa frontal no grupo dobradica-capa (13°) pronta para a Passagem; assinatura vetorial em relevo real (0,0010 H) legível em argila cinza sem emissivo, ícone e subtítulo encorpados sem pontilhar até 110 px e LOD alinhado ao plano frontal sem estalo em 78 e 90 px.',
+		'Capa em canto reto como na capa real (quatro cantos iguais com o mesmo chanfro fino de 0,50% H), costura interna fechada na raiz da lombada em todos os azimutes, folha interna #FFE100 dobrada a 7,8° lida como fita limpa pela abertura de 13° sobre o miolo creme recuado e contracapa reta; capa frontal no grupo dobradica-capa (13°) pronta para a Passagem; assinatura vetorial em relevo real (0,0022 H, selo 0,00187 H) legível em 1440×900 aproximacao-cinza, material padrão dedicado para o texto creme #FFF4D2 (L>=0,92 idêntico nos dois LODs, sem injeção por shader e fosco puro em argila cinza) e LOD alinhado ao plano frontal sem estalo em 78, 84 e 90 px.',
 	excecoesMaterial: ['texto-vetorial'],
 	excecoesLuminosidade: [{ hex: PALETA_V0.luz, motivo: 'nucleo-luz' }],
 } as const;
@@ -628,13 +628,14 @@ function criarShapeContornoFechado(
 	return shapes[0] ?? null;
 }
 
-function extrudarShapes(
+function extrudarShapesSeparado(
 	shapes: readonly THREE.Shape[],
 	profundidade: number,
 	corHex: string,
 	corParedeHex: string,
-): THREE.BufferGeometry[] {
-	const out: THREE.BufferGeometry[] = [];
+): { frente: THREE.BufferGeometry[]; lados: THREE.BufferGeometry[] } {
+	const frente: THREE.BufferGeometry[] = [];
+	const lados: THREE.BufferGeometry[] = [];
 	const cTopo = new THREE.Color(corHex);
 	const cLado = new THREE.Color(corParedeHex);
 	for (const s of shapes) {
@@ -649,21 +650,47 @@ function extrudarShapes(
 		geo.computeVertexNormals();
 		const pos = geo.attributes.position;
 		const norm = geo.attributes.normal;
-		const cores = new Float32Array(pos.count * 3);
+		const posF: number[] = [];
+		const colF: number[] = [];
+		const posL: number[] = [];
+		const colL: number[] = [];
 		for (let i = 0; i < pos.count; i += 3) {
 			const nz = (norm.getZ(i) + norm.getZ(i + 1) + norm.getZ(i + 2)) / 3;
-			const c = nz > 0.5 ? cTopo : cLado;
+			const ehFrente = nz > 0.5;
+			const c = ehFrente ? cTopo : cLado;
+			const dstP = ehFrente ? posF : posL;
+			const dstC = ehFrente ? colF : colL;
 			for (let k = 0; k < 3; k++) {
-				const off = (i + k) * 3;
-				cores[off] = c.r;
-				cores[off + 1] = c.g;
-				cores[off + 2] = c.b;
+				dstP.push(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k));
+				dstC.push(c.r, c.g, c.b);
 			}
 		}
-		geo.setAttribute('color', new THREE.BufferAttribute(cores, 3));
-		out.push(geo);
+		if (posF.length > 0) {
+			const gF = new THREE.BufferGeometry();
+			gF.setAttribute('position', new THREE.Float32BufferAttribute(posF, 3));
+			gF.setAttribute('color', new THREE.Float32BufferAttribute(colF, 3));
+			gF.computeVertexNormals();
+			frente.push(gF);
+		}
+		if (posL.length > 0) {
+			const gL = new THREE.BufferGeometry();
+			gL.setAttribute('position', new THREE.Float32BufferAttribute(posL, 3));
+			gL.setAttribute('color', new THREE.Float32BufferAttribute(colL, 3));
+			gL.computeVertexNormals();
+			lados.push(gL);
+		}
 	}
-	return out;
+	return { frente, lados };
+}
+
+function extrudarShapes(
+	shapes: readonly THREE.Shape[],
+	profundidade: number,
+	corHex: string,
+	corParedeHex: string,
+): THREE.BufferGeometry[] {
+	const { frente, lados } = extrudarShapesSeparado(shapes, profundidade, corHex, corParedeHex);
+	return [...frente, ...lados];
 }
 
 /**
@@ -1178,15 +1205,36 @@ function criarSeloRodada1SabotagemShapes(cx: number, cy: number, raio: number): 
 }
 
 // ============================================================================
-// 5. MATERIAL DA CAPA FRONTAL (FOSCO PURO, SEM EMISSIVO INJETADO)
+// 5. MATERIAIS DA CAPA FRONTAL (SEM INJEÇÃO POR SHADER; TEXTO CREME IDÊNTICO NOS 2 LODs)
 // ============================================================================
 
 /**
- * Material fosco puro da capa frontal (sem onBeforeCompile nem brilho emissivo injetado):
- * a legibilidade em cor e em argila cinza vem do relevo real (0,0010 H) sob a luz da Vitrine.
+ * Material fosco padrão da capa frontal (placa verde, amarelo, selo e paredes laterais do relevo).
  */
 function criarMaterialCapaFrontal(modoCor: ModoCor): THREE.Material {
 	const mat = criarMaterialFabricado({ modoCor, vertexColors: true });
+	mat.userData.excecaoRegra1 = 'texto-vetorial';
+	return mat;
+}
+
+/**
+ * Material padrão Three.js dedicado à face frontal do texto creme (#FFF4D2):
+ * - em v0: emissive suave padrão (#FFF4D2, 0,24) idêntico em completa e simplificada -> L >= 0,92 sem shader customizado;
+ * - em cinza/silhueta/id: material fosco puro idêntico à capa (relevo real 0,0022 H sem brilho artificial).
+ */
+function criarMaterialTextoCreme(modoCor: ModoCor): THREE.Material {
+	if (modoCor !== 'v0') {
+		return criarMaterialCapaFrontal(modoCor);
+	}
+	const mat = new THREE.MeshStandardMaterial({
+		color: '#ffffff',
+		vertexColors: true,
+		emissive: new THREE.Color(PALETA_V0.luz),
+		emissiveIntensity: 0.24,
+		flatShading: false,
+		roughness: 0.72,
+		metalness: 0.0,
+	});
 	mat.userData.excecaoRegra1 = 'texto-vetorial';
 	return mat;
 }
@@ -1322,27 +1370,44 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 	const corAmarelo = corAcento(); // #FFE100
 
 	const construirGeometriaCapa = (nivel: QualidadeAssinatura): THREE.BufferGeometry => {
-		const partesCapaFrente: THREE.BufferGeometry[] = [];
+		const partesCapaBase: THREE.BufferGeometry[] = [];
+		const partesTextoCreme: THREE.BufferGeometry[] = [];
 
 		const geoCapaFrente = pintarConstante(
 			criarPlacaChanfrada(criarContornoRetangular(0, wPainel, -meiaH, meiaH), ESPESSURA_CAPA, CHANFRO_CAPA),
 			corBase(mataMedio),
 		);
-		partesCapaFrente.push(geoCapaFrente);
+		partesCapaBase.push(geoCapaFrente);
 
-		const adicionarFormas = (shapes: readonly THREE.Shape[], corHex: string, prof = PROFUNDIDADE_ASSINATURA) => {
+		const adicionarFormas = (
+			shapes: readonly THREE.Shape[],
+			corHex: string,
+			prof = PROFUNDIDADE_ASSINATURA,
+			ehTextoCreme = false,
+		) => {
 			if (nivel === 'simplificada') {
 				const geos = planarizarShapes(shapes, corHex);
+				const alvo = ehTextoCreme ? partesTextoCreme : partesCapaBase;
 				for (const g of geos) {
 					// Alinhado exatamente ao plano frontal (+prof) da extrusão completa -> 0 estalo em 78, 84 e 90 px!
 					transformarGeometria(g, { pos: [0, 0, zAssinatura + prof] });
-					partesCapaFrente.push(g);
+					alvo.push(g);
+				}
+			} else if (ehTextoCreme) {
+				const { frente, lados } = extrudarShapesSeparado(shapes, prof, corHex, corBase(mataMedio));
+				for (const g of frente) {
+					transformarGeometria(g, { pos: [0, 0, zAssinatura] });
+					partesTextoCreme.push(g);
+				}
+				for (const g of lados) {
+					transformarGeometria(g, { pos: [0, 0, zAssinatura] });
+					partesCapaBase.push(g);
 				}
 			} else {
 				const geos = extrudarShapes(shapes, prof, corHex, corBase(mataMedio));
 				for (const g of geos) {
 					transformarGeometria(g, { pos: [0, 0, zAssinatura] });
-					partesCapaFrente.push(g);
+					partesCapaBase.push(g);
 				}
 			}
 		};
@@ -1356,7 +1421,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			(0.214 - 0.123) * wPainel,
 			(0.165 - 0.098) * H_LIVRO,
 		);
-		adicionarFormas(shapesDoc, corTextoClaro);
+		adicionarFormas(shapesDoc, corTextoClaro, PROFUNDIDADE_ASSINATURA, true);
 
 		const shapesMarca = criarTextoShapes(
 			'traceFarm',
@@ -1369,7 +1434,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			2,
 			{ r: 1, t: 1, m: 1 },
 		);
-		adicionarFormas(shapesMarca, corTextoClaro);
+		adicionarFormas(shapesMarca, corTextoClaro, PROFUNDIDADE_ASSINATURA, true);
 
 		// 6) Linha horizontal amarela (#FFE100)
 		adicionarFormas(
@@ -1391,7 +1456,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			2,
 			segsTitulo,
 		);
-		adicionarFormas(shapesTit1, corTextoClaro);
+		adicionarFormas(shapesTit1, corTextoClaro, PROFUNDIDADE_ASSINATURA, true);
 
 		const shapesTit2 = criarTextoShapes(
 			'de origem',
@@ -1404,7 +1469,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			2,
 			segsTitulo,
 		);
-		adicionarFormas(shapesTit2, corTextoClaro);
+		adicionarFormas(shapesTit2, corTextoClaro, PROFUNDIDADE_ASSINATURA, true);
 
 		// 8) Subtítulo amarelo: "RASTREABILIDADE" / "COMPROVADA" (traço encorpado + mesma silhueta 2D no LOD -> sem pontilhar até 110 px)
 		const altCapSub = 0.0205 * H_LIVRO;
@@ -1439,22 +1504,33 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 		const rHexExt = 0.0294 * H_LIVRO;
 		adicionarFormas([criarShapeHexagonoTopoPlano(uParaX(0.146), vParaY(0.883), rHexExt, rHexExt * 0.74)], corAmarelo);
 
-		// 10) Selo botânico circular fiel ao zoom 8x da capa original (relevo 0,00085 H para ler em argila cinza!)
+		// 10) Selo botânico circular fiel ao zoom 8x da capa original (relevo real 0,00187 H para ler em 1440×900 aproximacao-cinza!)
 		const shapesSelo =
 			sabotagem === 'selo-rodada-1'
 				? criarSeloRodada1SabotagemShapes(uParaX(0.732), vParaY(0.79), 0.154 * H_LIVRO)
 				: criarSeloBotanicoFielShapes(wPainel, H_LIVRO, ehSimp);
 		adicionarFormas(shapesSelo, corSelo, PROFUNDIDADE_ASSINATURA * 0.85);
 
-		return mesclarGeometrias(partesCapaFrente);
+		const geoBase = mesclarGeometrias(partesCapaBase);
+		const geoCreme = mesclarGeometrias(partesTextoCreme);
+		const countBase = geoBase.attributes.position.count;
+		const countCreme = geoCreme.attributes.position.count;
+		const geoFinal = mesclarGeometrias([geoBase, geoCreme]);
+		geoFinal.clearGroups();
+		geoFinal.addGroup(0, countBase, 0);
+		geoFinal.addGroup(countBase, countCreme, 1);
+		return geoFinal;
 	};
 
 	// ------------------------------------------------------------------------
-	// C) MONTAGEM FINAL (2 CHAMADAS DE DESENHO ATIVAS: corpo + 1 capa visível)
+	// C) MONTAGEM FINAL (corpo + 1 capa visível com grupos [matCapa, matTextoCreme] idênticos nos 2 LODs)
 	// ------------------------------------------------------------------------
 	const matCorpo = criarMaterialFabricado({ modoCor: opcoes.modoCor, vertexColors: true });
 	matCorpo.userData.excecaoRegra1 = 'texto-vetorial';
 	const matCapa = criarMaterialCapaFrontal(opcoes.modoCor);
+	const matTextoCreme = criarMaterialTextoCreme(opcoes.modoCor);
+	const matsCapa: THREE.Material | THREE.Material[] =
+		opcoes.modoCor === 'v0' ? [matCapa, matTextoCreme] : matCapa;
 
 	const meshCorpo = new THREE.Mesh(mesclarGeometrias(partesCorpo), matCorpo);
 	meshCorpo.name = 'passaporte-corpo';
@@ -1472,13 +1548,13 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 	grupo.add(dobradicaCapa);
 
 	if (opcoes.habilitarLod) {
-		const meshCapaCompleta = new THREE.Mesh(construirGeometriaCapa('completa'), matCapa);
+		const meshCapaCompleta = new THREE.Mesh(construirGeometriaCapa('completa'), matsCapa);
 		meshCapaCompleta.name = 'passaporte-capa-frontal';
 		meshCapaCompleta.castShadow = true;
 		meshCapaCompleta.receiveShadow = true;
 		meshCapaCompleta.visible = detalhe === 'completa';
 
-		const meshCapaSimplificada = new THREE.Mesh(construirGeometriaCapa('simplificada'), matCapa);
+		const meshCapaSimplificada = new THREE.Mesh(construirGeometriaCapa('simplificada'), matsCapa);
 		meshCapaSimplificada.name = 'passaporte-capa-frontal-simplificada';
 		meshCapaSimplificada.castShadow = true;
 		meshCapaSimplificada.receiveShadow = true;
@@ -1490,7 +1566,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 		grupo.userData.capaSimplificada = meshCapaSimplificada;
 		grupo.userData.lodHabilitado = true;
 	} else {
-		const meshCapaFrente = new THREE.Mesh(construirGeometriaCapa(detalhe), matCapa);
+		const meshCapaFrente = new THREE.Mesh(construirGeometriaCapa(detalhe), matsCapa);
 		meshCapaFrente.name = 'passaporte-capa-frontal';
 		meshCapaFrente.castShadow = true;
 		meshCapaFrente.receiveShadow = true;
