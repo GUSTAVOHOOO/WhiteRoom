@@ -459,8 +459,11 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	}
 
 	if (deveCarregarTelemetria()) {
-		void Promise.all([import('./telemetria'), import('./vitrines/telemetria')]).then(
-			([{ anexarTelemetriaQuarto }, { anexarTelemetriaVitrines }]) => {
+		void Promise.all([
+			import('./telemetria'),
+			import('./vitrines/telemetria'),
+			quartoAtual?.vitrines?.aguardarFuturas() ?? Promise.resolve(),
+		]).then(([{ anexarTelemetriaQuarto }, { anexarTelemetriaVitrines }]) => {
 				anexarTelemetriaQuarto({
 					obterQuarto: () => quartoAtual,
 					definirQuarto: (novo) => {

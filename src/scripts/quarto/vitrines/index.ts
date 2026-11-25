@@ -21,6 +21,11 @@ import {
 	type IdObra,
 } from './medidas';
 import {
+	carregarMiniMundosFuturos,
+	miniMundosFuturosProntos,
+	REGISTRO_MINI_MUNDOS,
+} from './mini-mundos';
+import {
 	criarMaterialVidroCompartilhado,
 	criarVitrine,
 	type CaixaObb2D,
@@ -32,6 +37,7 @@ export interface OpcoesCriarConjuntoVitrines {
 	estadoLuz: EstadoLuz;
 	futuras?: boolean;
 	luzVitrines?: EstadoLuzVitrines;
+	aoAtualizarFuturas?: () => void;
 }
 
 export interface ConjuntoVitrinesQuarto {
@@ -41,6 +47,7 @@ export interface ConjuntoVitrinesQuarto {
 	readonly elementoHtmlObras: HTMLElement | null;
 	obterAtivas: () => InstanciaVitrine[];
 	definirFuturas: (futuras: boolean) => boolean;
+	aguardarFuturas: () => Promise<void>;
 	obterFuturas: () => boolean;
 	definirLuzVitrines: (novoEstado: EstadoLuzVitrines) => void;
 	obterLuzVitrines: () => EstadoLuzVitrines;
@@ -154,10 +161,11 @@ export function criarConjuntoVitrinesQuarto(
 		}
 	};
 
-	const garantirInstancia = (pos: PosicaoObraC): InstanciaVitrine => {
+	const garantirInstancia = (pos: PosicaoObraC): InstanciaVitrine | null => {
 		const existente = instancias[pos.obraId];
 		if (existente) return existente;
 		const spec = MAPA_ESPECIFICACOES_OBRAS[pos.obraId];
+		if (!REGISTRO_MINI_MUNDOS[pos.obraId]) return null;
 		const inst = criarVitrine({
 			spec,
 			alturaPedestalM: pos.alturaPedestalM,
@@ -172,11 +180,37 @@ export function criarConjuntoVitrinesQuarto(
 		return inst;
 	};
 
-	// Vitrines futuras (5ª Obra e 2 da casa) só são criadas com ?futuras
+	let carregamentoFuturas: Promise<void> = Promise.resolve();
+	const dispararCarregamentoFuturas = (): Promise<void> => {
+		if (miniMundosFuturosProntos()) {
+			for (const pos of COMPOSICAO_C) {
+				if (MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) {
+					garantirInstancia(pos);
+				}
+			}
+			return Promise.resolve();
+		}
+		carregamentoFuturas = carregarMiniMundosFuturos().then(() => {
+			if (!futurasAtivas) return;
+			for (const pos of COMPOSICAO_C) {
+				if (MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) {
+					garantirInstancia(pos);
+				}
+			}
+			ultimaAssinaturaSombra = '';
+			opcoes.aoAtualizarFuturas?.();
+		});
+		return carregamentoFuturas;
+	};
+
+	// Vitrines futuras (5ª Obra e 2 da casa) só são criadas e carregadas com ?futuras
 	for (const pos of COMPOSICAO_C) {
 		const spec = MAPA_ESPECIFICACOES_OBRAS[pos.obraId];
-		if (spec.futura && !futurasAtivas) continue;
+		if (spec.futura) continue;
 		garantirInstancia(pos);
+	}
+	if (futurasAtivas) {
+		void dispararCarregamentoFuturas();
 	}
 
 	const elementoHtmlObras = obterListaHtmlObras();
@@ -397,11 +431,7 @@ export function criarConjuntoVitrinesQuarto(
 		if (futurasAtivas === futuras) return false;
 		futurasAtivas = futuras;
 		if (futuras) {
-			for (const pos of COMPOSICAO_C) {
-				if (MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) {
-					garantirInstancia(pos);
-				}
-			}
+			void dispararCarregamentoFuturas();
 		} else {
 			for (const pos of COMPOSICAO_C) {
 				if (!MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) continue;
@@ -416,6 +446,9 @@ export function criarConjuntoVitrinesQuarto(
 		ultimaAssinaturaSombra = '';
 		return true;
 	};
+
+	const aguardarFuturas = (): Promise<void> =>
+		futurasAtivas ? carregamentoFuturas : Promise.resolve();
 
 	const definirLuzVitrines = (novoEstado: EstadoLuzVitrines): void => {
 		estadoLuzVitrines.ativo = novoEstado.ativo;
@@ -475,6 +508,7 @@ export function criarConjuntoVitrinesQuarto(
 		elementoHtmlObras,
 		obterAtivas,
 		definirFuturas,
+		aguardarFuturas,
 		obterFuturas: () => futurasAtivas,
 		definirLuzVitrines,
 		obterLuzVitrines: () => clonarEstadoLuzVitrines(estadoLuzVitrines),

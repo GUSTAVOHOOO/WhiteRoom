@@ -92,7 +92,7 @@ export interface ApiTelemetriaVitrinesQ3 {
 		yTopoVidroMetros: number;
 		folgaSobreVidroMetros: number;
 	} | null;
-	definirFuturas: (futuras: boolean) => void;
+	definirFuturas: (futuras: boolean) => Promise<void>;
 	definirLuzPropriaAtiva: (ativo: boolean, escalaGlobal?: number) => void;
 	definirSabotagem: (modo: ModoSabotagemVitrines) => void;
 	forcarRecompilacaoEm14s: () => void;
@@ -846,10 +846,13 @@ export function anexarTelemetriaVitrines(obterQuarto: () => InstanciaQuarto | nu
 			};
 		},
 
-		definirFuturas(futuras: boolean) {
+		async definirFuturas(futuras: boolean) {
 			const q = obterQuarto();
 			if (!q || !q.vitrines) return;
 			q.vitrines.definirFuturas(futuras);
+			if (futuras) {
+				await q.vitrines.aguardarFuturas();
+			}
 			const { tempoEntrada } = q.obterEstado();
 			q.aplicarEntrada(tempoEntrada, true);
 		},

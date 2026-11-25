@@ -522,6 +522,9 @@ export function criarVitrine(opts: {
 	grupoCorpo.add(grupoTopoVitrine);
 
 	const definicaoMiniMundo = REGISTRO_MINI_MUNDOS[spec.id];
+	if (!definicaoMiniMundo) {
+		throw new Error(`Mini-mundo não carregado para "${spec.id}".`);
+	}
 	const miniMundo = definicaoMiniMundo.criar(spec.escalaH, {
 		materialPrincipal: matMiniMundo,
 		materialSimbolo: matMiniMundo,
