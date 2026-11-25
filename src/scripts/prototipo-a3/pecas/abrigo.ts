@@ -431,26 +431,13 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 	});
 	partes.push(mioloFrestaMadeira);
 
-	// Quina lateral direita opaca recuada (alinhada ao topo plano do corpo branco sem degrau de 0,004 H a 45°; oculta o filete frontal a 90°)
+	// Miolo traseiro/lateral opaco recuado sobre o volume branco: fecha 90°, 180° e a quina direita
+	// até o topo plano do corpo branco (xBrancoTopoDir, sem degrau de 0,004 H a 45°), recuado em dFileteFrente
+	// atrás dos caibros frontais para o tampão escuro sumir de vista na frente a 12°.
+	const dFileteFrente = h(0.0016);
 	const xBrancoTopoDir = xBranco + wBranco * 0.5 - chanfroTopoCorpo;
-	const xQuinaDirIni = xBranco + wBranco * 0.42 - espApoio * 0.1;
-	const wQuinaDir = xBrancoTopoDir - xQuinaDirIni;
-	const dQuinaDir = zFrestaFrenteBrancoLim - zFrestaTrasLim;
-	const zQuinaDirCentro = (zFrestaTrasLim + zFrestaFrenteBrancoLim) * 0.5;
-	const hQuinaDir = yForroBaseCentro - zQuinaDirCentro * tanA - folga - yBaseFresta;
-	const quinaFrestaDir = pintarConstante(
-		criarApoioFresta(wQuinaDir, dQuinaDir, hQuinaDir, angTelhadoX),
-		cor(terraEscuro),
-	);
-	transformarGeometria(quinaFrestaDir, {
-		pos: [(xQuinaDirIni + xBrancoTopoDir) * 0.5, yBaseFresta, zQuinaDirCentro],
-	});
-	partes.push(quinaFrestaDir);
-
-	// Miolo traseiro/central opaco sobre o volume branco (fecha 180° sem bloco aceso, deixando só a ranhura frontal para o filete discreto #FFF4D2)
-	const dFileteFrente = h(0.0056);
 	const xBrancoMioloIni = xBranco - wBranco * 0.5 + folga;
-	const xBrancoMioloFim = xQuinaDirIni - folga;
+	const xBrancoMioloFim = xBrancoTopoDir;
 	const zBrancoMioloFrente = zFrestaFrenteBrancoLim - dFileteFrente - folga;
 	const wBrancoMiolo = xBrancoMioloFim - xBrancoMioloIni;
 	const dBrancoMiolo = zBrancoMioloFrente - zFrestaTrasLim;
@@ -520,9 +507,9 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 		escala: [1, escalaY, 1],
 	});
 
-	// Filete quente discreto (#FFF4D2) APENAS na frente (+Z) atrás dos caibros, protegido lateralmente por quinaFrestaDir e atrás por mioloFrestaBranco
+	// Filete quente discreto (#FFF4D2) APENAS na frente (+Z) atrás dos caibros, correndo limpo até o último caibro frontal sem vazar a 90°
 	const xLuzFrestaIni = xBrancoMioloIni;
-	const xLuzFrestaFim = xBrancoMioloFim;
+	const xLuzFrestaFim = xBranco + wBranco * 0.42 + espApoio * 0.48;
 	const wLuzFresta = xLuzFrestaFim - xLuzFrestaIni;
 	const dLuzFresta = dFileteFrente;
 	const zLuzFrestaCentro = zFrestaFrenteBrancoLim - dFileteFrente * 0.5;
