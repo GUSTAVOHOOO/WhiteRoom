@@ -104,8 +104,31 @@ O dono viu `docs/pranchas/tracefarm.md` e aprovou ("tá perfeito, eu amei"). Val
 - Paleta v0 de 20 cores (oliva, mel e verde-mata `#27553b`), com `#FFE100` só como acento.
 - Percurso: trilha em S com 3 marcos de lote, da borda da frente até a Casa do Mel.
 
-## Retorno do dono sobre a P1 (2026-11-24, ainda não é decisão final)
-Assistiu às rodadas 1 e 2 da entrada no cubo. Até ele aprovar a rodada nova, isto reabre "sombra dura de 2 tons" e "W e R legíveis no piso" (seções Quarto e Chegada):
-- Fica o sol real, com sombra projetada de verdade. As letras desenhadas no piso (variantes B e C) não agradaram.
-- A sombra do sol real ainda parece falsa e precisa melhorar.
-- A sala ficou pequena: ao entrar, o interior tem de se abrir, "como se o cubo fosse maior", para caber as obras.
+## P1 aprovada: entrada no cubo (2026-11-24)
+O dono viu a rodada 3 e aprovou com a configuração `sala=planta`, borda macia, `projetor=espesso` e vitrines na sala ("assim tá perfeito demais"). Substitui "sombra dura de 2 tons", "W e R legíveis no piso" e o interior do mesmo tamanho do cubo (seções Quarto e Chegada):
+- Sol real único (azimute 51°, elevação 41°), com a sombra projetada pela espessura verdadeira do W e do R e borda que abre com a distância. Nada de letra desenhada no piso.
+- Luz do céu fria pelo topo, rebatimento quente do piso, sombra azulada e clara.
+- A sala se abre durante a descida: 9,66 x 9,66 m e pé-direito de 5,71 m, com olhos a 1,60 m. FOV 64° em paisagem e 78° em retrato.
+- Código de referência: branch `GUSTAVOHOOO/galeria-p1-entrada` (`1ea4cda`), que não é mergeada. A Q1 e a Q2 refazem a partir dela.
+- A resolver na Q1/Q2: celular com piso de perto todo em sombra, camadas finas na borda macia e pontinhos nas linhas em dpr 3.
+
+## P2 aprovada: composição do Quarto (2026-11-24)
+O dono navegou pelas três e escolheu a **C, caminho até a porta, com pedestal** ("o caminho ficou mais legal, com o pedestal"; "achei muito massa como tá ficando, adorei"):
+- TraceFarm baixa à direita (base de 0,36 m); as outras sobem em curva até a porta de Contato (0,60, 0,80 e 1,02 m). Há lugar para a 5ª Obra e as 2 Vitrines da casa.
+- Navegação e ritmo da câmera do protótipo valem como ponto de partida da Q4 (cerca de 1 s, de frente, interrompível, um nível por vez).
+- Na chegada, o vidro da TraceFarm tem cerca de 222 px em 1440x900 e 160 px em 390x844.
+- A resolver na Q3: luz própria discreta nas Vitrines que ficam na sombra do W e do R (TraceFarm, PDE e Clipes), sem mexer no sol; com 7 Vitrines, aliviar o fundo.
+- Código de referência: branch `GUSTAVOHOOO/galeria-p2-composicoes` (`c62553e`), que não é mergeada.
+
+## A3 aprovada: composição da Vitrine da TraceFarm (2026-11-24)
+O dono viu a rodada 2 e aprovou ("de resto tá perfeito, perfeito mesmo, eu aprovo"), com um conserto: as escadas e as emendas da trilha. Ficam a composição, o relevo, as massas, o percurso, a posição do passaporte, a paleta e a luz. Próximo passo: conserto (rodada 3), estudo estilizado pelo Codex, uma peça por vez, e A4.
+
+## Celulares de teste (2026-11-24)
+- iPhone 13 (do dono) e Xiaomi Redmi Note 9S (do Caio). O Redmi é o "Android intermediário" das metas.
+- Nada pode ser marcado como aprovado em celular sem rodar neles. O teste é feito por túnel temporário, com o dono avisado.
+
+## Estudos estilizados da TraceFarm (2026-11-24)
+- Ipê: aprovado o **estudo B** (copa em cortes de papel dobrado, tronco torcido, raízes). Vale como referência de estilo das cinco peças. Ajustes na construção: galhos entram na copa (sem forquilha cortada) e o `#FFE100` continua só como acento.
+- Demais peças, escolha do dono ("a casa é a única que é A, o resto é B, as duas pedras ficaram boas"): **Casa do Mel A**; **colmeia B**, **Passaporte B** e **pedra B**. O estudo A da pedra também vale, como segunda variação da mesma família. O Passaporte B tem o canto de cima cortado, que a capa real não tem: entra porque o dono escolheu; logo, título e selo seguem a capa real.
+- Processo: um agente por peça, em paralelo. Workers Neon passam de `xhigh` para **`gemini-4-neon-high`** por ordem do dono.
+- Os estudos ficam em `ideias/estudos/tracefarm/`, fora do git, e nunca vão para o site.

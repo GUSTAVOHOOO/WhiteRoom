@@ -787,7 +787,7 @@ try {
 			await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
 			await page.waitForFunction(
 				() => {
-					const c = document.querySelector('[data-splash-canvas]');
+					const c = document.querySelector('[data-palco]');
 					return c && Number(getComputedStyle(c).opacity) === 1;
 				},
 				undefined,
@@ -861,7 +861,7 @@ try {
 			await pageDuplo.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
 			await pageDuplo.waitForFunction(
 				() => {
-					const c = document.querySelector('[data-splash-canvas]');
+					const c = document.querySelector('[data-palco]');
 					return c && Number(getComputedStyle(c).opacity) === 1;
 				},
 				undefined,
@@ -1186,7 +1186,7 @@ try {
 					window.__t3dPronto = null;
 					window.__fallbackDisparou = false;
 					const checar = () => {
-						const c = document.querySelector('[data-splash-canvas]');
+						const c = document.querySelector('[data-palco]');
 						const l = document.querySelector('[data-splash-logo]');
 						if (c && Number(getComputedStyle(c).opacity) > 0 && window.__t3dPronto === null) {
 							window.__t3dPronto = performance.now() - window.__tNavStart;
@@ -1368,7 +1368,7 @@ try {
 				const page = await ctx.newPage();
 				anexarColetaConsole(page, 'reg-t5-pular-meio', consoleMensagens);
 				await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
-				await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-splash-canvas]')).opacity) === 1, undefined, { timeout: 8000 });
+				await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-palco]')).opacity) === 1, undefined, { timeout: 8000 });
 				await page.waitForTimeout(300);
 				const t0 = Date.now();
 				await page.mouse.click(640, 400);
@@ -1397,7 +1397,7 @@ try {
 				const page = await ctx.newPage();
 				anexarColetaConsole(page, 'reg-t5-esc', consoleMensagens);
 				await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
-				await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-splash-canvas]')).opacity) === 1, undefined, { timeout: 8000 });
+				await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-palco]')).opacity) === 1, undefined, { timeout: 8000 });
 				const t0 = Date.now();
 				await page.keyboard.press('Escape');
 				await page.waitForFunction(() => !document.querySelector('[data-splash-overlay]'), undefined, { timeout: 2500 });
@@ -1566,7 +1566,7 @@ try {
 								m.tBarraFim = performance.now();
 							}
 						}
-						const canvas = document.querySelector('[data-splash-canvas]');
+						const canvas = document.querySelector('[data-palco]');
 						if (canvas && Number(getComputedStyle(canvas).opacity) > 0.9) m.canvas3dVisivel = true;
 						const svgF = document.querySelector('[data-splash-svg-final]');
 						if (svgF && getComputedStyle(svgF).display !== 'none') m.svgFinalVoou = true;

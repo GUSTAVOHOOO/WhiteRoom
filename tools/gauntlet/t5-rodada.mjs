@@ -946,7 +946,7 @@ try {
 			const lerEstadoDom = async () =>
 				page.evaluate(() => {
 					const fundo = document.querySelector('[data-splash-fundo]');
-					const canvas = document.querySelector('[data-splash-canvas]');
+					const canvas = document.querySelector('[data-palco]');
 					const linhas = document.querySelector('[data-splash-linhas]');
 					const svgFinal = document.querySelector('[data-splash-svg-final]');
 					const constPath = svgFinal?.querySelector('[data-logo-camada="construcao"]');
@@ -1109,7 +1109,7 @@ try {
 
 			const lerFlagsSwap = () =>
 				page.evaluate(() => {
-					const canvas = document.querySelector('[data-splash-canvas]');
+					const canvas = document.querySelector('[data-palco]');
 					const svgFinal = document.querySelector('[data-splash-svg-final]');
 					return {
 						canvasVisivel: canvas ? getComputedStyle(canvas).visibility === 'visible' && Number(getComputedStyle(canvas).opacity) > 0 : false,
@@ -1275,7 +1275,7 @@ try {
 					if (encerrado) return;
 					const overlay = document.querySelector('[data-splash-overlay]');
 					const logo = document.querySelector('[data-splash-logo]');
-					const canvas = document.querySelector('[data-splash-canvas]');
+					const canvas = document.querySelector('[data-palco]');
 					const svgLinhas = document.querySelector('[data-splash-linhas]');
 					const svgFinal = document.querySelector('[data-splash-svg-final]');
 					const fundo = document.querySelector('[data-splash-fundo]');
@@ -1334,7 +1334,7 @@ try {
 			const iniciouSplash = await page.evaluate(() => document.documentElement.classList.contains('splash-ativa'));
 			await page.waitForFunction(
 				() => {
-					const c = document.querySelector('[data-splash-canvas]');
+					const c = document.querySelector('[data-palco]');
 					const s = document.querySelector('[data-splash-linhas]');
 					return c instanceof HTMLCanvasElement && Number(getComputedStyle(c).opacity) > 0 && s instanceof SVGSVGElement && getComputedStyle(s).display !== 'none';
 				},
@@ -1452,7 +1452,7 @@ try {
 						encerrado = true;
 						return;
 					}
-					const canvas = document.querySelector('[data-splash-canvas]');
+					const canvas = document.querySelector('[data-palco]');
 					const svgFinal = document.querySelector('[data-splash-svg-final]');
 					const fundo = document.querySelector('[data-splash-fundo]');
 					const csC = canvas ? getComputedStyle(canvas) : null;
@@ -1481,7 +1481,7 @@ try {
 			await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
 			await page.waitForFunction(
 				() => {
-					const c = document.querySelector('[data-splash-canvas]');
+					const c = document.querySelector('[data-palco]');
 					return c instanceof HTMLCanvasElement && Number(getComputedStyle(c).opacity) === 1;
 				},
 				undefined,
@@ -1539,7 +1539,7 @@ try {
 						encerrado = true;
 						return;
 					}
-					const canvas = document.querySelector('[data-splash-canvas]');
+					const canvas = document.querySelector('[data-palco]');
 					const svgFinal = document.querySelector('[data-splash-svg-final]');
 					const csC = canvas ? getComputedStyle(canvas) : null;
 					const csS = svgFinal ? getComputedStyle(svgFinal) : null;
@@ -1603,7 +1603,7 @@ try {
 			await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
 			await page.waitForFunction(
 				() => {
-					const c = document.querySelector('[data-splash-canvas]');
+					const c = document.querySelector('[data-palco]');
 					return c instanceof HTMLCanvasElement && Number(getComputedStyle(c).opacity) === 1;
 				},
 				undefined,
