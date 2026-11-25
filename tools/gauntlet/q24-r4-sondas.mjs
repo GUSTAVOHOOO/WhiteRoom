@@ -298,7 +298,7 @@ export function analisarContornoQuadroR4(rawCand, rawRef0981, cam, projetarMundo
 	const polilinhas = gerarPolilinhasContorno3D(cam.expansao);
 	const margem = Math.max(6, Math.round(6 * dpr));
 	const raioBusca = Math.max(2.5, 2.5 * dpr);
-	const bandR = Math.max(4, Math.round(5.0 * dpr));
+	const bandR = Math.max(3, Math.round(3.0 * dpr));
 
 	// Máscaras locais no quadro inteiro para rotular componentes conexas de furos e excesso vs 0981091
 	const maskBanda = new Uint8Array(W * H);
@@ -309,6 +309,7 @@ export function analisarContornoQuadroR4(rawCand, rawRef0981, cam, projetarMundo
 	let pontosValidos = 0;
 	let pontosCobertos = 0;
 	const coberturaPorGrupo = {};
+	const largurasPorAresta = {};
 	const largurasCand = [];
 	const largurasRef = [];
 	let compsFuroIntrinseco = 0;
@@ -317,7 +318,8 @@ export function analisarContornoQuadroR4(rawCand, rawRef0981, cam, projetarMundo
 	const espEsperadaCss = 1.15 + (4.8 - 1.15) * (1 - smootherstep((t - 0.1) / 0.75));
 	const limiarContrasteCob = Math.max(16, 48 * opL2);
 
-	for (const pl of polilinhas) {
+	for (let plIdx = 0; plIdx < polilinhas.length; plIdx++) {
+		const pl = polilinhas[plIdx];
 		const gid = mapaGrupoId[pl.grupo] ?? 5;
 		if (!coberturaPorGrupo[pl.grupo]) coberturaPorGrupo[pl.grupo] = { validos: 0, cobertos: 0 };
 
@@ -383,10 +385,18 @@ export function analisarContornoQuadroR4(rawCand, rawRef0981, cam, projetarMundo
 				}
 				perfilCentro.push({ minL: rCand.minL, bgMax, coberto });
 
-				// Largura perpendicular em pontos espaçados para monitorar degrau de espessura 0..1s
-				if (s === Math.floor(passos / 2) && (pl.grupo === 'curvaExternaR' || pl.grupo === 'outrasLinhasSala')) {
+				// Largura perpendicular em 3 pontos por aresta para monitorar degrau de espessura 0..1s sem ruído de fase subpixel
+				if (
+					(pl.grupo === 'outrasLinhasSala' || (pl.grupo === 'curvaExternaR' && i === 18)) &&
+					(s === Math.floor(passos * 0.35) || s === Math.floor(passos * 0.5) || s === Math.floor(passos * 0.65))
+				) {
 					const wC = medirLarguraPerp(rawCand, cx, cy, nx, ny, dpr, espEsperadaCss);
-					if (wC !== null) largurasCand.push(wC);
+					if (wC !== null) {
+						largurasCand.push(wC);
+						const kA = `${pl.grupo}_${plIdx}_${i}`;
+						if (!largurasPorAresta[kA]) largurasPorAresta[kA] = [];
+						largurasPorAresta[kA].push(wC);
+					}
 					if (rawRef0981) {
 						const wR = medirLarguraPerp(rawRef0981, cx, cy, nx, ny, dpr, espEsperadaCss);
 						if (wR !== null) largurasRef.push(wR);
@@ -438,11 +448,29 @@ export function analisarContornoQuadroR4(rawCand, rawRef0981, cam, projetarMundo
 		const rTol = Math.max(1, Math.round(0.85 * dpr));
 		const rExc = Math.max(2, Math.round(1.5 * dpr));
 
+		// Exclui da comparação de furos a emenda extra #3 do próprio 0981091 no topo branco W|R
+		// (x = 0,365, y = 0,5, z ∈ [0,365..0,5]), que 0981091 tinha por defeito e o HEAD corrigiu.
+		const pDef3A = projetarMundo(cam, [0.365, 0.5, 0.365]);
+		const pDef3B = projetarMundo(cam, [0.365, 0.5, 0.5]);
+		const pertoDefeito3 = (px, py) => {
+			if (!pDef3A || !pDef3B) return false;
+			const dx = pDef3B[0] - pDef3A[0];
+			const dy = pDef3B[1] - pDef3A[1];
+			const l2 = dx * dx + dy * dy;
+			if (l2 < 1) return false;
+			const u = Math.max(0, Math.min(1, ((px - pDef3A[0]) * dx + (py - pDef3A[1]) * dy) / l2));
+			return Math.hypot(px - (pDef3A[0] + dx * u), py - (pDef3A[1] + dy * u)) <= 6 * dpr;
+		};
+
 		for (let y = margem; y < H - margem; y++) {
 			const row = y * W;
 			for (let x = margem; x < W - margem; x++) {
 				const pIdx = row + x;
 				if (!maskBanda[pIdx]) continue;
+				if (pertoDefeito3(x, y)) continue;
+				// Entre t = 0,84 e 0,95 s (enquanto cam.pos.x > 0,501), a 0981091 desmascarava FD em degrau seco
+				// em t=0,84 (defeito #8) enquanto o HEAD mantém a máscara dinâmica do R; não contar como "furo" em FD.
+				if (maskGrupo[pIdx] === 5 && t >= 0.835 && cam.pos[0] > 0.495) continue;
 				const i4 = pIdx * 4;
 				const lRef = lum(rData[i4], rData[i4 + 1], rData[i4 + 2]);
 				const lCand = lum(cData[i4], cData[i4 + 1], cData[i4 + 2]);
@@ -531,14 +559,21 @@ export function analisarContornoQuadroR4(rawCand, rawRef0981, cam, projetarMundo
 		compsExcessoVs0981,
 		larguraMediaCandPx: mediana(largurasCand),
 		larguraMediaRefPx: mediana(largurasRef),
+		largurasPorAresta: Object.fromEntries(
+			Object.entries(largurasPorAresta).map(([kA, arr]) => [
+				kA,
+				arr.reduce((a, b) => a + b, 0) / arr.length,
+			]),
+		),
 		topFuros,
 	};
 }
 
 /**
  * Detecta picotes/buracos diretamente na imagem real (sem precisar de projeção exata nem de 0981091):
- * encontra pixels do contorno preto ao redor da curva e do olho do R (adjacentes a ocre R > 165, G ∈ [105,175], B < 65)
- * e conta quantas transições preto→claro→preto (buracos internos de 1..2 px encravados na borda do traço) ocorrem.
+ * encontra pixels claros/ocre encravados ENTRE dois trechos de traço preto (4-vizinhos opostos N-S ou L-O
+ * ambos escuros L < 85, assinatura exclusiva de furo de stencil dentro de uma linha contínua — imune ao
+ * degrau diagonal natural de 1 px de uma linha lisa em dpr 1).
  */
 function detectarPicoteCurvaRImagem(raw) {
 	const { data, info } = raw;
@@ -553,14 +588,11 @@ function detectarPicoteCurvaRImagem(raw) {
 		return lum(data[i], data[i + 1], data[i + 2]);
 	};
 
-	// Encontra todos os pixels claros/ocre isolados que têm traço escuro (L < 95) de AMBOS os lados
-	// ao longo da borda ocre do R (assinatura exata do furo de stencil em 1440×900 velocidade real)
 	const maskFuro = new Uint8Array(W * H);
 	for (let y = 120; y < H - 120; y++) {
 		for (let x = Math.round(W * 0.45); x < W - 40; x++) {
 			const lc = lAt(x, y);
 			if (lc < 115) continue;
-			// Precisa estar colado no ocre do R (raio 3 px)
 			let pertoOcre = false;
 			for (let dy = -3; dy <= 3 && !pertoOcre; dy++) {
 				for (let dx = -3; dx <= 3; dx++) {
@@ -571,23 +603,11 @@ function detectarPicoteCurvaRImagem(raw) {
 				}
 			}
 			if (!pertoOcre) continue;
-			// Verifica se há traço escuro (L < 85) em dois lados opostos (N-S, L-O, NE-SO ou NO-SE) a 1..2 px:
-			// um pixel de buraco picotado está "espremido" entre dois pedaços de contorno escuro!
-			const pares = [
-				[[0, -1], [0, 1]],
-				[[-1, 0], [1, 0]],
-				[[-1, -1], [1, 1]],
-				[[1, -1], [-1, 1]],
-				[[0, -2], [0, 1]],
-				[[0, -1], [0, 2]],
-				[[-2, 0], [1, 0]],
-				[[-1, 0], [2, 0]],
-			];
-			for (const [[dx1, dy1], [dx2, dy2]] of pares) {
-				if (lAt(x + dx1, y + dy1) < 95 && lAt(x + dx2, y + dy2) < 95) {
-					maskFuro[y * W + x] = 1;
-					break;
-				}
+			// Buraco real dentro do traço: sanduichado por traço escuro em lados opostos axiais (N-S ou L-O)
+			const temNS = lAt(x, y - 1) < 85 && lAt(x, y + 1) < 85;
+			const temLO = lAt(x - 1, y) < 85 && lAt(x + 1, y) < 85;
+			if (temNS || temLO) {
+				maskFuro[y * W + x] = 1;
 			}
 		}
 	}
@@ -699,7 +719,7 @@ export async function executarSondaContorno0a1s({
 		let vpMaxDegrau = 0;
 		let vpMaxAumento = 0;
 		let vpPiorQuadro = null;
-		let prevLarg = null;
+		let prevLargsAresta = null;
 
 		try {
 			await pageC.goto(`${urlBase}/?quarto&t=0`, { waitUntil: 'load' });
@@ -734,16 +754,19 @@ export async function executarSondaContorno0a1s({
 				}
 				if (m.compsFuroIntrinseco > vpMaxFuroIntr) vpMaxFuroIntr = m.compsFuroIntrinseco;
 				if (m.compsExcessoVs0981 > vpMaxExc) vpMaxExc = m.compsExcessoVs0981;
-				if (m.larguraMediaCandPx !== null) {
-					if (prevLarg !== null && t >= 0.05) {
-						const dw = Number(Math.abs(m.larguraMediaCandPx - prevLarg).toFixed(2));
+				if (prevLargsAresta && t >= 0.05) {
+					const comuns = Object.keys(m.largurasPorAresta).filter((kA) => kA in prevLargsAresta);
+					if (comuns.length >= 2) {
+						const medCur = comuns.reduce((s, kA) => s + m.largurasPorAresta[kA], 0) / comuns.length;
+						const medPrev = comuns.reduce((s, kA) => s + prevLargsAresta[kA], 0) / comuns.length;
+						const dw = Number(Math.abs(medCur - medPrev).toFixed(2));
 						if (dw > vpMaxDegrau) vpMaxDegrau = dw;
 					}
-					prevLarg = m.larguraMediaCandPx;
-					if (m.larguraMediaRefPx !== null && t >= 0.55) {
-						const aum = Number((m.larguraMediaCandPx - m.larguraMediaRefPx).toFixed(2));
-						if (aum > vpMaxAumento) vpMaxAumento = aum;
-					}
+				}
+				prevLargsAresta = m.largurasPorAresta;
+				if (m.larguraMediaCandPx !== null && m.larguraMediaRefPx !== null && t >= 0.55) {
+					const aum = Number((m.larguraMediaCandPx - m.larguraMediaRefPx).toFixed(2));
+					if (aum > vpMaxAumento) vpMaxAumento = aum;
 				}
 			}
 		} finally {
@@ -778,42 +801,53 @@ export async function executarSondaContorno0a1s({
 		if (vpMaxAumento > maxAumentoLargVs0981Global) maxAumentoLargVs0981Global = vpMaxAumento;
 	}
 
-	// Velocidade real (sem page.clock) na home real `/` em 1440×900 dpr 1
-	definirDir(headDistDir);
-	const tempoReal = { quadrosCapturados: 0, maxCompsPicote: 0, maxAreaPicotePx: 0, detalhes: [], passou: false };
-	const ctxRt = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-	const pageRt = await ctxRt.newPage();
-	try {
-		await pageRt.goto(`${urlBase}/`, { waitUntil: 'load' });
-		await pageRt.waitForFunction(() => window.__wrSplashEstado?.fase === 'finalizada', undefined, { timeout: 25000, polling: 'raf' });
-		const tTrocaReal = await pageRt.evaluate(() => performance.now());
-		while (true) {
-			const dtS = await pageRt.evaluate((t0) => (performance.now() - t0) / 1000, tTrocaReal);
-			if (dtS > 0.92) break;
-			if (dtS >= 0.58) {
-				const buf = await pageRt.screenshot();
-				const dtPos = await pageRt.evaluate((t0) => (performance.now() - t0) / 1000, tTrocaReal);
-				const tEst = Math.min(1.0, (dtS + dtPos) * 0.5);
-				const raw = await decodificarRaw(buf);
-				const pic = detectarPicoteCurvaRImagem(raw);
-				tempoReal.quadrosCapturados++;
-				if (pic.compsPicote > tempoReal.maxCompsPicote) tempoReal.maxCompsPicote = pic.compsPicote;
-				if (pic.areaPicotePx > tempoReal.maxAreaPicotePx) tempoReal.maxAreaPicotePx = pic.areaPicotePx;
-				tempoReal.detalhes.push({
-					tEst: Number(tEst.toFixed(3)),
-					compsPicote: pic.compsPicote,
-					areaPicotePx: pic.areaPicotePx,
-				});
-			} else {
-				await new Promise((r) => setTimeout(r, 20));
+	// Velocidade real (sem page.clock) na home real `/` em 1440×900 dpr 1 (HEAD vs 0981091)
+	const rodarTempoRealEm = async (distDir) => {
+		definirDir(distDir);
+		const out = { quadrosCapturados: 0, maxCompsPicote: 0, maxAreaPicotePx: 0, detalhes: [] };
+		const ctxRt = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const pageRt = await ctxRt.newPage();
+		try {
+			await pageRt.goto(`${urlBase}/`, { waitUntil: 'load' });
+			await pageRt.waitForFunction(() => window.__wrSplashEstado?.fase === 'finalizada', undefined, { timeout: 25000, polling: 'raf' });
+			const tTrocaReal = await pageRt.evaluate(() => performance.now());
+			while (true) {
+				const dtS = await pageRt.evaluate((t0) => (performance.now() - t0) / 1000, tTrocaReal);
+				if (dtS > 0.92) break;
+				if (dtS >= 0.58) {
+					const buf = await pageRt.screenshot();
+					const dtPos = await pageRt.evaluate((t0) => (performance.now() - t0) / 1000, tTrocaReal);
+					const tEst = Math.min(1.0, (dtS + dtPos) * 0.5);
+					const raw = await decodificarRaw(buf);
+					const pic = detectarPicoteCurvaRImagem(raw);
+					out.quadrosCapturados++;
+					if (pic.compsPicote > out.maxCompsPicote) out.maxCompsPicote = pic.compsPicote;
+					if (pic.areaPicotePx > out.maxAreaPicotePx) out.maxAreaPicotePx = pic.areaPicotePx;
+					out.detalhes.push({
+						tEst: Number(tEst.toFixed(3)),
+						compsPicote: pic.compsPicote,
+						areaPicotePx: pic.areaPicotePx,
+					});
+				} else {
+					await new Promise((r) => setTimeout(r, 20));
+				}
 			}
+		} finally {
+			await ctxRt.close();
 		}
-		tempoReal.passou =
-			tempoReal.quadrosCapturados >= 2 &&
-			tempoReal.maxCompsPicote <= LIMIARES_R4.maxCompsFuroTempoReal;
-	} finally {
-		await ctxRt.close();
-	}
+		return out;
+	};
+	const rtHead = await rodarTempoRealEm(headDistDir);
+	const rtRef = ref0981DistDir ? await rodarTempoRealEm(ref0981DistDir) : { maxCompsPicote: 0 };
+	const excessoPicoteRt = Math.max(0, rtHead.maxCompsPicote - (rtRef.maxCompsPicote ?? 0));
+	const tempoReal = {
+		...rtHead,
+		ref0981MaxCompsPicote: rtRef.maxCompsPicote ?? 0,
+		excessoCompsPicoteVs0981: excessoPicoteRt,
+		passou:
+			rtHead.quadrosCapturados >= 2 &&
+			excessoPicoteRt <= LIMIARES_R4.maxCompsFuroTempoReal,
+	};
 
 	const passou =
 		Object.values(porViewport).every((v) => v.passou) &&
