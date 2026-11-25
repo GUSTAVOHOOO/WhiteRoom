@@ -27,22 +27,20 @@ export function obterQuartoAtivo(): InstanciaQuarto | null {
 /**
  * Monta o Quarto silenciosamente em segundo plano (pose final, canvas oculto e pausado)
  * para link direto em Obra: 0 quadros/s enquanto o visitante lê a Exposição e retorno
- * instantâneo ao Quarto já pousado, sem splash e sem compilação na volta.
+ * instantâneo ao Quarto já pousado, sem splash e com navegação guiada (Q4) pronta ao retomar.
  */
-export function prepararQuartoOcioso(): InstanciaQuarto | null {
-	if (quartoAtivoGlobal) return quartoAtivoGlobal;
+export function prepararQuartoOcioso(opcoes?: {
+	aoEntrar?: (obra: IdObra) => void;
+	aoEnquadrar?: (obra: IdObra) => void;
+}): ControladorModoQuarto | null {
+	if (modoQuartoAtivo) return modoQuartoAtivo;
 	try {
-		const palco = obterPalco();
-		palco.canvas.style.opacity = '0';
-		palco.canvas.style.visibility = 'hidden';
-		const quarto = criarQuarto({
-			palco,
-			iniciarNaPoseFinal: true,
+		return iniciarModoQuarto({
+			modo: 'parado',
+			iniciarPausado: true,
+			aoEntrar: opcoes?.aoEntrar,
+			aoEnquadrar: opcoes?.aoEnquadrar,
 		});
-		quartoAtivoGlobal = quarto;
-		palco.pausar();
-		document.documentElement.dataset.quartoPronto = '1';
-		return quarto;
 	} catch (err) {
 		if (err instanceof ErroSemWebGL) {
 			return null;
@@ -69,6 +67,7 @@ export interface OpcoesIniciarModoQuarto {
 	overlayEl?: HTMLElement | null;
 	reduzido?: boolean;
 	pularImediato?: boolean;
+	iniciarPausado?: boolean;
 	aoEntrar?: (obra: IdObra) => void;
 	aoEnquadrar?: (obra: IdObra) => void;
 	aoConcluir?: (info: InfoConclusaoQuarto) => void;
@@ -152,9 +151,15 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		Boolean(opcoes.reduzido) ||
 		(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-	root.classList.add('quarto-ativo');
-	canvas.style.visibility = 'visible';
-	canvas.style.opacity = '1';
+	const iniciarPausado = Boolean(opcoes.iniciarPausado);
+	if (iniciarPausado) {
+		canvas.style.opacity = '0';
+		canvas.style.visibility = 'hidden';
+	} else {
+		root.classList.add('quarto-ativo');
+		canvas.style.visibility = 'visible';
+		canvas.style.opacity = '1';
+	}
 
 	const svgHlr = opcoes.svgLinhas ?? criarSvgHlrTemporario();
 	let overlayEl = opcoes.overlayEl ?? null;
@@ -204,7 +209,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	let tent = 0;
 	let urlNav = '';
 	let pedida = false;
-	let pausado = false;
+	let pausado = iniciarPausado;
 	let destruido = false;
 	let pendente: GestoPendentePreCarga | null = null;
 	const ptsPre = new Map<number, PonteiroPreCarga>();
@@ -343,7 +348,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		}
 	};
 
-	if (tempoUrl === null) carregarNav();
+	if (tempoUrl === null && !iniciarPausado) carregarNav();
 	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';
 	let encerrarEntradaLocal: (() => void) | null = null;
 	const desregistrarPausa = (): void => {
@@ -505,7 +510,11 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		w.__wrEncerrarEntradaQuarto = encerrarEntradaLocal;
 	}
 
-	if (tempoUrl !== null) {
+	if (iniciarPausado) {
+		palco.pausar();
+		cameraPousou = concluida = true;
+		root.dataset.headerLogoPronta = '1';
+	} else if (tempoUrl !== null) {
 		limparOverlaySplash();
 		quartoAtual.aplicarEntrada(Math.min(tempoUrl, durCenaS), true);
 		logoHeader.aplicarTempo(tempoUrl);

@@ -13,6 +13,7 @@ import { criarCicloPagina } from './ciclo-pagina';
 import {
 	agendarPreloadQuartoOcioso,
 	cancelarPreloadOciosoPendente,
+	configurarGanchosQuartoOcioso,
 	foiQuartoPrecarregadoOcioso,
 	garantirERetomarQuarto,
 	notificarRetomadaQuarto,
@@ -566,6 +567,9 @@ export function criarRoteador(): Roteador {
 		navegarPara('/');
 	};
 
+	const entrarNaObra = (id: IdObra): void => navegarPara(urlParaObra(id));
+	configurarGanchosQuartoOcioso({ aoEntrar: entrarNaObra, aoEnquadrar: prebuscarObra });
+
 	document.documentElement.dataset.wrModoRota = modoAtivo;
 	const mainInicial = obterMainDom();
 	if (mainInicial) {
@@ -703,7 +707,7 @@ export function criarRoteador(): Roteador {
 
 	return {
 		modoAtivo,
-		entrarNaObra: (id) => navegarPara(urlParaObra(id)),
+		entrarNaObra,
 		navegarPara,
 		voltarUmNivel,
 		prebuscarObra,
