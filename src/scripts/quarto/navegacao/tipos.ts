@@ -88,11 +88,19 @@ export interface OpcoesNavegacaoQuarto {
 	movimentoReduzido?: boolean;
 }
 
+export type GestoPendentePreCarga =
+	| { tipo: 'toque'; clientX: number; clientY: number }
+	| { tipo: 'swipe'; direcao: 1 | -1 }
+	| { tipo: 'roda'; direcao: 1 | -1 }
+	| { tipo: 'tecla'; direcao: 1 | -1 }
+	| { tipo: 'obra'; obraId: IdObra };
+
 export interface ControladorNavegacaoQuarto {
 	obterEstado: () => EstadoNavegacaoQuarto;
 	aproximarObra: (obraId: IdObra, opcoes?: { imediato?: boolean }) => Promise<ResumoViagemCamera | null>;
 	voltarAoQuarto: (opcoes?: { imediato?: boolean }) => Promise<ResumoViagemCamera | null>;
 	trocarObraPorDirecao: (direcao: 1 | -1) => Promise<ResumoViagemCamera | null>;
+	reproduzirGestoPendente: (gesto: GestoPendentePreCarga) => void;
 	atualizarVitrines: () => void;
 	definirSabotagem: (modo: ModoSabotagemNavegacao) => void;
 	obterSabotagem: () => ModoSabotagemNavegacao;

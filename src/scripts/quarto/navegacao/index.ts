@@ -10,6 +10,7 @@ import {
 	aplicarOlharNaChegadaEm,
 	calcularObraMaisCentralNoQuadro,
 	calcularPoseAproximacaoObra,
+	escolherVitrinePorRaio,
 	LIMITE_PITCH_GRAUS,
 	LIMITE_YAW_GRAUS,
 	obterPoseChegada,
@@ -20,6 +21,7 @@ import type {
 	CurvaViagemCamera,
 	EstadoAvaliadoViagem,
 	EstadoNavegacaoQuarto,
+	GestoPendentePreCarga,
 	ModoSabotagemNavegacao,
 	NivelQuarto,
 	OpcoesNavegacaoQuarto,
@@ -33,6 +35,7 @@ export type {
 	ControladorNavegacaoQuarto,
 	CurvaViagemCamera,
 	EstadoNavegacaoQuarto,
+	GestoPendentePreCarga,
 	MedidaEnquadramentoObra,
 	ModoSabotagemNavegacao,
 	NivelQuarto,
@@ -852,6 +855,32 @@ export function criarNavegacaoQuarto(
 		voltarAoQuarto,
 		trocarObraPorDirecao(direcao) {
 			return trocarObra(direcao, false);
+		},
+		reproduzirGestoPendente(gesto: GestoPendentePreCarga) {
+			if (destruida) return;
+			if (gesto.tipo === 'obra') {
+				aoAtivarObra(gesto.obraId);
+				return;
+			}
+			if (gesto.tipo === 'swipe') {
+				void trocarObra(gesto.direcao, true);
+				return;
+			}
+			if (gesto.tipo === 'roda' || gesto.tipo === 'tecla') {
+				void trocarObra(gesto.direcao, false);
+				return;
+			}
+			const rect = ui.superficie.getBoundingClientRect();
+			const hit = escolherVitrinePorRaio(
+				gesto.clientX,
+				gesto.clientY,
+				rect,
+				quarto.camera,
+				ativasCache,
+			);
+			if (hit) {
+				aoAtivarObra(hit);
+			}
 		},
 		atualizarVitrines() {
 			reaplicarLayoutAtual();

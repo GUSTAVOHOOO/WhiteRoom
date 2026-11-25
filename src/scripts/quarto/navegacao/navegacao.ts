@@ -1,0 +1,1 @@
+export { criarNavegacaoQuarto } from './index';
