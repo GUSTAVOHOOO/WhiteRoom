@@ -1,4 +1,4 @@
-import { obterPalco } from '../palco';
+import { ErroSemWebGL, obterPalco } from '../palco';
 import {
 	criarQuarto,
 	PARAMETROS_QUARTO,
@@ -11,6 +11,39 @@ import {
 	criarControladorLogoHeader,
 	DURACAO_TOTAL_CHEGADA_QUARTO_S,
 } from './logo-header';
+
+let quartoAtivoGlobal: InstanciaQuarto | null = null;
+
+export function obterQuartoAtivo(): InstanciaQuarto | null {
+	return quartoAtivoGlobal;
+}
+
+/**
+ * Monta o Quarto silenciosamente em segundo plano (pose final, canvas oculto e pausado)
+ * para link direto em Obra: 0 quadros/s enquanto o visitante lê a Exposição e retorno
+ * instantâneo ao Quarto já pousado, sem splash e sem compilação na volta.
+ */
+export function prepararQuartoOcioso(): InstanciaQuarto | null {
+	if (quartoAtivoGlobal) return quartoAtivoGlobal;
+	try {
+		const palco = obterPalco();
+		palco.canvas.style.opacity = '0';
+		palco.canvas.style.visibility = 'hidden';
+		const quarto = criarQuarto({
+			palco,
+			iniciarNaPoseFinal: true,
+		});
+		quartoAtivoGlobal = quarto;
+		palco.pausar();
+		document.documentElement.dataset.quartoPronto = '1';
+		return quarto;
+	} catch (err) {
+		if (err instanceof ErroSemWebGL) {
+			return null;
+		}
+		throw err;
+	}
+}
 
 export interface InfoConclusaoQuarto {
 	renderer: import('three').WebGLRenderer;
@@ -169,6 +202,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 			iniciarNaPoseFinal,
 		});
 	}
+	quartoAtivoGlobal = quartoAtual;
 
 	const logoHeader = criarControladorLogoHeader();
 	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';

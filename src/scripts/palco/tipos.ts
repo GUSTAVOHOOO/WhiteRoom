@@ -28,12 +28,24 @@ export interface OpcoesDefinirCena {
 	politicaDpr?: PoliticaDpr;
 }
 
+export interface EstatisticasPalco {
+	readonly contextoId: number;
+	readonly quadrosDesenhados: number;
+	readonly perdasContexto: number;
+	readonly restauracoesContexto: number;
+	readonly pausado: boolean;
+}
+
 export interface Palco {
 	readonly renderer: THREE.WebGLRenderer;
 	readonly canvas: HTMLCanvasElement;
 	obterCenaAtiva: () => CenaPalco | null;
 	obterDimensoes: () => { largura: number; altura: number; dpr: number };
 	estaContextoPerdido: () => boolean;
+	estaPausado: () => boolean;
+	pausar: () => void;
+	retomar: () => void;
+	obterEstatisticas: () => EstatisticasPalco;
 	definirCena: (cena: CenaPalco | null, opcoes?: OpcoesDefinirCena) => void;
 	definirPoliticaDpr: (politica: PoliticaDpr) => void;
 	redimensionarAgora: (largura?: number, altura?: number, dprForcado?: number) => void;

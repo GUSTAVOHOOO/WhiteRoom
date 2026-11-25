@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type {
 	CenaPalco,
 	ContextoPalco,
+	EstatisticasPalco,
 	OpcoesDefinirCena,
 	Palco,
 	PoliticaDpr,
@@ -23,6 +24,8 @@ export class ErroSemWebGL extends Error {
 }
 
 const instanciasPorCanvas = new WeakMap<HTMLCanvasElement, Palco>();
+const SIMBOLO_PALCO = Symbol.for('wr.palco');
+let contadorContextosPalco = 0;
 
 function configurarRendererPadrao(renderer: THREE.WebGLRenderer): void {
 	renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -74,8 +77,15 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	let quadroPendente = false;
 	let contextoPerdido = false;
 	let emPagehide = false;
+	let pausado = false;
+	let redimensionamentoPendente = false;
+	let restauracaoPendente = false;
+	const contextoId = ++contadorContextosPalco;
+	let quadrosDesenhados = 0;
+	let perdasContexto = 0;
+	let restauracoesContexto = 0;
 
-	const podeDesenhar = (): boolean => !contextoPerdido && !emPagehide && !document.hidden;
+	const podeDesenhar = (): boolean => !pausado && !contextoPerdido && !emPagehide && !document.hidden;
 
 	const cancelarRafQuadro = (): void => {
 		if (rafQuadro !== 0) {
@@ -117,7 +127,8 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	};
 
 	const executarQuadro = (tempoMs: number): void => {
-		if (!cenaAtiva || contextoPerdido || emPagehide) return;
+		if (!cenaAtiva || pausado || contextoPerdido || emPagehide) return;
+		quadrosDesenhados += 1;
 		cenaAtiva.quadro(tempoMs, contexto);
 	};
 
@@ -149,7 +160,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	};
 
 	const desenharAgora = (tempoMs = performance.now()): void => {
-		if (!cenaAtiva || contextoPerdido || emPagehide) return;
+		if (!cenaAtiva || pausado || contextoPerdido || emPagehide) return;
 		quadroPendente = false;
 		executarQuadro(tempoMs);
 	};
@@ -202,13 +213,69 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 
 	const agendarResize = (): void => {
 		if (dimensoesFixas || !cenaAtiva) return;
+		if (pausado) {
+			redimensionamentoPendente = true;
+			return;
+		}
 		if (rafResize !== 0) window.cancelAnimationFrame(rafResize);
 		rafResize = window.requestAnimationFrame(() => {
 			rafResize = 0;
 			if (dimensoesFixas || !cenaAtiva) return;
+			if (pausado) {
+				redimensionamentoPendente = true;
+				return;
+			}
 			redimensionarAgora();
 			pedirQuadro();
 		});
+	};
+
+	const pausar = (): void => {
+		if (pausado) return;
+		pausado = true;
+		cancelarRafQuadro();
+		if (rafResize !== 0) {
+			window.cancelAnimationFrame(rafResize);
+			rafResize = 0;
+		}
+	};
+
+	const retomar = (): void => {
+		if (!pausado) return;
+		pausado = false;
+		if (!cenaAtiva || contextoPerdido || emPagehide) return;
+
+		if (restauracaoPendente) {
+			restauracaoPendente = false;
+			redimensionamentoPendente = false;
+			configurarRendererPadrao(renderer);
+			if (!dimensoesFixas) {
+				redimensionarAgora();
+			} else {
+				renderer.setPixelRatio(dprAtual);
+				renderer.setSize(larguraAtual, alturaAtual, false);
+			}
+			cenaAtiva.aoRestaurarContexto?.();
+			cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
+			desenharAgora();
+		} else {
+			const cw = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth || 1));
+			const ch = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight || 1));
+			const dprAlvo = politicaDpr(cw, ch, window.devicePixelRatio || 1);
+			if (
+				redimensionamentoPendente ||
+				(!dimensoesFixas &&
+					(cw !== larguraAtual || ch !== alturaAtual || Math.abs(dprAlvo - dprAtual) > 1e-4))
+			) {
+				redimensionamentoPendente = false;
+				redimensionarAgora();
+			}
+			desenharAgora();
+		}
+
+		if (modoContinuo) {
+			agendarRaf();
+		}
 	};
 
 	const fixarDimensoes = (largura: number, altura: number, dpr: number): void => {
@@ -267,8 +334,16 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			cancelarRafQuadro();
 			return;
 		}
-		if (cenaAtiva && (modoContinuo || quadroPendente)) {
-			agendarRaf();
+		if (pausado) {
+			restauracaoPendente = true;
+			return;
+		}
+		if (cenaAtiva) {
+			if (modoContinuo || quadroPendente) {
+				agendarRaf();
+			} else if (!contextoPerdido && !emPagehide) {
+				pedirQuadro();
+			}
 		}
 	};
 
@@ -280,6 +355,12 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	const onPageShow = (event: PageTransitionEvent): void => {
 		emPagehide = false;
 		if (!cenaAtiva) return;
+		if (pausado) {
+			if (event.persisted) {
+				restauracaoPendente = true;
+			}
+			return;
+		}
 		if (event.persisted) {
 			if (!dimensoesFixas) {
 				redimensionarAgora();
@@ -294,18 +375,24 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	const onContextLost = (event: Event): void => {
 		event.preventDefault();
 		contextoPerdido = true;
+		perdasContexto += 1;
 		cancelarRafQuadro();
 	};
 
 	const onContextRestored = (): void => {
 		contextoPerdido = false;
+		restauracoesContexto += 1;
 		configurarRendererPadrao(renderer);
 		renderer.setPixelRatio(dprAtual);
 		renderer.setSize(larguraAtual, alturaAtual, false);
+		if (pausado) {
+			restauracaoPendente = true;
+			return;
+		}
 		if (cenaAtiva) {
 			cenaAtiva.aoRestaurarContexto?.();
 			cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
-			pedirQuadro();
+			desenharAgora();
 		}
 	};
 
@@ -325,12 +412,24 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 
 	aplicarTamanhoRenderer(larguraAtual, alturaAtual, dprAtual);
 
+	const obterEstatisticas = (): EstatisticasPalco => ({
+		contextoId,
+		quadrosDesenhados,
+		perdasContexto,
+		restauracoesContexto,
+		pausado,
+	});
+
 	return {
 		renderer,
 		canvas,
 		obterCenaAtiva: () => cenaAtiva,
 		obterDimensoes: () => ({ largura: larguraAtual, altura: alturaAtual, dpr: dprAtual }),
 		estaContextoPerdido: () => contextoPerdido,
+		estaPausado: () => pausado,
+		pausar,
+		retomar,
+		obterEstatisticas,
 		definirCena,
 		definirPoliticaDpr,
 		redimensionarAgora,
@@ -343,6 +442,12 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		pararContinuo,
 		limparTela,
 	};
+}
+
+export function obterPalcoExistente(canvas?: HTMLCanvasElement): Palco | null {
+	const alvo = canvas ?? document.querySelector<HTMLCanvasElement>('[data-palco]');
+	if (!alvo) return null;
+	return instanciasPorCanvas.get(alvo) ?? null;
 }
 
 export function obterCanvasPalco(): HTMLCanvasElement {
@@ -359,5 +464,6 @@ export function obterPalco(canvas?: HTMLCanvasElement): Palco {
 	if (existente) return existente;
 	const novo = criarInstanciaPalco(alvo);
 	instanciasPorCanvas.set(alvo, novo);
+	(alvo as HTMLCanvasElement & Record<symbol, Palco | undefined>)[SIMBOLO_PALCO] = novo;
 	return novo;
 }

@@ -27,6 +27,10 @@ declare global {
 		__wrSplashIniciada?: boolean;
 		__wrSplashHeadInicio?: number;
 		__wrSplashEstado?: EstadoTelemetriaSplash;
+		__wrSplashExecucoes?: number;
+		__wrSplashPuladaPorVolta?: boolean;
+		__wrSplashPuladaPorBfcache?: boolean;
+		__wrEncerrarSplashPorNavegacao?: () => void;
 	}
 }
 
@@ -177,6 +181,21 @@ export function iniciarSplash(): void {
 
 	const root = document.documentElement;
 	const overlayEl = document.querySelector<HTMLElement>('[data-splash-overlay]');
+
+	if (root.dataset.wrVoltaSemSplash === '1') {
+		delete root.dataset.wrVoltaSemSplash;
+		window.__wrSplashPuladaPorVolta = true;
+		overlayEl?.remove();
+		root.classList.remove('splash-ativa', 'splash-reduzida', 'quarto-entrada-header');
+		void import('../quarto/modo-quarto')
+			.then(({ iniciarModoQuarto }) => {
+				iniciarModoQuarto({ modo: 'parado' });
+			})
+			.catch(() => {
+				root.classList.remove('quarto-ativo');
+			});
+		return;
+	}
 	const paramsUrl = new URLSearchParams(window.location.search);
 	const modoQuartoParam = paramsUrl.has('quarto')
 		? (paramsUrl.get('quarto') ?? '').trim().toLowerCase()
@@ -226,6 +245,14 @@ export function iniciarSplash(): void {
 			);
 		});
 		return;
+	}
+
+	window.__wrSplashExecucoes = (window.__wrSplashExecucoes ?? 0) + 1;
+	try {
+		const atual = Number(window.sessionStorage.getItem('wr_splash_execucoes') || '0');
+		window.sessionStorage.setItem('wr_splash_execucoes', String(atual + 1));
+	} catch {
+		// ignora sessionStorage indisponível
 	}
 
 	const reduzida = root.classList.contains('splash-reduzida');
@@ -692,6 +719,11 @@ export function iniciarSplash(): void {
 
 	const onPageShowSplash = (event: PageTransitionEvent): void => {
 		if (!event.persisted || finalizada) return;
+		window.__wrSplashPuladaPorBfcache = true;
+		finalizar();
+	};
+
+	window.__wrEncerrarSplashPorNavegacao = () => {
 		finalizar();
 	};
 
