@@ -28,7 +28,8 @@ Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id ru
 |---|---|
 | A1, A2, **Q1** | Mergeadas (Q1 em `546cce6`) |
 | P1, P2, A3 | Aprovadas, não mergear. A3 rodada 3b em `972fc67`, revisada por mim; o dono aprovou a composição antes dela |
-| **Q3, Vitrines no Quarto** | Rodada 2 (`551cbad`) **revisada pelo quinto orquestrador**; o dono escolheu **A, sobem** e apontou erros na passagem da splash para a sala. Analista Hydrogen rodando (`ctx_71505110f4d5`, só laudo, em `docs/gauntlet/q3/analise-quadros/`); o servidor 4414 é meu e fica no ar |
+| **Q3, Vitrines no Quarto** | Rodada 2 (`551cbad`) **revisada pelo quinto orquestrador**; o dono escolheu **A, sobem** e apontou erros na passagem da splash para a sala. Laudo do analista pronto (`28f3dcb`, 17 defeitos, `docs/gauntlet/q3/analise-quadros/`) |
+| **Q24, conserto da passagem** | Rodando em `galeria-q24-passagem` (`ctx_9121a36731b5`, 4421, `docs/gauntlet/q24/briefing.md`), nascida da `49927cd`. Depois: integrar com a ponta da `galeria-q23-home` (header transparente) e mostrar ao dono |
 | **Q2, a chegada** | Pronta (`c6857de`, 11/11) e revisada: na troca e na descida não há mais quadro acima de 25 ms; a parada ficou toda antes da montagem. O dono ainda vai ver em `127.0.0.1:4413` (meu). Dono escolheu header transparente (enviado à integração) |
 | **Q2+Q3, a home com Vitrines** | Integração em `galeria-q23-home` (`ctx_5f1a946d26dd`, 4419, `docs/gauntlet/q23/briefing.md`): só a entrada A, contato, passaporte calmo, pré-aquecimento. A rodada seguinte recebe o laudo do analista |
 | **A4 pedra**, rodada 3 | Rodada 2 (`6c2a78b`) revisada: boa em três quartos, ruim de perfil e nas pequenas, gate afrouxado. Rodada 3 com construtor novo (`ctx_d62a634a57b5`, 4416, `briefing-r3.md`) |
