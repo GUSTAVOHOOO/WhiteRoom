@@ -1,5 +1,6 @@
 import gsap from 'gsap';
 import * as THREE from 'three';
+import { POLITICA_DPR_SPLASH, type CenaPalco } from '../palco';
 import { atualizarEnquadramentoCamera, calcularEscalaEnquadramento } from './cena/camera';
 import { COSSENO_ELEVACAO, FRUSTUM_CUBO } from './cena/constantes';
 import { criarCena } from './cena/cubo';
@@ -153,7 +154,9 @@ function resolverSvgLinhas(
 	opcoes?: OpcoesAnimacaoSplash,
 ): SVGSVGElement {
 	if (opcoes?.svgLinhas) return opcoes.svgLinhas;
-	const existente = canvas.parentElement?.querySelector<SVGSVGElement>('[data-splash-linhas]');
+	const existente =
+		canvas.parentElement?.querySelector<SVGSVGElement>('[data-splash-linhas]') ??
+		document.querySelector<SVGSVGElement>('[data-splash-linhas]');
 	if (existente) return existente;
 	throw new Error('Camada SVG [data-splash-linhas] não encontrada para a splash 3D.');
 }
@@ -180,7 +183,11 @@ export function criarAnimacaoControlavel(
 	opcoes?: OpcoesAnimacaoControlavel,
 ): AnimacaoSplashControlavel {
 	const svgLinhas = resolverSvgLinhas(canvas, opcoes);
-	const container = opcoes?.container ?? canvas.parentElement ?? document.documentElement;
+	const container =
+		opcoes?.container ??
+		document.querySelector<HTMLElement>('[data-splash-overlay]') ??
+		canvas.parentElement ??
+		document.documentElement;
 	const svgFinal = resolverSvgFinal(container, opcoes);
 	const fundo = resolverFundo(container, opcoes);
 	const svgFinalConstrucao =
@@ -188,9 +195,10 @@ export function criarAnimacaoControlavel(
 	const svgFinalContorno =
 		svgFinal?.querySelector<SVGPathElement>('[data-logo-camada="contorno"]') ?? null;
 	const dprFixo = opcoes?.dpr;
+	const pararNaMontagem = Boolean(opcoes?.pararNaMontagem);
 
-	const cena = criarCena(canvas, svgLinhas);
-	const { camera, scene, renderer, luz, pecas, linhas } = cena;
+	const cena = criarCena(canvas, svgLinhas, { registrarNoPalco: false });
+	const { palco, camera, scene, renderer, luz, pecas, linhas } = cena;
 
 	// Malhas internas do R: `malha-r-solido` (bloco íntegro) durante voo;
 	// `malha-r-corpo` + `malha-r-quina` (recorte anti-z-fighting) quando encaixado no W.
@@ -249,6 +257,7 @@ export function criarAnimacaoControlavel(
 	};
 
 	let destruida = false;
+	let pecasTransferidas = false;
 	let emPular = false;
 	let resizeRaf = 0;
 	let ultimoHlrMs = 0;
@@ -325,7 +334,7 @@ export function criarAnimacaoControlavel(
 	};
 
 	const modoSvgEstaAtivo = (): boolean =>
-		emPular || timeline.time() >= TEMPO_TROCA_SVG_S - 1e-6;
+		!pararNaMontagem && (emPular || timeline.time() >= TEMPO_TROCA_SVG_S - 1e-6);
 
 	const aplicarCamadaSvgEFundo = (modoSvgAtivo: boolean): void => {
 		const opFundo = Math.max(0, Math.min(1, estado.fundoOpacidade));
@@ -471,6 +480,12 @@ export function criarAnimacaoControlavel(
 		});
 	};
 
+	const desenhar3DAtual = (): void => {
+		if (destruida || palco.estaContextoPerdido()) return;
+		renderer.shadowMap.autoUpdate = true;
+		renderer.render(scene, camera);
+	};
+
 	const renderizarQuadro = (notificar = true): void => {
 		if (destruida) return;
 		const tIni = performance.now();
@@ -480,7 +495,7 @@ export function criarAnimacaoControlavel(
 		if (!modoSvgAtivo) {
 			aplicarEstado3D();
 			aplicarCamadaSvgEFundo(false);
-			renderer.render(scene, camera);
+			palco.desenharAgora();
 			const tHlr = performance.now();
 			linhas.atualizar();
 			const tFim = performance.now();
@@ -608,9 +623,12 @@ export function criarAnimacaoControlavel(
 			layout.svgVooEscala = 0.08;
 		}
 
-		// Atualiza renderer, câmera e dimensões SVG e renderiza na pose atual
-		renderer.setPixelRatio(ratio);
-		renderer.setSize(w, h, false);
+		// Atualiza renderer via palco, câmera e dimensões SVG e renderiza na pose atual
+		if (dprFixo !== undefined) {
+			palco.fixarDimensoes(w, h, ratio);
+		} else {
+			palco.aplicarTamanho(w, h, ratio);
+		}
 		atualizarEnquadramentoCamera(camera, w, h, escalaEnquadramento);
 		linhas.definirDimensoes(w, h);
 		if (renderizar) {
@@ -777,8 +795,38 @@ export function criarAnimacaoControlavel(
 		TEMPO_TROCA_SVG_S,
 	);
 
-	// Garante duração exata de 3,10 s
+	// Garante duração exata de 3,10 s (ou para em 2,60 s no modo entrada do Quarto, sem voo)
+	if (pararNaMontagem) {
+		timeline.addPause(TEMPO_TROCA_SVG_S, () => {
+			renderizarQuadro(true);
+			opcoes?.onPassagemCompleta?.();
+			concluir();
+		});
+	}
 	timeline.set({}, {}, DURACAO_SPLASH_S);
+
+	const cenaPalcoSplash: CenaPalco = {
+		nome: 'splash-animacao',
+		quadro: () => {
+			desenhar3DAtual();
+		},
+		redimensionar: () => {
+			recalcularLayout(true);
+		},
+		aoRestaurarContexto: () => {
+			if (destruida) return;
+			renderer.shadowMap.autoUpdate = true;
+			renderer.shadowMap.needsUpdate = true;
+			renderizarQuadro(false);
+		},
+		destruir: () => {
+			animacao.destruir();
+		},
+	};
+	palco.definirCena(cenaPalcoSplash, {
+		redimensionar: false,
+		politicaDpr: dprFixo !== undefined ? () => dprFixo : POLITICA_DPR_SPLASH,
+	});
 
 	// Redimensionamento reativo sem pulo na animação nem na mira do header
 	const agendarResize = (): void => {
@@ -792,13 +840,11 @@ export function criarAnimacaoControlavel(
 	const resizeObserver =
 		typeof ResizeObserver !== 'undefined' ? new ResizeObserver(agendarResize) : null;
 	resizeObserver?.observe(container);
-	window.addEventListener('resize', agendarResize);
-	window.addEventListener('orientationchange', agendarResize);
-	window.visualViewport?.addEventListener('resize', agendarResize);
 
 	// Aquece o pipeline WebGL (compila shaders de todas as peças + shadow map em uma única
 	// passagem) enquanto o canvas ainda está oculto (`opacity: 0`), evitando travadas no 1º impacto.
 	const aquecerShaders = (): void => {
+		if (palco.estaContextoPerdido()) return;
 		pecas.w.visible = true;
 		pecas.r.visible = true;
 		pecas.quarto.visible = true;
@@ -809,6 +855,7 @@ export function criarAnimacaoControlavel(
 		raizCubo.scale.set(1, 1, 1);
 		raizCubo.updateMatrixWorld(true);
 		atualizarSombra(0, 0);
+		renderer.shadowMap.autoUpdate = true;
 		renderer.render(scene, camera);
 	};
 
@@ -1071,17 +1118,39 @@ export function criarAnimacaoControlavel(
 			};
 		},
 
+		transferirPecas() {
+			pecasTransferidas = true;
+			pecas.w.visible = true;
+			pecas.r.visible = true;
+			pecas.quarto.visible = true;
+			pecas.w.position.copy(POSICOES_FINAIS.w);
+			pecas.r.position.copy(POSICOES_FINAIS.r);
+			pecas.quarto.position.copy(POSICOES_FINAIS.quarto);
+			pecas.w.scale.set(1, 1, 1);
+			pecas.r.scale.set(1, 1, 1);
+			pecas.quarto.scale.set(1, 1, 1);
+			if (meshRSolido) meshRSolido.visible = false;
+			if (meshRCorpo) meshRCorpo.visible = true;
+			if (meshRLamina) meshRLamina.visible = true;
+			pivoShake.position.set(0, 0, 0);
+			pivoSquash.scale.set(1, 1, 1);
+			raizCubo.position.set(0, 0, 0);
+			raizCubo.scale.set(1, 1, 1);
+			raizCubo.updateMatrixWorld(true);
+			return cena.transferirPecas();
+		},
+
 		destruir(): void {
 			if (destruida) return;
 			destruida = true;
 			window.cancelAnimationFrame(resizeRaf);
-			window.removeEventListener('resize', agendarResize);
-			window.removeEventListener('orientationchange', agendarResize);
-			window.visualViewport?.removeEventListener('resize', agendarResize);
 			resizeObserver?.disconnect();
 			tlPular?.kill();
 			tlPular = null;
 			timeline.kill();
+			if (!pecasTransferidas && palco.obterCenaAtiva() === cenaPalcoSplash) {
+				palco.definirCena(null, { destruirAnterior: false });
+			}
 			cena.destruir();
 			concluir();
 		},
