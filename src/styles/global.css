@@ -68,23 +68,8 @@ html.quarto-entrada-header header {
 	pointer-events: none;
 }
 
-@media (orientation: portrait) {
-	#wr-splash [data-splash-logo] {
-		width: 117.5%;
-		max-width: none;
-	}
-}
-
 html.splash-ativa [data-splash-alvo] {
 	visibility: hidden;
-}
-
-#wr-splash [data-splash-logo] {
-	visibility: hidden;
-}
-
-html.splash-reduzida.splash-reduzida-pronta #wr-splash [data-splash-logo] {
-	visibility: visible;
 }
 
 #wr-splash [data-splash-barra] {

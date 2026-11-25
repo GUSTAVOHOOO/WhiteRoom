@@ -5,24 +5,9 @@ import { atualizarEnquadramentoCamera, calcularEscalaEnquadramento } from './cen
 import { COSSENO_ELEVACAO, FRUSTUM_CUBO } from './cena/constantes';
 import { criarCena } from './cena/cubo';
 import { POSICOES_FINAIS } from './cena/pecas';
-import type {
-	AlvoHeader,
-	AnimacaoSplash,
-	CriarAnimacao,
-	OpcoesAnimacaoSplash,
-} from './contrato';
-import {
-	LOGO_CONTORNO_COMPLETO_PX,
-	LOGO_HEADER_METRICAS,
-	LOGO_VIEWBOX_COMPLETO,
-} from './logo';
+import type { AnimacaoSplash, CriarAnimacao, OpcoesAnimacaoSplash } from './contrato';
 
-export const DURACAO_SPLASH_S = 3.1;
-export const TEMPO_TROCA_SVG_S = 2.6;
-const DURACAO_VOO_S = 0.5;
-const DURACAO_FADE_CONSTRUCAO_S = 0.3;
-const DURACAO_PULAR_S = 0.3;
-const DURACAO_FADE_3D_PULAR_S = 0.1;
+export const DURACAO_SPLASH_S = 2.6;
 
 // Parâmetros base da sombra da T2 (em repouso / escala 1 → idênticos à T2)
 const LUZ_DIST_BASE = 4;
@@ -44,11 +29,6 @@ interface EstadoCoreografia {
 	shakeY: number;
 	shakeCenaX: number;
 	shakeCenaY: number;
-	vooT: number;
-	construcaoOpacidade: number;
-	fundoOpacidade: number;
-	contornoLarguraSvg: number;
-	opacidade3D: number;
 }
 
 interface MetricasLayout {
@@ -59,11 +39,6 @@ interface MetricasLayout {
 	wInicio: THREE.Vector3;
 	rInicio: THREE.Vector3;
 	quartoInicioY: number;
-	svgInicioTx: number;
-	svgInicioTy: number;
-	svgFimTx: number;
-	svgFimTy: number;
-	svgVooEscala: number;
 }
 
 export interface TelemetriaPecaPose {
@@ -80,7 +55,6 @@ export interface TelemetriaPosePecas {
 	tremorQuartoPx: { x: number; y: number };
 	pulsoLinhas: number;
 	linhasAcompanhamTremorCena: boolean;
-	modoSvgAtivo: boolean;
 	escalaRaiz3D: number;
 	w: TelemetriaPecaPose;
 	r: TelemetriaPecaPose & {
@@ -141,11 +115,6 @@ function criarEstadoInicial(): EstadoCoreografia {
 		shakeY: 0,
 		shakeCenaX: 0,
 		shakeCenaY: 0,
-		vooT: 0,
-		construcaoOpacidade: 1,
-		fundoOpacidade: 1,
-		contornoLarguraSvg: LOGO_CONTORNO_COMPLETO_PX,
-		opacidade3D: 1,
 	};
 }
 
@@ -161,25 +130,8 @@ function resolverSvgLinhas(
 	throw new Error('Camada SVG [data-splash-linhas] não encontrada para a splash 3D.');
 }
 
-function resolverSvgFinal(
-	container: HTMLElement,
-	opcoes?: OpcoesAnimacaoSplash,
-): HTMLElement | null {
-	if (opcoes?.svgFinal) return opcoes.svgFinal;
-	return container.querySelector<HTMLElement>('[data-splash-svg-final]');
-}
-
-function resolverFundo(
-	container: HTMLElement,
-	opcoes?: OpcoesAnimacaoSplash,
-): HTMLElement | null {
-	if (opcoes?.fundo) return opcoes.fundo;
-	return container.querySelector<HTMLElement>('[data-splash-fundo]');
-}
-
 export function criarAnimacaoControlavel(
 	canvas: HTMLCanvasElement,
-	alvo: () => AlvoHeader,
 	opcoes?: OpcoesAnimacaoControlavel,
 ): AnimacaoSplashControlavel {
 	const svgLinhas = resolverSvgLinhas(canvas, opcoes);
@@ -188,14 +140,7 @@ export function criarAnimacaoControlavel(
 		document.querySelector<HTMLElement>('[data-splash-overlay]') ??
 		canvas.parentElement ??
 		document.documentElement;
-	const svgFinal = resolverSvgFinal(container, opcoes);
-	const fundo = resolverFundo(container, opcoes);
-	const svgFinalConstrucao =
-		svgFinal?.querySelector<SVGPathElement>('[data-logo-camada="construcao"]') ?? null;
-	const svgFinalContorno =
-		svgFinal?.querySelector<SVGPathElement>('[data-logo-camada="contorno"]') ?? null;
 	const dprFixo = opcoes?.dpr;
-	const pararNaMontagem = Boolean(opcoes?.pararNaMontagem);
 
 	const cena = criarCena(canvas, svgLinhas, { registrarNoPalco: false });
 	const { palco, camera, scene, renderer, luz, pecas, linhas } = cena;
@@ -214,7 +159,7 @@ export function criarAnimacaoControlavel(
 	camera.matrixWorld.extractBasis(camRight, camUp, camBack);
 
 	// Hierarquia determinística mantendo as coordenadas locais das peças em [-0.5, +0.5]³:
-	// raizCubo (permanece sempre em escala 1 e posição 0 — nunca encolhe 3D no header)
+	// raizCubo (permanece sempre em escala 1 e posição 0)
 	//   -> pivoShake (tremor de 2-3 px em espaço de tela)
 	//     -> pivoSquash (achatamento ancorado na base y = -0.5)
 	//       -> suportePecas (compensa +0.5 → em repouso, matrizWorld é bit-a-bit igual à T2)
@@ -249,22 +194,15 @@ export function criarAnimacaoControlavel(
 		wInicio: new THREE.Vector3(),
 		rInicio: new THREE.Vector3(),
 		quartoInicioY: 2.5,
-		svgInicioTx: 0,
-		svgInicioTy: 0,
-		svgFimTx: 0,
-		svgFimTy: 0,
-		svgVooEscala: 0.08,
 	};
 
 	let destruida = false;
 	let pecasTransferidas = false;
-	let emPular = false;
 	let resizeRaf = 0;
 	let ultimoHlrMs = 0;
 	let ultimoTrabalhoMs = 0;
 	let promessaFim: Promise<void> | null = null;
 	let resolverFim: (() => void) | null = null;
-	let tlPular: gsap.core.Timeline | null = null;
 
 	// Cache de parâmetros do frustum de sombra para evitar updateProjectionMatrix redundante
 	let ultimoSombraFrustum = SOMBRA_FRUSTUM_BASE;
@@ -333,66 +271,6 @@ export function criarAnimacaoControlavel(
 		}
 	};
 
-	const modoSvgEstaAtivo = (): boolean =>
-		!pararNaMontagem && (emPular || timeline.time() >= TEMPO_TROCA_SVG_S - 1e-6);
-
-	const aplicarCamadaSvgEFundo = (modoSvgAtivo: boolean): void => {
-		const opFundo = Math.max(0, Math.min(1, estado.fundoOpacidade));
-		if (fundo) {
-			fundo.style.opacity = String(Number(opFundo.toFixed(4)));
-		}
-
-		const mostrar3D = !modoSvgAtivo || (emPular && estado.opacidade3D > 1e-4);
-		if (mostrar3D) {
-			const op3d = emPular ? Math.max(0, Math.min(1, estado.opacidade3D)) : 1;
-			canvas.style.visibility = 'visible';
-			canvas.style.opacity = String(Number(op3d.toFixed(4)));
-			svgLinhas.style.display = 'block';
-			svgLinhas.style.visibility = 'visible';
-			svgLinhas.style.opacity = String(Number(op3d.toFixed(4)));
-		} else {
-			canvas.style.visibility = 'hidden';
-			canvas.style.opacity = '0';
-			svgLinhas.style.visibility = 'hidden';
-			svgLinhas.style.opacity = '0';
-		}
-
-		if (svgFinal) {
-			if (modoSvgAtivo) {
-				const voo = estado.vooT;
-				const tx = layout.svgInicioTx + (layout.svgFimTx - layout.svgInicioTx) * voo;
-				const ty = layout.svgInicioTy + (layout.svgFimTy - layout.svgInicioTy) * voo;
-				const sc = 1 + (layout.svgVooEscala - 1) * voo;
-
-				svgFinal.classList.remove('hidden');
-				svgFinal.style.display = 'block';
-				svgFinal.style.visibility = 'visible';
-				svgFinal.style.opacity = '1';
-				// Transform 2D sem `will-change` a partir de (left: 0, top: 0) para evitar
-				// arredondamento de layout em .5 px na troca 3D→SVG e borrão de textura GPU no pouso.
-				svgFinal.style.transform = `translate(${tx.toFixed(3)}px, ${ty.toFixed(3)}px) scale(${sc.toFixed(6)})`;
-
-				if (svgFinalConstrucao) {
-					const opConst = Math.max(0, Math.min(1, estado.construcaoOpacidade));
-					svgFinalConstrucao.style.opacity = String(Number(opConst.toFixed(4)));
-				}
-				if (svgFinalContorno) {
-					svgFinalContorno.setAttribute('stroke-width', estado.contornoLarguraSvg.toFixed(2));
-				}
-			} else {
-				svgFinal.style.display = 'none';
-				svgFinal.style.visibility = 'hidden';
-				svgFinal.style.transform = `translate(${layout.svgInicioTx.toFixed(3)}px, ${layout.svgInicioTy.toFixed(3)}px) scale(1)`;
-				if (svgFinalConstrucao) {
-					svgFinalConstrucao.style.opacity = '1';
-				}
-				if (svgFinalContorno) {
-					svgFinalContorno.setAttribute('stroke-width', LOGO_CONTORNO_COMPLETO_PX.toFixed(2));
-				}
-			}
-		}
-	};
-
 	const aplicarEstado3D = (): void => {
 		const wVis = estado.wPosT > 1e-6;
 		const rVis = estado.rPosT > 1e-6;
@@ -434,7 +312,7 @@ export function criarAnimacaoControlavel(
 			meshRLamina.visible = !usarRSolido;
 		}
 
-		// Queda reta do quarto branco de cima como peso
+		// Queda reta das Paredes do fundo de cima como peso
 		const qyOff = layout.quartoInicioY * (1 - estado.qPosT);
 		pecas.quarto.position.set(
 			POSICOES_FINAIS.quarto.x,
@@ -443,7 +321,7 @@ export function criarAnimacaoControlavel(
 		);
 		pecas.quarto.scale.set(1, 1, 1);
 
-		// Achatamento no impacto do quarto ancorado na base (y = -0.5)
+		// Achatamento no impacto das Paredes do fundo ancorado na base (y = -0.5)
 		pivoSquash.scale.set(estado.sqX, estado.sqY, estado.sqZ);
 
 		// Tremor em espaço de tela (câmera permanece fixa)
@@ -456,7 +334,6 @@ export function criarAnimacaoControlavel(
 			.addScaledVector(camRight, shakeMundoX)
 			.addScaledVector(camUp, shakeMundoY);
 
-		// O 3D nunca encolhe nem voa para o header (o voo é sempre feito pela logo SVG final)
 		raizCubo.position.set(0, 0, 0);
 		raizCubo.scale.set(1, 1, 1);
 		raizCubo.updateMatrixWorld(true);
@@ -489,32 +366,21 @@ export function criarAnimacaoControlavel(
 	const renderizarQuadro = (notificar = true): void => {
 		if (destruida) return;
 		const tIni = performance.now();
-		const modoSvgAtivo = modoSvgEstaAtivo();
-		let hlrExecutado = false;
 
-		if (!modoSvgAtivo) {
-			aplicarEstado3D();
-			aplicarCamadaSvgEFundo(false);
-			palco.desenharAgora();
-			const tHlr = performance.now();
-			linhas.atualizar();
-			const tFim = performance.now();
-			ultimoHlrMs = tFim - tHlr;
-			ultimoTrabalhoMs = tFim - tIni;
-			hlrExecutado = true;
-		} else {
-			aplicarCamadaSvgEFundo(true);
-			const tFim = performance.now();
-			ultimoHlrMs = 0;
-			ultimoTrabalhoMs = tFim - tIni;
-		}
+		aplicarEstado3D();
+		palco.desenharAgora();
+		const tHlr = performance.now();
+		linhas.atualizar();
+		const tFim = performance.now();
+		ultimoHlrMs = tFim - tHlr;
+		ultimoTrabalhoMs = tFim - tIni;
 
 		if (notificar && opcoes?.onQuadro) {
 			opcoes.onQuadro({
 				tempo: timeline.time(),
 				hlrMs: ultimoHlrMs,
 				trabalhoMs: ultimoTrabalhoMs,
-				hlrExecutado,
+				hlrExecutado: true,
 			});
 		}
 	};
@@ -522,7 +388,6 @@ export function criarAnimacaoControlavel(
 	const recalcularLayout = (renderizar = true): void => {
 		if (destruida) return;
 
-		// Dimensiona canvas, HLR e SVG final pelo tamanho real do container (nunca por window.innerWidth)
 		const w = Math.max(1, container.clientWidth || window.innerWidth);
 		const h = Math.max(1, container.clientHeight || window.innerHeight);
 		const escalaEnquadramento = calcularEscalaEnquadramento(w, h);
@@ -536,11 +401,6 @@ export function criarAnimacaoControlavel(
 		layout.escalaEnquadramento = escalaEnquadramento;
 		layout.pixelsPorUnidade = pixelsPorUnidade;
 
-		// Posições iniciais fora da viewport (retrato e paisagem).
-		// Mantém a mesma inclinação diagonal do desktop (razão V/H <= 0,84, ~40°) também
-		// em retrato alto, evitando que o R suba quase na vertical por baixo do W e mantendo
-		// `rInicio.z` fortemente negativo (atrás da face frontal preta do W) sem precisar
-		// aproximar o plano de entrada da face do W.
 		const deslocHBase = meiaLargura * 0.85 + 1.15;
 		const deslocVBase = meiaAltura + 1.15;
 		const razaoVhMax = 0.84;
@@ -558,72 +418,17 @@ export function criarAnimacaoControlavel(
 			.addScaledVector(camRight, deslocH)
 			.addScaledVector(camUp, -deslocV);
 
-		// Guarda defensiva para proporções retrato ainda mais extremas: mantém rInicio.z <= -0,5
-		// ao longo de -camBack (invisível na projeção ortográfica).
 		if (layout.rInicio.z > -0.5) {
 			const passoBack = (layout.rInicio.z + 0.5) / camBack.z;
 			layout.rInicio.addScaledVector(camBack, -passoBack);
 		}
 
-		// Quarto branco inicia acima do topo do frustum ao longo de +Y do mundo
 		layout.quartoInicioY = (meiaAltura + 1.05) / COSSENO_ELEVACAO;
 
-		// Enquadramento exato 1:1 da logo SVG final sobre o quadrado 1024×1024 da câmera ortográfica.
-		// Mantém left/top em 0 e aplica o deslocamento inicial no `transform` para precisão subpixel
-		// real (evita snap de 0,5 px do layout em larguras ímpares como 1265 px / 375 px).
-		// Em telas de celular (menor dimensão <= 500 CSS px), limita o WebGL a dpr 2
-		// (reduz em ~56% os pixels rasterizados em aparelhos dpr 3 mantendo o SVG vetorial nítido).
 		const dprReal = dprFixo ?? (window.devicePixelRatio || 1);
 		const tetoDpr = Math.min(w, h) <= 500 ? 2 : 3;
 		const ratio = Math.min(dprReal, tetoDpr);
-		// O Blink pinta elementos de layout (`[data-splash-alvo]` em flex/center) fazendo snap em
-		// CSS pixels inteiros (`PixelSnappedIntRect`: ex. 144,5 → 145 e 11,5 → 12 em qualquer DPR).
-		// Usar `Math.round(v * dprReal) / dprReal` desloca o pouso em 0,5 CSS px (7–12% diff em
-		// dpr 1,25/1,5/2 e 1,66% em dpr 3); `Math.round(v)` casa pixel a pixel em todos os DPRs.
-		const snapLayoutCssPx = (v: number): number => Math.round(v);
 
-		const svgLeft = (w - lado) / 2;
-		const svgTop = (h - lado) / 2;
-		const originFracX = LOGO_HEADER_METRICAS.cx / LOGO_VIEWBOX_COMPLETO;
-		const originFracY = LOGO_HEADER_METRICAS.cy / LOGO_VIEWBOX_COMPLETO;
-		const ox = originFracX * lado;
-		const oy = originFracY * lado;
-
-		layout.svgInicioTx = svgLeft;
-		layout.svgInicioTy = svgTop;
-
-		if (svgFinal) {
-			svgFinal.style.left = '0px';
-			svgFinal.style.top = '0px';
-			svgFinal.style.width = `${lado}px`;
-			svgFinal.style.height = `${lado}px`;
-			svgFinal.style.transformOrigin = `${(originFracX * 100).toFixed(4)}% ${(originFracY * 100).toFixed(4)}%`;
-		}
-
-		// Mira o retângulo pintado do header (`[data-splash-alvo]` com `whiteroom-logo-header.svg`),
-		// acompanhando o snap de dispositivo do layout para que a troca final em 3,10 s seja invisível.
-		const overlayRect = container.getBoundingClientRect();
-		const alvoRect = alvo().rect;
-		if (alvoRect.width > 0 && alvoRect.height > 0) {
-			const alvoLeft = snapLayoutCssPx(alvoRect.left - overlayRect.left);
-			const alvoTop = snapLayoutCssPx(alvoRect.top - overlayRect.top);
-			const alvoWidth = snapLayoutCssPx(alvoRect.width);
-			const alvoHeight = snapLayoutCssPx(alvoRect.height);
-			const alvoCx = alvoLeft + alvoWidth / 2;
-			const alvoCy = alvoTop + alvoHeight / 2;
-			const alvoLado = Math.min(alvoWidth, alvoHeight);
-
-			layout.svgFimTx = alvoCx - ox;
-			layout.svgFimTy = alvoCy - oy;
-			layout.svgVooEscala =
-				(alvoLado * LOGO_VIEWBOX_COMPLETO) / (lado * LOGO_HEADER_METRICAS.lado);
-		} else {
-			layout.svgFimTx = svgLeft;
-			layout.svgFimTy = svgTop;
-			layout.svgVooEscala = 0.08;
-		}
-
-		// Atualiza renderer via palco, câmera e dimensões SVG e renderiza na pose atual
 		if (dprFixo !== undefined) {
 			palco.fixarDimensoes(w, h, ratio);
 		} else {
@@ -636,7 +441,7 @@ export function criarAnimacaoControlavel(
 		}
 	};
 
-	// --- Timeline GSAP determinística (0..2,60 s intactos; 2,60..3,10 s voo SVG + fades) ---
+	// --- Timeline GSAP determinística (0..2,60 s intactos) ---
 	const timeline = gsap.timeline({
 		paused: true,
 		repeat: opcoes?.loop ? -1 : 0,
@@ -675,8 +480,6 @@ export function criarAnimacaoControlavel(
 		},
 		0.35,
 	);
-	// Tremor rígido da cena inteira (peças + linhas juntas, 2,44 px, 4 ciclos amortecidos em 125 ms,
-	// impulso inicial para cima-direita coerente com a entrada do W) + pulso nas linhas (1,027)
 	timeline.to(estado, { shakeCenaX: 2.0, shakeCenaY: 1.4, duration: 0.025, ease: 'none' }, 0.7);
 	timeline.to(estado, { shakeCenaX: -1.45, shakeCenaY: -1.0, duration: 0.025, ease: 'none' }, 0.725);
 	timeline.to(estado, { shakeCenaX: 0.85, shakeCenaY: 0.6, duration: 0.025, ease: 'none' }, 0.75);
@@ -695,8 +498,6 @@ export function criarAnimacaoControlavel(
 		},
 		0.9,
 	);
-	// Tremor rígido da cena inteira (W + R + linhas juntos, 2,44 px, 4 ciclos amortecidos em 125 ms,
-	// impulso inicial para cima-esquerda coerente com a entrada do R) + pulso nas linhas (1,027)
 	timeline.to(estado, { shakeCenaX: -2.0, shakeCenaY: 1.4, duration: 0.025, ease: 'none' }, 1.25);
 	timeline.to(estado, { shakeCenaX: 1.45, shakeCenaY: -1.0, duration: 0.025, ease: 'none' }, 1.275);
 	timeline.to(estado, { shakeCenaX: -0.85, shakeCenaY: 0.6, duration: 0.025, ease: 'none' }, 1.3);
@@ -705,7 +506,7 @@ export function criarAnimacaoControlavel(
 	timeline.to(estado, { pulsoLinhas: 1.027, duration: 0.025, ease: 'power2.out' }, 1.25);
 	timeline.to(estado, { pulsoLinhas: 1, duration: 0.11, ease: 'power2.out' }, 1.275);
 
-	// 1,60 - 1,90 s: quarto branco cai reto de cima como peso e gera impacto com achatamento ~7%
+	// 1,60 - 1,90 s: Paredes do fundo caem reto de cima como peso e geram impacto com achatamento ~7%
 	timeline.to(
 		estado,
 		{
@@ -750,59 +551,6 @@ export function criarAnimacaoControlavel(
 	timeline.to(estado, { pulsoLinhas: 1, duration: 0.175, ease: 'power2.out' }, 1.9);
 
 	// 2,15 - 2,60 s: pausa com a logo completa e parada (idêntica à pose estática da T2)
-
-	// 2,60 - 3,10 s: troca sem pulo para o SVG final e voo reto até `alvo().rect`
-	timeline.to(
-		estado,
-		{
-			vooT: 1,
-			duration: DURACAO_VOO_S,
-			ease: 'power3.inOut',
-		},
-		TEMPO_TROCA_SVG_S,
-	);
-
-	// 2,60 - 2,90 s: fade-out das linhas de construção durante o voo
-	timeline.to(
-		estado,
-		{
-			construcaoOpacidade: 0,
-			duration: DURACAO_FADE_CONSTRUCAO_S,
-			ease: 'power2.inOut',
-		},
-		TEMPO_TROCA_SVG_S,
-	);
-
-	// 2,60 - 3,10 s: fade-out do fundo da splash durante o voo (em 2,85 s = 0,50 exato)
-	timeline.to(
-		estado,
-		{
-			fundoOpacidade: 0,
-			duration: DURACAO_VOO_S,
-			ease: 'power2.inOut',
-		},
-		TEMPO_TROCA_SVG_S,
-	);
-
-	// 2,60 - 3,10 s: compensação óptica suave da espessura do contorno até `whiteroom-logo-header.svg`
-	timeline.to(
-		estado,
-		{
-			contornoLarguraSvg: LOGO_HEADER_METRICAS.contornoPx,
-			duration: DURACAO_VOO_S,
-			ease: 'power2.inOut',
-		},
-		TEMPO_TROCA_SVG_S,
-	);
-
-	// Garante duração exata de 3,10 s (ou para em 2,60 s no modo entrada do Quarto, sem voo)
-	if (pararNaMontagem) {
-		timeline.addPause(TEMPO_TROCA_SVG_S, () => {
-			renderizarQuadro(true);
-			opcoes?.onPassagemCompleta?.();
-			concluir();
-		});
-	}
 	timeline.set({}, {}, DURACAO_SPLASH_S);
 
 	const cenaPalcoSplash: CenaPalco = {
@@ -828,7 +576,6 @@ export function criarAnimacaoControlavel(
 		politicaDpr: dprFixo !== undefined ? () => dprFixo : POLITICA_DPR_SPLASH,
 	});
 
-	// Redimensionamento reativo sem pulo na animação nem na mira do header
 	const agendarResize = (): void => {
 		if (destruida) return;
 		window.cancelAnimationFrame(resizeRaf);
@@ -875,7 +622,6 @@ export function criarAnimacaoControlavel(
 		renderer.render(scene, camera);
 	};
 
-	// Inicializa dimensões sem renderizar t=0 redundante, aquece shaders e restaura t=0 limpo
 	timeline.pause(0);
 	recalcularLayout(false);
 	aquecerShaders();
@@ -883,10 +629,6 @@ export function criarAnimacaoControlavel(
 
 	const seek = (tempoSeg: number): void => {
 		if (destruida) return;
-		tlPular?.kill();
-		tlPular = null;
-		emPular = false;
-		estado.opacidade3D = 1;
 		const t = Math.max(0, Math.min(DURACAO_SPLASH_S, tempoSeg));
 		timeline.pause(t);
 		renderizarQuadro(false);
@@ -909,112 +651,8 @@ export function criarAnimacaoControlavel(
 				return p;
 			}
 
-			emPular = false;
-			estado.opacidade3D = 1;
-			tlPular?.kill();
-			tlPular = null;
 			recalcularLayout();
 			timeline.play(0);
-			return p;
-		},
-
-		pular(): Promise<void> {
-			const p = garantirPromessa();
-			if (destruida) {
-				concluir();
-				return p;
-			}
-			if (emPular) return p;
-
-			const tempoAtual = timeline.time();
-			const jaNoVooSvg = tempoAtual >= TEMPO_TROCA_SVG_S - 1e-6;
-			const poseFinalCompleta =
-				jaNoVooSvg ||
-				(estado.wPosT >= 1 - 1e-4 &&
-					estado.rPosT >= 1 - 1e-4 &&
-					estado.qPosT >= 1 - 1e-4 &&
-					Math.abs(estado.sqY - 1) < 1e-3 &&
-					Math.abs(estado.shakeX) < 1e-3 &&
-					Math.abs(estado.shakeY) < 1e-3 &&
-					Math.abs(estado.shakeCenaX) < 1e-3 &&
-					Math.abs(estado.shakeCenaY) < 1e-3);
-
-			emPular = true;
-			timeline.pause();
-			recalcularLayout();
-
-			// Pose completa / já no voo: troca instantânea para o SVG;
-			// Meio da montagem: mostra SVG na pose final no lugar do cubo e faz 3D sumir em ~100 ms.
-			estado.opacidade3D = poseFinalCompleta ? 0 : 1;
-
-			const duracaoVoo = jaNoVooSvg
-				? Math.max(0.08, Math.min(DURACAO_PULAR_S, DURACAO_PULAR_S * (1 - estado.vooT)))
-				: DURACAO_PULAR_S;
-			const duracaoConstrucao = Math.min(duracaoVoo * 0.6, 0.18);
-
-			tlPular?.kill();
-			const tl = gsap.timeline({
-				onUpdate: () => {
-					renderizarQuadro(true);
-				},
-				onComplete: () => {
-					tlPular = null;
-					renderizarQuadro(true);
-					concluir();
-				},
-			});
-
-			if (!poseFinalCompleta) {
-				tl.to(
-					estado,
-					{
-						opacidade3D: 0,
-						duration: DURACAO_FADE_3D_PULAR_S,
-						ease: 'power2.out',
-					},
-					0,
-				);
-			}
-
-			tl.to(
-				estado,
-				{
-					vooT: 1,
-					duration: duracaoVoo,
-					ease: 'power3.inOut',
-				},
-				0,
-			);
-			tl.to(
-				estado,
-				{
-					construcaoOpacidade: 0,
-					duration: duracaoConstrucao,
-					ease: 'power2.inOut',
-				},
-				0,
-			);
-			tl.to(
-				estado,
-				{
-					fundoOpacidade: 0,
-					duration: duracaoVoo,
-					ease: 'power2.inOut',
-				},
-				0,
-			);
-			tl.to(
-				estado,
-				{
-					contornoLarguraSvg: LOGO_HEADER_METRICAS.contornoPx,
-					duration: duracaoVoo,
-					ease: 'power2.inOut',
-				},
-				0,
-			);
-
-			tlPular = tl;
-			renderizarQuadro(false);
 			return p;
 		},
 
@@ -1036,10 +674,6 @@ export function criarAnimacaoControlavel(
 
 		reiniciar(): void {
 			if (destruida) return;
-			emPular = false;
-			estado.opacidade3D = 1;
-			tlPular?.kill();
-			tlPular = null;
 			timeline.restart();
 		},
 
@@ -1107,7 +741,6 @@ export function criarAnimacaoControlavel(
 
 			const tremorCenaAtivo =
 				Math.abs(estado.shakeCenaX) > 1e-5 || Math.abs(estado.shakeCenaY) > 1e-5;
-			const modoSvg = modoSvgEstaAtivo();
 
 			return {
 				tempo: Number(timeline.time().toFixed(4)),
@@ -1120,8 +753,7 @@ export function criarAnimacaoControlavel(
 					y: Number(estado.shakeY.toFixed(4)),
 				},
 				pulsoLinhas: Number(estado.pulsoLinhas.toFixed(5)),
-				linhasAcompanhamTremorCena: tremorCenaAtivo && !modoSvg,
-				modoSvgAtivo: modoSvg,
+				linhasAcompanhamTremorCena: tremorCenaAtivo,
 				escalaRaiz3D: Number(raizCubo.scale.x.toFixed(6)),
 				w: lerPeca(pecas.w),
 				r: {
@@ -1194,8 +826,6 @@ export function criarAnimacaoControlavel(
 			document.removeEventListener('visibilitychange', onVisibilityChange);
 			window.cancelAnimationFrame(resizeRaf);
 			resizeObserver?.disconnect();
-			tlPular?.kill();
-			tlPular = null;
 			timeline.kill();
 			if (!pecasTransferidas && palco.obterCenaAtiva() === cenaPalcoSplash) {
 				palco.definirCena(null, { destruirAnterior: false });
@@ -1210,8 +840,7 @@ export function criarAnimacaoControlavel(
 
 export const criarAnimacao: CriarAnimacao = async (
 	canvas: HTMLCanvasElement,
-	alvo: () => AlvoHeader,
 	opcoes?: OpcoesAnimacaoSplash,
 ): Promise<AnimacaoSplash> => {
-	return criarAnimacaoControlavel(canvas, alvo, opcoes);
+	return criarAnimacaoControlavel(canvas, opcoes);
 };

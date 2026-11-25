@@ -138,7 +138,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 				svgHlr.style.opacity = '0';
 				document.body.appendChild(svgHlr);
 			}
-			root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta', 'quarto-entrada');
+			root.classList.remove('splash-ativa', 'splash-reduzida', 'quarto-entrada');
 			overlayEl.remove();
 			overlayEl = null;
 		}

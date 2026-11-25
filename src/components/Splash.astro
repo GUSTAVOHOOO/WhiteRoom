@@ -2,7 +2,6 @@
 import refJpg from '../../75bd2ea1-dad6-4791-aad9-9eb8a08a2b09.jpg';
 import { CORES, ESPESSURA_LINHA_CONSTRUCAO_1024_PX } from '../scripts/splash/cena/constantes';
 import { gerarPathAsterisco2D } from '../scripts/splash/cena/linhas/construcao';
-import { LOGO_SVG } from '../scripts/splash/logo';
 
 const ASTERISCO_BARRA_D = gerarPathAsterisco2D(6.5);
 ---
@@ -15,12 +14,6 @@ const ASTERISCO_BARRA_D = gerarPathAsterisco2D(6.5);
 	class="absolute top-0 left-0 h-dvh w-full overflow-hidden overscroll-none touch-none select-none"
 >
 	<div data-splash-fundo class="fixed inset-0 z-[9990] bg-papel"></div>
-	<div
-		data-splash-logo
-		class="pointer-events-none relative z-[9991] block aspect-square w-full max-w-[100dvh] [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
-	>
-		<Fragment set:html={LOGO_SVG} />
-	</div>
 	<div
 		data-splash-barra
 		data-barra-progresso="0.00"
@@ -89,12 +82,6 @@ const ASTERISCO_BARRA_D = gerarPathAsterisco2D(6.5);
 		data-splash-linhas
 		class="pointer-events-none fixed inset-0 z-[9994] hidden h-full w-full"
 	></svg>
-	<div
-		data-splash-svg-final
-		class="pointer-events-none fixed top-0 left-0 z-[9995] hidden [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
-	>
-		<Fragment set:html={LOGO_SVG} />
-	</div>
 </div>
 
 <script>

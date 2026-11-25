@@ -1,6 +1,6 @@
 import gsap from 'gsap';
 import { criarBarraCarregamento, type BarraCarregamento, type MetricasBarra } from './barra';
-import type { AlvoHeader, AnimacaoSplash, CriarAnimacao } from './contrato';
+import type { AnimacaoSplash, CriarAnimacao } from './contrato';
 
 export type FaseSplash =
 	| 'carregando'
@@ -200,14 +200,12 @@ export function iniciarSplash(): void {
 	}
 
 	const fundoEl = document.querySelector<HTMLElement>('[data-splash-fundo]');
-	const logoEl = document.querySelector<HTMLElement>('[data-splash-logo]');
 	const canvasEl = document.querySelector<HTMLCanvasElement>('[data-palco]');
 	const linhasEl = document.querySelector<SVGSVGElement>('[data-splash-linhas]');
-	const svgFinalEl = document.querySelector<HTMLElement>('[data-splash-svg-final]');
 	const alvoEl = document.querySelector<HTMLElement>('[data-splash-alvo]');
 
-	if (!overlayEl || !fundoEl || !logoEl || !canvasEl || !alvoEl) {
-		root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta');
+	if (!overlayEl || !fundoEl || !canvasEl || !alvoEl) {
+		root.classList.remove('splash-ativa', 'splash-reduzida', 'quarto-ativo', 'quarto-entrada-header');
 		overlayEl?.remove();
 		return;
 	}
@@ -221,11 +219,8 @@ export function iniciarSplash(): void {
 				{
 					overlayEl,
 					fundoEl,
-					logoEl,
 					canvasEl,
 					linhasEl,
-					svgFinalEl: svgFinalEl ?? undefined,
-					alvoEl,
 				},
 				modoDebug,
 			);
@@ -289,10 +284,6 @@ export function iniciarSplash(): void {
 			motivoFallback,
 		};
 	};
-
-	const obterAlvo = (): AlvoHeader => ({
-		rect: alvoEl.getBoundingClientRect(),
-	});
 
 	const limparBloqueioClick = (): void => {
 		suprimirProximoClickAte = 0;
@@ -492,9 +483,8 @@ export function iniciarSplash(): void {
 		tweenFallbackHtml?.kill();
 		tweenFallbackHtml = null;
 
-		const alvosKill: Element[] = [overlayEl, fundoEl, logoEl, canvasEl];
+		const alvosKill: Element[] = [overlayEl, fundoEl, canvasEl];
 		if (linhasEl) alvosKill.push(linhasEl);
-		if (svgFinalEl) alvosKill.push(svgFinalEl);
 		gsap.killTweensOf(alvosKill);
 
 		window.removeEventListener('pointerdown', onPointerDown);
@@ -522,7 +512,7 @@ export function iniciarSplash(): void {
 		alvoEl.style.removeProperty('visibility');
 		canvasEl.style.opacity = '0';
 		canvasEl.style.visibility = 'hidden';
-		root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta', 'quarto-ativo');
+		root.classList.remove('splash-ativa', 'splash-reduzida', 'quarto-ativo', 'quarto-entrada-header');
 		overlayEl.remove();
 		publicarEstado('finalizada');
 	};
@@ -606,9 +596,6 @@ export function iniciarSplash(): void {
 		canvasEl.style.visibility = 'hidden';
 		if (linhasEl) {
 			linhasEl.style.display = 'none';
-		}
-		if (svgFinalEl) {
-			svgFinalEl.style.display = 'none';
 		}
 		alvoEl.style.visibility = 'visible';
 
@@ -799,12 +786,9 @@ export function iniciarSplash(): void {
 			}
 			if (finalizada || desistiuCarregamento || pulando) return;
 
-			const instancia = await criar(canvasEl, obterAlvo, {
+			const instancia = await criar(canvasEl, {
 				svgLinhas: linhasEl ?? undefined,
-				svgFinal: svgFinalEl ?? undefined,
-				fundo: fundoEl,
 				container: overlayEl,
-				pararNaMontagem: quartoEntrada,
 			});
 
 			if (finalizada || desistiuCarregamento || pulando) {
@@ -879,9 +863,7 @@ export function iniciarSplash(): void {
 			publicarEstado('animando');
 			armarRedesSegurancaAnimacao('3d');
 
-			// 3D pronto: mantém a logo de reserva oculta, exibe canvas + camada SVG de linhas e toca.
-			// O fade do fundo acontece durante o voo do SVG (2,60 → 3,10 s) dentro de `instancia.tocar()`.
-			logoEl.style.visibility = 'hidden';
+			// 3D pronto: exibe canvas + camada SVG de linhas e toca a montagem (0 → 2,60 s).
 			canvasEl.style.visibility = 'visible';
 			canvasEl.style.opacity = '1';
 			if (linhasEl) {
@@ -894,11 +876,7 @@ export function iniciarSplash(): void {
 			await instancia.tocar();
 
 			if (animacao3D && !finalizada && !pulando) {
-				if (quartoEntrada) {
-					entregarParaQuarto({});
-				} else {
-					finalizar();
-				}
+				entregarParaQuarto({});
 			}
 		})
 		.catch((err) => {
