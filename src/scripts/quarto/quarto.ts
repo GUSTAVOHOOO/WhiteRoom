@@ -585,9 +585,18 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	};
 
 	if (modoPreaquecer) {
-		// Pré-aquece shaders (matPiso transparente), shadow map 4096 e pirâmide de momentos durante o carregamento (canvas oculto)
+		// Pré-aquece shaders (Quarto, Vitrines, matPiso transparente), texturas das plaquetas,
+		// shadow map 4096 e pirâmide de momentos durante o carregamento (canvas oculto)
 		if (!palco.estaContextoPerdido()) {
 			const autoUpdAntes = renderer.shadowMap.autoUpdate;
+			if (vitrines) {
+				const stFim = avaliar(PARAMETROS_QUARTO.duracaoEntradaS, larguraAtual, alturaAtual, dprAtual);
+				sincronizarCena(stFim, 0);
+				vitrines.aquecerShaders(renderer, scene, camera, () => {
+					luz.marcarSombraSuja();
+					desenharCenaAtual();
+				});
+			}
 			for (const tAquec of [0.25, 0]) {
 				const st = avaliar(tAquec, larguraAtual, alturaAtual, dprAtual);
 				sincronizarCena(st, 0);
@@ -622,14 +631,15 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			redimensionar: false,
 			politicaDpr: POLITICA_DPR_PADRAO,
 		});
-		// Inicializa dimensões, aquece variantes de shader das Vitrines (0 recompilações na descida) e desenha pose inicial
+		// Inicializa dimensões, aquece shaders/texturas das Vitrines (0 compilações na descida) e desenha pose inicial
 		palco.redimensionarAgora();
 		if (vitrines && !palco.estaContextoPerdido()) {
 			const estadoAquecimento = avaliar(PARAMETROS_QUARTO.duracaoEntradaS, larguraAtual, alturaAtual, dprAtual);
 			sincronizarCena(estadoAquecimento);
-			vitrines.aquecerShaders(renderer, scene, camera);
-			luz.marcarSombraSuja();
-			prepararMomentosAntesDoRender(camera);
+			vitrines.aquecerShaders(renderer, scene, camera, () => {
+				luz.marcarSombraSuja();
+				desenharCenaAtual();
+			});
 			const estadoReal = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 			sincronizarCena(estadoReal);
 			luz.marcarSombraSuja();

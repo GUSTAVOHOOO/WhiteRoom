@@ -59,6 +59,7 @@ export interface ConjuntoVitrinesQuarto {
 		renderer: THREE.WebGLRenderer,
 		scene: THREE.Scene,
 		camera: THREE.Camera,
+		aposCompilar?: () => void,
 	) => void;
 	atualizarEntrada: (opts: {
 		t: number;
@@ -194,21 +195,39 @@ export function criarConjuntoVitrinesQuarto(
 		}
 	};
 
-	const aquecerShaders: ConjuntoVitrinesQuarto['aquecerShaders'] = (renderer, scene, camera) => {
+	const aquecerShaders: ConjuntoVitrinesQuarto['aquecerShaders'] = (
+		renderer,
+		scene,
+		camera,
+		aposCompilar,
+	) => {
 		const estadosAntes = COMPOSICAO_C.map((p) => {
 			const inst = instancias[p.obraId];
+			const frustumAntes: Array<{ obj: THREE.Object3D; culled: boolean }> = [];
+			inst.grupo.traverse((obj) => {
+				if (obj instanceof THREE.Mesh) {
+					frustumAntes.push({ obj, culled: obj.frustumCulled });
+					obj.frustumCulled = false;
+				}
+			});
 			return {
 				inst,
 				visible: inst.grupo.visible,
 				visivelFlag: inst.visivel,
+				frustumAntes,
 			};
 		});
 		for (const item of estadosAntes) {
+			renderer.initTexture(item.inst.texturaPlaqueta);
 			item.inst.grupo.visible = true;
 			item.inst.definirSombraContato(true);
 		}
 		renderer.compile(scene, camera);
+		aposCompilar?.();
 		for (const item of estadosAntes) {
+			for (const entry of item.frustumAntes) {
+				entry.obj.frustumCulled = entry.culled;
+			}
 			item.inst.grupo.visible = item.visible;
 			item.inst.visivel = item.visivelFlag;
 		}

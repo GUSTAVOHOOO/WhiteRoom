@@ -41,6 +41,7 @@ export interface InstanciaVitrine {
 	readonly grupoCorpo: THREE.Group;
 	readonly malhasOpacas: readonly THREE.Mesh[];
 	readonly materiaisSuperficie: readonly THREE.MeshLambertMaterial[];
+	readonly texturaPlaqueta: THREE.CanvasTexture;
 	readonly miniMundo: InstanciaMiniMundo;
 	readonly uniformesLuz: readonly UniformesLuzQuarto[];
 	readonly uniformesVitrine: readonly UniformesMaterialVitrine[];
@@ -573,6 +574,7 @@ export function criarVitrine(opts: {
 		grupoCorpo,
 		malhasOpacas,
 		materiaisSuperficie,
+		texturaPlaqueta: texPlaqueta,
 		miniMundo,
 		uniformesLuz: uniformesVitrine,
 		uniformesVitrine,
