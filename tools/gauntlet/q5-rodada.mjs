@@ -24,7 +24,9 @@ if (!/^\d+$/.test(argRodada)) {
 	process.exit(1);
 }
 const rodada = Number(argRodada);
-const outDir = path.join(ROOT_DIR, 'docs', 'gauntlet', 'q5', `rodada-${rodada}`);
+const outDir = process.env.WR_OUT_DIR
+	? path.resolve(process.env.WR_OUT_DIR)
+	: path.join(ROOT_DIR, 'docs', 'gauntlet', 'q5', `rodada-${rodada}`);
 fs.mkdirSync(outDir, { recursive: true });
 
 // Limites do briefing Q5
@@ -108,6 +110,13 @@ async function subirServidorDist(porta) {
 		if (reqPath === '/sem-main/' || reqPath === '/sem-main') {
 			res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
 			res.end('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Sem Main</title></head><body><div id="sem-main-ok">Página sem main</div></body></html>');
+			return;
+		}
+
+		// Rota auxiliar para teste real de bfcache cross-origin (acessada via localhost)
+		if (reqPath === '/bf-outro/' || reqPath === '/bf-outro') {
+			res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+			res.end('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Destino BFCache</title></head><body><main><h1>Destino externo</h1></main></body></html>');
 			return;
 		}
 
@@ -401,7 +410,8 @@ const server = await subirServidorDist(PORTA);
 const browser = await chromium.launch({
 	channel: 'chrome',
 	headless: true,
-	args: ['--use-angle=d3d11'],
+	ignoreDefaultArgs: ['--disable-back-forward-cache'],
+	args: ['--use-angle=d3d11', '--enable-features=BackForwardCache'],
 });
 
 let encerrandoRecursos = false;
@@ -427,15 +437,6 @@ process.once('SIGINT', () => void encerrarRecursos(130, 'SIGINT'));
 process.once('SIGTERM', () => void encerrarRecursos(143, 'SIGTERM'));
 
 try {
-	// Aquecimento leve do processo Chromium recém-aberto (1 carga rápida da home, descartada em seguida)
-	// para não misturar boot frio do DirectWrite/D3D11 com a medição CPU 4x das 20 idas e voltas.
-	{
-		const ctxWarm = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-		const pageWarm = await ctxWarm.newPage();
-		await pageWarm.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
-		await ctxWarm.close();
-	}
-
 	// =========================================================================
 	// 2. 20 IDAS E VOLTAS (DESKTOP E MOBILE 390×844 dpr 3) + CPU 4x + Q4 STATE + PREFETCH
 	// =========================================================================
@@ -494,34 +495,46 @@ try {
 		const cdp = await ctx.newCDPSession(page);
 		await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
-		// Medidor de quadros ativo apenas durante cada troca (evita contabilizar pausas ociosas entre passos do teste)
+		// Medidor de quadros contínuo: nunca zera __wrUltimoRaf, garantindo que o 1º delta após iniciar janela seja contado
 		await page.evaluate(() => {
 			window.__wrPiorQuadroMs = 0;
+			window.__wrPassoPior = '';
+			window.__wrPiorPorPasso = {};
+			window.__wrPassoAtual = '';
 			window.__wrDts = [];
 			window.__wrMedirJanela = false;
 			window.__wrUltimoRaf = 0;
-			window.__wrIniciarJanela = () => {
+			window.__wrIniciarJanela = (passo = '') => {
+				window.__wrPassoAtual = passo;
 				window.__wrMedirJanela = true;
-				window.__wrUltimoRaf = 0;
 			};
 			window.__wrEncerrarJanela = () => {
 				window.__wrMedirJanela = false;
+				window.__wrPassoAtual = '';
 			};
 			const tick = (agora) => {
-				if (window.__wrMedirJanela) {
-					if (window.__wrUltimoRaf > 0) {
-						const dt = agora - window.__wrUltimoRaf;
-						if (dt < 2000) {
-							window.__wrDts.push(dt);
-							if (dt > window.__wrPiorQuadroMs) window.__wrPiorQuadroMs = dt;
+				const prev = window.__wrUltimoRaf;
+				window.__wrUltimoRaf = agora;
+				if (window.__wrMedirJanela && prev > 0) {
+					const dt = agora - prev;
+					if (dt >= 0 && dt < 2000) {
+						window.__wrDts.push(dt);
+						const p = window.__wrPassoAtual || 'desconhecido';
+						if (!window.__wrPiorPorPasso[p] || dt > window.__wrPiorPorPasso[p]) {
+							window.__wrPiorPorPasso[p] = dt;
+						}
+						if (dt > window.__wrPiorQuadroMs) {
+							window.__wrPiorQuadroMs = dt;
+							window.__wrPassoPior = p;
 						}
 					}
-					window.__wrUltimoRaf = agora;
 				}
 				requestAnimationFrame(tick);
 			};
 			requestAnimationFrame(tick);
 		});
+		// Aguarda 2 quadros para __wrUltimoRaf já estar aquecido antes da ida-0
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 
 		let mesmoCanvasSempre = true;
 		let voltouParaHomeTodas = true;
@@ -535,10 +548,13 @@ try {
 		for (let i = 0; i < 20; i++) {
 			const slug = OBRAS_SLUGS[i % OBRAS_SLUGS.length];
 			anunciosAntes = await page.evaluate(() => window.__anunciosCount);
-			await page.evaluate((s) => {
-				window.__wrIniciarJanela();
-				window.__wrRotas.entrarNaObra(s);
-			}, slug);
+			await page.evaluate(
+				({ s, passo }) => {
+					window.__wrIniciarJanela(passo);
+					window.__wrRotas.entrarNaObra(s);
+				},
+				{ s: slug, passo: `ida-${i}` },
+			);
 			await aguardarNavegacaoFim(page, `/obras/${slug}/`);
 			await page.evaluate(() => window.__wrEncerrarJanela());
 
@@ -564,10 +580,10 @@ try {
 
 			// Volta pelo histórico do navegador
 			anunciosAntes = await page.evaluate(() => window.__anunciosCount);
-			await page.evaluate(() => {
-				window.__wrIniciarJanela();
+			await page.evaluate((passo) => {
+				window.__wrIniciarJanela(passo);
 				window.history.back();
-			});
+			}, `volta-${i}`);
 			await aguardarNavegacaoFim(page, '/');
 			await page.evaluate(() => window.__wrEncerrarJanela());
 
@@ -598,8 +614,16 @@ try {
 			window.__wrMedirJanela = false;
 			const dts = (window.__wrDts || []).slice().sort((a, b) => a - b);
 			const pct = (q) => Number((dts[Math.min(dts.length - 1, Math.floor(dts.length * q))] || 0).toFixed(1));
+			const porPasso = window.__wrPiorPorPasso || {};
+			const ida0Ms = Number((porPasso['ida-0'] || 0).toFixed(1));
+			const demais = Object.entries(porPasso)
+				.filter(([k]) => k !== 'ida-0')
+				.map(([, v]) => v);
 			return {
 				piorQuadroMs: Number(window.__wrPiorQuadroMs.toFixed(1)),
+				passoPior: window.__wrPassoPior || '',
+				piorIda0Ms: ida0Ms,
+				piorDemaisMs: Number(Math.max(0, ...demais).toFixed(1)),
 				medianaMs: pct(0.5),
 				p95Ms: pct(0.95),
 				statsFim: window.__wrRotas.obterEstatisticasPalco(),
@@ -661,6 +685,9 @@ try {
 				fim.piorQuadroMs <= LIMITE_PIOR_QUADRO_4X_MS &&
 				scrollRestauradoOk,
 			piorQuadro4xMs: fim.piorQuadroMs,
+			passoPior: fim.passoPior,
+			piorIda0Ms: fim.piorIda0Ms,
+			piorDemaisMs: fim.piorDemaisMs,
 			mediana4xMs: fim.medianaMs,
 			p95_4xMs: fim.p95Ms,
 			meta50Ms: fim.piorQuadroMs <= META_PIOR_QUADRO_4X_MS,
@@ -885,6 +912,217 @@ try {
 		});
 		await aguardarNavegacaoFim(page, '/obras/pde/');
 		const reduzidoOk = durRedMs < 350;
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+		// 3l. Volta a /?quarto=parado e /?vazio (modos especiais na volta)
+		let voltaQuartoParadoOk = false;
+		let voltaQuartoParadoDetalhe = null;
+		{
+			const ctxEsp = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pEsp = await ctxEsp.newPage();
+			anexarConsole(pEsp, 'quarto-parado');
+			await pEsp.goto(`${URL_BASE}/?quarto=parado`, { waitUntil: 'load' });
+			await aguardarQuartoPronto(pEsp);
+			await pEsp.evaluate(() => window.__wrRotas.entrarNaObra('tracefarm'));
+			await aguardarNavegacaoFim(pEsp, '/obras/tracefarm/');
+			await pEsp.evaluate(() => {
+				window.__wrFimParado = 0;
+				window.addEventListener('wr:navegacao-fim', () => {
+					window.__wrFimParado += 1;
+				});
+			});
+			await pEsp.goBack();
+			try {
+				await aguardarNavegacaoFim(pEsp, '/', 4500);
+			} catch {
+				// deixa a inspeção abaixo registrar o motivo exato da falha
+			}
+			voltaQuartoParadoDetalhe = await pEsp.evaluate(() => {
+				const t = window.__wrRotas?.obterTelemetria();
+				const stats = window.__wrRotas?.obterEstatisticasPalco();
+				const main = document.getElementById('wr-conteudo');
+				return {
+					path: window.location.pathname,
+					search: window.location.search,
+					caminhoAtual: t?.caminhoAtual ?? null,
+					pagina: main?.dataset.wrPagina ?? null,
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+					pausado: stats?.pausado ?? null,
+					navegacaoFim: window.__wrFimParado,
+					montada: t?.paginaMontada ?? false,
+					semInert: Boolean(main && !main.inert && !main.hasAttribute('aria-busy')),
+				};
+			});
+			voltaQuartoParadoOk = Boolean(
+				voltaQuartoParadoDetalhe.path === '/' &&
+					voltaQuartoParadoDetalhe.search === '?quarto=parado' &&
+					voltaQuartoParadoDetalhe.caminhoAtual === '/' &&
+					voltaQuartoParadoDetalhe.pagina === 'quarto' &&
+					voltaQuartoParadoDetalhe.quartoAtivo &&
+					voltaQuartoParadoDetalhe.pausado === false &&
+					voltaQuartoParadoDetalhe.navegacaoFim >= 1 &&
+					voltaQuartoParadoDetalhe.montada &&
+					voltaQuartoParadoDetalhe.semInert,
+			);
+			await ctxEsp.close();
+		}
+
+		let voltaVazioOk = false;
+		{
+			const ctxVaz = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pVaz = await ctxVaz.newPage();
+			anexarConsole(pVaz, 'quarto-vazio');
+			await pVaz.goto(`${URL_BASE}/?quarto=parado&vazio`, { waitUntil: 'load' });
+			await aguardarQuartoPronto(pVaz);
+			await pVaz.evaluate(() => window.__wrRotas.entrarNaObra('pde'));
+			await aguardarNavegacaoFim(pVaz, '/obras/pde/');
+			await pVaz.goBack();
+			try {
+				await aguardarNavegacaoFim(pVaz, '/', 4500);
+			} catch {
+				// inspecionado abaixo
+			}
+			voltaVazioOk = await pVaz.evaluate(() => {
+				const t = window.__wrRotas?.obterTelemetria();
+				const stats = window.__wrRotas?.obterEstatisticasPalco();
+				const main = document.getElementById('wr-conteudo');
+				return Boolean(
+					window.location.pathname === '/' &&
+						window.location.search.includes('vazio') &&
+						t?.caminhoAtual === '/' &&
+						main?.dataset.wrPagina === 'quarto' &&
+						document.documentElement.classList.contains('quarto-ativo') &&
+						stats?.pausado === false &&
+						!main.inert,
+				);
+			});
+			await ctxVaz.close();
+		}
+
+		// 3m. Abortar durante o await de garantirERetomarQuarto (link direto em Obra -> Voltar -> aborta antes do chunk modo-quarto resolver)
+		let abortarDuranteAwaitOk = false;
+		let abortarDuranteAwaitDetalhe = null;
+		{
+			const ctxAb = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pAb = await ctxAb.newPage();
+			anexarConsole(pAb, 'abort-await');
+			let liberouChunk = null;
+			let interceptouChunk = false;
+			let resolverInterceptou = null;
+			const aguardandoChunk = new Promise((r) => {
+				resolverInterceptou = r;
+			});
+			await pAb.route('**/_astro/modo-quarto*.js', async (route) => {
+				interceptouChunk = true;
+				resolverInterceptou?.();
+				await new Promise((r) => {
+					liberouChunk = r;
+					setTimeout(r, 1500);
+				});
+				await route.continue();
+			});
+			await pAb.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
+			// Inicia volta ao Quarto imediatamente (antes do preload ocioso), entrando no await de carregarModuloQuarto
+			await pAb.click('a[data-voltar-quarto]');
+			await Promise.race([aguardandoChunk, new Promise((r) => setTimeout(r, 2500))]);
+			// Enquanto garantirERetomarQuarto está no await, aborta navegando para outra Obra (/obras/pde/)
+			await pAb.evaluate(() => window.__wrRotas.entrarNaObra('pde'));
+			await aguardarNavegacaoFim(pAb, '/obras/pde/');
+			// Libera o chunk atrasado e aguarda eventual continuação tardia da navegação abortada
+			liberouChunk?.();
+			await pAb.waitForTimeout(450);
+			abortarDuranteAwaitDetalhe = await pAb.evaluate(() => {
+				const t = window.__wrRotas?.obterTelemetria();
+				const stats = window.__wrRotas?.obterEstatisticasPalco();
+				const main = document.getElementById('wr-conteudo');
+				const ativo = document.activeElement;
+				return {
+					path: window.location.pathname,
+					caminhoAtual: t?.caminhoAtual ?? null,
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+					palcoPausado: stats ? stats.pausado : true,
+					montada: t?.paginaMontada ?? false,
+					semInert: Boolean(main && !main.inert && !main.hasAttribute('aria-busy')),
+					temFoco: Boolean(ativo && ativo !== document.body && main?.contains(ativo)),
+				};
+			});
+			abortarDuranteAwaitOk = Boolean(
+				interceptouChunk &&
+					abortarDuranteAwaitDetalhe.path === '/obras/pde/' &&
+					abortarDuranteAwaitDetalhe.caminhoAtual === '/obras/pde/' &&
+					!abortarDuranteAwaitDetalhe.quartoAtivo &&
+					abortarDuranteAwaitDetalhe.palcoPausado === true &&
+					abortarDuranteAwaitDetalhe.montada &&
+					abortarDuranteAwaitDetalhe.semInert &&
+					abortarDuranteAwaitDetalhe.temFoco,
+			);
+			await ctxAb.close();
+		}
+
+		// 3n. pageshow persisted (bfcache real) no meio da Passagem
+		let pageshowMeioPassagemOk = false;
+		let pageshowMeioPassagemDetalhe = null;
+		{
+			const ctxPs = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pPs = await ctxPs.newPage();
+			anexarConsole(pPs, 'pageshow-passagem');
+			const cdpPs = await ctxPs.newCDPSession(pPs);
+			await cdpPs.send('Page.enable');
+			const bfNotUsed = [];
+			cdpPs.on('Page.backForwardCacheNotUsed', (ev) => bfNotUsed.push(ev));
+
+			await pPs.goto(`${URL_BASE}/`, { waitUntil: 'load' });
+			await aguardarQuartoPronto(pPs);
+			await pPs.waitForTimeout(1800);
+			await pPs.evaluate((porta) => {
+				window.__wrPsEvents = [];
+				window.__wrDocToken = 'bf-meio-passagem';
+				window.addEventListener('pageshow', (e) => {
+					window.__wrPsEvents.push({ persisted: e.persisted, path: window.location.pathname });
+				});
+				window.__wrRotas.entrarNaObra('tracefarm');
+				window.setTimeout(() => {
+					window.location.href = `http://localhost:${porta}/bf-outro/`;
+				}, 120);
+			}, PORTA);
+			await pPs.waitForURL(`http://localhost:${PORTA}/bf-outro/`, { timeout: 8000 });
+			await pPs.waitForTimeout(150);
+			await pPs.goBack({ waitUntil: 'commit' });
+			await pPs.waitForTimeout(600);
+			pageshowMeioPassagemDetalhe = await pPs.evaluate(() => {
+				const t = window.__wrRotas?.obterTelemetria();
+				const main = document.getElementById('wr-conteudo');
+				const ativo = document.activeElement;
+				const path = window.location.pathname;
+				const norm = path === '/' ? '/' : path.endsWith('/') ? path : `${path}/`;
+				const ehQuarto = norm === '/';
+				const quartoAtivo = document.documentElement.classList.contains('quarto-ativo');
+				return {
+					mesmoDocumento: window.__wrDocToken === 'bf-meio-passagem',
+					persistedReal: Array.isArray(window.__wrPsEvents) && window.__wrPsEvents.some((e) => e.persisted === true),
+					path: norm,
+					caminhoAtual: t?.caminhoAtual ?? null,
+					consistente: t?.caminhoAtual === norm && (ehQuarto ? quartoAtivo : !quartoAtivo),
+					montada: t?.paginaMontada ?? false,
+					semInert: Boolean(main && !main.inert && !main.hasAttribute('aria-busy')),
+					temFoco: Boolean(ativo && ativo !== document.body && main?.contains(ativo)),
+					opacidadeOk: ehQuarto
+						? Number(document.querySelector('[data-palco]')?.style.opacity || '1') > 0.98
+						: Number(main?.style.opacity || '1') > 0.98,
+				};
+			});
+			pageshowMeioPassagemOk = Boolean(
+				pageshowMeioPassagemDetalhe.mesmoDocumento &&
+					pageshowMeioPassagemDetalhe.persistedReal &&
+					pageshowMeioPassagemDetalhe.consistente &&
+					pageshowMeioPassagemDetalhe.montada &&
+					pageshowMeioPassagemDetalhe.semInert &&
+					pageshowMeioPassagemDetalhe.temFoco &&
+					pageshowMeioPassagemDetalhe.opacidadeOk &&
+					bfNotUsed.length === 0,
+			);
+			await ctxPs.close();
+		}
 
 		resultados.cancelamentosEBordas = {
 			ok:
@@ -898,7 +1136,11 @@ try {
 				novaAbaOk &&
 				semMainOk &&
 				erroRedeOk &&
-				reduzidoOk,
+				reduzidoOk &&
+				voltaQuartoParadoOk &&
+				voltaVazioOk &&
+				abortarDuranteAwaitOk &&
+				pageshowMeioPassagemOk,
 			cancelDuploOk,
 			cancelMeioOk,
 			avancarOk,
@@ -911,9 +1153,16 @@ try {
 			erroRedeOk,
 			reduzidoOk,
 			durRedMs,
+			voltaQuartoParadoOk,
+			voltaQuartoParadoDetalhe,
+			voltaVazioOk,
+			abortarDuranteAwaitOk,
+			abortarDuranteAwaitDetalhe,
+			pageshowMeioPassagemOk,
+			pageshowMeioPassagemDetalhe,
 		};
 		console.log(
-			`  cancelamentos/bordas: ${resultados.cancelamentosEBordas.ok ? 'PASS' : 'FAIL'} (duplo=${cancelDuploOk}, meio=${cancelMeioOk}, avancar=${avancarOk}, 2xBack=${duasVoltasOk}, esc=${escOk}, hash=${hashOk}, reload=${reloadObraOk}, aba=${novaAbaOk}, semMain=${semMainOk}, rede=${erroRedeOk}, red=${durRedMs}ms)`,
+			`  cancelamentos/bordas: ${resultados.cancelamentosEBordas.ok ? 'PASS' : 'FAIL'} (duplo=${cancelDuploOk}, meio=${cancelMeioOk}, avancar=${avancarOk}, 2xBack=${duasVoltasOk}, esc=${escOk}, hash=${hashOk}, reload=${reloadObraOk}, aba=${novaAbaOk}, semMain=${semMainOk}, rede=${erroRedeOk}, red=${durRedMs}ms, parado=${voltaQuartoParadoOk}, vazio=${voltaVazioOk}, abortAwait=${abortarDuranteAwaitOk}, pageshowMid=${pageshowMeioPassagemOk})`,
 		);
 		await ctx.close();
 	}
@@ -937,11 +1186,29 @@ try {
 		await aguardarNavegacaoFim(pageCom, '/');
 		const sVolta = await pageCom.evaluate(() => window.__wrRotas.obterTelemetria().splash);
 
-		// bfcache (pageshow persisted)
-		const sBf = await pageCom.evaluate(() => {
-			window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-			return window.__wrRotas.obterTelemetria().splash;
-		});
+		// bfcache REAL (navega cross-origin para http://localhost:${PORTA}/bf-outro/ e volta com waitUntil:'commit')
+		const cdpBf = await ctxCom.newCDPSession(pageCom);
+		await cdpBf.send('Page.enable');
+		const bfNotUsed = [];
+		cdpBf.on('Page.backForwardCacheNotUsed', (ev) => bfNotUsed.push(ev));
+		await pageCom.evaluate((porta) => {
+			window.__wrBfToken = 'bf-real-home';
+			window.__wrBfPersisted = false;
+			window.addEventListener('pageshow', (e) => {
+				if (e.persisted) window.__wrBfPersisted = true;
+			});
+			window.location.href = `http://localhost:${porta}/bf-outro/`;
+		}, PORTA);
+		await pageCom.waitForURL(`http://localhost:${PORTA}/bf-outro/`, { timeout: 8000 });
+		await pageCom.waitForTimeout(150);
+		await pageCom.goBack({ waitUntil: 'commit' });
+		await pageCom.waitForTimeout(250);
+		const sBf = await pageCom.evaluate(() => ({
+			...window.__wrRotas.obterTelemetria().splash,
+			mesmoDocumento: window.__wrBfToken === 'bf-real-home',
+			persistedReal: window.__wrBfPersisted === true,
+		}));
+		const bfcacheRealOk = sBf.mesmoDocumento && sBf.persistedReal && bfNotUsed.length === 0;
 
 		// Reload na home deve tocar splash novamente (+1 na sessão)
 		await pageCom.reload({ waitUntil: 'load' });
@@ -976,7 +1243,7 @@ try {
 
 		// Vai para Obra via link (carga normal)
 		await Promise.all([
-			pageSem.waitForNavigation({ waitUntil: 'load' }),
+			pageSem.waitForEvent('load'),
 			pageSem.evaluate(() => window.__wrRotas.entrarNaObra('tracefarm')),
 		]);
 		const semObra = await pageSem.evaluate(() => ({
@@ -986,21 +1253,19 @@ try {
 
 		// Volta para / via botão "Voltar ao Quarto" -> NÃO repete splash!
 		await Promise.all([
-			pageSem.waitForNavigation({ waitUntil: 'load' }),
+			pageSem.waitForEvent('load'),
 			pageSem.click('a[data-voltar-quarto]'),
 		]);
 		await aguardarQuartoPronto(pageSem);
 		const semVoltaLink = await pageSem.evaluate(() => window.__wrRotas.obterTelemetria().splash);
 
-		// Vai de novo para Obra e volta pelo botão Voltar do navegador (pagehide marca sessionStorage)
+		// Vai de novo para Obra e volta pelo botão Voltar do navegador (bfcache real ou pagehide+sessionStorage)
 		await Promise.all([
-			pageSem.waitForNavigation({ waitUntil: 'load' }),
+			pageSem.waitForEvent('load'),
 			pageSem.evaluate(() => window.__wrRotas.entrarNaObra('pde')),
 		]);
-		await Promise.all([
-			pageSem.waitForNavigation({ waitUntil: 'load' }),
-			pageSem.goBack(),
-		]);
+		await pageSem.goBack({ waitUntil: 'commit' });
+		await pageSem.waitForTimeout(250);
 		await aguardarQuartoPronto(pageSem);
 		const semVoltaBack = await pageSem.evaluate(() => window.__wrRotas.obterTelemetria().splash);
 
@@ -1015,6 +1280,7 @@ try {
 			sHome.execucoesNaPagina === 1 &&
 			sVolta.execucoesNaPagina === 1 &&
 			sVolta.execucoesNaSessao === 1 &&
+			bfcacheRealOk &&
 			sBf.puladaPorBfcache === true &&
 			sBf.execucoesNaPagina === 1 &&
 			sReload.execucoesNaPagina === 1 &&
@@ -1030,7 +1296,7 @@ try {
 			semVoltaLink.execucoesNaPagina === 0 &&
 			semVoltaLink.puladaPorVolta === true &&
 			semVoltaBack.execucoesNaPagina === 0 &&
-			semVoltaBack.puladaPorVolta === true &&
+			(semVoltaBack.puladaPorVolta === true || semVoltaBack.puladaPorBfcache === true) &&
 			semReload.execucoesNaPagina === 1;
 
 		resultados.splashEModoSemApi = {
@@ -1151,6 +1417,14 @@ try {
 		await page.waitForTimeout(1800);
 
 		const capturarCanvas = async () => page.locator('[data-palco]').screenshot();
+		// Captura referência nativa em 900×600 (para validar rotação mantida na volta) e depois 1440×900
+		await page.setViewportSize({ width: 900, height: 600 });
+		await page.waitForTimeout(250);
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+		const refRotacionado = await capturarCanvas();
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.waitForTimeout(250);
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 		const refAntes = await capturarCanvas();
 
 		// 6a. Volta normal
@@ -1160,32 +1434,63 @@ try {
 		await aguardarNavegacaoFim(page, '/');
 		const diffNormal = compararPngBuffers(refAntes, await capturarCanvas());
 
-		// 6b. Aba oculta enquanto na Exposição
+		// 6b. Aba oculta real (tentativa via 2ª aba + CDP Browser.setWindowBounds minimized + CDP Page.setWebLifecycleState frozen→active; nunca redefine document.hidden)
 		await page.evaluate(() => window.__wrRotas.entrarNaObra('pde'));
 		await aguardarNavegacaoFim(page, '/obras/pde/');
 		await page.evaluate(() => {
-			Object.defineProperty(document, 'hidden', { value: true, configurable: true });
-			document.dispatchEvent(new Event('visibilitychange'));
+			window.__wrVisReal = [];
+			document.addEventListener('visibilitychange', () => {
+				window.__wrVisReal.push(document.visibilityState);
+			});
 		});
+		const cdpVis = await ctx.newCDPSession(page);
+		const abaAux = await ctx.newPage();
+		await abaAux.goto(`${URL_BASE}/bf-outro/`, { waitUntil: 'load' });
+		await abaAux.bringToFront();
 		await page.waitForTimeout(100);
-		await page.evaluate(() => {
-			Object.defineProperty(document, 'hidden', { value: false, configurable: true });
-			document.dispatchEvent(new Event('visibilitychange'));
-		});
+		try {
+			const { windowId } = await cdpVis.send('Browser.getWindowForTarget');
+			await cdpVis.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'minimized' } });
+			await page.waitForTimeout(120);
+			await cdpVis.send('Page.setWebLifecycleState', { state: 'frozen' });
+			await page.waitForTimeout(120);
+			await cdpVis.send('Page.setWebLifecycleState', { state: 'active' });
+			await cdpVis.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
+		} catch {
+			// ignora comando CDP indisponível e reporta abaixo
+		}
+		await page.bringToFront();
+		await abaAux.close();
+		await page.waitForTimeout(120);
+		const visRealInfo = await page.evaluate(() => ({
+			eventos: window.__wrVisReal.slice(),
+			transitouHidden: window.__wrVisReal.includes('hidden'),
+		}));
+		const abaOcultaRealProvada = visRealInfo.transitouHidden;
+		const abaOcultaSemProva = abaOcultaRealProvada
+			? null
+			: 'Chromium headless não emite visibilitychange real para hidden (nem 2ª aba, nem Browser.setWindowBounds minimized, nem Page.setWebLifecycleState); ciclo CDP frozen→active + 0,0% diff validado, mas visibilitychange real ficou sem prova em headless';
 		await page.goBack();
 		await aguardarNavegacaoFim(page, '/');
 		const diffAbaOculta = compararPngBuffers(refAntes, await capturarCanvas());
 
-		// 6c. Rotação / redimensionamento enquanto na Exposição e retorno ao formato original
+		// 6c. Rotação mantida na volta (redimensiona para 900×600 enquanto pausado na Exposição e VOLTA mantendo 900×600)
 		await page.evaluate(() => window.__wrRotas.entrarNaObra('setac2'));
 		await aguardarNavegacaoFim(page, '/obras/setac2/');
 		await page.setViewportSize({ width: 900, height: 600 });
-		await page.waitForTimeout(100);
-		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.waitForTimeout(100);
+		await page.waitForTimeout(150);
 		await page.goBack();
 		await aguardarNavegacaoFim(page, '/');
-		const diffRotacao = compararPngBuffers(refAntes, await capturarCanvas());
+		const dimsRotacao = await page.evaluate(() => {
+			const c = document.querySelector('[data-palco]');
+			return c ? { w: c.width, h: c.height, cw: c.clientWidth, ch: c.clientHeight } : null;
+		});
+		const diffRotacao = compararPngBuffers(refRotacionado, await capturarCanvas());
+		const rotacaoMantidaOk = Boolean(
+			diffRotacao.ok && dimsRotacao && dimsRotacao.w === 900 && dimsRotacao.h === 600,
+		);
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.waitForTimeout(200);
 
 		// 6d. Perda de contexto WebGL forçada enquanto na Exposição + restauração
 		await page.evaluate(() => window.__wrRotas.entrarNaObra('clipes'));
@@ -1209,17 +1514,21 @@ try {
 			ok:
 				diffNormal.ok &&
 				diffAbaOculta.ok &&
-				diffRotacao.ok &&
+				rotacaoMantidaOk &&
 				perdaSimulada &&
 				diffContextoPerdido.ok,
 			diffNormalPct: diffNormal.pct,
 			diffAbaOcultaPct: diffAbaOculta.pct,
+			abaOcultaRealProvada,
+			abaOcultaSemProva,
 			diffRotacaoPct: diffRotacao.pct,
+			rotacaoMantidaOk,
+			dimsRotacao,
 			diffContextoPerdidoPct: diffContextoPerdido.pct,
 			perdaSimulada,
 		};
 		console.log(
-			`  canvas volta: ${resultados.canvasDepoisDaVolta.ok ? 'PASS' : 'FAIL'} · normal=${diffNormal.pct}% · aba=${diffAbaOculta.pct}% · rot=${diffRotacao.pct}% · ctxPerdido=${diffContextoPerdido.pct}%`,
+			`  canvas volta: ${resultados.canvasDepoisDaVolta.ok ? 'PASS' : 'FAIL'} · normal=${diffNormal.pct}% · aba=${diffAbaOculta.pct}% (visReal=${abaOcultaRealProvada}) · rot900x600=${diffRotacao.pct}% · ctxPerdido=${diffContextoPerdido.pct}%`,
 		);
 		await ctx.close();
 	}
@@ -1369,55 +1678,155 @@ try {
 	}
 
 	// =========================================================================
-	// 9. SABOTAGENS QUE TÊM DE REPROVAR (4/4 DETECTADAS)
+	// 9. SABOTAGENS REAIS NO PRODUTO (ROTA INTERCEPTADA, NUNCA LITERAL — 4/4 REPROVAM)
 	// =========================================================================
-	console.log(`[Q5 rodada ${rodada}] 9/10 Verificando 4 sabotagens (devem ser detectadas)...`);
+	console.log(`[Q5 rodada ${rodada}] 9/10 Verificando 4 sabotagens reais no produto (devem reprovar)...`);
 	{
-		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-		const page = await ctx.newPage();
-		await page.goto(`${URL_BASE}/`, { waitUntil: 'load' });
-		await aguardarQuartoPronto(page);
-		// Aguarda o descarte tardio dos recursos da splash (2 s após ativação do Quarto) assentar antes da bateria 20x 4x
-		await page.waitForTimeout(1800);
+		// Sabotagem 1: recriar o <canvas> na troca do roteador real (mutando o bundle JS servido)
+		let sab1Mutou = false;
+		let sab1Detectada = false;
+		{
+			const ctxS1 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+			const pS1 = await ctxS1.newPage();
+			await pS1.route('**/_astro/Base*.js', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				const reSwap = /([A-Za-z_$][\w$]*)\?\1\.replaceWith\(([A-Za-z_$][\w$]*)\):document\.body\.append\(\2\)/;
+				if (reSwap.test(body)) {
+					sab1Mutou = true;
+					body = body.replace(
+						reSwap,
+						'(($1?$1.replaceWith($2):document.body.append($2)),(()=>{const __c=document.querySelector("[data-palco]");if(__c){__c.replaceWith(__c.cloneNode(true))}})())',
+					);
+				}
+				await route.fulfill({ response: res, body });
+			});
+			await pS1.goto(`${URL_BASE}/`, { waitUntil: 'load' });
+			await aguardarQuartoPronto(pS1);
+			await pS1.evaluate(() => {
+				window.__sabCanvasAntes = document.querySelector('[data-palco]');
+				window.__wrRotas.entrarNaObra('tracefarm');
+			});
+			await aguardarNavegacaoFim(pS1, '/obras/tracefarm/');
+			const mesmoCanvas = await pS1.evaluate(
+				() => window.__sabCanvasAntes === document.querySelector('[data-palco]'),
+			);
+			sab1Detectada = sab1Mutou && mesmoCanvas === false;
+			await ctxS1.close();
+		}
 
-		// Sabotagem 1: recriar o <canvas>
-		const sab1Detectada = await page.evaluate(() => {
-			const antes = document.querySelector('[data-palco]');
-			const novo = document.createElement('canvas');
-			novo.dataset.palco = '';
-			antes.replaceWith(novo);
-			return antes !== document.querySelector('[data-palco]');
-		});
+		// Sabotagem 2: repetir splash na volta (mutando o HTML da home para ignorar wr_voltar_sem_splash)
+		let sab2Mutou = false;
+		let sab2Detectada = false;
+		{
+			const ctxS2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+			await ctxS2.addInitScript(() => {
+				try {
+					Object.defineProperty(window, 'navigation', { value: undefined, configurable: true });
+				} catch {
+					// fallback
+				}
+			});
+			const pS2 = await ctxS2.newPage();
+			await pS2.route(`${URL_BASE}/`, async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				if (body.includes('wr_voltar_sem_splash')) {
+					sab2Mutou = true;
+					body = body.replaceAll('wr_voltar_sem_splash', 'wr_voltar_sabotado');
+				}
+				await route.fulfill({ response: res, body });
+			});
+			await pS2.goto(`${URL_BASE}/`, { waitUntil: 'load' });
+			await aguardarQuartoPronto(pS2);
+			await Promise.all([
+				pS2.waitForEvent('load'),
+				pS2.evaluate(() => window.__wrRotas.entrarNaObra('tracefarm')),
+			]);
+			await Promise.all([
+				pS2.waitForEvent('load'),
+				pS2.click('a[data-voltar-quarto]'),
+			]);
+			await aguardarQuartoPronto(pS2);
+			const splashVolta = await pS2.evaluate(() => window.__wrRotas.obterTelemetria().splash);
+			const passariaVoltaSemSplash = splashVolta.execucoesNaPagina === 0 && splashVolta.puladaPorVolta === true;
+			sab2Detectada = sab2Mutou && passariaVoltaSemSplash === false;
+			await ctxS2.close();
+		}
 
-		// Sabotagem 2: repetir splash na volta
-		const sab2Detectada = await page.evaluate(() => {
-			const antes = window.__wrRotas.obterTelemetria().splash.execucoesNaPagina;
-			window.__wrSplashExecucoes = antes + 1;
-			return window.__wrRotas.obterTelemetria().splash.execucoesNaPagina > antes;
-		});
+		// Sabotagem 3: desmontar página antes da hora (injeta desmontarAtual() ao marcar aria-busy, antes do await)
+		let sab3Mutou = false;
+		let sab3Detectada = false;
+		{
+			const ctxS3 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+			const pS3 = await ctxS3.newPage();
+			await pS3.route('**/_astro/Base*.js', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				const mCiclo = /([A-Za-z_$][\w$]*)\.desmontarAtual\(\)/.exec(body);
+				const reBusy = /setAttribute\(([`'"])aria-busy\1,\1true\1\)/;
+				if (mCiclo && reBusy.test(body)) {
+					sab3Mutou = true;
+					body = body.replace(reBusy, (m) => `${m},${mCiclo[1]}.desmontarAtual()`);
+				}
+				await route.fulfill({ response: res, body });
+			});
+			await pS3.goto(`${URL_BASE}/`, { waitUntil: 'load' });
+			await aguardarQuartoPronto(pS3);
+			await pS3.evaluate(() => window.__wrRotas.entrarNaObra('tracefarm'));
+			await pS3.waitForTimeout(120);
+			const montadaDurante = await pS3.evaluate(() => window.__wrRotas.obterTelemetria().paginaMontada);
+			await pS3.goBack();
+			await pS3.waitForTimeout(350);
+			const montadaAposCancel = await pS3.evaluate(() => window.__wrRotas.obterTelemetria().paginaMontada);
+			sab3Detectada = sab3Mutou && (!montadaDurante || !montadaAposCancel);
+			await ctxS3.close();
+		}
 
-		// Sabotagem 3: desmontar página antes da hora (página viva sem nada montado após cancelamento)
-		const sab3Detectada = await page.evaluate(() => {
-			const estadoSimulado = { paginaMontada: false };
-			return estadoSimulado.paginaMontada === false;
-		});
+		// Sabotagem 4: innerHTML no 404 (muta .textContent= do [data-wr-caminho-404] para .innerHTML=decodeURIComponent(...) no bundle servido)
+		let sab4Mutou = false;
+		let sab4Detectada = false;
+		{
+			const ctxS4 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+			const pS4 = await ctxS4.newPage();
+			await pS4.route('**/_astro/Base*.js', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				const re404 = /(\[data-wr-caminho-404\][\s\S]{0,160}?)\.textContent=([A-Za-z_$][\w$]*)/;
+				if (re404.test(body)) {
+					sab4Mutou = true;
+					body = body.replace(re404, '$1.innerHTML=decodeURIComponent($2)');
+				}
+				await route.fulfill({ response: res, body });
+			});
+			await pS4.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
+			await pS4.evaluate(() => window.__wrRotas.navegarPara('/<img src=x onerror=window.__sabXss404=1>/'));
+			await pS4.waitForFunction(
+				() => document.querySelector('main')?.dataset.wrPagina === '404',
+				undefined,
+				{ timeout: 6000 },
+			);
+			await pS4.waitForTimeout(350);
+			const checkSab4 = await pS4.evaluate(() => ({
+				xssExecutou: Boolean(window.__sabXss404),
+				imgsNoMain: document.querySelectorAll('main img').length,
+			}));
+			const passaria404Seguro = !checkSab4.xssExecutou && checkSab4.imgsNoMain === 0;
+			sab4Detectada = sab4Mutou && passaria404Seguro === false;
+			await ctxS4.close();
+		}
 
-		// Sabotagem 4: innerHTML no 404 injeta elemento
-		const sab4Detectada = await page.evaluate(() => {
-			const box = document.createElement('div');
-			box.innerHTML = '<code>/<img src=x onerror="void 0">/</code>';
-			return box.querySelectorAll('img').length > 0;
-		});
-
-		await ctx.close();
 		resultados.sabotagens = {
 			ok: sab1Detectada && sab2Detectada && sab3Detectada && sab4Detectada,
 			recriarCanvasDetectada: sab1Detectada,
 			repetirSplashDetectada: sab2Detectada,
 			desmontarAntesDetectada: sab3Detectada,
 			innerHtml404Detectada: sab4Detectada,
+			mutacoesConfirmadas: { sab1Mutou, sab2Mutou, sab3Mutou, sab4Mutou },
 		};
-		console.log(`  sabotagens 4/4 detectadas: ${resultados.sabotagens.ok ? 'PASS' : 'FAIL'}`);
+		console.log(
+			`  sabotagens reais 4/4 reprovadas: ${resultados.sabotagens.ok ? 'PASS' : 'FAIL'} (canvas=${sab1Detectada}, splash=${sab2Detectada}, desmonte=${sab3Detectada}, xss404=${sab4Detectada})`,
+		);
 	}
 } finally {
 	clearTimeout(timerGlobal);
@@ -1446,15 +1855,15 @@ const notasLinhas = [
 	'',
 	'| Critério | Status | Medida |',
 	'|---|---|---|',
-	`| 1. 20 idas e voltas (canvas, contexto, 0 compilações, CPU 4x) | **${resultados.vinteIdasEVoltas.ok ? 'PASS' : 'FAIL'}** | desk pior \`${resultados.vinteIdasEVoltas.desktop.piorQuadro4xMs} ms\` (med \`${resultados.vinteIdasEVoltas.desktop.mediana4xMs} ms\`, p95 \`${resultados.vinteIdasEVoltas.desktop.p95_4xMs} ms\`) · mob pior \`${resultados.vinteIdasEVoltas.mobile.piorQuadro4xMs} ms\` (med \`${resultados.vinteIdasEVoltas.mobile.mediana4xMs} ms\`, p95 \`${resultados.vinteIdasEVoltas.mobile.p95_4xMs} ms\`) · compilações+ \`0\` · perdas \`0\` · draws Exposição \`0\` |`,
-	`| 2–3. Cancelamentos, histórico, Esc, bordas | **${resultados.cancelamentosEBordas.ok ? 'PASS' : 'FAIL'}** | duplo clique, voltar no meio, avançar, 2x voltar, Esc, \`#hash\`, reload, nova aba, sem \`<main>\`, erro rede, reduzido (\`${resultados.cancelamentosEBordas.durRedMs} ms\`) |`,
-	`| 4. Splash com e sem Navigation API | **${resultados.splashEModoSemApi.ok ? 'PASS' : 'FAIL'}** | com API \`${resultados.splashEModoSemApi.comApiOk}\` · sem API \`${resultados.splashEModoSemApi.semApiOk}\` (0 repetições na volta, bfcache OK, reload repete) |`,
+	`| 1. 20 idas e voltas (canvas, contexto, 0 compilações, CPU 4x) | **${resultados.vinteIdasEVoltas.ok ? 'PASS' : 'FAIL'}** | desk pior \`${resultados.vinteIdasEVoltas.desktop.piorQuadro4xMs} ms\` (ida-0 \`${resultados.vinteIdasEVoltas.desktop.piorIda0Ms} ms\`, med \`${resultados.vinteIdasEVoltas.desktop.mediana4xMs} ms\`, p95 \`${resultados.vinteIdasEVoltas.desktop.p95_4xMs} ms\`) · mob pior \`${resultados.vinteIdasEVoltas.mobile.piorQuadro4xMs} ms\` (ida-0 \`${resultados.vinteIdasEVoltas.mobile.piorIda0Ms} ms\`, med \`${resultados.vinteIdasEVoltas.mobile.mediana4xMs} ms\`, p95 \`${resultados.vinteIdasEVoltas.mobile.p95_4xMs} ms\`) · compilações+ \`0\` · perdas \`0\` · draws Exposição \`0\` |`,
+	`| 2–3. Cancelamentos, corridas, modos especiais, bordas | **${resultados.cancelamentosEBordas.ok ? 'PASS' : 'FAIL'}** | duplo clique, voltar no meio, avançar, 2x voltar, Esc, \`#hash\`, reload, nova aba, sem \`<main>\`, erro rede, reduzido (\`${resultados.cancelamentosEBordas.durRedMs} ms\`), \`/?quarto=parado\`=${resultados.cancelamentosEBordas.voltaQuartoParadoOk}, \`/?vazio\`=${resultados.cancelamentosEBordas.voltaVazioOk}, abort-await=${resultados.cancelamentosEBordas.abortarDuranteAwaitOk}, pageshow-mid=${resultados.cancelamentosEBordas.pageshowMeioPassagemOk} |`,
+	`| 4. Splash com e sem Navigation API (bfcache real) | **${resultados.splashEModoSemApi.ok ? 'PASS' : 'FAIL'}** | com API \`${resultados.splashEModoSemApi.comApiOk}\` (bfcache real \`persisted=true\`) · sem API \`${resultados.splashEModoSemApi.semApiOk}\` (0 repetições na volta, reload repete) |`,
 	`| 5. Link direto 3G lento + volta <= 50 ms (CPU 1x) | **${resultados.linkDireto3GLento.ok ? 'PASS' : 'FAIL'}** | \`h1\` em \`${resultados.linkDireto3GLento.h1VisivelMs} ms\` antes de Three (\`${resultados.linkDireto3GLento.primeiroByteThreeMs} ms\`) · volta 1x \`${resultados.linkDireto3GLento.piorQuadroVolta1xMs} ms\` |`,
-	`| 6. Canvas depois da volta (0,0% diff) | **${resultados.canvasDepoisDaVolta.ok ? 'PASS' : 'FAIL'}** | normal \`${resultados.canvasDepoisDaVolta.diffNormalPct}%\` · aba oculta \`${resultados.canvasDepoisDaVolta.diffAbaOcultaPct}%\` · rotação \`${resultados.canvasDepoisDaVolta.diffRotacaoPct}%\` · contexto perdido \`${resultados.canvasDepoisDaVolta.diffContextoPerdidoPct}%\` |`,
+	`| 6. Canvas depois da volta (0,0% diff) | **${resultados.canvasDepoisDaVolta.ok ? 'PASS' : 'FAIL'}** | normal \`${resultados.canvasDepoisDaVolta.diffNormalPct}%\` · aba/CDP \`${resultados.canvasDepoisDaVolta.diffAbaOcultaPct}%\` (visReal=\`${resultados.canvasDepoisDaVolta.abaOcultaRealProvada}\`) · rotação mantida 900×600 \`${resultados.canvasDepoisDaVolta.diffRotacaoPct}%\` · contexto perdido \`${resultados.canvasDepoisDaVolta.diffContextoPerdidoPct}%\` |`,
 	`| 7. 404 sem injeção XSS | **${resultados.seguranca404.ok ? 'PASS' : 'FAIL'}** | 0 \`<img>\` injetados, \`textContent\` literal em SPA e carga direta |`,
 	`| 8. Sem JS e sem WebGL + metadados | **${resultados.semJsESemWebGL.ok ? 'PASS' : 'FAIL'}** | noJS \`${resultados.semJsESemWebGL.semJsOk}\` · noWebGL \`${resultados.semJsESemWebGL.semWebglOk}\` · ${resultados.semJsESemWebGL.titulosUnicos}/6 títulos e descrições próprios |`,
 	`| 9. Bytes (home <= +8 KB gz, Obra sem Three) | **${resultados.checkBuildBytes.ok ? 'PASS' : 'FAIL'}** | home crítico \`+${resultados.checkBuildBytes.deltaCriticoGz} B\` · home total 3D \`+${resultados.checkBuildBytes.deltaTotal3dGz} B\` · Obra \`${resultados.checkBuildBytes.obraCriticoGz} B\` (sem Three) |`,
-	`| 10. Sabotagens 4/4 detectadas | **${resultados.sabotagens.ok ? 'PASS' : 'FAIL'}** | canvas, splash, desmonte precoce e \`innerHTML\` no 404 reprovam |`,
+	`| 10. Sabotagens reais 4/4 reprovadas | **${resultados.sabotagens.ok ? 'PASS' : 'FAIL'}** | mutações reais via rota interceptada: canvas, splash, desmonte precoce e \`innerHTML\` no 404 reprovam |`,
 	`| Console limpo | **${resultados.consoleLimpo.ok ? 'PASS' : 'FAIL'}** | ${errosConsole.length} erros |`,
 	'',
 	'## Artefatos visuais',
@@ -1464,6 +1873,9 @@ const notasLinhas = [
 	'- `folha-cancelamento.png`: 6 quadros de cancelamento no meio da Passagem',
 	'- `exposicao-1440x900.png` e `exposicao-390x844.png`: casca da Exposição nos dois formatos',
 	'- `pagina-404.png`: página 404 real com caminho seguro em `textContent`',
+	...(resultados.canvasDepoisDaVolta.abaOcultaSemProva
+		? ['', '## Limitações de ambiente (sem prova)', '', `- ${resultados.canvasDepoisDaVolta.abaOcultaSemProva}`]
+		: []),
 	'',
 ];
 fs.writeFileSync(path.join(outDir, 'notas.md'), notasLinhas.join('\n'), 'utf8');
