@@ -6,6 +6,7 @@ import {
 	calcularPosicaoEntradaSemColisao,
 	COMPOSICAO_C,
 	obterPosicoesComposicaoC,
+	type PosicaoObraC,
 } from './composicao';
 import {
 	clonarEstadoLuzVitrines,
@@ -35,7 +36,7 @@ export interface OpcoesCriarConjuntoVitrines {
 
 export interface ConjuntoVitrinesQuarto {
 	readonly grupo: THREE.Group;
-	readonly instancias: Record<IdObra, InstanciaVitrine>;
+	readonly instancias: Partial<Record<IdObra, InstanciaVitrine>>;
 	readonly uniformesLuz: readonly UniformesLuzQuarto[];
 	readonly elementoHtmlObras: HTMLElement | null;
 	obterAtivas: () => InstanciaVitrine[];
@@ -140,10 +141,20 @@ export function criarConjuntoVitrinesQuarto(
 		}),
 	};
 
-	const instancias = {} as Record<IdObra, InstanciaVitrine>;
+	const instancias: Partial<Record<IdObra, InstanciaVitrine>> = {};
 	const uniformesLuz: UniformesLuzQuarto[] = [];
 
-	for (const pos of COMPOSICAO_C) {
+	const reconstruirUniformesLuz = (): void => {
+		uniformesLuz.length = 0;
+		for (const pos of COMPOSICAO_C) {
+			const inst = instancias[pos.obraId];
+			if (inst) uniformesLuz.push(...inst.uniformesLuz);
+		}
+	};
+
+	const garantirInstancia = (pos: PosicaoObraC): InstanciaVitrine => {
+		const existente = instancias[pos.obraId];
+		if (existente) return existente;
 		const spec = MAPA_ESPECIFICACOES_OBRAS[pos.obraId];
 		const inst = criarVitrine({
 			spec,
@@ -155,7 +166,15 @@ export function criarConjuntoVitrinesQuarto(
 		inst.grupo.visible = false;
 		grupo.add(inst.grupo);
 		instancias[pos.obraId] = inst;
-		uniformesLuz.push(...inst.uniformesLuz);
+		reconstruirUniformesLuz();
+		return inst;
+	};
+
+	// Vitrines futuras (5ª Obra e 2 da casa) só são criadas com ?futuras
+	for (const pos of COMPOSICAO_C) {
+		const spec = MAPA_ESPECIFICACOES_OBRAS[pos.obraId];
+		if (spec.futura && !futurasAtivas) continue;
+		garantirInstancia(pos);
 	}
 
 	const elementoHtmlObras = criarListaHtmlObras();
@@ -163,13 +182,21 @@ export function criarConjuntoVitrinesQuarto(
 	const aplicarLuzEmTodas = (): void => {
 		const escala = estadoLuzVitrines.ativo ? estadoLuzVitrines.escalaGlobal : 0.0;
 		for (const pos of COMPOSICAO_C) {
+			const inst = instancias[pos.obraId];
+			if (!inst) continue;
 			const cfg = estadoLuzVitrines.porObra[pos.obraId];
-			instancias[pos.obraId].aplicarLuzPropria(cfg.cor, cfg.intensidade * escala);
+			inst.aplicarLuzPropria(cfg.cor, cfg.intensidade * escala);
 		}
 	};
 
-	const obterAtivas = (): InstanciaVitrine[] =>
-		COMPOSICAO_C.map((p) => instancias[p.obraId]).filter((i) => i.visivel);
+	const obterAtivas = (): InstanciaVitrine[] => {
+		const out: InstanciaVitrine[] = [];
+		for (const p of COMPOSICAO_C) {
+			const inst = instancias[p.obraId];
+			if (inst?.visivel) out.push(inst);
+		}
+		return out;
+	};
 
 	const sincronizarHtmlSeMudou = (): void => {
 		const ativas = obterAtivas();
@@ -186,8 +213,15 @@ export function criarConjuntoVitrinesQuarto(
 		camera,
 		aposCompilar,
 	) => {
-		const estadosAntes = COMPOSICAO_C.map((p) => {
+		const estadosAntes: Array<{
+			inst: InstanciaVitrine;
+			visible: boolean;
+			visivelFlag: boolean;
+			frustumAntes: Array<{ obj: THREE.Object3D; culled: boolean }>;
+		}> = [];
+		for (const p of COMPOSICAO_C) {
 			const inst = instancias[p.obraId];
+			if (!inst) continue;
 			const frustumAntes: Array<{ obj: THREE.Object3D; culled: boolean }> = [];
 			inst.grupo.traverse((obj) => {
 				if (obj instanceof THREE.Mesh) {
@@ -195,13 +229,13 @@ export function criarConjuntoVitrinesQuarto(
 					obj.frustumCulled = false;
 				}
 			});
-			return {
+			estadosAntes.push({
 				inst,
 				visible: inst.grupo.visible,
 				visivelFlag: inst.visivel,
 				frustumAntes,
-			};
-		});
+			});
+		}
 		for (const item of estadosAntes) {
 			renderer.initTexture(item.inst.texturaPlaqueta);
 			item.inst.grupo.visible = true;
@@ -241,8 +275,9 @@ export function criarConjuntoVitrinesQuarto(
 		];
 
 		for (const item of COMPOSICAO_C) {
-			const inst = instancias[item.obraId];
 			const pos = mapaPos.get(item.obraId) ?? null;
+			const inst = pos ? garantirInstancia(item) : instancias[item.obraId];
+			if (!inst) continue;
 
 			if (!pos) {
 				inst.visivel = false;
@@ -343,6 +378,23 @@ export function criarConjuntoVitrinesQuarto(
 	const definirFuturas = (futuras: boolean): boolean => {
 		if (futurasAtivas === futuras) return false;
 		futurasAtivas = futuras;
+		if (futuras) {
+			for (const pos of COMPOSICAO_C) {
+				if (MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) {
+					garantirInstancia(pos);
+				}
+			}
+		} else {
+			for (const pos of COMPOSICAO_C) {
+				if (!MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) continue;
+				const inst = instancias[pos.obraId];
+				if (!inst) continue;
+				grupo.remove(inst.grupo);
+				inst.destruir();
+				delete instancias[pos.obraId];
+			}
+			reconstruirUniformesLuz();
+		}
 		ultimaAssinaturaSombra = '';
 		return true;
 	};
@@ -383,8 +435,14 @@ export function criarConjuntoVitrinesQuarto(
 
 	const destruir = (): void => {
 		for (const pos of COMPOSICAO_C) {
-			instancias[pos.obraId].destruir();
+			const inst = instancias[pos.obraId];
+			if (inst) {
+				grupo.remove(inst.grupo);
+				inst.destruir();
+				delete instancias[pos.obraId];
+			}
 		}
+		uniformesLuz.length = 0;
 		compartilhados.barras.dispose();
 		compartilhados.vidro.dispose();
 		elementoHtmlObras?.remove();

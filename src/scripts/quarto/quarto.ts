@@ -218,7 +218,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 
 	const matPiso = criarMaterialPisoQuarto(luz.estado);
 	const uniformesPiso = matPiso.userData.uniformesPisoQuarto as UniformesMaterialPisoQuarto;
-	const todosUniformesLuz: UniformesLuzQuarto[] = [...uniformesParedes, uniformesPiso];
+	const uniformesBaseLuz: UniformesLuzQuarto[] = [...uniformesParedes, uniformesPiso];
 
 	const geomQuarto: ControladorGeometriaQuarto = criarControladorGeometriaQuarto({
 		scene,
@@ -243,7 +243,6 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		: null;
 	if (vitrines) {
 		scene.add(vitrines.grupo);
-		todosUniformesLuz.push(...vitrines.uniformesLuz);
 	}
 
 	// HLR SVG opcional (criado sob demanda somente se houver svg e t < hlrFimS)
@@ -316,7 +315,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			direcaoSol: dirSolAtiva,
 		});
 
-		aplicarUniformesLuz(todosUniformesLuz, {
+		const payloadLuz = {
 			estadoLuz: luz.estado,
 			sombra,
 			bordaMinInterna: estado.bordaMinInterna,
@@ -325,7 +324,11 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			zPortaMax: estado.zPortaCentro + PORTA_LARGURA * 0.5,
 			xJanelaMin: estado.xJanelaCentro - JANELA_LARGURA * 0.5,
 			xJanelaMax: estado.xJanelaCentro + JANELA_LARGURA * 0.5,
-		});
+		};
+		aplicarUniformesLuz(uniformesBaseLuz, payloadLuz);
+		if (vitrines) {
+			aplicarUniformesLuz(vitrines.uniformesLuz, payloadLuz);
+		}
 
 		const sWR = 1 + estado.expansaoQuarto;
 		const invS2 = 1 / (sWR * sWR);
@@ -396,9 +399,15 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			expansaoQuarto: ultimoEstado.expansaoQuarto,
 			progressoSol: ultimoEstado.progressoSol,
 		});
-		for (const u of todosUniformesLuz) {
+		for (const u of uniformesBaseLuz) {
 			u.uMapaMomentos.value = sombra.mapaMomentos;
 			u.uUsarMomentos.value = sombra.usarMomentos ? 1.0 : 0.0;
+		}
+		if (vitrines) {
+			for (const u of vitrines.uniformesLuz) {
+				u.uMapaMomentos.value = sombra.mapaMomentos;
+				u.uUsarMomentos.value = sombra.usarMomentos ? 1.0 : 0.0;
+			}
 		}
 	};
 
