@@ -1,0 +1,24 @@
+{
+  "data": "2026-11-25T17:45:47.922Z",
+  "base": "4ea7185",
+  "controle": {
+    "tag": "4ea7185",
+    "distAlvo": "C:\\Users\\Windows 11\\orca\\workspaces\\WhiteRoom\\galeria-q8-simples\\dist",
+    "temBtnSimples": false,
+    "temBtnVer3d": false,
+    "antesRed": {
+      "q": false,
+      "n": false,
+      "attr": null
+    },
+    "depoisRed": {
+      "q": false,
+      "n": false,
+      "attr": null
+    },
+    "liveReducedReagiu": false,
+    "simplesUrlRespeitado": false,
+    "avisoFalhaPresente": false,
+    "reprovouTodosCasosNovos": true
+  }
+}
