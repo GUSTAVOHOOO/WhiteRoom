@@ -14,7 +14,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 
-const PORTA = 4413;
+const PORTA = Number(process.env.WR_GAUNTLET_PORT || 4419);
 const PORTA_REF_MAIN = PORTA;
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
@@ -300,6 +300,7 @@ function medirDistGzip(distDir) {
 		animacaoGz: 0,
 		threeBaseGz: 0,
 		modoQuartoGz: 0,
+		vitrinesGz: 0,
 		telemetriaGz: 0,
 		medidorGz: 0,
 		debugGz: 0,
@@ -321,6 +322,7 @@ function medirDistGzip(distDir) {
 			else if (f.startsWith('animacao')) res.animacaoGz += gz;
 			else if (f.startsWith('pecas')) res.threeBaseGz += gz;
 			else if (f.startsWith('modo-quarto')) res.modoQuartoGz += gz;
+			else if (f.startsWith('vitrines')) res.vitrinesGz += gz;
 			else if (f.startsWith('telemetria')) res.telemetriaGz += gz;
 			else if (f.startsWith('medidor')) res.medidorGz += gz;
 			else if (f.startsWith('debug')) res.debugGz += gz;
@@ -332,7 +334,8 @@ function medirDistGzip(distDir) {
 		res.controladorGz +
 		res.animacaoGz +
 		res.threeBaseGz +
-		res.modoQuartoGz;
+		res.modoQuartoGz +
+		res.vitrinesGz;
 	return res;
 }
 
@@ -689,7 +692,7 @@ try {
 				});
 				const page = await ctx.newPage();
 				anexarColetaConsole(page, `cmp-q1-${vp.id}`, consoleMensagens);
-				await page.goto(`${URL_BASE}/?quarto=entrada&t=0`, { waitUntil: 'networkidle' });
+				await page.goto(`${URL_BASE}/?quarto=entrada&t=0&vazio`, { waitUntil: 'networkidle' });
 				await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
 				resultados[vp.id] = {};
 				for (const t of TEMPOS_Q1) {
@@ -760,7 +763,7 @@ try {
 			const ctxLum = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 			const pageLum = await ctxLum.newPage();
 			anexarColetaConsole(pageLum, 'luminancia-60hz', consoleMensagens);
-			await pageLum.goto(`${URL_BASE}/?quarto=entrada&t=0`, { waitUntil: 'networkidle' });
+			await pageLum.goto(`${URL_BASE}/?quarto=entrada&t=0&vazio`, { waitUntil: 'networkidle' });
 			await pageLum.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
 
 			const planos = { paredeEsquerda: [], paredeDireita: [], piso: [] };
@@ -1035,7 +1038,7 @@ try {
 					const log = window.__wrRafLog ?? [];
 					const janelaTroca = log.filter((f) => {
 						const relS = (f.tMs - tAnimAbs) / 1000;
-						return relS >= 2.5 && relS <= 4.2;
+						return relS >= 2.5 && relS <= 4.4;
 					});
 					const montagem = log.filter((f) => {
 						const relS = (f.tMs - tAnimAbs) / 1000;

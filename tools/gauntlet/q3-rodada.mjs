@@ -13,7 +13,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 
-const PORTA = 4414;
+const PORTA = Number(process.env.WR_GAUNTLET_PORT || 4419);
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
 
@@ -52,7 +52,6 @@ const META_CUSTO_EXTRA_PCT = 30.0;
 const META_FORA_SOMBRA_DIFF_PCT = 0.05;
 const META_ARTEFATOS_MAX_BYTES = 8 * 1024 * 1024;
 const OBRAS_LANCAMENTO = ['tracefarm', 'pde', 'clipes', 'setac2'];
-const TEMPOS_COMPARAR_MODOS = [1.02, 1.14, 1.2, 1.26, 1.38, 1.44];
 
 function rodarComandoRaiz(comando, args) {
 	const inicio = Date.now();
@@ -76,16 +75,20 @@ function rodarComandoRaiz(comando, args) {
 function medirBytesModulosQuarto(distDir) {
 	const astroDir = path.join(distDir, '_astro');
 	const arquivos = fs.existsSync(astroDir) ? fs.readdirSync(astroDir).sort() : [];
-	let modoQuarto = { arquivo: '', raw: 0, gz: 0 };
-	let telemetriaVitrines = { arquivo: '', raw: 0, gz: 0 };
+	const modoQuarto = { arquivos: [], raw: 0, gz: 0 };
+	const telemetriaVitrines = { arquivos: [], raw: 0, gz: 0 };
 	for (const nome of arquivos) {
 		if (!nome.endsWith('.js')) continue;
 		const buf = fs.readFileSync(path.join(astroDir, nome));
 		const gz = zlib.gzipSync(buf, { level: 9 }).length;
-		if (nome.startsWith('modo-quarto.')) {
-			modoQuarto = { arquivo: nome, raw: buf.length, gz };
+		if (nome.startsWith('modo-quarto.') || nome.startsWith('vitrines.')) {
+			modoQuarto.arquivos.push(nome);
+			modoQuarto.raw += buf.length;
+			modoQuarto.gz += gz;
 		} else if (nome.startsWith('telemetria.')) {
-			telemetriaVitrines = { arquivo: nome, raw: buf.length, gz };
+			telemetriaVitrines.arquivos.push(nome);
+			telemetriaVitrines.raw += buf.length;
+			telemetriaVitrines.gz += gz;
 		}
 	}
 	return {
@@ -121,12 +124,36 @@ async function aguardarServidor(url, timeoutMs = 25000) {
 	throw new Error(`Servidor não respondeu em ${url} dentro de ${timeoutMs} ms.`);
 }
 
+function obterPidsNaPorta(porta) {
+	if (process.platform !== 'win32') return [];
+	const res = spawnSync('netstat', ['-ano', '-p', 'TCP'], { encoding: 'utf8' });
+	if (res.status !== 0 || !res.stdout) return [];
+	const pids = new Set();
+	const alvo = `:${porta}`;
+	for (const linha of res.stdout.split(/\r?\n/)) {
+		if (!linha.includes('LISTENING')) continue;
+		const partes = linha.trim().split(/\s+/);
+		if (partes.length >= 5 && partes[1].endsWith(alvo)) {
+			const pid = Number(partes[4]);
+			if (Number.isInteger(pid) && pid > 0) pids.add(pid);
+		}
+	}
+	return [...pids];
+}
+
 function matarArvore(proc) {
-	if (!proc || proc.killed) return;
-	if (process.platform === 'win32' && proc.pid) {
-		spawnSync('taskkill', ['/pid', String(proc.pid), '/f', '/t'], { stdio: 'ignore' });
-	} else {
-		proc.kill('SIGTERM');
+	const pids = new Set(obterPidsNaPorta(PORTA));
+	if (proc && !proc.killed && proc.pid) pids.add(proc.pid);
+	for (const pid of pids) {
+		if (process.platform === 'win32') {
+			spawnSync('taskkill', ['/pid', String(pid), '/f', '/t'], { stdio: 'ignore' });
+		} else {
+			try {
+				process.kill(pid, 'SIGTERM');
+			} catch {
+				// já encerrado
+			}
+		}
 	}
 }
 
@@ -618,20 +645,15 @@ try {
 			await ctx.close();
 		}
 
-		// === 3. Entrada densa (0,06 s) + 0 compilações (0,9 a 1,6 s) nos DOIS modos (paisagem e retrato) ===
-		console.log(`[Q3 rodada ${rodada}] 3/8 Capturando entrada densa (0,06 s) e contando compilações GL (0,9–1,6 s) em sobem e esmaecem...`);
+		// === 3. Entrada densa (0,06 s, até 1,62 s) + 0 compilações (0,9 a 1,62 s) no modo único sobem ===
+		console.log(`[Q3 rodada ${rodada}] 3/8 Capturando entrada densa (0,06 s) e contando compilações GL (0,9–1,62 s)...`);
 
 		const temposEntrada = [];
-		for (let k = 0; k <= 25; k++) {
-			temposEntrada.push(Number(Math.min(1.5, k * 0.06).toFixed(2)));
+		for (let k = 0; k <= 27; k++) {
+			temposEntrada.push(Number(Math.min(1.62, k * 0.06).toFixed(2)));
 		}
 
-		const quadrosPorModo = {
-			sobem: { paisagem: {}, retrato: {} },
-			esmaecem: { paisagem: {}, retrato: {} },
-		};
-
-		const capturarEntradaModo = async (modo, vp) => {
+		const capturarEntradaUnica = async (vp) => {
 			const ctx = await browser.newContext({
 				viewport: { width: vp.width, height: vp.height },
 				deviceScaleFactor: vp.dpr,
@@ -639,10 +661,10 @@ try {
 				hasTouch: vp.hasTouch,
 			});
 			const page = await ctx.newPage();
-			anexarColetaConsole(page, `entrada-${modo}-${vp.id}`, consoleMensagens);
+			anexarColetaConsole(page, `entrada-sobem-${vp.id}`, consoleMensagens);
 			await injetarSondaCompilacaoGl(page);
 
-			await page.goto(`${URL_BASE}/?quarto&t=0&vitrines=${modo}`, { waitUntil: 'networkidle' });
+			await page.goto(`${URL_BASE}/?quarto&t=0`, { waitUntil: 'networkidle' });
 			await page.waitForFunction(
 				() => document.documentElement.dataset.quartoPronto === '1' && Boolean(window.__wrVitrines),
 				undefined,
@@ -651,7 +673,7 @@ try {
 			await aguardar2Raf(page);
 
 			// t = 0 contra &vazio
-			const pT0 = path.join(tempDir, `entrada-${modo}-${vp.id}-t-0.00s.png`);
+			const pT0 = path.join(tempDir, `entrada-sobem-${vp.id}-t-0.00s.png`);
 			await page.screenshot({ path: pT0 });
 			const diffT0 = await compararPngSimples(vp.refVazioT0, pT0, 0.1);
 
@@ -671,15 +693,13 @@ try {
 				await aguardar2Raf(page);
 				const inter = await page.evaluate(() => window.__wrVitrines.medirInterpenetracaoAtual());
 				if (inter.penetracaoMaxMetros > maxPenM) maxPenM = inter.penetracaoMaxMetros;
-				const arq = path.join(tempDir, `entrada-${modo}-${vp.id}-t-${t.toFixed(2)}s.png`);
+				const arq = path.join(tempDir, `entrada-sobem-${vp.id}-t-${t.toFixed(2)}s.png`);
 				if (t > 0) {
 					await page.screenshot({ path: arq });
 				}
 				frames.push({ t, arquivo: arq, penetracaoM: inter.penetracaoMaxMetros });
-				quadrosPorModo[modo][vp.id][t.toFixed(2)] = arq;
 			}
 
-			// Simula quadros até 1,60 s após o pouso (1,56 e 1,60 s) para fechar a janela 0,9..1,6 s
 			await page.evaluate(() => {
 				window.__wrQuarto.renderizarQuadroParado();
 				window.__wrQuarto.renderizarQuadroParado();
@@ -716,10 +736,8 @@ try {
 		const vpPaisagem = { id: 'paisagem', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false, refVazioT0: pVazioT0_1440 };
 		const vpRetrato = { id: 'retrato', width: 390, height: 844, dpr: 3, isMobile: true, hasTouch: true, refVazioT0: pVazioT0_390 };
 
-		const entSobemPais = await capturarEntradaModo('sobem', vpPaisagem);
-		const entSobemRet = await capturarEntradaModo('sobem', vpRetrato);
-		const entEsmaecemPais = await capturarEntradaModo('esmaecem', vpPaisagem);
-		const entEsmaecemRet = await capturarEntradaModo('esmaecem', vpRetrato);
+		const entSobemPais = await capturarEntradaUnica(vpPaisagem);
+		const entSobemRet = await capturarEntradaUnica(vpRetrato);
 
 		resultados.entrada = {
 			sobem: {
@@ -727,46 +745,31 @@ try {
 				retratoDiffT0Pct: entSobemRet.diffT0Pct,
 				interpenetracaoMaxMetros: Math.max(entSobemPais.interpenetracaoMaxMetros, entSobemRet.interpenetracaoMaxMetros),
 			},
-			esmaecem: {
-				paisagemDiffT0Pct: entEsmaecemPais.diffT0Pct,
-				retratoDiffT0Pct: entEsmaecemRet.diffT0Pct,
-				interpenetracaoMaxMetros: Math.max(entEsmaecemPais.interpenetracaoMaxMetros, entEsmaecemRet.interpenetracaoMaxMetros),
-			},
 			passosAmostrados: temposEntrada.length,
 			passoSeg: 0.06,
 			ok:
 				entSobemPais.diffT0Pct === 0 &&
 				entSobemRet.diffT0Pct === 0 &&
-				entEsmaecemPais.diffT0Pct === 0 &&
-				entEsmaecemRet.diffT0Pct === 0 &&
 				entSobemPais.interpenetracaoMaxMetros === 0 &&
-				entSobemRet.interpenetracaoMaxMetros === 0 &&
-				entEsmaecemPais.interpenetracaoMaxMetros === 0 &&
-				entEsmaecemRet.interpenetracaoMaxMetros === 0,
+				entSobemRet.interpenetracaoMaxMetros === 0,
 		};
 
 		resultados.compilacoesEntrada = {
 			sobemPaisagem: entSobemPais.compilacoes09a16,
 			sobemRetrato: entSobemRet.compilacoes09a16,
-			esmaecemPaisagem: entEsmaecemPais.compilacoes09a16,
-			esmaecemRetrato: entEsmaecemRet.compilacoes09a16,
-			ok:
-				entSobemPais.compilacoes09a16.ok &&
-				entSobemRet.compilacoes09a16.ok &&
-				entEsmaecemPais.compilacoes09a16.ok &&
-				entEsmaecemRet.compilacoes09a16.ok,
+			ok: entSobemPais.compilacoes09a16.ok && entSobemRet.compilacoes09a16.ok,
 		};
 
 		console.log(
-			`  entrada t=0: sobem=${entSobemPais.diffT0Pct}%/${entSobemRet.diffT0Pct}% · esmaecem=${entEsmaecemPais.diffT0Pct}%/${entEsmaecemRet.diffT0Pct}% | pen=0m`,
+			`  entrada t=0: sobem=${entSobemPais.diffT0Pct}%/${entSobemRet.diffT0Pct}% | pen=0m`,
 		);
 		console.log(
-			`  compilações (0,9–1,6 s): sobem=${entSobemPais.compilacoes09a16.deltaCompileShader}sh/${entSobemPais.compilacoes09a16.deltaLinkProgram}lk/${entSobemPais.compilacoes09a16.deltaPrograms}prog | esmaecem=${entEsmaecemPais.compilacoes09a16.deltaCompileShader}sh/${entEsmaecemPais.compilacoes09a16.deltaLinkProgram}lk/${entEsmaecemPais.compilacoes09a16.deltaPrograms}prog`,
+			`  compilações (0,9–1,62 s): sobem=${entSobemPais.compilacoes09a16.deltaCompileShader}sh/${entSobemPais.compilacoes09a16.deltaLinkProgram}lk/${entSobemPais.compilacoes09a16.deltaPrograms}prog`,
 		);
 
-		// Gera as 4 folhas densas (0,06 s, paisagem e retrato, por modo) + comparar-entrada.png (6 tempos lado a lado)
+		// Gera as 2 folhas densas (0,06 s, paisagem e retrato)
 		await montarGradeRotulada({
-			titulo: 'Q3 R2 — Entrada modo SOBEM (1440×900 · passo 0,06 s · sólidas do piso + passaporte por último)',
+			titulo: 'Q3 — Entrada sólida do piso (1440×900 · passo 0,06 s · passaporte calmo até 1,62 s)',
 			itens: entSobemPais.frames.map((f) => ({
 				arquivo: f.arquivo,
 				label: `t=${f.t.toFixed(2).replace('.', ',')}s · pen ${f.penetracaoM}m`,
@@ -778,7 +781,7 @@ try {
 			fonteLabel: 11,
 		});
 		await montarGradeRotulada({
-			titulo: 'Q3 R2 — Entrada modo SOBEM (390×844 dpr 3 · passo 0,06 s)',
+			titulo: 'Q3 — Entrada sólida do piso (390×844 dpr 3 · passo 0,06 s)',
 			itens: entSobemRet.frames.map((f) => ({
 				arquivo: f.arquivo,
 				label: `t=${f.t.toFixed(2).replace('.', ',')}s`,
@@ -788,55 +791,6 @@ try {
 			cellH: 242,
 			saidaPath: path.join(outDir, 'folha-entrada-sobem-retrato.png'),
 			fonteLabel: 11,
-		});
-		await montarGradeRotulada({
-			titulo: 'Q3 R2 — Entrada modo ESMAECEM (1440×900 · passo 0,06 s · 0 recompilações)',
-			itens: entEsmaecemPais.frames.map((f) => ({
-				arquivo: f.arquivo,
-				label: `t=${f.t.toFixed(2).replace('.', ',')}s · pen ${f.penetracaoM}m`,
-			})),
-			colunas: 5,
-			cellW: 210,
-			cellH: 131,
-			saidaPath: path.join(outDir, 'folha-entrada-esmaecem-paisagem.png'),
-			fonteLabel: 11,
-		});
-		await montarGradeRotulada({
-			titulo: 'Q3 R2 — Entrada modo ESMAECEM (390×844 dpr 3 · passo 0,06 s)',
-			itens: entEsmaecemRet.frames.map((f) => ({
-				arquivo: f.arquivo,
-				label: `t=${f.t.toFixed(2).replace('.', ',')}s`,
-			})),
-			colunas: 7,
-			cellW: 112,
-			cellH: 242,
-			saidaPath: path.join(outDir, 'folha-entrada-esmaecem-retrato.png'),
-			fonteLabel: 11,
-		});
-
-		// comparar-entrada.png: os dois modos lado a lado em 6 tempos (1,02 · 1,14 · 1,20 · 1,26 · 1,38 · 1,44 s)
-		const itensComparacao = [];
-		for (const t of TEMPOS_COMPARAR_MODOS) {
-			const k = t.toFixed(2);
-			itensComparacao.push(
-				{
-					arquivo: quadrosPorModo.sobem.paisagem[k],
-					label: `SOBEM · t = ${k.replace('.', ',')} s (sólidas do piso, sombra cresce junto)`,
-				},
-				{
-					arquivo: quadrosPorModo.esmaecem.paisagem[k],
-					label: `ESMAECEM · t = ${k.replace('.', ',')} s (opacidade contínua)`,
-				},
-			);
-		}
-		await montarGradeRotulada({
-			titulo: 'Q3 R2 — Comparação de entrada: SOBEM (esq.) vs ESMAECEM (dir.) em 6 tempos (1440×900)',
-			itens: itensComparacao,
-			colunas: 2,
-			cellW: 540,
-			cellH: 338,
-			saidaPath: path.join(outDir, 'comparar-entrada.png'),
-			fonteLabel: 13,
 		});
 
 		// === 4. Retrato 390x844 dpr 3 (4 e 7 Vitrines) ===

@@ -1,0 +1,1489 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
+import pixelmatch from 'pixelmatch';
+import { chromium } from 'playwright';
+import sharp from 'sharp';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..', '..');
+
+const PORTA = Number(process.env.WR_GAUNTLET_PORT || 4419);
+const HOST = '127.0.0.1';
+const URL_BASE = `http://${HOST}:${PORTA}`;
+const REF_Q2_COMMIT = 'c6857de';
+const REF_Q3_COMMIT = '551cbad';
+
+const argRodada = process.argv[2] ?? '1';
+if (!/^\d+$/.test(argRodada)) {
+	console.error('Uso: node tools/gauntlet/q23-rodada.mjs [numero-da-rodada]');
+	process.exit(1);
+}
+const rodada = Number(argRodada);
+const outDir = path.join(ROOT_DIR, 'docs', 'gauntlet', 'q23', `rodada-${rodada}`);
+const tmpRealDir = fs.realpathSync.native(os.tmpdir());
+const tempBaseDir = path.join(tmpRealDir, `wr-q23-r${rodada}-${Date.now()}`);
+const tempQ2RepoDir = path.join(tempBaseDir, 'q2-repo');
+const tempQ3RepoDir = path.join(tempBaseDir, 'q3-repo');
+const tempCapturasDir = path.join(tempBaseDir, 'capturas');
+
+fs.mkdirSync(outDir, { recursive: true });
+fs.mkdirSync(tempCapturasDir, { recursive: true });
+
+// Limites estritos do briefing Q2+Q3 (nunca afrouxados)
+const META_PIOR_QUADRO_4X_MS = 50.0;
+const META_ESCURO_CONTATO_MAX_SRGB = 12.0;
+const META_PASSAPORTE_ALTURA_MAX_M = 0.45;
+const META_PASSAPORTE_DURACAO_MIN_S = 0.34;
+const META_PASSAPORTE_VEL_MAX_MS = 2.5;
+const META_PASSAPORTE_SALTO_D2_MAX_M = 0.002;
+const META_PASSAPORTE_PARADA_MAX_S = 1.62;
+const META_ARTEFATOS_MAX_BYTES = 8 * 1024 * 1024;
+const VOLTAS_ENGASGO = 5;
+
+const VIEWPORTS = [
+	{ id: '1440x900-dpr1', label: '1440×900 dpr 1', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false },
+	{ id: '390x844-dpr3', label: '390×844 dpr 3', width: 390, height: 844, dpr: 3, isMobile: true, hasTouch: true },
+];
+
+// Folha densa: 2,40 a 4,40 s a cada 0,06 s
+const TEMPOS_FOLHA_DENSA = [];
+for (let i = 0; i <= 33; i++) {
+	TEMPOS_FOLHA_DENSA.push(Number((2.4 + i * 0.06).toFixed(2)));
+}
+if (TEMPOS_FOLHA_DENSA[TEMPOS_FOLHA_DENSA.length - 1] < 4.4) {
+	TEMPOS_FOLHA_DENSA.push(4.4);
+}
+
+const MIME_TYPES = {
+	'.html': 'text/html; charset=utf-8',
+	'.js': 'application/javascript; charset=utf-8',
+	'.mjs': 'application/javascript; charset=utf-8',
+	'.css': 'text/css; charset=utf-8',
+	'.svg': 'image/svg+xml',
+	'.png': 'image/png',
+	'.jpg': 'image/jpeg',
+	'.jpeg': 'image/jpeg',
+	'.webp': 'image/webp',
+	'.ico': 'image/x-icon',
+	'.json': 'application/json; charset=utf-8',
+	'.webmanifest': 'application/manifest+json; charset=utf-8',
+	'.woff2': 'font/woff2',
+};
+
+function rodarComando(comando, args, cwd = ROOT_DIR) {
+	const inicio = Date.now();
+	const linha = `${comando} ${args.join(' ')}`;
+	const res = spawnSync(linha, {
+		cwd,
+		encoding: 'utf8',
+		shell: true,
+		maxBuffer: 15 * 1024 * 1024,
+	});
+	return {
+		comando: linha,
+		exitCode: res.status ?? 1,
+		ok: res.status === 0,
+		duracaoMs: Date.now() - inicio,
+		stdout: (res.stdout ?? '').trim(),
+		stderr: (res.stderr ?? '').trim(),
+	};
+}
+
+function servidorRespondendo(url) {
+	return new Promise((resolve) => {
+		const req = http.get(url, (res) => {
+			res.resume();
+			resolve((res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 500);
+		});
+		req.on('error', () => resolve(false));
+		req.setTimeout(800, () => {
+			req.destroy();
+			resolve(false);
+		});
+	});
+}
+
+async function subirServidorChaveavel(distInicial, porta) {
+	if (await servidorRespondendo(`http://${HOST}:${porta}`)) {
+		throw new Error(`Porta ${porta} já está ocupada.`);
+	}
+	let distAtivo = distInicial;
+	const server = http.createServer((req, res) => {
+		const reqPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
+		const rel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
+		let full = path.join(distAtivo, rel);
+		if (fs.existsSync(full) && fs.statSync(full).isDirectory()) {
+			full = path.join(full, 'index.html');
+		}
+		if (!full.startsWith(distAtivo) || !fs.existsSync(full)) {
+			res.writeHead(404);
+			res.end('Not found');
+			return;
+		}
+		const ext = path.extname(full).toLowerCase();
+		res.writeHead(200, {
+			'Content-Type': MIME_TYPES[ext] ?? 'application/octet-stream',
+		});
+		fs.createReadStream(full).pipe(res);
+	});
+	await new Promise((resolve, reject) => {
+		server.once('error', reject);
+		server.listen(porta, HOST, resolve);
+	});
+	return {
+		server,
+		definirDist(novoDist) {
+			distAtivo = novoDist;
+		},
+		fechar() {
+			return new Promise((resolve) => server.close(resolve));
+		},
+	};
+}
+
+async function abrirNavegador() {
+	const argsGpu = ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-features=BackForwardCache'];
+	const argsSw = [
+		'--enable-webgl',
+		'--ignore-gpu-blocklist',
+		'--enable-features=BackForwardCache',
+		'--use-gl=angle',
+		'--use-angle=swiftshader-webgl',
+		'--enable-unsafe-swiftshader',
+	];
+	const ignoreDefaultArgs = ['--disable-back-forward-cache'];
+	try {
+		return await chromium.launch({ headless: true, ignoreDefaultArgs, args: argsGpu });
+	} catch {
+		try {
+			return await chromium.launch({ channel: 'chrome', headless: true, ignoreDefaultArgs, args: argsGpu });
+		} catch {
+			return await chromium.launch({ channel: 'chrome', headless: true, ignoreDefaultArgs, args: argsSw });
+		}
+	}
+}
+
+function anexarColetaConsole(page, contextoNome, bucket) {
+	page.on('console', (msg) => {
+		const tipo = msg.type();
+		const texto = msg.text();
+		if (tipo === 'error') {
+			bucket.erros.push({ contexto: contextoNome, texto });
+		} else if (tipo === 'warning' && /webgl|three|shader|glsl/i.test(texto)) {
+			bucket.avisosWebgl.push({ contexto: contextoNome, texto });
+		}
+	});
+	page.on('pageerror', (err) => {
+		bucket.pageErrors.push({ contexto: contextoNome, texto: err.message });
+	});
+}
+
+async function aguardar2Raf(page) {
+	await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
+function lumSrgb(r, g, b) {
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+async function decodificarRawRgba(pngPathOrBuf) {
+	return sharp(pngPathOrBuf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+}
+
+async function compararPng(pathA, pathB, limiar = 0.1) {
+	const rawA = await decodificarRawRgba(pathA);
+	const rawB = await decodificarRawRgba(pathB);
+	const w = rawA.info.width;
+	const h = rawA.info.height;
+	if (w !== rawB.info.width || h !== rawB.info.height) {
+		throw new Error(`Dimensões divergentes: ${w}×${h} vs ${rawB.info.width}×${rawB.info.height}`);
+	}
+	const diff = pixelmatch(rawA.data, rawB.data, null, w, h, { threshold: limiar });
+	const total = w * h;
+	return {
+		largura: w,
+		altura: h,
+		pixelsDiferentes: diff,
+		porcentagem: Number(((diff / total) * 100).toFixed(4)),
+	};
+}
+
+function medirDistGzip(distDir) {
+	const htmlPath = path.join(distDir, 'index.html');
+	const astroDir = path.join(distDir, '_astro');
+	const res = {
+		indexHtmlRaw: 0,
+		indexHtmlGz: 0,
+		cssGz: 0,
+		controladorGz: 0,
+		animacaoGz: 0,
+		threeBaseGz: 0,
+		modoQuartoGz: 0,
+		vitrinesGz: 0,
+		telemetriaGz: 0,
+		medidorGz: 0,
+		debugGz: 0,
+		totalHomeGz: 0,
+		arquivos: {},
+	};
+	if (fs.existsSync(htmlPath)) {
+		const buf = fs.readFileSync(htmlPath);
+		res.indexHtmlRaw = buf.length;
+		res.indexHtmlGz = zlib.gzipSync(buf, { level: 9 }).length;
+	}
+	if (fs.existsSync(astroDir)) {
+		for (const f of fs.readdirSync(astroDir).sort()) {
+			const buf = fs.readFileSync(path.join(astroDir, f));
+			const gz = zlib.gzipSync(buf, { level: 9 }).length;
+			res.arquivos[f] = { raw: buf.length, gz };
+			if (f.endsWith('.css')) res.cssGz += gz;
+			else if (f.startsWith('Splash.astro')) res.controladorGz += gz;
+			else if (f.startsWith('animacao')) res.animacaoGz += gz;
+			else if (f.startsWith('pecas')) res.threeBaseGz += gz;
+			else if (f.startsWith('modo-quarto')) res.modoQuartoGz += gz;
+			else if (f.startsWith('vitrines')) res.vitrinesGz += gz;
+			else if (f.startsWith('telemetria')) res.telemetriaGz += gz;
+			else if (f.startsWith('medidor')) res.medidorGz += gz;
+			else if (f.startsWith('debug')) res.debugGz += gz;
+		}
+	}
+	res.totalHomeGz =
+		res.indexHtmlGz +
+		res.cssGz +
+		res.controladorGz +
+		res.animacaoGz +
+		res.threeBaseGz +
+		res.modoQuartoGz +
+		res.vitrinesGz;
+	return res;
+}
+
+function extrairEBuildarCommit(commit, destinoDir) {
+	fs.mkdirSync(destinoDir, { recursive: true });
+	const arch = rodarComando('git', ['archive', commit, '|', 'tar', '-x', '-C', `"${destinoDir}"`]);
+	if (!arch.ok) throw new Error(`git archive ${commit} falhou: ${arch.stderr}`);
+	const nm = path.join(destinoDir, 'node_modules');
+	fs.symlinkSync(path.join(ROOT_DIR, 'node_modules'), nm, 'junction');
+	const bld = rodarComando('npx', ['astro', 'build'], destinoDir);
+	if (!bld.ok) throw new Error(`astro build de ${commit} falhou: ${bld.stderr || bld.stdout}`);
+	return path.join(destinoDir, 'dist');
+}
+
+function escaparXml(str) {
+	return str
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;');
+}
+
+function criarEtiquetaSvg(largura, altura, texto, fundo = '#171717', cor = '#FAFAF8', fontSize = 13) {
+	return Buffer.from(
+		`<svg xmlns="http://www.w3.org/2000/svg" width="${largura}" height="${altura}">
+			<rect width="100%" height="100%" fill="${fundo}"/>
+			<text x="8" y="${Math.round(altura * 0.7)}" font-family="Segoe UI, system-ui, sans-serif" font-size="${fontSize}" font-weight="600" fill="${cor}">${escaparXml(texto)}</text>
+		</svg>`,
+	);
+}
+
+async function montarGradeImagens({ titulo, itens, colunas, tileW, tileH, outPath, qualidade = 86 }) {
+	const pad = 12;
+	const gap = 8;
+	const tituloH = 38;
+	const labelH = 22;
+	const linhas = Math.ceil(itens.length / colunas);
+	const totalW = pad * 2 + colunas * tileW + (colunas - 1) * gap;
+	const totalH = tituloH + pad * 2 + linhas * (tileH + labelH) + (linhas - 1) * gap;
+
+	const composites = [
+		{ input: criarEtiquetaSvg(totalW, tituloH, titulo, '#171717', '#FAFAF8', 15), top: 0, left: 0 },
+	];
+
+	for (let i = 0; i < itens.length; i++) {
+		const col = i % colunas;
+		const lin = Math.floor(i / colunas);
+		const left = pad + col * (tileW + gap);
+		const top = tituloH + pad + lin * (tileH + labelH + gap);
+
+		const redim = await sharp(itens[i].path)
+			.resize(tileW, tileH, { fit: 'contain', background: { r: 250, g: 250, b: 248, alpha: 1 } })
+			.png()
+			.toBuffer();
+
+		composites.push({ input: redim, top, left });
+		composites.push({
+			input: criarEtiquetaSvg(tileW, labelH, itens[i].label, '#ECEBE6', '#171717', 11),
+			top: top + tileH,
+			left,
+		});
+	}
+
+	await sharp({
+		create: { width: totalW, height: totalH, channels: 4, background: { r: 245, g: 244, b: 240, alpha: 1 } },
+	})
+		.composite(composites)
+		.png({ compressionLevel: 9, palette: true, quality: qualidade })
+		.toFile(outPath);
+}
+
+async function testarCliquePagina(page) {
+	return page.evaluate(async () => {
+		const btn = document.createElement('button');
+		btn.id = 'wr-gate-click-probe';
+		btn.type = 'button';
+		btn.textContent = 'probe';
+		btn.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:20000;width:44px;height:44px;opacity:0.01;';
+		let clicou = false;
+		btn.addEventListener('click', () => {
+			clicou = true;
+		});
+		document.body.appendChild(btn);
+		const rect = btn.getBoundingClientRect();
+		const el = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+		btn.click();
+		btn.remove();
+		return clicou && el === btn;
+	});
+}
+
+function somarBytesDiretorio(dir) {
+	if (!fs.existsSync(dir)) return 0;
+	let total = 0;
+	for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+		const p = path.join(dir, ent.name);
+		total += ent.isDirectory() ? somarBytesDiretorio(p) : fs.statSync(p).size;
+	}
+	return total;
+}
+
+function mediana(arr) {
+	if (arr.length === 0) return 0;
+	const s = [...arr].sort((a, b) => a - b);
+	const m = Math.floor(s.length / 2);
+	return s.length % 2 === 0 ? (s[m - 1] + s[m]) / 2 : s[m];
+}
+
+function percentil(arr, p) {
+	if (arr.length === 0) return 0;
+	const s = [...arr].sort((a, b) => a - b);
+	const idx = Math.min(s.length - 1, Math.max(0, Math.floor((s.length - 1) * p)));
+	return s[idx];
+}
+
+// ============================================================================
+// Execução do Gate Q2+Q3 (porta 4419, 1 servidor chaveável, 1 navegador)
+// ============================================================================
+console.log(`[Q23 rodada ${rodada}] 1/8 Rodando astro check e astro build...`);
+const checkRes = rodarComando('npx', ['astro', 'check']);
+const buildRes = checkRes.ok
+	? rodarComando('npx', ['astro', 'build'])
+	: { comando: 'npx astro build', exitCode: 1, ok: false, duracaoMs: 0, stdout: '', stderr: 'Ignorado' };
+console.log(`  astro check: ${checkRes.ok ? 'OK' : 'FALHOU'} (${checkRes.duracaoMs} ms)`);
+console.log(`  astro build: ${buildRes.ok ? 'OK' : 'FALHOU'} (${buildRes.duracaoMs} ms)`);
+if (!checkRes.ok || !buildRes.ok) {
+	console.error(checkRes.stdout || checkRes.stderr || buildRes.stdout || buildRes.stderr);
+	process.exit(1);
+}
+
+const distAtual = path.join(ROOT_DIR, 'dist');
+const bytesDepois = medirDistGzip(distAtual);
+
+const consoleMensagens = { erros: [], avisosWebgl: [], pageErrors: [] };
+let srv = null;
+let erroGate = null;
+
+const limparTemp = () => {
+	for (const dir of [tempQ2RepoDir, tempQ3RepoDir]) {
+		try {
+			const nm = path.join(dir, 'node_modules');
+			if (fs.existsSync(nm)) fs.unlinkSync(nm);
+		} catch {
+			// ignora
+		}
+	}
+	try {
+		fs.rmSync(tempBaseDir, { recursive: true, force: true });
+	} catch {
+		// ignora
+	}
+};
+
+process.on('SIGINT', async () => {
+	await srv?.fechar();
+	limparTemp();
+	process.exit(130);
+});
+process.on('SIGTERM', async () => {
+	await srv?.fechar();
+	limparTemp();
+	process.exit(143);
+});
+
+const metricas = {
+	rodada,
+	timestamp: new Date().toISOString(),
+	porta: PORTA,
+	commitsReferencia: { q2: REF_Q2_COMMIT, q3: REF_Q3_COMMIT },
+	criterios: {},
+	engasgo: null,
+	compilacoesETexturas: null,
+	contatoSemCaixaEscura: null,
+	passaporte: null,
+	excecoesParadoMemoriaBytes: null,
+	artefatos: null,
+	console: null,
+	erroGate: null,
+	passou: false,
+};
+
+try {
+	console.log(`[Q23 rodada ${rodada}] 2/8 Extraindo e buildando Q2 (${REF_Q2_COMMIT}) e Q3 (${REF_Q3_COMMIT}) em pasta temporária...`);
+	const distQ2 = extrairEBuildarCommit(REF_Q2_COMMIT, tempQ2RepoDir);
+	const distQ3 = extrairEBuildarCommit(REF_Q3_COMMIT, tempQ3RepoDir);
+	const bytesAntesQ2 = medirDistGzip(distQ2);
+
+	srv = await subirServidorChaveavel(distAtual, PORTA);
+	const browser = await abrirNavegador();
+
+	try {
+		// ====================================================================
+		// GATE 1: Engasgo (2,5 a 4,4 s, 5 voltas, CPU 1x e 4x, desktop e celular,
+		// intercaladas com a Q2 sozinha c6857de)
+		// ====================================================================
+		console.log(`[Q23 rodada ${rodada}] 3/8 Gate 1 — Engasgo intercalado (${VOLTAS_ENGASGO} voltas × CPU 1×/4× × desktop/celular)...`);
+		const medirUmaVolta = async (alvo, vp, cpuRate, voltaIdx) => {
+			srv.definirDist(alvo === 'q23' ? distAtual : distQ2);
+			const ctx = await browser.newContext({
+				viewport: { width: vp.width, height: vp.height },
+				deviceScaleFactor: vp.dpr,
+				isMobile: vp.isMobile,
+				hasTouch: vp.hasTouch,
+			});
+			const page = await ctx.newPage();
+			if (alvo === 'q23') {
+				anexarColetaConsole(page, `engasgo-${vp.id}-cpu${cpuRate}-v${voltaIdx}`, consoleMensagens);
+			}
+			const cdp = await ctx.newCDPSession(page);
+			if (cpuRate > 1) {
+				await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
+			}
+
+			await page.addInitScript(() => {
+				window.__wrRafLog = [];
+				let last = 0;
+				const tick = (agora) => {
+					if (last > 0) {
+						window.__wrRafLog.push({ tMs: agora, dtMs: agora - last });
+					}
+					last = agora;
+					const est = window.__wrSplashEstado;
+					const tHead = typeof window.__wrSplashHeadInicio === 'number' ? window.__wrSplashHeadInicio : 0;
+					const tAnimAbs = est?.tempoAnimacaoInicioMs != null ? tHead + est.tempoAnimacaoInicioMs : null;
+					const relS = tAnimAbs != null ? (agora - tAnimAbs) / 1000 : 0;
+					if (document.documentElement.dataset.headerLogoPronta !== '1' || relS < 4.45) {
+						requestAnimationFrame(tick);
+					}
+				};
+				requestAnimationFrame(tick);
+			});
+
+			await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
+			await page.waitForFunction(
+				() => !document.querySelector('[data-splash-overlay]') && document.documentElement.dataset.headerLogoPronta === '1',
+				undefined,
+				{ timeout: 30000 },
+			);
+			await page.waitForTimeout(180);
+
+			const res = await page.evaluate(() => {
+				const est = window.__wrSplashEstado ?? null;
+				const tHead = typeof window.__wrSplashHeadInicio === 'number' ? window.__wrSplashHeadInicio : 0;
+				const tAnimAbs = est?.tempoAnimacaoInicioMs != null ? tHead + est.tempoAnimacaoInicioMs : tHead;
+				const log = window.__wrRafLog ?? [];
+				const janela = log.filter((f) => {
+					const relS = (f.tMs - tAnimAbs) / 1000;
+					return relS >= 2.5 && relS <= 4.4;
+				});
+				const dts = janela.map((f) => f.dtMs).sort((a, b) => a - b);
+				const pior = dts.length > 0 ? dts[dts.length - 1] : 0;
+				const p95 = dts.length > 0 ? dts[Math.floor((dts.length - 1) * 0.95)] : 0;
+				const med = dts.length > 0 ? dts[Math.floor(dts.length / 2)] : 0;
+				const acima50 = janela
+					.filter((f) => f.dtMs > 50)
+					.map((f) => ({ relS: Number(((f.tMs - tAnimAbs) / 1000).toFixed(3)), dtMs: Number(f.dtMs.toFixed(1)) }));
+				return {
+					quadros: janela.length,
+					piorMs: Number(pior.toFixed(1)),
+					p95Ms: Number(p95.toFixed(1)),
+					medianaMs: Number(med.toFixed(1)),
+					acima50,
+				};
+			});
+			await ctx.close();
+			return res;
+		};
+
+		const engasgoTabela = {};
+		let engasgoOk = true;
+		for (const vp of VIEWPORTS) {
+			for (const cpuRate of [1, 4]) {
+				const chave = `${vp.id}_cpu${cpuRate}x`;
+				const voltasQ23 = [];
+				const voltasQ2 = [];
+				for (let v = 1; v <= VOLTAS_ENGASGO; v++) {
+					const ordem = v % 2 === 1 ? ['q23', 'q2'] : ['q2', 'q23'];
+					for (const alvo of ordem) {
+						const r = await medirUmaVolta(alvo, vp, cpuRate, v);
+						if (alvo === 'q23') voltasQ23.push({ volta: v, ...r });
+						else voltasQ2.push({ volta: v, ...r });
+					}
+				}
+				const piorMaxQ23 = Math.max(...voltasQ23.map((r) => r.piorMs));
+				const piorMedQ23 = Number(mediana(voltasQ23.map((r) => r.piorMs)).toFixed(1));
+				const piorMaxQ2 = Math.max(...voltasQ2.map((r) => r.piorMs));
+				const piorMedQ2 = Number(mediana(voltasQ2.map((r) => r.piorMs)).toFixed(1));
+				const acima50TotalQ23 = voltasQ23.reduce((s, r) => s + r.acima50.length, 0);
+				const okCenario =
+					voltasQ23.every((r) => r.quadros >= 10) &&
+					(cpuRate === 4 ? piorMaxQ23 <= META_PIOR_QUADRO_4X_MS && acima50TotalQ23 === 0 : piorMaxQ23 <= META_PIOR_QUADRO_4X_MS);
+				if (!okCenario) engasgoOk = false;
+
+				engasgoTabela[chave] = {
+					ok: okCenario,
+					q23: {
+						piorMaxMs: piorMaxQ23,
+						piorMedianaMs: piorMedQ23,
+						p95MedianaMs: Number(mediana(voltasQ23.map((r) => r.p95Ms)).toFixed(1)),
+						acima50Total: acima50TotalQ23,
+						voltas: voltasQ23,
+					},
+					q2Sozinha: {
+						piorMaxMs: piorMaxQ2,
+						piorMedianaMs: piorMedQ2,
+						p95MedianaMs: Number(mediana(voltasQ2.map((r) => r.p95Ms)).toFixed(1)),
+						voltas: voltasQ2,
+					},
+				};
+				console.log(
+					`  ${chave}: Q2+Q3 piorMax=${piorMaxQ23}ms (med ${piorMedQ23}ms, >50=${acima50TotalQ23}) vs Q2 piorMax=${piorMaxQ2}ms (med ${piorMedQ2}ms) -> ${okCenario ? 'PASS' : 'FAIL'}`,
+				);
+			}
+		}
+		metricas.engasgo = { ok: engasgoOk, metaMs: META_PIOR_QUADRO_4X_MS, voltas: VOLTAS_ENGASGO, cenarios: engasgoTabela };
+		srv.definirDist(distAtual);
+
+		// ====================================================================
+		// GATE 2: Compilações e envios de textura entre 2,55 e 4,40 s: 0
+		// ====================================================================
+		console.log(`[Q23 rodada ${rodada}] 4/8 Gate 2 — Compilações e envios de textura (2,55–4,40 s) + t=0...`);
+		const medirGlDescida = async (vp) => {
+			const ctx = await browser.newContext({
+				viewport: { width: vp.width, height: vp.height },
+				deviceScaleFactor: vp.dpr,
+				isMobile: vp.isMobile,
+				hasTouch: vp.hasTouch,
+			});
+			const page = await ctx.newPage();
+			anexarColetaConsole(page, `gl-descida-${vp.id}`, consoleMensagens);
+			await page.addInitScript(() => {
+				window.__wrGlEvents = [];
+				const patch = (proto) => {
+					if (!proto) return;
+					for (const op of [
+						'compileShader',
+						'linkProgram',
+						'texImage2D',
+						'texSubImage2D',
+						'texStorage2D',
+						'compressedTexImage2D',
+					]) {
+						const orig = proto[op];
+						if (typeof orig === 'function') {
+							proto[op] = function (...args) {
+								window.__wrGlEvents.push({ op, tMs: performance.now() });
+								return orig.apply(this, args);
+							};
+						}
+					}
+				};
+				patch(window.WebGLRenderingContext?.prototype);
+				patch(window.WebGL2RenderingContext?.prototype);
+			});
+
+			await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
+			await page.waitForFunction(
+				() => !document.querySelector('[data-splash-overlay]') && document.documentElement.dataset.headerLogoPronta === '1',
+				undefined,
+				{ timeout: 25000 },
+			);
+			await page.waitForTimeout(180);
+
+			const res = await page.evaluate(() => {
+				const est = window.__wrSplashEstado ?? null;
+				const tHead = typeof window.__wrSplashHeadInicio === 'number' ? window.__wrSplashHeadInicio : 0;
+				const tAnimAbs = est?.tempoAnimacaoInicioMs != null ? tHead + est.tempoAnimacaoInicioMs : tHead;
+				const evs = window.__wrGlEvents ?? [];
+				const naJanela = evs
+					.map((e) => ({ op: e.op, relS: Number(((e.tMs - tAnimAbs) / 1000).toFixed(3)) }))
+					.filter((e) => e.relS >= 2.55 && e.relS <= 4.4);
+				const contagem = {
+					compileShader: 0,
+					linkProgram: 0,
+					texImage2D: 0,
+					texSubImage2D: 0,
+					texStorage2D: 0,
+					compressedTexImage2D: 0,
+				};
+				for (const e of naJanela) contagem[e.op]++;
+				const totalAntes = evs.filter((e) => (e.tMs - tAnimAbs) / 1000 < 2.55).length;
+				return {
+					totalAntes255: totalAntes,
+					totalNaJanela: naJanela.length,
+					contagem,
+					amostrasJanela: naJanela.slice(0, 20),
+				};
+			});
+			await ctx.close();
+			return { ...res, ok: res.totalNaJanela === 0 && res.totalAntes255 > 0 };
+		};
+
+		const glDesktop = await medirGlDescida(VIEWPORTS[0]);
+		const glMobile = await medirGlDescida(VIEWPORTS[1]);
+
+		// Verifica t = 0 idêntico (0,0000%) entre com Vitrines e &vazio (paisagem e retrato)
+		const diffT0 = {};
+		for (const vp of VIEWPORTS) {
+			const ctx = await browser.newContext({
+				viewport: { width: vp.width, height: vp.height },
+				deviceScaleFactor: vp.dpr,
+				isMobile: vp.isMobile,
+				hasTouch: vp.hasTouch,
+			});
+			const page = await ctx.newPage();
+			anexarColetaConsole(page, `t0-${vp.id}`, consoleMensagens);
+			await page.goto(`${URL_BASE}/?quarto=entrada&t=0&vazio`, { waitUntil: 'networkidle' });
+			await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 15000 });
+			await aguardar2Raf(page);
+			const pV = path.join(tempCapturasDir, `t0-vazio-${vp.id}.png`);
+			await page.screenshot({ path: pV });
+
+			await page.goto(`${URL_BASE}/?quarto=entrada&t=0`, { waitUntil: 'networkidle' });
+			await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 15000 });
+			await aguardar2Raf(page);
+			const pC = path.join(tempCapturasDir, `t0-com-${vp.id}.png`);
+			await page.screenshot({ path: pC });
+			await ctx.close();
+			diffT0[vp.id] = await compararPng(pV, pC, 0.1);
+		}
+		const t0Ok = Object.values(diffT0).every((d) => d.porcentagem === 0);
+		metricas.compilacoesETexturas = {
+			ok: glDesktop.ok && glMobile.ok && t0Ok,
+			desktop: glDesktop,
+			mobile: glMobile,
+			diffT0,
+		};
+		console.log(
+			`  GL 2,55–4,40s: desk=${glDesktop.totalNaJanela} · mob=${glMobile.totalNaJanela} (pré-aquecidos=${glDesktop.totalAntes255}/${glMobile.totalAntes255}) · t=0=${diffT0['1440x900-dpr1'].porcentagem}%/${diffT0['390x844-dpr3'].porcentagem}%`,
+		);
+
+		// ====================================================================
+		// GATE 3: Contato sem caixa escura (0,96 a 1,50 s a 1/60 s, 4 Vitrines)
+		// + prova de que a 551cbad REPROVA + contato-antes-depois.png
+		// ====================================================================
+		console.log(`[Q23 rodada ${rodada}] 5/8 Gate 3 — Sombra de contato (0,96–1,50 s a 1/60 s) + regressão 551cbad...`);
+		const temposContato = [];
+		for (let k = 0; k <= 32; k++) {
+			temposContato.push(Number((0.96 + k / 60).toFixed(4)));
+		}
+		const temposCompararContato = [1.2, 1.24, 1.26, 1.28, 1.32, 1.38];
+
+		// 3a. Captura &vazio e HEAD a cada 1/60 s (1440x900)
+		const rawVazioPorT = new Map();
+		const ctxVazio = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const pageVazio = await ctxVazio.newPage();
+		anexarColetaConsole(pageVazio, 'contato-vazio', consoleMensagens);
+		await pageVazio.goto(`${URL_BASE}/?quarto&vazio&t=0.96`, { waitUntil: 'networkidle' });
+		await pageVazio.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 15000 });
+		for (const t of [...new Set([...temposContato, ...temposCompararContato])]) {
+			await pageVazio.evaluate((tempo) => window.__wrQuarto.seek(tempo), t);
+			await aguardar2Raf(pageVazio);
+			const buf = await pageVazio.screenshot();
+			rawVazioPorT.set(t.toFixed(4), await decodificarRawRgba(buf));
+		}
+		await ctxVazio.close();
+
+		const medirEscurecimentoPiso = (rawVazio, rawVit, pontos) => {
+			const w = rawVazio.info.width;
+			const h = rawVazio.info.height;
+			const quedas = [];
+			for (const [x, y] of pontos) {
+				if (x < 2 || x >= w - 2 || y < 2 || y >= h - 2) continue;
+				const idx = (y * w + x) * 4;
+				const lv = lumSrgb(rawVazio.data[idx], rawVazio.data[idx + 1], rawVazio.data[idx + 2]);
+				const lt = lumSrgb(rawVit.data[idx], rawVit.data[idx + 1], rawVit.data[idx + 2]);
+				quedas.push(lv - lt);
+			}
+			if (quedas.length === 0) return { p25Srgb: 0, medianaSrgb: 0, maxSrgb: 0, n: 0 };
+			return {
+				p25Srgb: Number(percentil(quedas, 0.25).toFixed(2)),
+				medianaSrgb: Number(mediana(quedas).toFixed(2)),
+				maxSrgb: Number(Math.max(...quedas).toFixed(2)),
+				n: quedas.length,
+			};
+		};
+
+		const violacoesTelemetria = [];
+		const violacoesPixel = [];
+		let maxQuedaSemCorpoSrgb = 0;
+		const pontosTracefarmPorT = new Map();
+		const capturasContatoDepois = new Map();
+
+		const ctxHeadContato = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const pageHeadContato = await ctxHeadContato.newPage();
+		anexarColetaConsole(pageHeadContato, 'contato-head', consoleMensagens);
+		await pageHeadContato.goto(`${URL_BASE}/?quarto&t=0.96`, { waitUntil: 'networkidle' });
+		await pageHeadContato.waitForFunction(
+			() => document.documentElement.dataset.quartoPronto === '1' && Boolean(window.__wrVitrines),
+			undefined,
+			{ timeout: 15000 },
+		);
+
+		for (const t of [...new Set([...temposContato, ...temposCompararContato])].sort((a, b) => a - b)) {
+			await pageHeadContato.evaluate((tempo) => window.__wrQuarto.seek(tempo), t);
+			await aguardar2Raf(pageHeadContato);
+			const estado = await pageHeadContato.evaluate(() => window.__wrVitrines.medirContatoAtual());
+			const buf = await pageHeadContato.screenshot();
+			const raw = await decodificarRawRgba(buf);
+			const rawV = rawVazioPorT.get(t.toFixed(4));
+
+			const tf = estado.obras.find((o) => o.id === 'tracefarm');
+			if (tf) pontosTracefarmPorT.set(t.toFixed(4), tf.pontosPisoInternoTela);
+			if (temposCompararContato.some((tc) => Math.abs(tc - t) < 1e-4)) {
+				const p = path.join(tempCapturasDir, `contato-depois-${t.toFixed(2)}.png`);
+				fs.writeFileSync(p, buf);
+				capturasContatoDepois.set(t.toFixed(2), p);
+			}
+
+			for (const obra of estado.obras) {
+				const semCorpoOpaco = obra.alturaOpacaAcimaPisoM <= 0.008;
+				if (semCorpoOpaco && (obra.sombraContatoVisivel || obra.fatorSombraContato > 0.002)) {
+					violacoesTelemetria.push({ t, obra: obra.id, fator: obra.fatorSombraContato, visivel: obra.sombraContatoVisivel });
+				}
+				if (semCorpoOpaco && obra.visivel && obra.pontosPisoInternoTela.length >= 4) {
+					const esc = medirEscurecimentoPiso(rawV, raw, obra.pontosPisoInternoTela);
+					if (esc.p25Srgb > maxQuedaSemCorpoSrgb) maxQuedaSemCorpoSrgb = esc.p25Srgb;
+					if (esc.p25Srgb > META_ESCURO_CONTATO_MAX_SRGB) {
+						violacoesPixel.push({ t, obra: obra.id, ...esc });
+					}
+				}
+			}
+		}
+		await ctxHeadContato.close();
+
+		// 3b. Prova que a 551cbad REPROVA no mesmo detector de pixel (TraceFarm 1,20–1,28 s)
+		srv.definirDist(distQ3);
+		const ctxAntes = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const pageAntes = await ctxAntes.newPage();
+		await pageAntes.goto(`${URL_BASE}/?quarto&t=1.20&vitrines=sobem`, { waitUntil: 'networkidle' });
+		await pageAntes.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 15000 });
+		const capturasContatoAntes = new Map();
+		const medidas551cbad = [];
+		for (const t of temposCompararContato) {
+			await pageAntes.evaluate((tempo) => window.__wrQuarto.seek(tempo), t);
+			await aguardar2Raf(pageAntes);
+			const buf = await pageAntes.screenshot();
+			const p = path.join(tempCapturasDir, `contato-antes-${t.toFixed(2)}.png`);
+			fs.writeFileSync(p, buf);
+			capturasContatoAntes.set(t.toFixed(2), p);
+			if (t <= 1.281) {
+				const rawA = await decodificarRawRgba(buf);
+				const rawV = rawVazioPorT.get(t.toFixed(4));
+				const pts = pontosTracefarmPorT.get(t.toFixed(4)) ?? [];
+				const esc = medirEscurecimentoPiso(rawV, rawA, pts);
+				medidas551cbad.push({ t, ...esc });
+			}
+		}
+		await ctxAntes.close();
+		srv.definirDist(distAtual);
+
+		const pior551cbadSrgb = Math.max(...medidas551cbad.map((m) => m.p25Srgb), 0);
+		const q3ReprovouComoEsperado = pior551cbadSrgb > META_ESCURO_CONTATO_MAX_SRGB;
+
+		// Monta contato-antes-depois.png (recortes ampliados da TraceFarm + visão geral lado a lado)
+		const itensContato = [];
+		for (const t of temposCompararContato) {
+			const k = t.toFixed(2);
+			const pAntesCrop = path.join(tempCapturasDir, `contato-crop-antes-${k}.png`);
+			const pDepoisCrop = path.join(tempCapturasDir, `contato-crop-depois-${k}.png`);
+			// Recorte centrado na TraceFarm (1440×900: x=540..1080, y=420..880)
+			await sharp(capturasContatoAntes.get(k))
+				.extract({ left: 540, top: 420, width: 540, height: 460 })
+				.toFile(pAntesCrop);
+			await sharp(capturasContatoDepois.get(k))
+				.extract({ left: 540, top: 420, width: 540, height: 460 })
+				.toFile(pDepoisCrop);
+			itensContato.push(
+				{ path: pAntesCrop, label: `ANTES (551cbad) · t = ${k.replace('.', ',')} s` },
+				{ path: pDepoisCrop, label: `DEPOIS (Q2+Q3) · t = ${k.replace('.', ',')} s` },
+			);
+		}
+		const contatoImgPath = path.join(outDir, 'contato-antes-depois.png');
+		await montarGradeImagens({
+			titulo: 'Q2+Q3 — Sombra de contato na subida da TraceFarm: ANTES (551cbad) vs DEPOIS (sem caixa escura no vidro)',
+			itens: itensContato,
+			colunas: 2,
+			tileW: 460,
+			tileH: 392,
+			outPath: contatoImgPath,
+		});
+
+		metricas.contatoSemCaixaEscura = {
+			ok: violacoesTelemetria.length === 0 && violacoesPixel.length === 0 && q3ReprovouComoEsperado,
+			quadrosAmostrados60Hz: temposContato.length,
+			maxEscurecimentoSemCorpoHeadSrgb: maxQuedaSemCorpoSrgb,
+			limiteSrgb: META_ESCURO_CONTATO_MAX_SRGB,
+			violacoesTelemetria,
+			violacoesPixel,
+			regressao551cbad: {
+				reprovouComoEsperado: q3ReprovouComoEsperado,
+				piorEscurecimentoSrgb: pior551cbadSrgb,
+				amostras: medidas551cbad,
+			},
+		};
+		console.log(
+			`  contato 60Hz (33q × 4 obras): HEAD max=${maxQuedaSemCorpoSrgb}sRGB (0 viol) · 551cbad=${pior551cbadSrgb}sRGB (reprovou=${q3ReprovouComoEsperado})`,
+		);
+
+		// ====================================================================
+		// GATE 4: Passaporte (vel máxima, sem salto na 2ª diferença, 0 interpenetração, última parada <= 1,62 s)
+		// ====================================================================
+		console.log(`[Q23 rodada ${rodada}] 6/8 Gate 4 — Passaporte (velocidade, 2ª diferença, interpenetração, parada <= 1,62 s)...`);
+		const ctxPass = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const pagePass = await ctxPass.newPage();
+		anexarColetaConsole(pagePass, 'passaporte-60hz', consoleMensagens);
+		await pagePass.goto(`${URL_BASE}/?quarto&t=1.10`, { waitUntil: 'networkidle' });
+		await pagePass.waitForFunction(
+			() => document.documentElement.dataset.quartoPronto === '1' && Boolean(window.__wrVitrines),
+			undefined,
+			{ timeout: 15000 },
+		);
+
+		const dtPass = 1 / 60;
+		const seriePass = [];
+		let ultimaParadaVitrinesS = 0;
+		let elevacoesAnt = null;
+		for (let k = 0; k <= 40; k++) {
+			const t = Number((1.1 + k * dtPass).toFixed(4));
+			await pagePass.evaluate((tempo) => window.__wrQuarto.seek(tempo), t);
+			const dados = await pagePass.evaluate(() => ({
+				pass: window.__wrVitrines.medirPassaporteAtual(),
+				contato: window.__wrVitrines.medirContatoAtual(),
+			}));
+			seriePass.push({ t, ...dados.pass });
+			const elevAtuais = dados.contato.obras.map((o) => o.elevacaoBaseM);
+			if (elevacoesAnt && elevAtuais.some((e, i) => Math.abs(e - elevacoesAnt[i]) > 1e-5)) {
+				ultimaParadaVitrinesS = t;
+			}
+			elevacoesAnt = elevAtuais;
+		}
+		await ctxPass.close();
+
+		let alturaMaxDescidaM = 0;
+		let tIniMov = null;
+		let tFimMov = 0;
+		let velMaxMs = 0;
+		let folgaMinVidroM = Infinity;
+		let sombraSoltaNoAr = false;
+		const d2Vals = [];
+
+		for (let i = 0; i < seriePass.length; i++) {
+			const cur = seriePass[i];
+			if (cur.visivel) {
+				if (cur.deslocYMetros > alturaMaxDescidaM) alturaMaxDescidaM = cur.deslocYMetros;
+				if (cur.folgaSobreVidroMetros < folgaMinVidroM) folgaMinVidroM = cur.folgaSobreVidroMetros;
+				if (cur.deslocYMetros > 0.2 && cur.castShadow) sombraSoltaNoAr = true;
+			}
+			if (i > 0) {
+				const prev = seriePass[i - 1];
+				const dy = Math.abs(cur.deslocYMetros - prev.deslocYMetros);
+				const des = Math.abs(cur.escala - prev.escala);
+				const v = dy / dtPass;
+				if (v > velMaxMs) velMaxMs = v;
+				if (dy > 1e-5 || des > 1e-5) {
+					if (tIniMov === null) tIniMov = prev.t;
+					tFimMov = cur.t;
+				}
+			}
+			if (i > 0 && i < seriePass.length - 1) {
+				const d2 = seriePass[i + 1].deslocYMetros - 2 * cur.deslocYMetros + seriePass[i - 1].deslocYMetros;
+				d2Vals.push({ t: cur.t, d2 });
+			}
+		}
+
+		let saltoD2MaxM = 0;
+		let d2MaxAbsM = 0;
+		for (let i = 0; i < d2Vals.length; i++) {
+			if (Math.abs(d2Vals[i].d2) > d2MaxAbsM) d2MaxAbsM = Math.abs(d2Vals[i].d2);
+			if (i > 0) {
+				const salto = Math.abs(d2Vals[i].d2 - d2Vals[i - 1].d2);
+				if (salto > saltoD2MaxM) saltoD2MaxM = salto;
+			}
+		}
+
+		const duracaoMovS = tIniMov !== null ? Number((tFimMov - tIniMov).toFixed(4)) : 0;
+		const ultimoFrameApos162 = seriePass.filter((s) => s.t > 1.625);
+		const paradoApos162 = ultimoFrameApos162.every(
+			(s) => Math.abs(s.deslocYMetros) < 1e-5 && Math.abs(s.escala - 1) < 1e-5 && s.castShadow === true,
+		);
+		const passaporteOk =
+			alturaMaxDescidaM > 0.05 &&
+			alturaMaxDescidaM <= META_PASSAPORTE_ALTURA_MAX_M &&
+			duracaoMovS >= META_PASSAPORTE_DURACAO_MIN_S &&
+			velMaxMs <= META_PASSAPORTE_VEL_MAX_MS &&
+			saltoD2MaxM <= META_PASSAPORTE_SALTO_D2_MAX_M &&
+			folgaMinVidroM >= 0 &&
+			!sombraSoltaNoAr &&
+			tFimMov <= META_PASSAPORTE_PARADA_MAX_S + 0.01 &&
+			tFimMov > Math.max(ultimaParadaVitrinesS, 1.5) &&
+			paradoApos162;
+
+		metricas.passaporte = {
+			ok: passaporteOk,
+			alturaMaxDescidaM: Number(alturaMaxDescidaM.toFixed(4)),
+			duracaoMovimentoS: duracaoMovS,
+			tInicioMovS: tIniMov,
+			ultimaParadaPassaporteS: tFimMov,
+			ultimaParadaVitrinesS,
+			velMaxMs: Number(velMaxMs.toFixed(3)),
+			d2MaxAbsM: Number(d2MaxAbsM.toFixed(5)),
+			saltoD2MaxM: Number(saltoD2MaxM.toFixed(5)),
+			folgaMinVidroM: Number(folgaMinVidroM.toFixed(4)),
+			sombraSoltaNoAr,
+			paradoApos162,
+		};
+		console.log(
+			`  passaporte: alt=${metricas.passaporte.alturaMaxDescidaM}m · dur=${duracaoMovS}s · vmax=${metricas.passaporte.velMaxMs}m/s · saltoD2=${metricas.passaporte.saltoD2MaxM}m · folga=${metricas.passaporte.folgaMinVidroM}m · fim=${tFimMov}s -> ${passaporteOk ? 'PASS' : 'FAIL'}`,
+		);
+
+		// ====================================================================
+		// GATE 5 + ARTEFATOS: Folhas densas 2,40–4,40 s, chegadas finais,
+		// caminhos de exceção com Vitrines, parado 0 draws/s, 10 ciclos,
+		// lista acessível única, ?futuras sob demanda, bytes antes e depois
+		// ====================================================================
+		console.log(`[Q23 rodada ${rodada}] 7/8 Gate 5 e artefatos — Folha densa, chegadas, exceções, parado, memória 10× e bytes...`);
+
+		// 5a. Folha densa 2,40→4,40 s (paisagem e retrato) + chegadas finais
+		const gerarFolhaEChegada = async (vp, folhaPath, chegadaPath, colunas, tileW, tileH) => {
+			const ctx = await browser.newContext({
+				viewport: { width: vp.width, height: vp.height },
+				deviceScaleFactor: vp.dpr,
+				isMobile: vp.isMobile,
+				hasTouch: vp.hasTouch,
+			});
+			const page = await ctx.newPage();
+			anexarColetaConsole(page, `folha-q23-${vp.id}`, consoleMensagens);
+			const itens = [];
+
+			await page.goto(`${URL_BASE}/?debug=t4&t=2.40`, { waitUntil: 'networkidle' });
+			await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
+			for (const tTot of TEMPOS_FOLHA_DENSA.filter((t) => t <= 2.6)) {
+				await page.evaluate((t) => window.__wrT4Bench?.seek(t), tTot);
+				await aguardar2Raf(page);
+				const p = path.join(tempCapturasDir, `q23-densa-${vp.id}-${tTot.toFixed(2)}.png`);
+				await page.screenshot({ path: p });
+				itens.push({ label: `t = ${tTot.toFixed(2).replace('.', ',')} s (montagem)`, path: p });
+			}
+
+			await page.goto(`${URL_BASE}/?quarto=entrada&t=0`, { waitUntil: 'networkidle' });
+			await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
+			for (const tTot of TEMPOS_FOLHA_DENSA.filter((t) => t > 2.6)) {
+				const tQ = Number((tTot - 2.6).toFixed(4));
+				await page.evaluate((t) => window.__wrQuarto?.seek(t), tQ);
+				await aguardar2Raf(page);
+				const p = path.join(tempCapturasDir, `q23-densa-${vp.id}-${tTot.toFixed(2)}.png`);
+				await page.screenshot({ path: p });
+				const fase = tTot <= 4.1 ? 'descida' : tTot <= 4.22 ? 'passaporte' : 'logo';
+				itens.push({ label: `t = ${tTot.toFixed(2).replace('.', ',')} s (${fase})`, path: p });
+			}
+
+			// Captura chegada final real após pose final + logo pronta
+			await page.evaluate(() => window.__wrQuarto?.aplicarPoseFinal());
+			await aguardar2Raf(page);
+			await page.screenshot({ path: chegadaPath });
+			await ctx.close();
+
+			await montarGradeImagens({
+				titulo: `Q2+Q3 Rodada ${rodada} — Folha Densa 2,40→4,40 s (passo 0,06 s) · ${vp.label}`,
+				itens,
+				colunas,
+				tileW,
+				tileH,
+				outPath: folhaPath,
+			});
+		};
+
+		const folhaPaisagemPath = path.join(outDir, 'folha-densa-paisagem.png');
+		const folhaRetratoPath = path.join(outDir, 'folha-densa-retrato.png');
+		const chegada1440Path = path.join(outDir, 'chegada-1440x900.png');
+		const chegada390Path = path.join(outDir, 'chegada-390x844.png');
+		await gerarFolhaEChegada(VIEWPORTS[0], folhaPaisagemPath, chegada1440Path, 6, 320, 200);
+		await gerarFolhaEChegada(VIEWPORTS[1], folhaRetratoPath, chegada390Path, 7, 195, 422);
+
+		// Compacta chegada-390x844 (dpr 3 gera 1170×2532) mantendo nitidez para ficar bem abaixo de 8 MB
+		const tmpCheg390 = path.join(tempCapturasDir, 'chegada-390-opt.png');
+		await sharp(chegada390Path).png({ compressionLevel: 9, adaptiveFiltering: true }).toFile(tmpCheg390);
+		fs.copyFileSync(tmpCheg390, chegada390Path);
+
+		// 5b. Caminhos de exceção da Q2 com Vitrines no estado final
+		const caminhos = {};
+		const momentosPular = [
+			{ id: 'pular-1-barra', url: '/?gate=1&splash=lento', esperar: 'barra', acao: 'esc' },
+			{ id: 'pular-2-montagem-ini', url: '/?gate=1', esperar: 'montagem', atrasoMs: 450, acao: 'click-header' },
+			{ id: 'pular-3-montagem-fim', url: '/?gate=1', esperar: 'montagem', atrasoMs: 1800, acao: 'enter' },
+			{ id: 'pular-4-descida-ini', url: '/?gate=1', esperar: 'descida', atrasoMs: 300, acao: 'space' },
+			{ id: 'pular-5-descida-fim', url: '/?gate=1', esperar: 'descida', atrasoMs: 1150, acao: 'click-header' },
+		];
+		for (const m of momentosPular) {
+			const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+			const page = await ctx.newPage();
+			anexarColetaConsole(page, `exc-${m.id}`, consoleMensagens);
+			await page.addInitScript(() => {
+				window.__fantasmas = 0;
+				document.addEventListener(
+					'click',
+					(e) => {
+						if (e.target instanceof Element && e.target.closest('a, button')) {
+							e.preventDefault();
+							window.__fantasmas++;
+						}
+					},
+					false,
+				);
+			});
+			await page.goto(`${URL_BASE}${m.url}`, { waitUntil: 'domcontentloaded' });
+			if (m.esperar === 'barra') {
+				await page.waitForFunction(() => document.querySelector('[data-splash-barra]')?.dataset.barraVisivel === '1', undefined, { timeout: 6000 });
+				await page.waitForTimeout(150);
+			} else if (m.esperar === 'montagem') {
+				await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-palco]')).opacity) === 1, undefined, { timeout: 8000 });
+				await page.waitForTimeout(m.atrasoMs);
+			} else {
+				await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 10000 });
+				await page.waitForTimeout(m.atrasoMs);
+			}
+			const t0 = Date.now();
+			if (m.acao === 'esc') await page.keyboard.press('Escape');
+			else if (m.acao === 'enter') await page.keyboard.press('Enter');
+			else if (m.acao === 'space') await page.keyboard.press('Space');
+			else {
+				const pos = await page.evaluate(() => {
+					const r = document.querySelector('header a').getBoundingClientRect();
+					return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+				});
+				await page.mouse.click(pos.x, pos.y);
+			}
+			await page.waitForFunction(
+				() => !document.querySelector('[data-splash-overlay]') && document.documentElement.dataset.headerLogoPronta === '1' && Boolean(window.__wrVitrines),
+				undefined,
+				{ timeout: 5000 },
+			);
+			const durMs = Date.now() - t0;
+			await aguardar2Raf(page);
+			const est = await page.evaluate(() => {
+				const med = window.__wrVitrines?.medirChegada();
+				const pass = window.__wrVitrines?.medirPassaporteAtual();
+				return {
+					fantasmas: window.__fantasmas,
+					obrasVisiveis: med?.obras.filter((o) => o.visivel).length ?? 0,
+					passaporteEmRepouso: Boolean(pass && pass.visivel && Math.abs(pass.deslocYMetros) < 1e-4 && pass.escala >= 0.999),
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+				};
+			});
+			const aceitaClique = await testarCliquePagina(page);
+			await ctx.close();
+			caminhos[m.id] = {
+				ok: durMs < 1800 && est.fantasmas === 0 && est.obrasVisiveis === 4 && est.passaporteEmRepouso && est.quartoAtivo && aceitaClique,
+				durMs,
+				...est,
+				aceitaClique,
+			};
+		}
+
+		// Movimento reduzido
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+			const page = await ctx.newPage();
+			anexarColetaConsole(page, 'exc-reduzido', consoleMensagens);
+			await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'domcontentloaded' });
+			await page.waitForFunction(
+				() => !document.querySelector('[data-splash-overlay]') && document.documentElement.dataset.headerLogoPronta === '1' && Boolean(window.__wrVitrines),
+				undefined,
+				{ timeout: 6000 },
+			);
+			await aguardar2Raf(page);
+			const est = await page.evaluate(() => ({
+				quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+				cameraMoveu: window.__wrQuarto?.obterEstado?.().cameraMoveuEmReduzido ?? false,
+				obrasVisiveis: window.__wrVitrines?.medirChegada().obras.filter((o) => o.visivel).length ?? 0,
+				passaporteEmRepouso: Math.abs(window.__wrVitrines?.medirPassaporteAtual()?.deslocYMetros ?? 9) < 1e-4,
+			}));
+			const aceitaClique = await testarCliquePagina(page);
+			await ctx.close();
+			caminhos.reduzido = {
+				ok: est.quartoAtivo && !est.cameraMoveu && est.obrasVisiveis === 4 && est.passaporteEmRepouso && aceitaClique,
+				...est,
+				aceitaClique,
+			};
+		}
+
+		// Sem WebGL / Falha / Timeout 10s
+		for (const modoFb of ['sem-webgl', 'falha', 'timeout-10s']) {
+			const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+			const page = await ctx.newPage();
+			anexarColetaConsole(page, `exc-${modoFb}`, consoleMensagens);
+			let liberar = null;
+			if (modoFb === 'sem-webgl') {
+				await page.addInitScript(() => {
+					const orig = HTMLCanvasElement.prototype.getContext;
+					HTMLCanvasElement.prototype.getContext = function (tipo, ...args) {
+						if (typeof tipo === 'string' && tipo.toLowerCase().includes('webgl')) return null;
+						return orig.call(this, tipo, ...args);
+					};
+				});
+			} else if (modoFb === 'timeout-10s') {
+				await page.route('**/*animacao*.js', async (route) => {
+					await new Promise((r) => {
+						liberar = r;
+					});
+					try {
+						await route.continue();
+					} catch {
+						// encerrado
+					}
+				});
+			}
+			await page.goto(`${URL_BASE}/${modoFb === 'falha' ? '?splash=falha' : ''}`, { waitUntil: 'domcontentloaded' });
+			await page.waitForFunction(() => !document.querySelector('[data-splash-overlay]'), undefined, {
+				timeout: modoFb === 'timeout-10s' ? 15000 : 5000,
+			});
+			await aguardar2Raf(page);
+			const est = await page.evaluate(() => {
+				const main = document.querySelector('main');
+				if (main) main.style.minHeight = '2000px';
+				window.scrollTo(0, 220);
+				return {
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+					mainVisivel: main ? main.getBoundingClientRect().height > 100 : false,
+					scrollY: window.scrollY,
+					itensDinamicosRestantes: document.querySelectorAll('li[data-obra-dinamica="1"]').length,
+				};
+			});
+			const aceitaClique = await testarCliquePagina(page);
+			liberar?.();
+			await ctx.close();
+			caminhos[modoFb] = {
+				ok: !est.quartoAtivo && est.mainVisivel && est.scrollY >= 200 && est.itensDinamicosRestantes === 0 && aceitaClique,
+				...est,
+				aceitaClique,
+			};
+		}
+
+		// Reload + BFCache
+		{
+			let bfPassou = false;
+			let reloadOk = false;
+			const tentativas = [];
+			for (let tent = 1; tent <= 3 && !bfPassou; tent++) {
+				const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+				const page = await ctx.newPage();
+				anexarColetaConsole(page, `exc-bf-${tent}`, consoleMensagens);
+				const cdp = await ctx.newCDPSession(page);
+				await cdp.send('Page.enable');
+				const notUsed = [];
+				cdp.on('Page.backForwardCacheNotUsed', (ev) => notUsed.push(ev));
+
+				await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'domcontentloaded' });
+				await page.waitForFunction(
+					() => !document.querySelector('[data-splash-overlay]') && document.documentElement.dataset.headerLogoPronta === '1' && Boolean(window.__wrVitrines),
+					undefined,
+					{ timeout: 15000 },
+				);
+				if (tent === 1) {
+					await page.reload({ waitUntil: 'domcontentloaded' });
+					const splashReload = await page.evaluate(() => document.documentElement.classList.contains('splash-ativa'));
+					await page.waitForFunction(
+						() => !document.querySelector('[data-splash-overlay]') && document.documentElement.dataset.headerLogoPronta === '1' && Boolean(window.__wrVitrines),
+						undefined,
+						{ timeout: 15000 },
+					);
+					const obrasReload = await page.evaluate(() => window.__wrVitrines?.medirChegada().obras.filter((o) => o.visivel).length ?? 0);
+					reloadOk = splashReload && obrasReload === 4;
+				}
+				await aguardar2Raf(page);
+				const pAntes = path.join(tempCapturasDir, `bf-antes-${tent}.png`);
+				await page.screenshot({ path: pAntes });
+				await page.evaluate(() => {
+					window.__bfLog = [];
+					window.addEventListener('pageshow', (e) => window.__bfLog.push({ persisted: e.persisted }));
+					const a = document.createElement('a');
+					a.id = 'wr-nav-bf';
+					a.href = '/prototipo-t1/';
+					a.textContent = 'T1';
+					a.style.cssText = 'position:fixed;top:80px;left:24px;z-index:50;padding:8px 12px;';
+					document.body.appendChild(a);
+				});
+				await Promise.all([page.waitForURL('**/prototipo-t1/**'), page.click('#wr-nav-bf')]);
+				await page.waitForLoadState('load');
+				await page.goBack({ waitUntil: 'commit', timeout: 8000 });
+				await page.waitForTimeout(350);
+				await page.evaluate(() => document.getElementById('wr-nav-bf')?.remove());
+				await aguardar2Raf(page);
+				const pDepois = path.join(tempCapturasDir, `bf-depois-${tent}.png`);
+				await page.screenshot({ path: pDepois });
+				const diff = await compararPng(pAntes, pDepois);
+				const bf = await page.evaluate(() => ({
+					persisted: (window.__bfLog ?? []).some((e) => e.persisted === true),
+					splashAtiva: document.documentElement.classList.contains('splash-ativa'),
+					obras: window.__wrVitrines?.medirChegada().obras.filter((o) => o.visivel).length ?? 0,
+				}));
+				const aceitaClique = await testarCliquePagina(page);
+				await ctx.close();
+				const okTent = bf.persisted && !bf.splashAtiva && bf.obras === 4 && diff.porcentagem === 0 && aceitaClique;
+				tentativas.push({ tent, ...bf, diffPct: diff.porcentagem, aceitaClique, notUsed });
+				if (okTent) bfPassou = true;
+			}
+			caminhos.reload = { ok: reloadOk };
+			caminhos.bfcache = { ok: bfPassou, tentativas };
+		}
+
+		// Aba oculta + Rotação no meio da descida + Perda de contexto WebGL
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+			const page = await ctx.newPage();
+			anexarColetaConsole(page, 'exc-aba-oculta', consoleMensagens);
+			await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'domcontentloaded' });
+			await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 10000 });
+			await page.waitForTimeout(350);
+			const tIni = Date.now();
+			await page.evaluate(() => {
+				Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+				document.dispatchEvent(new Event('visibilitychange'));
+			});
+			await page.waitForTimeout(700);
+			const pausou = await page.evaluate(() => document.documentElement.dataset.headerLogoPronta !== '1');
+			await page.evaluate(() => {
+				Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+				document.dispatchEvent(new Event('visibilitychange'));
+			});
+			await page.waitForFunction(() => document.documentElement.dataset.headerLogoPronta === '1', undefined, { timeout: 8000 });
+			const durMs = Date.now() - tIni;
+			const obras = await page.evaluate(() => window.__wrVitrines?.medirChegada().obras.filter((o) => o.visivel).length ?? 0);
+			const aceitaClique = await testarCliquePagina(page);
+			await ctx.close();
+			caminhos.abaOculta = { ok: pausou && durMs >= 1400 && obras === 4 && aceitaClique, pausou, durMs, obras, aceitaClique };
+		}
+
+		{
+			const ctx = await browser.newContext({
+				viewport: { width: 390, height: 844 },
+				deviceScaleFactor: 3,
+				isMobile: true,
+				hasTouch: true,
+			});
+			const page = await ctx.newPage();
+			anexarColetaConsole(page, 'exc-rotacao', consoleMensagens);
+			await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'domcontentloaded' });
+			await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 10000 });
+			await page.waitForTimeout(450);
+			await page.setViewportSize({ width: 844, height: 390 });
+			await page.waitForFunction(() => document.documentElement.dataset.headerLogoPronta === '1', undefined, { timeout: 8000 });
+			await aguardar2Raf(page);
+			const est = await page.evaluate(() => ({
+				w: document.querySelector('[data-palco]')?.clientWidth ?? 0,
+				h: document.querySelector('[data-palco]')?.clientHeight ?? 0,
+				obras: window.__wrVitrines?.medirChegada().obras.filter((o) => o.visivel).length ?? 0,
+			}));
+			const aceitaClique = await testarCliquePagina(page);
+			await ctx.close();
+			caminhos.rotacaoDescida = { ok: est.w === 844 && est.h === 390 && est.obras === 4 && aceitaClique, ...est, aceitaClique };
+		}
+
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+			const page = await ctx.newPage();
+			anexarColetaConsole(page, 'exc-perda-ctx', consoleMensagens);
+			await page.goto(`${URL_BASE}/?quarto`, { waitUntil: 'networkidle' });
+			await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 15000 });
+			await aguardar2Raf(page);
+			const pAntes = path.join(tempCapturasDir, 'ctx-antes.png');
+			await page.screenshot({ path: pAntes });
+			const restaurou = await page.evaluate(() => window.__wrQuarto?.forcarPerdaContexto?.() ?? false);
+			await aguardar2Raf(page);
+			const pDepois = path.join(tempCapturasDir, 'ctx-depois.png');
+			await page.screenshot({ path: pDepois });
+			const diff = await compararPng(pAntes, pDepois);
+			const aceitaClique = await testarCliquePagina(page);
+			await ctx.close();
+			caminhos.perdaContexto = { ok: restaurou === true && diff.porcentagem === 0 && aceitaClique, restaurou, diffPct: diff.porcentagem, aceitaClique };
+		}
+
+		// 5c. Parado (0 draws/s), 10 ciclos estáveis, lista acessível única, ?futuras sob demanda
+		let paradoInfo = null;
+		let mem10Info = null;
+		let a11yUnicaInfo = null;
+		let futurasInfo = null;
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const page = await ctx.newPage();
+			anexarColetaConsole(page, 'parado-mem-a11y', consoleMensagens);
+			await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'domcontentloaded' });
+			await page.waitForFunction(
+				() => !document.querySelector('[data-splash-overlay]') && document.documentElement.dataset.headerLogoPronta === '1' && Boolean(window.__wrQuarto) && Boolean(window.__wrVitrines),
+				undefined,
+				{ timeout: 15000 },
+			);
+			await aguardar2Raf(page);
+
+			a11yUnicaInfo = await page.evaluate(() => {
+				const listas = document.querySelectorAll('[data-quarto-obras]');
+				const dentroMain = document.querySelectorAll('main [data-quarto-obras]');
+				const navDuplicada = document.querySelectorAll('nav[data-quarto-obras]');
+				const obrasHtml = window.__wrVitrines?.obterHtmlObras() ?? [];
+				return {
+					totalListas: listas.length,
+					dentroMain: dentroMain.length,
+					navDuplicada: navDuplicada.length,
+					qtdObras: obrasHtml.length,
+					nomes: obrasHtml.map((o) => o.nome),
+					ok: listas.length === 1 && dentroMain.length === 1 && navDuplicada.length === 0 && obrasHtml.length === 4,
+				};
+			});
+
+			const mem4 = await page.evaluate(() => ({
+				obras: window.__wrVitrines.medirChegada().obras.length,
+				mem: window.__wrQuarto.obterEstado().infoMemoria,
+			}));
+
+			await page.evaluate(() => window.__wrQuarto.zerarContadoresRender());
+			await page.waitForTimeout(1200);
+			paradoInfo = await page.evaluate(() => window.__wrQuarto.obterContadoresRender());
+
+			const mem10 = await page.evaluate(() => window.__wrQuarto.ciclarEntradaESaida(10));
+			const c1 = mem10.amostras?.[0];
+			const cN = mem10.amostras?.[mem10.amostras.length - 1];
+			const estavel =
+				Boolean(c1 && cN) &&
+				c1.geometries === cN.geometries &&
+				c1.textures === cN.textures &&
+				c1.programs === cN.programs &&
+				mem10.depois.geometries <= mem10.antes.geometries &&
+				mem10.depois.textures <= mem10.antes.textures &&
+				mem10.depois.programs <= mem10.antes.programs;
+			mem10Info = { antes: mem10.antes, depois: mem10.depois, estavel };
+
+			await page.goto(`${URL_BASE}/?quarto&futuras`, { waitUntil: 'networkidle' });
+			await page.waitForFunction(
+				() => document.documentElement.dataset.quartoPronto === '1' && Boolean(window.__wrVitrines),
+				undefined,
+				{ timeout: 15000 },
+			);
+			const mem7 = await page.evaluate(() => ({
+				obras: window.__wrVitrines.medirChegada().obras.length,
+				mem: window.__wrQuarto.obterEstado().infoMemoria,
+			}));
+			futurasInfo = {
+				padrao4: mem4,
+				comFuturas7: mem7,
+				// Sem ?futuras tem estritamente menos texturas (3 plaquetas a menos) e geometrias
+				ok:
+					mem4.obras === 4 &&
+					mem7.obras === 7 &&
+					mem4.mem.textures < mem7.mem.textures &&
+					mem4.mem.geometries < mem7.mem.geometries,
+			};
+			await ctx.close();
+		}
+
+		const excecoesTodasOk = Object.values(caminhos).every((c) => c.ok);
+		metricas.excecoesParadoMemoriaBytes = {
+			ok:
+				excecoesTodasOk &&
+				paradoInfo.renders === 0 &&
+				paradoInfo.passesSombra === 0 &&
+				mem10Info.estavel &&
+				a11yUnicaInfo.ok &&
+				futurasInfo.ok,
+			caminhosExcecao: caminhos,
+			parado1200ms: paradoInfo,
+			memoria10Ciclos: mem10Info,
+			listaAcessivelUnica: a11yUnicaInfo,
+			vitrinesFuturasSobDemanda: futurasInfo,
+			bytesHome: {
+				antesQ2: bytesAntesQ2,
+				depoisQ23: bytesDepois,
+				deltaTotalHomeGz: bytesDepois.totalHomeGz - bytesAntesQ2.totalHomeGz,
+			},
+		};
+		console.log(
+			`  exceções=${Object.values(caminhos).filter((c) => c.ok).length}/${Object.keys(caminhos).length} · parado=${paradoInfo.renders}/${paradoInfo.passesSombra} · mem10=${mem10Info.estavel} · a11yUnica=${a11yUnicaInfo.ok} · futuras=${futurasInfo.ok} · bytes=${bytesAntesQ2.totalHomeGz}→${bytesDepois.totalHomeGz} B gz`,
+		);
+	} finally {
+		await browser.close();
+	}
+} catch (err) {
+	erroGate = err instanceof Error ? err.stack || err.message : String(err);
+	console.error('[Q23] Erro fatal no gate:', erroGate);
+} finally {
+	await srv?.fechar();
+	limparTemp();
+}
+
+const totalErros = consoleMensagens.erros.length + consoleMensagens.pageErrors.length;
+const totalAvisosWebgl = consoleMensagens.avisosWebgl.length;
+metricas.console = {
+	erros: totalErros,
+	avisosWebgl: totalAvisosWebgl,
+	detalhesErros: consoleMensagens.erros,
+	detalhesPageErrors: consoleMensagens.pageErrors,
+	detalhesAvisosWebgl: consoleMensagens.avisosWebgl,
+	ok: totalErros === 0 && totalAvisosWebgl === 0,
+};
+
+metricas.criterios = {
+	checkBuildConsole: checkRes.ok && buildRes.ok && metricas.console.ok,
+	engasgoIntercalado4x: Boolean(metricas.engasgo?.ok),
+	zeroCompilacoesETexturas: Boolean(metricas.compilacoesETexturas?.ok),
+	contatoSemCaixaEscura: Boolean(metricas.contatoSemCaixaEscura?.ok),
+	passaporteCalmo: Boolean(metricas.passaporte?.ok),
+	excecoesParadoMemoriaA11yFuturas: Boolean(metricas.excecoesParadoMemoriaBytes?.ok),
+};
+metricas.erroGate = erroGate;
+
+const metricasPath = path.join(outDir, 'metricas.json');
+fs.writeFileSync(metricasPath, `${JSON.stringify(metricas, null, 2)}\n`, 'utf8');
+const totalBytes = somarBytesDiretorio(outDir);
+metricas.artefatos = {
+	bytes: totalBytes,
+	mb: Number((totalBytes / (1024 * 1024)).toFixed(2)),
+	limiteMb: 8,
+	ok: totalBytes <= META_ARTEFATOS_MAX_BYTES,
+};
+metricas.criterios.artefatosAte8Mb = metricas.artefatos.ok;
+metricas.passou = erroGate === null && Object.values(metricas.criterios).every(Boolean);
+fs.writeFileSync(metricasPath, `${JSON.stringify(metricas, null, 2)}\n`, 'utf8');
+
+console.log(
+	`\n[Q23 rodada ${rodada}] 8/8 Artefatos: ${metricas.artefatos.mb} MB (limite 8 MB) | Resultado: ${metricas.passou ? 'PASS' : 'FAIL'}`,
+);
+for (const [k, v] of Object.entries(metricas.criterios)) {
+	console.log(`  ${k.padEnd(34)}: ${v ? 'PASS' : 'FAIL'}`);
+}
+if (!metricas.passou) {
+	process.exit(1);
+}
