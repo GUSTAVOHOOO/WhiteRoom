@@ -1057,8 +1057,8 @@ function contarTransicoesSombraFD(raw, cam) {
 			const c = lumsLimpas[Math.min(lumsLimpas.length - 1, idx + 1)];
 			return (a + b + c) / 3;
 		});
-		// Detecta bordas distintas de sombra (degrau >= 4,0 sRGB com |inclinação| > 1,8 sRGB/px,
-		// separado por platô >= 2 px onde |inclinação| <= 1,8 — ignora o gradiente ambiente suave da parede).
+		// Detecta bordas distintas de sombra (degrau >= 4,0 sRGB com |inclinação| > 1,1 sRGB/px,
+		// separado por platô >= 2 px onde |inclinação| <= 1,1 — captura penumbras duplas suaves sobre FD).
 		let transicoes = 0;
 		let emDegrau = false;
 		let ganhoAtual = 0;
@@ -1066,7 +1066,7 @@ function contarTransicoesSombraFD(raw, cam) {
 		let plato = 0;
 		for (let idx = 1; idx < sm.length; idx++) {
 			const d = sm[idx] - sm[idx - 1];
-			if (Math.abs(d) > 1.8) {
+			if (Math.abs(d) > 1.1) {
 				const s = d > 0 ? 1 : -1;
 				if (!emDegrau) {
 					emDegrau = true;

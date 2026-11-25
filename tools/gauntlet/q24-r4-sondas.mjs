@@ -635,11 +635,15 @@ function detectarPicoteCurvaRImagem(raw) {
 		}
 	}
 	const compsBrutas = rotularComps(maskFuro, W, H, 0, 0);
-	// Um picote real de stencil repete-se ao longo da curva/borda (>= 2 furos num raio de 28 px),
-	// distinguindo-o de um único pixel isolado numa quina geométrica côncava em V (ex.: junção perna/bojo do R).
-	const comps = compsBrutas.filter((c, idx) =>
-		compsBrutas.some((o, j) => j !== idx && Math.hypot(c.cx - o.cx, c.cy - o.cy) <= 28),
-	);
+	// Um picote real de stencil repete-se em cadeia ao longo da curva/borda (>= 3 furos num raio de 40 px;
+	// 187981d produz ~60+ furos em cadeia), distinguindo-o de pontas geométricas isoladas (1–2 px no topo do R).
+	const comps = compsBrutas.filter((c, idx) => {
+		let viz = 0;
+		for (let j = 0; j < compsBrutas.length; j++) {
+			if (j !== idx && Math.hypot(c.cx - compsBrutas[j].cx, c.cy - compsBrutas[j].cy) <= 40) viz++;
+		}
+		return viz >= 2;
+	});
 	return {
 		compsPicote: comps.length,
 		areaPicotePx: comps.reduce((a, c) => a + c.area, 0),
