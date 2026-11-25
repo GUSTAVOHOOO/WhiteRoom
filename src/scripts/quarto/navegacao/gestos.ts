@@ -4,21 +4,21 @@ import { escolherVitrinePorRaio } from './poses';
 import type { ModoSabotagemNavegacao, NivelQuarto } from './tipos';
 
 export interface CallbacksGestosQuarto {
-	obterCamera: () => THREE.PerspectiveCamera;
-	obterAtivas: () => readonly InstanciaVitrine[];
-	obterNivel: () => NivelQuarto;
-	estaEmMovimentoViagem: () => boolean;
-	obterSabotagem: () => ModoSabotagemNavegacao;
-	aoArrastarOlhar: (dxPx: number, dyPx: number) => void;
-	aoEncerrarArrastoOlhar: () => void;
-	aoMudarHover: (obraId: IdObra | null) => void;
-	aoClicarVitrine: (obraId: IdObra) => void;
-	aoTrocarObraRoda: (direcao: 1 | -1) => void;
-	aoDeslizarObraToque: (direcao: 1 | -1) => void;
+	camera: () => THREE.PerspectiveCamera;
+	ativas: () => readonly InstanciaVitrine[];
+	nivel: () => NivelQuarto;
+	emViagem: () => boolean;
+	sabotagem: () => ModoSabotagemNavegacao;
+	aoArrastar: (dxPx: number, dyPx: number) => void;
+	aoSoltarArrasto: () => void;
+	aoHover: (obraId: IdObra | null) => void;
+	aoClicar: (obraId: IdObra) => void;
+	aoRoda: (direcao: 1 | -1) => void;
+	aoSwipe: (direcao: 1 | -1) => void;
 }
 
 export interface ControladorGestosQuarto {
-	notificarViagemAssentou: () => void;
+	assentou: () => void;
 	destruir: () => void;
 }
 
@@ -65,17 +65,11 @@ export function criarControladorGestos(
 	};
 
 	const atualizarCursor = (hoverId: IdObra | null): void => {
-		if (arrastoId !== null && arrastoTipo !== 'touch' && cb.obterNivel() === 'quarto') {
+		if (arrastoId !== null && arrastoTipo !== 'touch' && cb.nivel() === 'quarto') {
 			superficie.style.cursor = 'grabbing';
 			return;
 		}
-		if (hoverId) {
-			superficie.style.cursor = 'pointer';
-		} else if (cb.obterNivel() === 'quarto') {
-			superficie.style.cursor = 'grab';
-		} else {
-			superficie.style.cursor = 'default';
-		}
+		superficie.style.cursor = hoverId ? 'pointer' : cb.nivel() === 'quarto' ? 'grab' : 'default';
 	};
 
 	const onPointerDown = (ev: PointerEvent): void => {
@@ -90,7 +84,7 @@ export function criarControladorGestos(
 				liberarCaptura(arrastoId);
 				arrastoId = null;
 				arrastoMoveu = false;
-				cb.aoEncerrarArrastoOlhar();
+				cb.aoSoltarArrasto();
 				atualizarCursor(null);
 			}
 			return;
@@ -106,7 +100,7 @@ export function criarControladorGestos(
 		arrastoMoveu = false;
 		capturarPonteiro(ev.pointerId);
 
-		if (arrastoTipo !== 'touch' && cb.obterNivel() === 'quarto') {
+		if (arrastoTipo !== 'touch' && cb.nivel() === 'quarto') {
 			superficie.style.cursor = 'grabbing';
 		}
 	};
@@ -120,18 +114,15 @@ export function criarControladorGestos(
 		if (arrastoId === ev.pointerId) {
 			const dxTot = ev.clientX - arrastoInicioX;
 			const dyTot = ev.clientY - arrastoInicioY;
-			const limiarMove = ev.pointerType === 'touch' ? 10 : 6;
-			if (Math.hypot(dxTot, dyTot) > limiarMove) {
+			if (Math.hypot(dxTot, dyTot) > (ev.pointerType === 'touch' ? 10 : 6)) {
 				arrastoMoveu = true;
 			}
 
 			// Computador em visão geral: arrastar olha em volta
-			if (ev.pointerType !== 'touch' && cb.obterNivel() === 'quarto' && !cb.estaEmMovimentoViagem()) {
+			if (ev.pointerType !== 'touch' && cb.nivel() === 'quarto' && !cb.emViagem()) {
 				const dx = ev.clientX - arrastoUltimoX;
 				const dy = ev.clientY - arrastoUltimoY;
-				if (dx !== 0 || dy !== 0) {
-					cb.aoArrastarOlhar(dx, dy);
-				}
+				if (dx !== 0 || dy !== 0) cb.aoArrastar(dx, dy);
 			}
 
 			arrastoUltimoX = ev.clientX;
@@ -141,20 +132,19 @@ export function criarControladorGestos(
 
 		// Hover com mouse/caneta quando não arrastando nem viajando
 		if (ev.pointerType !== 'touch') {
-			if (cb.estaEmMovimentoViagem()) {
-				cb.aoMudarHover(null);
+			if (cb.emViagem()) {
+				cb.aoHover(null);
 				atualizarCursor(null);
 				return;
 			}
-			const rect = superficie.getBoundingClientRect();
 			const hit = escolherVitrinePorRaio(
 				ev.clientX,
 				ev.clientY,
-				rect,
-				cb.obterCamera(),
-				cb.obterAtivas(),
+				superficie.getBoundingClientRect(),
+				cb.camera(),
+				cb.ativas(),
 			);
-			cb.aoMudarHover(hit);
+			cb.aoHover(hit);
 			atualizarCursor(hit);
 		}
 	};
@@ -169,13 +159,11 @@ export function criarControladorGestos(
 
 		// Ignora pointerup cujo pointerdown não começou com a navegação ativa (ex.: toque que pulou a chegada)
 		if (arrastoId !== ev.pointerId) {
-			if (eraAtivo && ponteirosAtivos.size === 0) {
-				atualizarCursor(null);
-			}
+			if (eraAtivo && ponteirosAtivos.size === 0) atualizarCursor(null);
 			return;
 		}
 		arrastoId = null;
-		cb.aoEncerrarArrastoOlhar();
+		cb.aoSoltarArrasto();
 
 		if (cancelado || eraPinca || ponteirosAtivos.size > 0) {
 			arrastoMoveu = false;
@@ -187,14 +175,9 @@ export function criarControladorGestos(
 		const dyTot = ev.clientY - arrastoInicioY;
 
 		// Celular: arrastar horizontalmente troca de Obra
-		if (
-			ev.pointerType === 'touch' &&
-			Math.abs(dxTot) > 36 &&
-			Math.abs(dxTot) > Math.abs(dyTot) * 1.2
-		) {
+		if (ev.pointerType === 'touch' && Math.abs(dxTot) > 36 && Math.abs(dxTot) > Math.abs(dyTot) * 1.2) {
 			arrastoMoveu = false;
-			const dir: 1 | -1 = dxTot < 0 ? 1 : -1;
-			cb.aoDeslizarObraToque(dir);
+			cb.aoSwipe(dxTot < 0 ? 1 : -1);
 			atualizarCursor(null);
 			return;
 		}
@@ -202,17 +185,14 @@ export function criarControladorGestos(
 		// Clique ou toque simples
 		const limiarClique = ev.pointerType === 'touch' ? 14 : 10;
 		if (!arrastoMoveu && ev.target === superficie && Math.hypot(dxTot, dyTot) <= limiarClique) {
-			const rect = superficie.getBoundingClientRect();
 			const hit = escolherVitrinePorRaio(
 				ev.clientX,
 				ev.clientY,
-				rect,
-				cb.obterCamera(),
-				cb.obterAtivas(),
+				superficie.getBoundingClientRect(),
+				cb.camera(),
+				cb.ativas(),
 			);
-			if (hit) {
-				cb.aoClicarVitrine(hit);
-			}
+			if (hit) cb.aoClicar(hit);
 			atualizarCursor(hit);
 			return;
 		}
@@ -236,13 +216,13 @@ export function criarControladorGestos(
 		arrastoMoveu = false;
 		pincaEmAndamento = false;
 		ponteirosAtivos.clear();
-		cb.aoEncerrarArrastoOlhar();
-		cb.aoMudarHover(null);
+		cb.aoSoltarArrasto();
+		cb.aoHover(null);
 		atualizarCursor(null);
 	};
 	const onPointerLeave = (ev: PointerEvent): void => {
 		if (ev.pointerType !== 'touch' && arrastoId === null) {
-			cb.aoMudarHover(null);
+			cb.aoHover(null);
 			atualizarCursor(null);
 		}
 	};
@@ -258,15 +238,13 @@ export function criarControladorGestos(
 		if (absMag < 1) return;
 
 		// Sabotagem do gate: roda sem trava dispara em cada evento
-		if (cb.obterSabotagem() === 'roda-sem-trava') {
-			if (absMag >= 4) {
-				cb.aoTrocarObraRoda(mag > 0 ? 1 : -1);
-			}
+		if (cb.sabotagem() === 'roda-sem-trava') {
+			if (absMag >= 4) cb.aoRoda(mag > 0 ? 1 : -1);
 			return;
 		}
 
 		// Durante a viagem, absorve toda a sequência de eventos do mesmo gesto
-		if (cb.estaEmMovimentoViagem()) {
+		if (cb.emViagem()) {
 			gestoRodaAtivo = true;
 			ultimoDeltaAbs = absMag;
 			return;
@@ -287,22 +265,24 @@ export function criarControladorGestos(
 		gestoRodaAtivo = true;
 		ultimoDeltaAbs = absMag;
 		bloqueioRodaAteMs = agora + 220;
-		cb.aoTrocarObraRoda(mag > 0 ? 1 : -1);
+		cb.aoRoda(mag > 0 ? 1 : -1);
 	};
 
-	superficie.addEventListener('pointerdown', onPointerDown);
-	superficie.addEventListener('pointermove', onPointerMove);
-	superficie.addEventListener('pointerup', onPointerUp);
-	superficie.addEventListener('pointercancel', onPointerCancel);
-	superficie.addEventListener('lostpointercapture', onLostPointerCapture);
-	superficie.addEventListener('pointerleave', onPointerLeave);
-	superficie.addEventListener('wheel', onWheel, { passive: false });
-	window.addEventListener('pointerup', onPointerUp);
-	window.addEventListener('pointercancel', onPointerCancel);
-	window.addEventListener('blur', onWindowBlur);
+	const ac = new AbortController();
+	const opt = { signal: ac.signal };
+	superficie.addEventListener('pointerdown', onPointerDown, opt);
+	superficie.addEventListener('pointermove', onPointerMove, opt);
+	superficie.addEventListener('pointerup', onPointerUp, opt);
+	superficie.addEventListener('pointercancel', onPointerCancel, opt);
+	superficie.addEventListener('lostpointercapture', onLostPointerCapture, opt);
+	superficie.addEventListener('pointerleave', onPointerLeave, opt);
+	superficie.addEventListener('wheel', onWheel, { passive: false, signal: ac.signal });
+	window.addEventListener('pointerup', onPointerUp, opt);
+	window.addEventListener('pointercancel', onPointerCancel, opt);
+	window.addEventListener('blur', onWindowBlur, opt);
 
 	return {
-		notificarViagemAssentou() {
+		assentou() {
 			bloqueioRodaAteMs = Math.max(bloqueioRodaAteMs, performance.now() + 200);
 			atualizarCursor(null);
 		},
@@ -311,16 +291,7 @@ export function criarControladorGestos(
 				liberarCaptura(arrastoId);
 				arrastoId = null;
 			}
-			superficie.removeEventListener('pointerdown', onPointerDown);
-			superficie.removeEventListener('pointermove', onPointerMove);
-			superficie.removeEventListener('pointerup', onPointerUp);
-			superficie.removeEventListener('pointercancel', onPointerCancel);
-			superficie.removeEventListener('lostpointercapture', onLostPointerCapture);
-			superficie.removeEventListener('pointerleave', onPointerLeave);
-			superficie.removeEventListener('wheel', onWheel);
-			window.removeEventListener('pointerup', onPointerUp);
-			window.removeEventListener('pointercancel', onPointerCancel);
-			window.removeEventListener('blur', onWindowBlur);
+			ac.abort();
 			ponteirosAtivos.clear();
 		},
 	};

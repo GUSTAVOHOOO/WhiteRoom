@@ -26,9 +26,8 @@ import type {
 	NivelQuarto,
 	OpcoesNavegacaoQuarto,
 	PoseCameraNavegacao,
-	ResumoViagemCamera,
 } from './tipos';
-import { amostrarResumoCurva, planejarViagemCamera } from './viagem';
+import { planejarViagemCamera } from './viagem';
 
 export type {
 	AreaUtilQuarto,
@@ -61,27 +60,19 @@ export function criarNavegacaoQuarto(
 	if (!vitrines) return null;
 
 	const ui = criarControladorInterface({
-		aoClicarVoltar: (porTeclado) => {
+		aoVoltar: (porTeclado) => {
 			const obraAnterior = obraAtual ?? obraEnquadrada;
 			void voltarAoQuarto();
-			if (porTeclado) {
-				teclado.restaurarFocoObra(obraAnterior);
-			}
+			if (porTeclado) teclado.focarObra(obraAnterior);
 		},
-		aoClicarAnteriorMovel: () => {
-			void trocarObra(-1, true);
+		aoTrocar: (dir) => {
+			void trocarObra(dir, true);
 		},
-		aoClicarProximaMovel: () => {
-			void trocarObra(1, true);
+		aoNome: () => {
+			if (nivelAtual === 'obra' && obraAtual) acionarEntrar(obraAtual);
+			else if (obraEnquadrada) void aproximarObraInterna(obraEnquadrada, false, true);
 		},
-		aoClicarNomeMovel: () => {
-			if (nivelAtual === 'obra' && obraAtual) {
-				acionarEntrar(obraAtual);
-			} else if (obraEnquadrada) {
-				void aproximarObraInterna(obraEnquadrada, false, true);
-			}
-		},
-		aoMudarViewportVisual: () => {
+		aoViewport: () => {
 			reaplicarLayoutAtual();
 		},
 	});
@@ -105,7 +96,6 @@ export function criarNavegacaoQuarto(
 	let sabotagemAtual: ModoSabotagemNavegacao = 'nenhuma';
 	let ultimaCurvaPlanejada: CurvaViagemCamera | null = null;
 	let ultimoParViagem: { origemId: string; destinoId: string } = { origemId: 'quarto', destinoId: 'quarto' };
-	let ultimaViagemResumo: ResumoViagemCamera | null = null;
 	const cachePosesObra = new Map<string, PoseCameraNavegacao>();
 
 	// Cache de dimensões e lista ativa (sem alocações no laço de quadro)
@@ -149,8 +139,27 @@ export function criarNavegacaoQuarto(
 	let rafId = 0;
 	let ultimoTickMs = 0;
 	let pausadoEmMs = 0;
-	let resolverViagemAtual: ((resumo: ResumoViagemCamera | null) => void) | null = null;
-	let pendenteVoltarPopstate: ((resumo: ResumoViagemCamera | null) => void) | null = null;
+	let resolverViagemAtual: (() => void) | null = null;
+	let pendenteVoltarPopstate: (() => void) | null = null;
+
+	const copiarPose = (destino: PoseCameraNavegacao, origem: PoseCameraNavegacao): void => {
+		destino.posicao.copy(origem.posicao);
+		destino.alvo.copy(origem.alvo);
+		destino.fovGraus = origem.fovGraus;
+	};
+
+	const avaliarCurvaNaPoseAtual = (tSeg: number, copiarVel: boolean): void => {
+		if (!curvaAtiva) return;
+		curvaAtiva.avaliarEm(tSeg, estadoAvalScratch);
+		copiarPose(poseAtual, estadoAvalScratch);
+		if (copiarVel) {
+			velPosAtual.copy(estadoAvalScratch.velPos);
+			velAlvoAtual.copy(estadoAvalScratch.velAlvo);
+		} else {
+			velPosAtual.set(0, 0, 0);
+			velAlvoAtual.set(0, 0, 0);
+		}
+	};
 
 	const aplicarPoseNaCamera = (pose: PoseCameraNavegacao): void => {
 		const cam = quarto.camera;
@@ -171,7 +180,7 @@ export function criarNavegacaoQuarto(
 	};
 
 	const obterPoseAproximacaoEmCache = (inst: InstanciaVitrine): PoseCameraNavegacao => {
-		const areaUtil = ui.obterAreaUtil(larguraAtual, alturaAtual);
+		const areaUtil = ui.areaUtil(larguraAtual, alturaAtual);
 		const chave = `${inst.spec.id}|${larguraAtual}x${alturaAtual}|${areaUtil.topoPx}:${areaUtil.alturaPx}|${ativasCache.length}`;
 		const emCache = cachePosesObra.get(chave);
 		if (emCache) return emCache;
@@ -180,48 +189,34 @@ export function criarNavegacaoQuarto(
 		return calculada;
 	};
 
-	const obterResumoUltimaViagem = (): ResumoViagemCamera | null => {
-		if (!ultimaViagemResumo && ultimaCurvaPlanejada) {
-			ultimaViagemResumo = amostrarResumoCurva(
-				ultimaCurvaPlanejada,
-				ultimoParViagem.origemId,
-				ultimoParViagem.destinoId,
-				ativasCache,
-				64,
-			);
-		}
-		return ultimaViagemResumo;
-	};
 	const obterInstanciaObra = (id: IdObra | null): InstanciaVitrine | null => {
-		if (!id) return null;
-		const inst = vitrines.instancias[id];
-		return inst && inst.visivel ? inst : null;
+		const inst = id ? vitrines.instancias[id] : null;
+		return inst?.visivel ? inst : null;
 	};
 
-	const estadoUiScratch: Parameters<typeof ui.atualizarEstadoUi>[0] = {
+	const estadoUiScratch: Parameters<typeof ui.atualizar>[0] = {
 		nivel: nivelAtual,
-		obraAtual: null,
-		obraEnquadrada: null,
-		obraEtiqueta: null,
-		etiquetaPorFoco: false,
-		emViagem: false,
-		camera: quarto.camera,
-		largura: larguraAtual,
-		altura: alturaAtual,
+		atual: null,
+		enq: null,
+		etiqueta: null,
+		foco: false,
+		viagem: false,
+		cam: quarto.camera,
+		w: larguraAtual,
+		h: alturaAtual,
 	};
 
 	const sincronizarUi = (): void => {
-		const obraEtiquetaId = obraFocoTeclado ?? obraHover;
 		estadoUiScratch.nivel = nivelAtual;
-		estadoUiScratch.obraAtual = obterInstanciaObra(obraAtual);
-		estadoUiScratch.obraEnquadrada = obterInstanciaObra(obraEnquadrada);
-		estadoUiScratch.obraEtiqueta = obterInstanciaObra(obraEtiquetaId);
-		estadoUiScratch.etiquetaPorFoco = obraFocoTeclado !== null;
-		estadoUiScratch.emViagem = curvaAtiva !== null || emEsmaecimento;
-		estadoUiScratch.camera = quarto.camera;
-		estadoUiScratch.largura = larguraAtual;
-		estadoUiScratch.altura = alturaAtual;
-		ui.atualizarEstadoUi(estadoUiScratch);
+		estadoUiScratch.atual = obterInstanciaObra(obraAtual);
+		estadoUiScratch.enq = obterInstanciaObra(obraEnquadrada);
+		estadoUiScratch.etiqueta = obterInstanciaObra(obraFocoTeclado ?? obraHover);
+		estadoUiScratch.foco = obraFocoTeclado !== null;
+		estadoUiScratch.viagem = curvaAtiva !== null || emEsmaecimento;
+		estadoUiScratch.cam = quarto.camera;
+		estadoUiScratch.w = larguraAtual;
+		estadoUiScratch.h = alturaAtual;
+		ui.atualizar(estadoUiScratch);
 	};
 
 	const sincronizarDestaque3d = (): void => {
@@ -264,34 +259,35 @@ export function criarNavegacaoQuarto(
 		rafId = window.requestAnimationFrame(tick);
 	};
 
-	const concluirViagem = (): void => {
-		if (!curvaAtiva) return;
-		curvaAtiva.avaliarEm(curvaAtiva.duracaoS, estadoAvalScratch);
-		poseAtual.posicao.copy(estadoAvalScratch.posicao);
-		poseAtual.alvo.copy(estadoAvalScratch.alvo);
-		poseAtual.fovGraus = estadoAvalScratch.fovGraus;
-		velPosAtual.set(0, 0, 0);
-		velAlvoAtual.set(0, 0, 0);
-		curvaAtiva = null;
+	const aplicarEstadoDestino = (novoNivel: NivelQuarto, novaObra: IdObra | null): void => {
+		nivelAtual = novoNivel;
+		obraAtual = novaObra;
+		obraEnquadrada = novaObra ?? ativasCache[0]?.spec.id ?? null;
+	};
 
-		nivelAtual = destinoViagemNivel;
-		obraAtual = destinoViagemObra;
-		obraEnquadrada = obraAtual ?? ativasCache[0]?.spec.id ?? null;
-
+	const concluirEstadoAssentado = (): void => {
 		aplicarPoseNaCamera(poseAtual);
 		desenharUmQuadro();
-		gestos.notificarViagemAssentou();
+		gestos.assentou();
 		sincronizarDestaque3d();
 		sincronizarUi();
+	};
+
+	const concluirViagem = (): void => {
+		if (!curvaAtiva) return;
+		avaliarCurvaNaPoseAtual(curvaAtiva.duracaoS, false);
+		curvaAtiva = null;
+		aplicarEstadoDestino(destinoViagemNivel, destinoViagemObra);
+		concluirEstadoAssentado();
 
 		const cb = resolverViagemAtual;
 		resolverViagemAtual = null;
-		cb?.(ultimaViagemResumo);
+		cb?.();
 
 		if (pendenteVoltarPopstate) {
 			const cbPop = pendenteVoltarPopstate;
 			pendenteVoltarPopstate = null;
-			cbPop(ultimaViagemResumo);
+			cbPop();
 		}
 	};
 
@@ -309,12 +305,7 @@ export function criarNavegacaoQuarto(
 				if (precisaContinuarLaco()) agendarQuadro();
 				return;
 			}
-			curvaAtiva.avaliarEm(tViagemS, estadoAvalScratch);
-			poseAtual.posicao.copy(estadoAvalScratch.posicao);
-			poseAtual.alvo.copy(estadoAvalScratch.alvo);
-			poseAtual.fovGraus = estadoAvalScratch.fovGraus;
-			velPosAtual.copy(estadoAvalScratch.velPos);
-			velAlvoAtual.copy(estadoAvalScratch.velAlvo);
+			avaliarCurvaNaPoseAtual(tViagemS, true);
 			aplicarPoseNaCamera(poseAtual);
 			desenharUmQuadro();
 			rafId = window.requestAnimationFrame(tick);
@@ -374,7 +365,7 @@ export function criarNavegacaoQuarto(
 		if (resolverViagemAtual) {
 			const cb = resolverViagemAtual;
 			resolverViagemAtual = null;
-			cb(ultimaViagemResumo);
+			cb();
 		}
 		curvaAtiva = null;
 	};
@@ -386,16 +377,11 @@ export function criarNavegacaoQuarto(
 		entreObras: boolean,
 		imediato: boolean,
 		duracaoForcadaS?: number,
-	): Promise<ResumoViagemCamera | null> => {
+	): Promise<void> => {
 		// Atualiza pose e velocidade atuais se estiver interrompendo no meio da curva
 		if (curvaAtiva) {
 			const tAtual = Math.max(0, Math.min(curvaAtiva.duracaoS, (performance.now() - inicioViagemMs) / 1000));
-			curvaAtiva.avaliarEm(tAtual, estadoAvalScratch);
-			poseAtual.posicao.copy(estadoAvalScratch.posicao);
-			poseAtual.alvo.copy(estadoAvalScratch.alvo);
-			poseAtual.fovGraus = estadoAvalScratch.fovGraus;
-			velPosAtual.copy(estadoAvalScratch.velPos);
-			velAlvoAtual.copy(estadoAvalScratch.velAlvo);
+			avaliarCurvaNaPoseAtual(tAtual, true);
 		}
 
 		const origemId = nivelAtual === 'obra' && obraAtual ? obraAtual : 'quarto';
@@ -413,10 +399,9 @@ export function criarNavegacaoQuarto(
 		});
 		ultimaCurvaPlanejada = curva;
 		ultimoParViagem = { origemId, destinoId };
-		ultimaViagemResumo = null;
 
 		cancelarViagemEmCurso();
-		ui.cancelarEsmaecimento(quarto.palco.canvas);
+		ui.cancelarFade(quarto.palco.canvas);
 		emEsmaecimento = false;
 		yawAlvoRaw = 0;
 		pitchAlvoRaw = 0;
@@ -427,38 +412,26 @@ export function criarNavegacaoQuarto(
 
 		if (imediato) {
 			pararLaco();
-			poseAtual.posicao.copy(destino.posicao);
-			poseAtual.alvo.copy(destino.alvo);
-			poseAtual.fovGraus = destino.fovGraus;
+			copiarPose(poseAtual, destino);
 			velPosAtual.set(0, 0, 0);
 			velAlvoAtual.set(0, 0, 0);
-			nivelAtual = novoNivel;
-			obraAtual = novaObra;
-			obraEnquadrada = novaObra ?? ativasCache[0]?.spec.id ?? null;
-			aplicarPoseNaCamera(poseAtual);
-			desenharUmQuadro();
-			gestos.notificarViagemAssentou();
-			sincronizarDestaque3d();
-			sincronizarUi();
+			aplicarEstadoDestino(novoNivel, novaObra);
+			concluirEstadoAssentado();
 			if (sabotagemAtual === 'laco-nao-para') agendarQuadro();
-			return Promise.resolve(null);
+			return Promise.resolve();
 		}
 
 		// Movimento reduzido: sem viagem de câmera, troca por esmaecimento calmo
 		if (movimentoReduzido) {
 			pararLaco();
 			emEsmaecimento = true;
-			nivelAtual = novoNivel;
-			obraAtual = novaObra;
-			obraEnquadrada = novaObra ?? ativasCache[0]?.spec.id ?? null;
+			aplicarEstadoDestino(novoNivel, novaObra);
 			sincronizarDestaque3d();
 			sincronizarUi();
 
 			return ui
-				.executarEsmaecimentoCanvas(quarto.palco.canvas, DURACAO_ESMAECIMENTO_S, () => {
-					poseAtual.posicao.copy(destino.posicao);
-					poseAtual.alvo.copy(destino.alvo);
-					poseAtual.fovGraus = destino.fovGraus;
+				.esmaecer(quarto.palco.canvas, DURACAO_ESMAECIMENTO_S, () => {
+					copiarPose(poseAtual, destino);
 					velPosAtual.set(0, 0, 0);
 					velAlvoAtual.set(0, 0, 0);
 					aplicarPoseNaCamera(poseAtual);
@@ -466,11 +439,10 @@ export function criarNavegacaoQuarto(
 				})
 				.then(() => {
 					emEsmaecimento = false;
-					gestos.notificarViagemAssentou();
+					gestos.assentou();
 					sincronizarDestaque3d();
 					sincronizarUi();
 					if (sabotagemAtual === 'laco-nao-para') agendarQuadro();
-					return obterResumoUltimaViagem();
 				});
 		}
 
@@ -478,14 +450,12 @@ export function criarNavegacaoQuarto(
 		inicioViagemMs = performance.now();
 		destinoViagemNivel = novoNivel;
 		destinoViagemObra = novaObra;
-		nivelAtual = novoNivel;
-		obraAtual = novaObra;
-		obraEnquadrada = novaObra ?? ativasCache[0]?.spec.id ?? null;
+		aplicarEstadoDestino(novoNivel, novaObra);
 		sincronizarDestaque3d();
 		sincronizarUi();
 		agendarQuadro();
 
-		return new Promise<ResumoViagemCamera | null>((resolve) => {
+		return new Promise<void>((resolve) => {
 			resolverViagemAtual = resolve;
 		});
 	};
@@ -500,29 +470,23 @@ export function criarNavegacaoQuarto(
 		obraId: IdObra,
 		imediato: boolean,
 		atualizarHistorico: boolean,
-	): Promise<ResumoViagemCamera | null> => {
+	): Promise<void> => {
 		const inst = obterInstanciaObra(obraId);
-		if (!inst) return Promise.resolve(null);
+		if (!inst) return Promise.resolve();
 
 		const jaEstavaEmObra = nivelAtual === 'obra' && obraAtual !== null;
 		const entreObras = jaEstavaEmObra && obraAtual !== obraId;
 
-		if (atualizarHistorico) {
-			if (jaEstavaEmObra) {
-				historico.registrarTrocaObra(obraId);
-			} else {
-				historico.registrarEntradaObra(obraId);
-			}
-		}
+		if (atualizarHistorico) historico.marcarObra(obraId);
 
 		const poseDestino = obterPoseAproximacaoEmCache(inst);
 		ui.anunciar(`Obra ${inst.spec.nome} aproximada. Pressione Escape para voltar ao Quarto.`);
 		return iniciarViagemPara(poseDestino, 'obra', obraId, entreObras, imediato);
 	};
 
-	const executarVoltaAoQuarto = (imediato: boolean): Promise<ResumoViagemCamera | null> => {
+	const executarVoltaAoQuarto = (imediato: boolean): Promise<void> => {
 		if (nivelAtual === 'quarto' && !curvaAtiva && !emEsmaecimento) {
-			return Promise.resolve(null);
+			return Promise.resolve();
 		}
 		obterPoseChegada(larguraAtual, alturaAtual, dprAtual, poseBaseChegada);
 		ui.anunciar('Visão geral do Quarto.');
@@ -531,22 +495,20 @@ export function criarNavegacaoQuarto(
 
 	const voltarAoQuarto = (opcoesVoltar?: {
 		imediato?: boolean;
-	}): Promise<ResumoViagemCamera | null> => {
+	}): Promise<void> => {
 		if (nivelAtual === 'quarto' && !curvaAtiva && !emEsmaecimento) {
-			return Promise.resolve(null);
+			return Promise.resolve();
 		}
 
-		const sabotarPulo = sabotagemAtual === 'voltar-pula-nivel';
-		if (sabotarPulo && historico.possuiEntradaEmpilhada()) {
-			historico.voltarUmNivel(true);
-			return Promise.resolve(null);
+		if (sabotagemAtual === 'voltar-pula-nivel' && historico.temEntrada()) {
+			historico.voltar(true);
+			return Promise.resolve();
 		}
 
-		if (!opcoesVoltar?.imediato && historico.possuiEntradaEmpilhada()) {
-			return new Promise<ResumoViagemCamera | null>((resolve) => {
+		if (!opcoesVoltar?.imediato && historico.temEntrada()) {
+			return new Promise<void>((resolve) => {
 				pendenteVoltarPopstate = resolve;
-				const disparou = historico.voltarUmNivel(false);
-				if (!disparou) {
+				if (!historico.voltar(false)) {
 					pendenteVoltarPopstate = null;
 					void executarVoltaAoQuarto(false).then(resolve);
 				}
@@ -577,7 +539,7 @@ export function criarNavegacaoQuarto(
 			const alvoYaw = aplicarLimiteMacio(yawAlvoRaw, LIMITE_YAW_GRAUS);
 			emEsmaecimento = true;
 			void ui
-				.executarEsmaecimentoCanvas(quarto.palco.canvas, DURACAO_ESMAECIMENTO_S, () => {
+				.esmaecer(quarto.palco.canvas, DURACAO_ESMAECIMENTO_S, () => {
 					yawAtualGraus = alvoYaw;
 					pitchAtualGraus = 0;
 					aplicarOlharNaChegadaEm(poseBaseChegada, yawAtualGraus, pitchAtualGraus, poseAtual);
@@ -597,24 +559,24 @@ export function criarNavegacaoQuarto(
 	const trocarObra = (
 		direcao: 1 | -1,
 		permitirPanMovel: boolean,
-	): Promise<ResumoViagemCamera | null> => {
-		if (ativasCache.length === 0) return Promise.resolve(null);
+	): Promise<void> => {
+		if (ativasCache.length === 0) return Promise.resolve();
 		if (
 			sabotagemAtual !== 'roda-sem-trava' &&
 			(curvaAtiva !== null || emEsmaecimento)
 		) {
-			return Promise.resolve(null);
+			return Promise.resolve();
 		}
 
 		if (nivelAtual === 'quarto') {
-			if (permitirPanMovel && ui.ehModoMovel(larguraAtual, alturaAtual)) {
+			if (permitirPanMovel && ui.ehMovel(larguraAtual, alturaAtual)) {
 				const idxAtual = Math.max(
 					0,
 					ativasCache.findIndex((a) => a.spec.id === obraEnquadrada),
 				);
 				const proxIdx = (idxAtual + direcao + ativasCache.length) % ativasCache.length;
 				enquadrarObraNoQuartoMovel(ativasCache[proxIdx].spec.id);
-				return Promise.resolve(null);
+				return Promise.resolve();
 			}
 			const alvo =
 				direcao > 0
@@ -648,12 +610,12 @@ export function criarNavegacaoQuarto(
 	});
 
 	const gestos = criarControladorGestos(ui.superficie, {
-		obterCamera: () => quarto.camera,
-		obterAtivas: () => ativasCache,
-		obterNivel: () => nivelAtual,
-		estaEmMovimentoViagem: () => curvaAtiva !== null || emEsmaecimento,
-		obterSabotagem: () => sabotagemAtual,
-		aoArrastarOlhar: (dx, dy) => {
+		camera: () => quarto.camera,
+		ativas: () => ativasCache,
+		nivel: () => nivelAtual,
+		emViagem: () => curvaAtiva !== null || emEsmaecimento,
+		sabotagem: () => sabotagemAtual,
+		aoArrastar: (dx, dy) => {
 			arrastandoOlhar = true;
 			const resistX = 1 - 0.65 * Math.min(1, Math.abs(yawAlvoRaw) / (LIMITE_YAW_GRAUS * 1.15));
 			const resistY = 1 - 0.65 * Math.min(1, Math.abs(pitchAlvoRaw) / (LIMITE_PITCH_GRAUS * 1.15));
@@ -669,33 +631,31 @@ export function criarNavegacaoQuarto(
 			);
 			agendarQuadro();
 		},
-		aoEncerrarArrastoOlhar: () => {
+		aoSoltarArrasto: () => {
 			arrastandoOlhar = false;
 		},
-		aoMudarHover: (id) => {
+		aoHover: (id) => {
 			if (obraHover === id) return;
 			obraHover = id;
 			sincronizarDestaque3d();
 			sincronizarUi();
 		},
-		aoClicarVitrine: (id) => {
-			aoAtivarObra(id);
-		},
-		aoTrocarObraRoda: (dir) => {
+		aoClicar: aoAtivarObra,
+		aoRoda: (dir) => {
 			void trocarObra(dir, false);
 		},
-		aoDeslizarObraToque: (dir) => {
+		aoSwipe: (dir) => {
 			void trocarObra(dir, true);
 		},
 	});
 
 	const teclado = criarControladorTeclado(vitrines.elementoHtmlObras, {
-		obterNivel: () => nivelAtual,
-		obterObraAtual: () => obraAtual,
-		obterObraEnquadrada: () => obraEnquadrada,
-		obterObraHover: () => obraHover,
-		estaEmMovimentoViagem: () => curvaAtiva !== null || emEsmaecimento,
-		aoFocarObraLista: (id) => {
+		nivel: () => nivelAtual,
+		obraAtual: () => obraAtual,
+		obraEnquadrada: () => obraEnquadrada,
+		obraHover: () => obraHover,
+		emViagem: () => curvaAtiva !== null || emEsmaecimento,
+		aoFocar: (id) => {
 			if (obraFocoTeclado === id) return;
 			obraFocoTeclado = id;
 			if (id) {
@@ -705,13 +665,11 @@ export function criarNavegacaoQuarto(
 			sincronizarDestaque3d();
 			sincronizarUi();
 		},
-		aoAtivarObra: (id) => {
-			aoAtivarObra(id);
-		},
-		aoVoltarUmNivel: () => {
+		aoAtivar: aoAtivarObra,
+		aoVoltar: () => {
 			void voltarAoQuarto();
 		},
-		aoTrocarObraSeta: (dir) => {
+		aoSeta: (dir) => {
 			void trocarObra(dir, false);
 		},
 	});
@@ -719,7 +677,7 @@ export function criarNavegacaoQuarto(
 	const reaplicarLayoutAtual = (): void => {
 		if (destruida) return;
 		cachePosesObra.clear();
-		ui.invalidarMedidas();
+		ui.invalidar();
 		stQuarto = quarto.obterEstado();
 		larguraAtual = stQuarto.largura;
 		alturaAtual = stQuarto.altura;
@@ -739,21 +697,10 @@ export function criarNavegacaoQuarto(
 		if (curvaAtiva) {
 			const decorridoS = Math.max(0, (performance.now() - inicioViagemMs) / 1000);
 			const restanteS = Math.max(0.4, curvaAtiva.duracaoS - decorridoS);
-			curvaAtiva.avaliarEm(Math.min(curvaAtiva.duracaoS, decorridoS), estadoAvalScratch);
-			poseAtual.posicao.copy(estadoAvalScratch.posicao);
-			poseAtual.alvo.copy(estadoAvalScratch.alvo);
-			poseAtual.fovGraus = estadoAvalScratch.fovGraus;
-			velPosAtual.copy(estadoAvalScratch.velPos);
-			velAlvoAtual.copy(estadoAvalScratch.velAlvo);
+			avaliarCurvaNaPoseAtual(Math.min(curvaAtiva.duracaoS, decorridoS), true);
 
-			const novoDestino =
-				destinoViagemNivel === 'obra' && destinoViagemObra && obterInstanciaObra(destinoViagemObra)
-					? calcularPoseAproximacaoObra(
-							obterInstanciaObra(destinoViagemObra)!,
-							ui.obterAreaUtil(larguraAtual, alturaAtual),
-							ativasCache,
-						)
-					: poseBaseChegada;
+			const instDest = destinoViagemNivel === 'obra' ? obterInstanciaObra(destinoViagemObra) : null;
+			const novoDestino = instDest ? obterPoseAproximacaoEmCache(instDest) : poseBaseChegada;
 
 			curvaAtiva = planejarViagemCamera({
 				origem: poseAtual,
@@ -776,14 +723,7 @@ export function criarNavegacaoQuarto(
 		if (nivelAtual === 'obra' && obraAtual) {
 			const inst = obterInstanciaObra(obraAtual);
 			if (inst) {
-				const poseObra = calcularPoseAproximacaoObra(
-					inst,
-					ui.obterAreaUtil(larguraAtual, alturaAtual),
-					ativasCache,
-				);
-				poseAtual.posicao.copy(poseObra.posicao);
-				poseAtual.alvo.copy(poseObra.alvo);
-				poseAtual.fovGraus = poseObra.fovGraus;
+				copiarPose(poseAtual, obterPoseAproximacaoEmCache(inst));
 				aplicarPoseNaCamera(poseAtual);
 				desenharUmQuadro();
 			}
@@ -792,9 +732,7 @@ export function criarNavegacaoQuarto(
 			aplicarPoseNaCamera(poseAtual);
 			desenharUmQuadro();
 		} else {
-			poseAtual.posicao.copy(poseBaseChegada.posicao);
-			poseAtual.alvo.copy(poseBaseChegada.alvo);
-			poseAtual.fovGraus = poseBaseChegada.fovGraus;
+			copiarPose(poseAtual, poseBaseChegada);
 		}
 
 		sincronizarUi();
@@ -823,7 +761,7 @@ export function criarNavegacaoQuarto(
 
 	// Inicialização limpa sem redesenhar o quadro já pousado da chegada (0 desenhos extras)
 	obraEnquadrada = ativasCache[0]?.spec.id ?? null;
-	historico.sincronizarInicial();
+	historico.iniciar();
 	ui.ativar();
 	sincronizarUi();
 	// Pré-calcula poses de aproximação em cache (pura matemática, 0 renders) para o 1º clique responder sem engasgo
@@ -860,26 +798,17 @@ export function criarNavegacaoQuarto(
 			if (destruida) return;
 			if (gesto.tipo === 'obra') {
 				aoAtivarObra(gesto.obraId);
-				return;
-			}
-			if (gesto.tipo === 'swipe') {
-				void trocarObra(gesto.direcao, true);
-				return;
-			}
-			if (gesto.tipo === 'roda' || gesto.tipo === 'tecla') {
-				void trocarObra(gesto.direcao, false);
-				return;
-			}
-			const rect = ui.superficie.getBoundingClientRect();
-			const hit = escolherVitrinePorRaio(
-				gesto.clientX,
-				gesto.clientY,
-				rect,
-				quarto.camera,
-				ativasCache,
-			);
-			if (hit) {
-				aoAtivarObra(hit);
+			} else if (gesto.tipo === 'trocar') {
+				void trocarObra(gesto.direcao, gesto.movel);
+			} else {
+				const hit = escolherVitrinePorRaio(
+					gesto.clientX,
+					gesto.clientY,
+					ui.superficie.getBoundingClientRect(),
+					quarto.camera,
+					ativasCache,
+				);
+				if (hit) aoAtivarObra(hit);
 			}
 		},
 		atualizarVitrines() {
@@ -896,8 +825,14 @@ export function criarNavegacaoQuarto(
 		obterSabotagem() {
 			return sabotagemAtual;
 		},
-		obterUltimaViagem() {
-			return obterResumoUltimaViagem();
+		obterUltimaCurva() {
+			return ultimaCurvaPlanejada
+				? {
+						curva: ultimaCurvaPlanejada,
+						origemId: ultimoParViagem.origemId,
+						destinoId: ultimoParViagem.destinoId,
+					}
+				: null;
 		},
 		obterPoseAtual() {
 			return {
@@ -915,7 +850,7 @@ export function criarNavegacaoQuarto(
 			destruida = true;
 			pararLaco();
 			cancelarViagemEmCurso();
-			ui.cancelarEsmaecimento(quarto.palco.canvas);
+			ui.cancelarFade(quarto.palco.canvas);
 			quarto.definirOuvintePosSincronizacao(null);
 			document.removeEventListener('visibilitychange', onVisibilityChange);
 			vitrines.definirDestaque(null);

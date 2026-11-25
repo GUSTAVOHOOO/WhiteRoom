@@ -90,21 +90,23 @@ export interface OpcoesNavegacaoQuarto {
 
 export type GestoPendentePreCarga =
 	| { tipo: 'toque'; clientX: number; clientY: number }
-	| { tipo: 'swipe'; direcao: 1 | -1 }
-	| { tipo: 'roda'; direcao: 1 | -1 }
-	| { tipo: 'tecla'; direcao: 1 | -1 }
+	| { tipo: 'trocar'; direcao: 1 | -1; movel: boolean }
 	| { tipo: 'obra'; obraId: IdObra };
 
 export interface ControladorNavegacaoQuarto {
 	obterEstado: () => EstadoNavegacaoQuarto;
-	aproximarObra: (obraId: IdObra, opcoes?: { imediato?: boolean }) => Promise<ResumoViagemCamera | null>;
-	voltarAoQuarto: (opcoes?: { imediato?: boolean }) => Promise<ResumoViagemCamera | null>;
-	trocarObraPorDirecao: (direcao: 1 | -1) => Promise<ResumoViagemCamera | null>;
+	aproximarObra: (obraId: IdObra, opcoes?: { imediato?: boolean }) => Promise<void>;
+	voltarAoQuarto: (opcoes?: { imediato?: boolean }) => Promise<void>;
+	trocarObraPorDirecao: (direcao: 1 | -1) => Promise<void>;
 	reproduzirGestoPendente: (gesto: GestoPendentePreCarga) => void;
 	atualizarVitrines: () => void;
 	definirSabotagem: (modo: ModoSabotagemNavegacao) => void;
 	obterSabotagem: () => ModoSabotagemNavegacao;
-	obterUltimaViagem: () => ResumoViagemCamera | null;
+	obterUltimaCurva: () => {
+		curva: CurvaViagemCamera;
+		origemId: string;
+		destinoId: string;
+	} | null;
 	obterPoseAtual: () => {
 		posicao: [number, number, number];
 		alvo: [number, number, number];

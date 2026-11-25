@@ -4,38 +4,33 @@ import { calcularAreaUtil, projetarAncoraEtiquetaTela } from './poses';
 import type { AreaUtilQuarto, NivelQuarto } from './tipos';
 
 export interface CallbacksInterfaceQuarto {
-	aoClicarVoltar: (porTeclado: boolean) => void;
-	aoClicarAnteriorMovel: () => void;
-	aoClicarProximaMovel: () => void;
-	aoClicarNomeMovel: () => void;
-	aoMudarViewportVisual: () => void;
+	aoVoltar: (porTeclado: boolean) => void;
+	aoTrocar: (direcao: 1 | -1) => void;
+	aoNome: () => void;
+	aoViewport: () => void;
 }
 
 export interface ControladorInterfaceQuarto {
 	readonly raiz: HTMLElement;
 	readonly superficie: HTMLElement;
 	ativar: () => void;
-	invalidarMedidas: () => void;
-	ehModoMovel: (largura: number, altura: number) => boolean;
-	obterAreaUtil: (largura: number, altura: number) => AreaUtilQuarto;
-	atualizarEstadoUi: (opts: {
+	invalidar: () => void;
+	ehMovel: (largura: number, altura: number) => boolean;
+	areaUtil: (largura: number, altura: number) => AreaUtilQuarto;
+	atualizar: (opts: {
 		nivel: NivelQuarto;
-		obraAtual: InstanciaVitrine | null;
-		obraEnquadrada: InstanciaVitrine | null;
-		obraEtiqueta: InstanciaVitrine | null;
-		etiquetaPorFoco: boolean;
-		emViagem: boolean;
-		camera: THREE.PerspectiveCamera;
-		largura: number;
-		altura: number;
+		atual: InstanciaVitrine | null;
+		enq: InstanciaVitrine | null;
+		etiqueta: InstanciaVitrine | null;
+		foco: boolean;
+		viagem: boolean;
+		cam: THREE.PerspectiveCamera;
+		w: number;
+		h: number;
 	}) => void;
 	anunciar: (mensagem: string) => void;
-	executarEsmaecimentoCanvas: (
-		canvas: HTMLCanvasElement,
-		duracaoS: number,
-		aoTrocar: () => void,
-	) => Promise<void>;
-	cancelarEsmaecimento: (canvas: HTMLCanvasElement) => void;
+	esmaecer: (canvas: HTMLCanvasElement, duracaoS: number, aoTrocar: () => void) => Promise<void>;
+	cancelarFade: (canvas: HTMLCanvasElement) => void;
 	destruir: () => void;
 }
 
@@ -52,17 +47,18 @@ export function criarControladorInterface(
 	cb: CallbacksInterfaceQuarto,
 ): ControladorInterfaceQuarto | null {
 	const raiz = document.querySelector<HTMLElement>('[data-quarto-nav]');
-	const superficie = raiz?.querySelector<HTMLElement>('[data-nav-superficie]') ?? null;
-	const btnVoltar = raiz?.querySelector<HTMLButtonElement>('[data-nav-voltar]') ?? null;
-	const etiquetaEl = raiz?.querySelector<HTMLElement>('[data-nav-etiqueta]') ?? null;
-	const etiquetaTextoEl = raiz?.querySelector<HTMLElement>('[data-nav-etiqueta-texto]') ?? null;
-	const barraMovel = raiz?.querySelector<HTMLElement>('[data-nav-barra-movel]') ?? null;
-	const btnAnt = raiz?.querySelector<HTMLButtonElement>('[data-nav-ant]') ?? null;
-	const btnProx = raiz?.querySelector<HTMLButtonElement>('[data-nav-prox]') ?? null;
-	const btnNomeMovel = raiz?.querySelector<HTMLButtonElement>('[data-nav-nome-movel]') ?? null;
-	const liveEl = raiz?.querySelector<HTMLElement>('[data-nav-live]') ?? null;
-
-	if (!raiz || !superficie) return null;
+	if (!raiz) return null;
+	const q = <T extends HTMLElement = HTMLElement>(s: string) => raiz.querySelector<T>(s);
+	const superficie = q('[data-nav-superficie]');
+	if (!superficie) return null;
+	const btnVoltar = q<HTMLButtonElement>('[data-nav-voltar]');
+	const etiquetaEl = q('[data-nav-etiqueta]');
+	const etiquetaTextoEl = q('[data-nav-etiqueta-texto]');
+	const barraMovel = q('[data-nav-barra-movel]');
+	const btnAnt = q<HTMLButtonElement>('[data-nav-ant]');
+	const btnProx = q<HTMLButtonElement>('[data-nav-prox]');
+	const btnNomeMovel = q<HTMLButtonElement>('[data-nav-nome-movel]');
+	const liveEl = q('[data-nav-live]');
 
 	let rafFade = 0;
 	let cancelarFadeAtual: (() => void) | null = null;
@@ -89,61 +85,44 @@ export function criarControladorInterface(
 
 	const sincronizarVisualViewport = (): void => {
 		const vv = window.visualViewport;
-		if (!vv) {
-			raiz.style.setProperty('--wr-nav-vv-topo', '0px');
-			raiz.style.setProperty('--wr-nav-vv-base', '0px');
-			return;
-		}
-		const topo = Math.max(0, Math.round(vv.offsetTop));
-		const base = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
-		raiz.style.setProperty('--wr-nav-vv-topo', `${topo}px`);
-		raiz.style.setProperty('--wr-nav-vv-base', `${base}px`);
+		const topo = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+		const base = vv ? Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop))) : 0;
+		raiz.style.setProperty('--vv-t', `${topo}px`);
+		raiz.style.setProperty('--vv-b', `${base}px`);
 	};
 
 	const onVisualViewport = (): void => {
 		sincronizarVisualViewport();
 		invalidarMedidas();
-		cb.aoMudarViewportVisual();
+		cb.aoViewport();
 	};
 
-	window.visualViewport?.addEventListener('resize', onVisualViewport);
-	window.visualViewport?.addEventListener('scroll', onVisualViewport);
+	const ac = new AbortController();
+	const opt = { signal: ac.signal };
+	window.visualViewport?.addEventListener('resize', onVisualViewport, opt);
+	window.visualViewport?.addEventListener('scroll', onVisualViewport, opt);
 
 	const medirTopoReservadoPx = (): number => {
 		if (cacheTopoReservadoPx !== null) return cacheTopoReservadoPx;
-		const header = document.querySelector<HTMLElement>('header');
-		if (header) {
-			const rect = header.getBoundingClientRect();
-			if (rect.height > 0) {
-				cacheTopoReservadoPx = Math.max(ALTURA_HEADER_FALLBACK_PX, Math.ceil(rect.bottom));
-				return cacheTopoReservadoPx;
-			}
-		}
-		cacheTopoReservadoPx = ALTURA_HEADER_FALLBACK_PX;
+		const rect = document.querySelector<HTMLElement>('header')?.getBoundingClientRect();
+		cacheTopoReservadoPx =
+			rect && rect.height > 0 ? Math.max(ALTURA_HEADER_FALLBACK_PX, Math.ceil(rect.bottom)) : ALTURA_HEADER_FALLBACK_PX;
 		return cacheTopoReservadoPx;
 	};
 
 	const medirBaseReservadaPx = (largura: number, altura: number): number => {
 		const movel = ehModoMovel(largura, altura);
-		if (cacheBaseReservadaPx !== null && cacheModoMovelBase === movel) {
-			return cacheBaseReservadaPx;
-		}
+		if (cacheBaseReservadaPx !== null && cacheModoMovelBase === movel) return cacheBaseReservadaPx;
 		const vv = window.visualViewport;
-		const barraNavegador = vv ? Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)) : 0;
+		const barraNav = vv ? Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)) : 0;
+		cacheModoMovelBase = movel;
 		if (!movel) {
-			cacheModoMovelBase = false;
-			cacheBaseReservadaPx = barraNavegador;
-			return cacheBaseReservadaPx;
+			cacheBaseReservadaPx = barraNav;
+			return barraNav;
 		}
-		let alturaBarra = ALTURA_BARRA_MOVEL_FALLBACK_PX;
-		if (barraMovel && !barraMovel.hidden) {
-			const r = barraMovel.getBoundingClientRect();
-			if (r.height > 0) alturaBarra = Math.ceil(r.height) + 12;
-		} else {
-			alturaBarra = ALTURA_BARRA_MOVEL_FALLBACK_PX + 12;
-		}
-		cacheModoMovelBase = true;
-		cacheBaseReservadaPx = alturaBarra + barraNavegador;
+		const r = barraMovel && !barraMovel.hidden ? barraMovel.getBoundingClientRect() : null;
+		const alturaBarra = r && r.height > 0 ? Math.ceil(r.height) + 12 : ALTURA_BARRA_MOVEL_FALLBACK_PX + 12;
+		cacheBaseReservadaPx = alturaBarra + barraNav;
 		return cacheBaseReservadaPx;
 	};
 
@@ -159,26 +138,26 @@ export function criarControladorInterface(
 		return cacheAreaUtil;
 	};
 
-	let voltarAtivadoPorTeclado = false;
-	const onVoltarKeyDown = (ev: KeyboardEvent): void => {
-		if (ev.key === 'Enter' || ev.key === ' ' || ev.code === 'Space') {
-			voltarAtivadoPorTeclado = true;
-		}
-	};
-	const onVoltar = (ev: MouseEvent): void => {
-		const porTeclado = ev.detail === 0 || voltarAtivadoPorTeclado;
-		voltarAtivadoPorTeclado = false;
-		cb.aoClicarVoltar(porTeclado);
-	};
-	const onAnt = (): void => cb.aoClicarAnteriorMovel();
-	const onProx = (): void => cb.aoClicarProximaMovel();
-	const onNomeMovel = (): void => cb.aoClicarNomeMovel();
-
-	btnVoltar?.addEventListener('keydown', onVoltarKeyDown);
-	btnVoltar?.addEventListener('click', onVoltar);
-	btnAnt?.addEventListener('click', onAnt);
-	btnProx?.addEventListener('click', onProx);
-	btnNomeMovel?.addEventListener('click', onNomeMovel);
+	let voltarPorTeclado = false;
+	btnVoltar?.addEventListener(
+		'keydown',
+		(ev) => {
+			if (ev.key === 'Enter' || ev.key === ' ' || ev.code === 'Space') voltarPorTeclado = true;
+		},
+		opt,
+	);
+	btnVoltar?.addEventListener(
+		'click',
+		(ev) => {
+			const porTeclado = ev.detail === 0 || voltarPorTeclado;
+			voltarPorTeclado = false;
+			cb.aoVoltar(porTeclado);
+		},
+		opt,
+	);
+	btnAnt?.addEventListener('click', () => cb.aoTrocar(-1), opt);
+	btnProx?.addEventListener('click', () => cb.aoTrocar(1), opt);
+	btnNomeMovel?.addEventListener('click', () => cb.aoNome(), opt);
 
 	const ativar = (): void => {
 		sincronizarVisualViewport();
@@ -187,37 +166,34 @@ export function criarControladorInterface(
 		superficie.style.cursor = 'grab';
 	};
 
-	const atualizarEstadoUi: ControladorInterfaceQuarto['atualizarEstadoUi'] = ({
+	const atualizar: ControladorInterfaceQuarto['atualizar'] = ({
 		nivel,
-		obraAtual,
-		obraEnquadrada,
-		obraEtiqueta,
-		etiquetaPorFoco,
-		emViagem,
-		camera,
-		largura,
-		altura,
+		atual,
+		enq,
+		etiqueta,
+		foco,
+		viagem,
+		cam,
+		w,
+		h,
 	}) => {
-		const movel = ehModoMovel(largura, altura);
+		const movel = ehModoMovel(w, h);
 		raiz.dataset.navNivel = nivel;
 		raiz.dataset.navModo = movel ? 'movel' : 'computador';
 
-		// Botão Voltar: sempre no mesmo lugar, visível somente quando aproximado numa Obra
 		if (btnVoltar) {
-			const mostrarVoltar = nivel === 'obra';
-			const alvoVis = mostrarVoltar ? '1' : '0';
+			const mostrar = nivel === 'obra';
+			const alvoVis = mostrar ? '1' : '0';
 			if (btnVoltar.dataset.visivel !== alvoVis) {
 				btnVoltar.dataset.visivel = alvoVis;
-				btnVoltar.tabIndex = mostrarVoltar ? 0 : -1;
-				btnVoltar.setAttribute('aria-hidden', mostrarVoltar ? 'false' : 'true');
+				btnVoltar.tabIndex = mostrar ? 0 : -1;
+				btnVoltar.setAttribute('aria-hidden', mostrar ? 'false' : 'true');
 			}
 		}
 
-		// Barra móvel: sempre visível no celular com o nome da Obra enquadrada + setas ≥ 44 px
 		if (barraMovel) {
-			const mostrarBarra = movel && Boolean(obraAtual ?? obraEnquadrada);
-			barraMovel.hidden = !mostrarBarra;
-			const obraBarra = nivel === 'obra' ? obraAtual : obraEnquadrada;
+			const obraBarra = nivel === 'obra' ? atual : enq;
+			barraMovel.hidden = !(movel && Boolean(atual ?? enq));
 			if (btnNomeMovel && obraBarra) {
 				btnNomeMovel.textContent = obraBarra.spec.nome;
 				btnNomeMovel.setAttribute(
@@ -229,16 +205,13 @@ export function criarControladorInterface(
 			}
 		}
 
-		// Etiqueta discreta junto da Obra somente no nível 'quarto' (nunca duplica plaqueta/barra na Obra aproximada)
 		if (etiquetaEl && etiquetaTextoEl) {
-			const deveMostrar =
-				nivel === 'quarto' && Boolean(obraEtiqueta) && !emViagem && (!movel || etiquetaPorFoco);
-			if (deveMostrar && obraEtiqueta) {
-				const areaUtil = obterAreaUtil(largura, altura);
-				const ancora = projetarAncoraEtiquetaTela(obraEtiqueta, camera, areaUtil);
+			const deveMostrar = nivel === 'quarto' && Boolean(etiqueta) && !viagem && (!movel || foco);
+			if (deveMostrar && etiqueta) {
+				const ancora = projetarAncoraEtiquetaTela(etiqueta, cam, obterAreaUtil(w, h));
 				if (ancora.visivel) {
-					etiquetaTextoEl.textContent = obraEtiqueta.spec.nome;
-					etiquetaEl.dataset.foco = etiquetaPorFoco ? '1' : '0';
+					etiquetaTextoEl.textContent = etiqueta.spec.nome;
+					etiquetaEl.dataset.foco = foco ? '1' : '0';
 					etiquetaEl.style.transform = `translate3d(${Math.round(ancora.x)}px, ${Math.round(ancora.y)}px, 0) translate(-50%, -100%)`;
 					etiquetaEl.hidden = false;
 				} else {
@@ -264,7 +237,7 @@ export function criarControladorInterface(
 		ultimoAnuncio = mensagem;
 	};
 
-	const cancelarEsmaecimento = (canvas: HTMLCanvasElement): void => {
+	const cancelarFade = (canvas: HTMLCanvasElement): void => {
 		if (rafFade !== 0) {
 			window.cancelAnimationFrame(rafFade);
 			rafFade = 0;
@@ -277,59 +250,47 @@ export function criarControladorInterface(
 		canvas.style.opacity = '1';
 	};
 
-	const executarEsmaecimentoCanvas = (
-		canvas: HTMLCanvasElement,
-		duracaoS: number,
-		aoTrocar: () => void,
-	): Promise<void> => {
-		cancelarEsmaecimento(canvas);
+	const esmaecer = (canvas: HTMLCanvasElement, duracaoS: number, aoTrocar: () => void): Promise<void> => {
+		cancelarFade(canvas);
 		const inicio = performance.now();
 		const durMs = Math.max(80, duracaoS * 1000);
 		const metade = durMs * 0.45;
 		let trocou = false;
+		const trocar = (): void => {
+			if (trocou) return;
+			trocou = true;
+			aoTrocar();
+		};
 
 		return new Promise<void>((resolve) => {
 			cancelarFadeAtual = () => {
-				if (!trocou) {
-					trocou = true;
-					aoTrocar();
-				}
+				trocar();
 				resolve();
 			};
 			const passo = (agora: number): void => {
 				const dt = agora - inicio;
-				if (dt < metade) {
-					canvas.style.opacity = Math.max(0.08, 1 - (dt / metade) * 0.92).toFixed(4);
-					rafFade = window.requestAnimationFrame(passo);
+				if (dt >= durMs) {
+					trocar();
+					rafFade = 0;
+					cancelarFadeAtual = null;
+					canvas.style.opacity = '1';
+					resolve();
 					return;
 				}
-				if (!trocou) {
-					trocou = true;
-					aoTrocar();
-				}
-				const resto = Math.min(1, (dt - metade) / Math.max(1, durMs - metade));
-				canvas.style.opacity = (0.08 + resto * 0.92).toFixed(4);
-				if (resto < 1) {
-					rafFade = window.requestAnimationFrame(passo);
-					return;
-				}
-				rafFade = 0;
-				cancelarFadeAtual = null;
-				canvas.style.opacity = '1';
-				resolve();
+				if (dt >= metade) trocar();
+				const op =
+					dt < metade
+						? Math.max(0.08, 1 - (dt / metade) * 0.92)
+						: 0.08 + ((dt - metade) / Math.max(1, durMs - metade)) * 0.92;
+				canvas.style.opacity = op.toFixed(4);
+				rafFade = window.requestAnimationFrame(passo);
 			};
 			rafFade = window.requestAnimationFrame(passo);
 		});
 	};
 
 	const destruir = (): void => {
-		window.visualViewport?.removeEventListener('resize', onVisualViewport);
-		window.visualViewport?.removeEventListener('scroll', onVisualViewport);
-		btnVoltar?.removeEventListener('keydown', onVoltarKeyDown);
-		btnVoltar?.removeEventListener('click', onVoltar);
-		btnAnt?.removeEventListener('click', onAnt);
-		btnProx?.removeEventListener('click', onProx);
-		btnNomeMovel?.removeEventListener('click', onNomeMovel);
+		ac.abort();
 		if (rafFade !== 0) {
 			window.cancelAnimationFrame(rafFade);
 			rafFade = 0;
@@ -342,13 +303,13 @@ export function criarControladorInterface(
 		raiz,
 		superficie,
 		ativar,
-		invalidarMedidas,
-		ehModoMovel,
-		obterAreaUtil,
-		atualizarEstadoUi,
+		invalidar: invalidarMedidas,
+		ehMovel: ehModoMovel,
+		areaUtil: obterAreaUtil,
+		atualizar,
 		anunciar,
-		executarEsmaecimentoCanvas,
-		cancelarEsmaecimento,
+		esmaecer,
+		cancelarFade,
 		destruir,
 	};
 }

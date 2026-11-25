@@ -183,160 +183,126 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	let falhaNavegacao = false;
 	let navegacaoSolicitada = false;
 	let gestoPendente: GestoPendentePreCarga | null = null;
-	let bufferPreCargaAtivo = false;
-	const ponteirosPreAtivos = new Set<number>();
+	const ponteirosPre = new Set<number>();
 	let pincaPre = false;
-	let ponteiroPreId: number | null = null;
-	let ponteiroPreTipo = 'mouse';
-	let ponteiroPreInicioX = 0;
-	let ponteiroPreInicioY = 0;
+	let prePtr: { id: number; touch: boolean; x: number; y: number } | null = null;
+	let acPreIni: AbortController | null = null;
+	let acPreFim: AbortController | null = null;
 
-	const alvoIgnoradoPreCarga = (target: EventTarget | null): boolean =>
-		target instanceof Element &&
-		Boolean(target.closest('header, [data-nav-voltar], [data-nav-barra-movel]'));
-
-	const extrairObraPreCarga = (target: EventTarget | null): IdObra | null => {
-		if (!(target instanceof HTMLElement)) return null;
-		const gatilho = target.closest<HTMLElement>('[data-obra-botao], li[data-obra-id]');
-		const id = gatilho?.dataset.obraBotao || gatilho?.dataset.obraId;
-		return id ? (id as IdObra) : null;
-	};
-
-	const despacharOuGuardarGesto = (gesto: GestoPendentePreCarga): void => {
-		if (navegacaoAtual) {
-			navegacaoAtual.reproduzirGestoPendente(gesto);
-		} else if (!falhaNavegacao) {
-			gestoPendente = gesto;
-		}
-	};
-
-	const onPrePointerDown = (ev: PointerEvent): void => {
-		if (navegacaoAtual) return;
-		if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-		if (alvoIgnoradoPreCarga(ev.target)) return;
-		ponteirosPreAtivos.add(ev.pointerId);
-		if (ponteirosPreAtivos.size >= 2) {
-			pincaPre = true;
-			ponteiroPreId = null;
-			return;
-		}
-		pincaPre = false;
-		ponteiroPreId = ev.pointerId;
-		ponteiroPreTipo = ev.pointerType || 'mouse';
-		ponteiroPreInicioX = ev.clientX;
-		ponteiroPreInicioY = ev.clientY;
-	};
-
-	const onPrePointerUp = (ev: PointerEvent): void => {
-		ponteirosPreAtivos.delete(ev.pointerId);
-		const eraPinca = pincaPre;
-		if (ponteirosPreAtivos.size === 0) pincaPre = false;
-		if (ponteiroPreId !== ev.pointerId) return;
-		ponteiroPreId = null;
-		if (eraPinca || ponteirosPreAtivos.size > 0) {
-			if (navegacaoAtual) desarmarBufferPreCarga(true);
-			return;
-		}
-		const dx = ev.clientX - ponteiroPreInicioX;
-		const dy = ev.clientY - ponteiroPreInicioY;
-		if (ponteiroPreTipo === 'touch' && Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-			despacharOuGuardarGesto({ tipo: 'swipe', direcao: dx < 0 ? 1 : -1 });
-		} else if (Math.hypot(dx, dy) <= (ponteiroPreTipo === 'touch' ? 14 : 10)) {
-			const obraId = extrairObraPreCarga(ev.target);
-			if (obraId) {
-				despacharOuGuardarGesto({ tipo: 'obra', obraId });
-			} else {
-				despacharOuGuardarGesto({ tipo: 'toque', clientX: ev.clientX, clientY: ev.clientY });
-			}
-		}
-		if (navegacaoAtual) {
-			desarmarBufferPreCarga(true);
-		}
-	};
-
-	const onPrePointerCancel = (ev: PointerEvent): void => {
-		ponteirosPreAtivos.delete(ev.pointerId);
-		if (ponteirosPreAtivos.size === 0) pincaPre = false;
-		if (ponteiroPreId === ev.pointerId) ponteiroPreId = null;
-		if (navegacaoAtual && ponteiroPreId === null) {
-			desarmarBufferPreCarga(true);
-		}
-	};
-
-	const onPreBlur = (): void => {
-		ponteirosPreAtivos.clear();
-		pincaPre = false;
-		ponteiroPreId = null;
-		if (navegacaoAtual) {
-			desarmarBufferPreCarga(true);
-		}
-	};
-
-	const onPreWheel = (ev: WheelEvent): void => {
-		if (navegacaoAtual) return;
-		const mag = Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
-		if (Math.abs(mag) >= 10) {
-			gestoPendente = { tipo: 'roda', direcao: mag > 0 ? 1 : -1 };
-		}
-	};
-
-	const onPreKeyDown = (ev: KeyboardEvent): void => {
-		if (navegacaoAtual || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-		if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') {
-			ev.preventDefault();
-			gestoPendente = { tipo: 'tecla', direcao: 1 };
-		} else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') {
-			ev.preventDefault();
-			gestoPendente = { tipo: 'tecla', direcao: -1 };
-		} else if (ev.key === 'Enter') {
-			const obraId = extrairObraPreCarga(ev.target);
-			if (obraId) {
-				ev.preventDefault();
-				gestoPendente = { tipo: 'obra', obraId };
-			}
-		}
-	};
-
-	const armarBufferPreCarga = (): void => {
-		if (bufferPreCargaAtivo || navegacaoAtual || falhaNavegacao) return;
-		bufferPreCargaAtivo = true;
-		window.addEventListener('pointerdown', onPrePointerDown);
-		window.addEventListener('pointerup', onPrePointerUp);
-		window.addEventListener('pointercancel', onPrePointerCancel);
-		window.addEventListener('blur', onPreBlur);
-		window.addEventListener('wheel', onPreWheel, { passive: true });
-		window.addEventListener('keydown', onPreKeyDown);
+	const registrarGestoPre = (g: GestoPendentePreCarga): void => {
+		if (navegacaoAtual) navegacaoAtual.reproduzirGestoPendente(g);
+		else if (!falhaNavegacao) gestoPendente = g;
 	};
 
 	const desarmarBufferPreCarga = (forcar = false): void => {
-		if (!bufferPreCargaAtivo) return;
-		window.removeEventListener('pointerdown', onPrePointerDown);
-		window.removeEventListener('wheel', onPreWheel);
-		window.removeEventListener('keydown', onPreKeyDown);
-		if (!forcar && ponteiroPreId !== null) {
-			return;
-		}
-		bufferPreCargaAtivo = false;
-		window.removeEventListener('pointerup', onPrePointerUp);
-		window.removeEventListener('pointercancel', onPrePointerCancel);
-		window.removeEventListener('blur', onPreBlur);
-		ponteirosPreAtivos.clear();
+		acPreIni?.abort();
+		acPreIni = null;
+		if (!forcar && prePtr !== null) return;
+		acPreFim?.abort();
+		acPreFim = null;
+		ponteirosPre.clear();
 		pincaPre = false;
-		ponteiroPreId = null;
+		prePtr = null;
+	};
+
+	const armarBufferPreCarga = (): void => {
+		if (acPreIni || acPreFim || navegacaoAtual || falhaNavegacao) return;
+		acPreIni = new AbortController();
+		acPreFim = new AbortController();
+		const sIni = { signal: acPreIni.signal };
+		const sFim = { signal: acPreFim.signal };
+		const obraDoAlvo = (t: EventTarget | null): IdObra | null => {
+			const g = t instanceof HTMLElement ? t.closest<HTMLElement>('[data-obra-botao], li[data-obra-id]') : null;
+			return (g?.dataset.obraBotao || g?.dataset.obraId || null) as IdObra | null;
+		};
+		window.addEventListener(
+			'pointerdown',
+			(ev: PointerEvent) => {
+				if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+				if (ev.target instanceof Element && ev.target.closest('header, [data-nav-voltar], [data-nav-barra-movel]')) return;
+				ponteirosPre.add(ev.pointerId);
+				if (ponteirosPre.size >= 2) {
+					pincaPre = true;
+					prePtr = null;
+					return;
+				}
+				pincaPre = false;
+				prePtr = { id: ev.pointerId, touch: ev.pointerType === 'touch', x: ev.clientX, y: ev.clientY };
+			},
+			sIni,
+		);
+		window.addEventListener(
+			'wheel',
+			(ev: WheelEvent) => {
+				const mag = Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
+				if (Math.abs(mag) >= 10) gestoPendente = { tipo: 'trocar', direcao: mag > 0 ? 1 : -1, movel: false };
+			},
+			{ passive: true, signal: acPreIni.signal },
+		);
+		window.addEventListener(
+			'keydown',
+			(ev: KeyboardEvent) => {
+				if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+				const dir =
+					ev.key === 'ArrowRight' || ev.key === 'ArrowDown'
+						? 1
+						: ev.key === 'ArrowLeft' || ev.key === 'ArrowUp'
+							? -1
+							: 0;
+				if (dir !== 0) {
+					ev.preventDefault();
+					gestoPendente = { tipo: 'trocar', direcao: dir as 1 | -1, movel: false };
+				} else if (ev.key === 'Enter') {
+					const obraId = obraDoAlvo(ev.target);
+					if (obraId) {
+						ev.preventDefault();
+						gestoPendente = { tipo: 'obra', obraId };
+					}
+				}
+			},
+			sIni,
+		);
+		const onPreEnd = (ev: PointerEvent): void => {
+			ponteirosPre.delete(ev.pointerId);
+			const eraPinca = pincaPre;
+			if (ponteirosPre.size === 0) pincaPre = false;
+			if (!prePtr || prePtr.id !== ev.pointerId) return;
+			const p = prePtr;
+			prePtr = null;
+			if (ev.type !== 'pointercancel' && !eraPinca && ponteirosPre.size === 0) {
+				const dx = ev.clientX - p.x;
+				const dy = ev.clientY - p.y;
+				if (p.touch && Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+					registrarGestoPre({ tipo: 'trocar', direcao: dx < 0 ? 1 : -1, movel: true });
+				} else if (Math.hypot(dx, dy) <= (p.touch ? 14 : 10)) {
+					const obraId = obraDoAlvo(ev.target);
+					registrarGestoPre(obraId ? { tipo: 'obra', obraId } : { tipo: 'toque', clientX: ev.clientX, clientY: ev.clientY });
+				}
+			}
+			if (navegacaoAtual) desarmarBufferPreCarga(true);
+		};
+		window.addEventListener('pointerup', onPreEnd, sFim);
+		window.addEventListener('pointercancel', onPreEnd, sFim);
+		window.addEventListener(
+			'blur',
+			() => {
+				ponteirosPre.clear();
+				pincaPre = false;
+				prePtr = null;
+				if (navegacaoAtual) desarmarBufferPreCarga(true);
+			},
+			sFim,
+		);
 	};
 
 	const ativarNavegacaoComModulo = (): void => {
 		if (navegacaoAtual || !quartoAtual || tempoUrl !== null || !moduloNavegacao) return;
-		navegacaoAtual = moduloNavegacao.criarNavegacaoQuarto(quartoAtual, {
-			movimentoReduzido,
-		});
+		navegacaoAtual = moduloNavegacao.criarNavegacaoQuarto(quartoAtual, { movimentoReduzido });
 		root.dataset.navEstado = navegacaoAtual ? 'pronta' : 'indisponivel';
 		const pendente = gestoPendente;
 		gestoPendente = null;
 		desarmarBufferPreCarga(false);
-		if (navegacaoAtual && pendente) {
-			navegacaoAtual.reproduzirGestoPendente(pendente);
-		}
+		if (navegacaoAtual && pendente) navegacaoAtual.reproduzirGestoPendente(pendente);
 	};
 
 	const garantirCarregamentoNavegacao = (): void => {
@@ -345,9 +311,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		promessaModuloNavegacao = import('./navegacao/navegacao')
 			.then((mod) => {
 				moduloNavegacao = mod;
-				if (navegacaoSolicitada) {
-					ativarNavegacaoComModulo();
-				}
+				if (navegacaoSolicitada) ativarNavegacaoComModulo();
 				return mod;
 			})
 			.catch(() => {
@@ -370,9 +334,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		garantirCarregamentoNavegacao();
 	};
 
-	if (tempoUrl === null) {
-		garantirCarregamentoNavegacao();
-	}
+	if (tempoUrl === null) garantirCarregamentoNavegacao();
 	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';
 	let conclusaoNotificada = false;
 	const notificarConclusao = (): void => {
@@ -659,16 +621,8 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	}
 
 	if (deveCarregarTelemetria()) {
-		void Promise.all([
-			import('./telemetria'),
-			import('./vitrines/telemetria'),
-			import('./navegacao/telemetria'),
-		]).then(
-			([
-				{ anexarTelemetriaQuarto },
-				{ anexarTelemetriaVitrines },
-				{ anexarTelemetriaNavegacao },
-			]) => {
+		void Promise.all([import('./telemetria'), import('./vitrines/telemetria')]).then(
+			([{ anexarTelemetriaQuarto }, { anexarTelemetriaVitrines }]) => {
 				anexarTelemetriaQuarto({
 					obterQuarto: () => quartoAtual,
 					definirQuarto: (novo) => {
@@ -697,13 +651,19 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 					pularAnimacao,
 				});
 				anexarTelemetriaVitrines(() => quartoAtual);
+				document.documentElement.dataset.quartoPronto = '1';
+			},
+		);
+		void import('./navegacao/telemetria')
+			.then(({ anexarTelemetriaNavegacao }) => {
 				anexarTelemetriaNavegacao({
 					obterQuarto: () => quartoAtual,
 					obterNavegacao: () => navegacaoAtual,
 				});
-				document.documentElement.dataset.quartoPronto = '1';
-			},
-		);
+			})
+			.catch(() => {
+				// Ignora falha de telemetria se navegacao estiver indisponivel
+			});
 	} else {
 		document.documentElement.dataset.quartoPronto = '1';
 	}

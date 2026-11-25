@@ -1,21 +1,150 @@
 import * as THREE from 'three';
 import type { InstanciaQuarto } from '../quarto';
-import type { IdObra } from '../vitrines';
+import type { IdObra, InstanciaVitrine } from '../vitrines';
 import {
 	calcularAreaUtil,
+	calcularFolgaCameraMetros,
 	calcularPoseAproximacaoObra,
-	medirEnquadramentoObra,
+	FOLGA_GATE_METROS,
+	obterCantosTotalEmCache,
 	obterPoseChegada,
-} from './poses';
+	planejarViagemCamera,
+} from './navegacao';
 import type {
+	AreaUtilQuarto,
 	ControladorNavegacaoQuarto,
+	CurvaViagemCamera,
 	EstadoAvaliadoViagem,
 	EstadoNavegacaoQuarto,
 	MedidaEnquadramentoObra,
 	ModoSabotagemNavegacao,
+	PoseCameraNavegacao,
 	ResumoViagemCamera,
 } from './tipos';
-import { amostrarResumoCurva, planejarViagemCamera } from './viagem';
+
+function amostrarResumoCurva(
+	curva: CurvaViagemCamera,
+	origemId: string,
+	destinoId: string,
+	ativas: readonly InstanciaVitrine[],
+	numAmostras = 80,
+): ResumoViagemCamera {
+	let minFolgaM = Infinity;
+	let minFolgaT = 0;
+	let piorObs = 'nenhum';
+
+	const st: EstadoAvaliadoViagem = {
+		posicao: new THREE.Vector3(),
+		alvo: new THREE.Vector3(),
+		velPos: new THREE.Vector3(),
+		velAlvo: new THREE.Vector3(),
+		fovGraus: curva.origem.fovGraus,
+	};
+
+	curva.avaliarEm(0, st);
+	const saltoVelInicio = st.velPos.distanceTo(curva.velInicioPos);
+
+	const pAnt2 = new THREE.Vector3();
+	const pAnt1 = new THREE.Vector3();
+	let maxSegDif = 0;
+
+	for (let i = 0; i <= numAmostras; i++) {
+		const t = (i / numAmostras) * curva.duracaoS;
+		curva.avaliarEm(t, st);
+		const f = calcularFolgaCameraMetros(st.posicao, ativas);
+		if (f.folgaMetros < minFolgaM) {
+			minFolgaM = f.folgaMetros;
+			minFolgaT = t;
+			piorObs = f.obstaculo;
+		}
+		if (i >= 2) {
+			const ddx = st.posicao.x - 2 * pAnt1.x + pAnt2.x;
+			const ddy = st.posicao.y - 2 * pAnt1.y + pAnt2.y;
+			const ddz = st.posicao.z - 2 * pAnt1.z + pAnt2.z;
+			const mag = Math.hypot(ddx, ddy, ddz);
+			if (mag > maxSegDif) maxSegDif = mag;
+		}
+		pAnt2.copy(pAnt1);
+		pAnt1.copy(st.posicao);
+	}
+
+	return {
+		origemId,
+		destinoId,
+		duracaoS: Number(curva.duracaoS.toFixed(3)),
+		amostras: numAmostras + 1,
+		folgaMinimaMetros: Number(minFolgaM.toFixed(3)),
+		folgaMinimaEmT: Number(minFolgaT.toFixed(3)),
+		obstaculoMaisProximo: piorObs,
+		passouFolga025m: minFolgaM >= FOLGA_GATE_METROS,
+		saltoVelocidadeInicioU: Number(saltoVelInicio.toFixed(5)),
+		maxSegundaDiferencaPosU: Number(maxSegDif.toFixed(5)),
+	};
+}
+
+const _camMedida = new THREE.PerspectiveCamera(64, 1, 0.015, 40);
+const _projMedida = new THREE.Vector3();
+
+function medirEnquadramentoObra(
+	inst: InstanciaVitrine,
+	pose: PoseCameraNavegacao,
+	areaUtil: AreaUtilQuarto,
+): MedidaEnquadramentoObra {
+	const w = areaUtil.larguraTotalPx;
+	const h = areaUtil.alturaTotalPx;
+	_camMedida.fov = pose.fovGraus;
+	_camMedida.aspect = Math.max(0.25, w / Math.max(1, h));
+	_camMedida.near = 0.015;
+	_camMedida.far = 40;
+	_camMedida.position.copy(pose.posicao);
+	_camMedida.lookAt(pose.alvo);
+	_camMedida.updateMatrixWorld(true);
+	_camMedida.updateProjectionMatrix();
+
+	const cantos = obterCantosTotalEmCache(inst);
+	let minX = Infinity;
+	let maxX = -Infinity;
+	let minY = Infinity;
+	let maxY = -Infinity;
+	let tudoNaFrente = true;
+
+	for (let i = 0; i < cantos.length; i++) {
+		_projMedida.copy(cantos[i]).project(_camMedida);
+		if (_projMedida.z < -1 || _projMedida.z > 1) tudoNaFrente = false;
+		const sx = (_projMedida.x * 0.5 + 0.5) * w;
+		const sy = (0.5 - _projMedida.y * 0.5) * h;
+		if (sx < minX) minX = sx;
+		if (sx > maxX) maxX = sx;
+		if (sy < minY) minY = sy;
+		if (sy > maxY) maxY = sy;
+	}
+
+	const margemEsqPct = ((minX - areaUtil.esquerdaPx) / areaUtil.larguraPx) * 100;
+	const margemDirPct = ((areaUtil.esquerdaPx + areaUtil.larguraPx - maxX) / areaUtil.larguraPx) * 100;
+	const margemTopoPct = ((minY - areaUtil.topoPx) / areaUtil.alturaPx) * 100;
+	const margemBasePct = ((areaUtil.topoPx + areaUtil.alturaPx - maxY) / areaUtil.alturaPx) * 100;
+	const margemMinPct = Math.min(margemEsqPct, margemDirPct, margemTopoPct, margemBasePct);
+
+	const dx = pose.posicao.x - inst.obbMundo.cx;
+	const dz = pose.posicao.z - inst.obbMundo.cz;
+	const len = Math.hypot(dx, dz) || 1;
+	const dot = THREE.MathUtils.clamp(
+		(dx * inst.normalFrente.x + dz * inst.normalFrente.z) / len,
+		-1,
+		1,
+	);
+	const anguloFrenteGraus = THREE.MathUtils.radToDeg(Math.acos(dot));
+
+	return {
+		margemEsqPct: Number(margemEsqPct.toFixed(2)),
+		margemDirPct: Number(margemDirPct.toFixed(2)),
+		margemTopoPct: Number(margemTopoPct.toFixed(2)),
+		margemBasePct: Number(margemBasePct.toFixed(2)),
+		margemMinPct: Number(margemMinPct.toFixed(2)),
+		anguloFrenteGraus: Number(anguloFrenteGraus.toFixed(3)),
+		inteiraNaAreaUtil: tudoNaFrente && margemMinPct >= 0,
+	};
+}
 
 export interface RelatorioInterrupcao {
 	fracao: number;
@@ -110,19 +239,19 @@ export function anexarTelemetriaNavegacao(opts: {
 		aproximarObra(obraId, imediato = false) {
 			const nav = opts.obterNavegacao();
 			if (!nav) return Promise.resolve(null);
-			return nav.aproximarObra(obraId, { imediato });
+			return nav.aproximarObra(obraId, { imediato }).then(() => api.obterUltimaViagem());
 		},
 
 		voltarAoQuarto(imediato = false) {
 			const nav = opts.obterNavegacao();
 			if (!nav) return Promise.resolve(null);
-			return nav.voltarAoQuarto({ imediato });
+			return nav.voltarAoQuarto({ imediato }).then(() => api.obterUltimaViagem());
 		},
 
 		trocarObraPorDirecao(direcao) {
 			const nav = opts.obterNavegacao();
 			if (!nav) return Promise.resolve(null);
-			return nav.trocarObraPorDirecao(direcao);
+			return nav.trocarObraPorDirecao(direcao).then(() => api.obterUltimaViagem());
 		},
 
 		atualizarVitrines() {
@@ -138,7 +267,16 @@ export function anexarTelemetriaNavegacao(opts: {
 		},
 
 		obterUltimaViagem() {
-			return opts.obterNavegacao()?.obterUltimaViagem() ?? null;
+			const q = opts.obterQuarto();
+			const ultima = opts.obterNavegacao()?.obterUltimaCurva();
+			if (!q?.vitrines || !ultima) return null;
+			return amostrarResumoCurva(
+				ultima.curva,
+				ultima.origemId,
+				ultima.destinoId,
+				q.vitrines.obterAtivas(),
+				64,
+			);
 		},
 
 		obterPontoVitrineTela(obraId) {

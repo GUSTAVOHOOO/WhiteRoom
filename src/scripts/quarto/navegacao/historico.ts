@@ -7,11 +7,10 @@ export interface EstadoHistoricoWr {
 }
 
 export interface ControladorHistoricoQuarto {
-	sincronizarInicial: () => void;
-	registrarEntradaObra: (obra: IdObra) => void;
-	registrarTrocaObra: (obra: IdObra) => void;
-	voltarUmNivel: (pularNivelSabotagem?: boolean) => boolean;
-	possuiEntradaEmpilhada: () => boolean;
+	iniciar: () => void;
+	marcarObra: (obra: IdObra) => void;
+	voltar: (pularNivelSabotagem?: boolean) => boolean;
+	temEntrada: () => boolean;
 	destruir: () => void;
 }
 
@@ -21,23 +20,15 @@ interface EnvelopeEstadoHistorico {
 }
 
 function lerEstadoWr(state: unknown): EstadoHistoricoWr | null {
-	if (!state || typeof state !== 'object') return null;
-	const wr = (state as EnvelopeEstadoHistorico).wr;
+	const wr = state && typeof state === 'object' ? (state as EnvelopeEstadoHistorico).wr : null;
 	if (!wr || typeof wr !== 'object') return null;
-	if (wr.nivel === 'obra' && typeof wr.obra === 'string') {
-		return { nivel: 'obra', obra: wr.obra as IdObra };
-	}
-	if (wr.nivel === 'quarto') {
-		return { nivel: 'quarto', obra: null };
-	}
-	return null;
+	if (wr.nivel === 'obra' && typeof wr.obra === 'string') return { nivel: 'obra', obra: wr.obra as IdObra };
+	return wr.nivel === 'quarto' ? { nivel: 'quarto', obra: null } : null;
 }
 
 function montarEnvelope(wr: EstadoHistoricoWr): EnvelopeEstadoHistorico {
 	const atual = window.history.state;
-	const base = atual && typeof atual === 'object' ? { ...(atual as Record<string, unknown>) } : {};
-	base.wr = wr;
-	return base;
+	return { ...(atual && typeof atual === 'object' ? (atual as Record<string, unknown>) : {}), wr };
 }
 
 /**
@@ -103,20 +94,13 @@ export function criarControladorHistorico(opts: {
 		}
 	};
 
-	const registrarEntradaObra = (obra: IdObra): void => {
+	const marcarObra = (obra: IdObra): void => {
 		try {
+			const env = montarEnvelope({ nivel: 'obra', obra });
 			if (entradaEmpilhada) {
-				window.history.replaceState(
-					montarEnvelope({ nivel: 'obra', obra }),
-					'',
-					window.location.href,
-				);
+				window.history.replaceState(env, '', window.location.href);
 			} else {
-				window.history.pushState(
-					montarEnvelope({ nivel: 'obra', obra }),
-					'',
-					window.location.href,
-				);
+				window.history.pushState(env, '', window.location.href);
 				entradaEmpilhada = true;
 			}
 		} catch {
@@ -124,44 +108,19 @@ export function criarControladorHistorico(opts: {
 		}
 	};
 
-	const registrarTrocaObra = (obra: IdObra): void => {
-		try {
-			if (entradaEmpilhada) {
-				window.history.replaceState(
-					montarEnvelope({ nivel: 'obra', obra }),
-					'',
-					window.location.href,
-				);
-			} else {
-				window.history.pushState(
-					montarEnvelope({ nivel: 'obra', obra }),
-					'',
-					window.location.href,
-				);
-				entradaEmpilhada = true;
-			}
-		} catch {
-			// Ignora
-		}
-	};
-
-	const voltarUmNivel = (pularNivelSabotagem = false): boolean => {
+	const voltar = (pularNivelSabotagem = false): boolean => {
 		if (!entradaEmpilhada) return false;
 		if (voltarEmCurso) return true;
 		voltarEmCurso = true;
 		entradaEmpilhada = false;
 		limparFallback();
 		try {
-			if (pularNivelSabotagem) {
-				window.history.go(-2);
-			} else {
-				window.history.back();
-			}
+			if (pularNivelSabotagem) window.history.go(-2);
+			else window.history.back();
 		} catch {
 			voltarEmCurso = false;
 			return false;
 		}
-		// Rede de segurança caso popstate não dispare em ambiente isolado
 		timerFallbackVoltar = window.setTimeout(() => {
 			if (!voltarEmCurso) return;
 			voltarEmCurso = false;
@@ -177,11 +136,10 @@ export function criarControladorHistorico(opts: {
 	};
 
 	return {
-		sincronizarInicial,
-		registrarEntradaObra,
-		registrarTrocaObra,
-		voltarUmNivel,
-		possuiEntradaEmpilhada: () => entradaEmpilhada,
+		iniciar: sincronizarInicial,
+		marcarObra,
+		voltar,
+		temEntrada: () => entradaEmpilhada,
 		destruir,
 	};
 }
