@@ -785,3 +785,320 @@ export function criarPeca() {
   });
   assert.equal(r1Vert.variacaoPorFace.status, 'FAIL', 'fenda que encosta por apenas 1 vértice (12,5% < 50%) deve reprovar');
 });
+
+// ============================================================================
+// ITEM 3: organico-esculpido por sub-malha/casca + chanfro fabricado (0,50-0,80% H)
+// ============================================================================
+
+test('item 3 — fake-1a (cilindro 28 lados), fake-1b (32 lados), fake-1c (esfera UV) e controle fake-1a repartida em cascas de 20 facetas reprovam', async () => {
+  // Helper: árvore com tronco cilíndrico (N lados) + copas agudas (pedras facetadas) que puxam a mediana global > 25°
+  const makeArvoreMole = (nome, ladosCil, mesclada = false) => `import * as THREE from ${JSON.stringify(THREE_URL)};
+import { PALETA_TESTE, criarGeometriaPedraIndexada } from ${JSON.stringify(HELPERS_URL)};
+function juntar(geos) {
+  let n = 0; for (const g of geos) n += g.attributes.position.count;
+  const p = new Float32Array(n * 3); let o = 0;
+  for (const g of geos) { p.set(g.attributes.position.array, o); o += g.attributes.position.array.length; }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(p, 3)); out.computeVertexNormals(); return out;
+}
+export const ficha = {
+  id: 'auditoria/${nome}',
+  nome: ${JSON.stringify(nome)},
+  tipo: 'arvore',
+  categoria: 'natureza',
+  fechada: true,
+  alturaH: 1.0,
+  fraseMinima: 'árvore com tronco cilíndrico liso mascarado por copas agudas',
+  decisaoManual: 'cilindro de ${ladosCil} lados sob copas facetadas para testar organico-esculpido por sub-malha',
+  excecoesGeometria: ['organico-esculpido'],
+};
+export const paleta = PALETA_TESTE;
+export function criarPeca(semente = ficha.id) {
+  const matT = new THREE.MeshStandardMaterial({ color: paleta.familias[2].degraus[1], flatShading: true });
+  const matC = new THREE.MeshStandardMaterial({ color: paleta.familias[0].degraus[1], flatShading: true });
+  const gTronco = new THREE.CylinderGeometry(0.055, 0.070, 0.34, ${ladosCil}, 1).toNonIndexed();
+  gTronco.deleteAttribute('uv');
+  gTronco.translate(0, 0.17, 0);
+  const copas = [];
+  for (let i = 0; i < 4; i++) {
+    const gc = criarGeometriaPedraIndexada(semente + '/c' + i).toNonIndexed();
+    gc.translate((i % 2 === 0 ? -0.14 : 0.14), 0.36 + Math.floor(i / 2) * 0.16, (i % 2 === 0 ? -0.05 : 0.05));
+    copas.push(gc);
+  }
+  if (${mesclada}) {
+    const mesh = new THREE.Mesh(juntar([gTronco, ...copas]), matC);
+    mesh.name = 'arvore-mesclada';
+    return mesh;
+  }
+  const grupo = new THREE.Group();
+  const mTronco = new THREE.Mesh(gTronco, matT);
+  mTronco.name = 'tronco-mole';
+  grupo.add(mTronco);
+  copas.forEach((gc, idx) => {
+    const mc = new THREE.Mesh(gc, matC);
+    mc.name = 'copa-' + idx;
+    grupo.add(mc);
+  });
+  return grupo;
+}
+`;
+
+  // fake-1a: cilindro 28 lados (12,86°, med < 25° no tronco) separado E mesclado -> ambos FAIL em angulos
+  const rel1aSep = await avaliarFonteTmp('fake-1a-sep', makeArvoreMole('fake-1a-arvore-mole-cilindro28-limpa', 28, false));
+  assert.equal(rel1aSep.veredito, 'FAIL', 'fake-1a (separado) deve reprovar');
+  assert.ok(regrasFalhas(rel1aSep).includes('angulos'), JSON.stringify(regrasFalhas(rel1aSep)));
+
+  const rel1aMescl = await avaliarFonteTmp('fake-1a-mescl', makeArvoreMole('fake-1a-mesclada', 28, true));
+  assert.equal(rel1aMescl.veredito, 'FAIL', 'fake-1a (mesclada em 1 Mesh) deve reprovar pela casca conexa');
+  assert.ok(regrasFalhas(rel1aMescl).includes('angulos'), JSON.stringify(regrasFalhas(rel1aMescl)));
+
+  // fake-1b: cilindro 32 lados (11,25°, ~67% em 3-12° e med 11,25° no tronco) separado E mesclado -> ambos FAIL em angulos
+  const rel1bSep = await avaliarFonteTmp('fake-1b-sep', makeArvoreMole('fake-1b-arvore-mole-32lados-14pct-limpa', 32, false));
+  assert.equal(rel1bSep.veredito, 'FAIL', 'fake-1b (separado) deve reprovar');
+  assert.ok(regrasFalhas(rel1bSep).includes('angulos'), JSON.stringify(regrasFalhas(rel1bSep)));
+
+  const rel1bMescl = await avaliarFonteTmp('fake-1b-mescl', makeArvoreMole('fake-1b-mesclada', 32, true));
+  assert.equal(rel1bMescl.veredito, 'FAIL', 'fake-1b (mesclada em 1 Mesh) deve reprovar pela casca conexa');
+  assert.ok(regrasFalhas(rel1bMescl).includes('angulos'), JSON.stringify(regrasFalhas(rel1bMescl)));
+
+  // fake-1c: copa em esfera UV (med < 25°) -> FAIL em angulos
+  const rel1c = await avaliarFonteTmp(
+    'fake-1c-arvore-mole-copa-esfera-uv',
+    `import * as THREE from ${JSON.stringify(THREE_URL)};
+import { PALETA_TESTE } from ${JSON.stringify(HELPERS_URL)};
+export const ficha = {
+  id: 'auditoria/fake-1c',
+  nome: 'fake-1c-arvore-mole-copa-esfera-uv',
+  tipo: 'arvore',
+  categoria: 'natureza',
+  fechada: true,
+  alturaH: 1.0,
+  fraseMinima: 'árvore com copa em esfera UV suave',
+  decisaoManual: 'esfera UV 16x12 como copa de árvore para testar organico-esculpido',
+  excecoesGeometria: ['organico-esculpido'],
+};
+export const paleta = PALETA_TESTE;
+export function criarPeca() {
+  const g = new THREE.Group();
+  const tronco = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.06, 0.28, 6, 1).toNonIndexed(),
+    new THREE.MeshStandardMaterial({ color: paleta.familias[2].degraus[1], flatShading: true }),
+  );
+  tronco.position.y = 0.14;
+  const copa = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 16, 12).toNonIndexed(),
+    new THREE.MeshStandardMaterial({ color: paleta.familias[0].degraus[1], flatShading: true }),
+  );
+  copa.position.y = 0.42;
+  g.add(tronco, copa);
+  return g;
+}
+`,
+  );
+  assert.equal(rel1c.veredito, 'FAIL');
+  assert.ok(regrasFalhas(rel1c).includes('angulos'), JSON.stringify(regrasFalhas(rel1c)));
+
+  // Controle do coordenador: fake-1a repartida em cascas de 20 facetas (< 24 facetas, somando > 10% da área) -> FAIL
+  const rel1aSplit20 = await avaliarFonteTmp(
+    'fake-1a-repartida-20-facetas',
+    `import * as THREE from ${JSON.stringify(THREE_URL)};
+import { PALETA_TESTE, criarGeometriaPedraIndexada } from ${JSON.stringify(HELPERS_URL)};
+function juntar(geos) {
+  let n = 0; for (const g of geos) n += g.attributes.position.count;
+  const p = new Float32Array(n * 3); let o = 0;
+  for (const g of geos) { p.set(g.attributes.position.array, o); o += g.attributes.position.array.length; }
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(p, 3)); out.computeVertexNormals(); return out;
+}
+export const ficha = {
+  id: 'auditoria/fake-1a-split20',
+  nome: 'fake-1a repartida em cascas de 20 facetas',
+  tipo: 'arvore',
+  categoria: 'natureza',
+  fechada: true,
+  alturaH: 1.0,
+  fraseMinima: 'tronco suave fatiado em cascas de 20 facetas (< 24) para tentar esconder sob o corte de casca',
+  decisaoManual: '3 gomos cilíndricos de 18 lados (20 facetas cada) somando > 10% da área',
+  excecoesGeometria: ['organico-esculpido'],
+};
+export const paleta = PALETA_TESTE;
+export function criarPeca(semente = ficha.id) {
+  const partes = [];
+  // 3 gomos separados de 18 lados = 20 facetas cada (< 24), somando > 25% da área da peça
+  for (let s = 0; s < 3; s++) {
+    const g = new THREE.CylinderGeometry(0.06, 0.065, 0.14, 18, 1).toNonIndexed();
+    g.deleteAttribute('uv');
+    g.translate(0, 0.07 + s * 0.145, 0);
+    partes.push(g);
+  }
+  for (let i = 0; i < 4; i++) {
+    const gc = criarGeometriaPedraIndexada(semente + '/c' + i).toNonIndexed();
+    gc.translate((i % 2 === 0 ? -0.14 : 0.14), 0.50 + Math.floor(i / 2) * 0.14, (i % 2 === 0 ? -0.05 : 0.05));
+    partes.push(gc);
+  }
+  const mesh = new THREE.Mesh(
+    juntar(partes),
+    new THREE.MeshStandardMaterial({ color: paleta.familias[0].degraus[1], flatShading: true }),
+  );
+  mesh.name = 'arvore-split20';
+  return mesh;
+}
+`,
+  );
+  assert.equal(rel1aSplit20.veredito, 'FAIL', 'fake-1a repartida em cascas de 20 facetas (>10% área) deve reprovar');
+  assert.ok(regrasFalhas(rel1aSplit20).includes('angulos'), JSON.stringify(regrasFalhas(rel1aSplit20)));
+});
+
+test('item 3 — fake-5a (colmeia 300 tris -> FAIL), fake-5b (InstancedMesh 5x 220 tris -> PASS) e fake-6 + controles de chanfro fabricado', async () => {
+  // fake-5a: colmeia inchada com 308 tris (> 280) -> FAIL exclusivo em triangulos-e-desenho
+  const rel5a = await avaliarFonteTmp(
+    'fake-5a-colmeia-inchada-300',
+    `import * as THREE from ${JSON.stringify(THREE_URL)};
+import { PALETA_TESTE, criarGeometriaCaixaChanfrada } from ${JSON.stringify(HELPERS_URL)};
+export const ficha = {
+  id: 'auditoria/fake-5a',
+  nome: 'fake-5a-colmeia-inchada-300',
+  tipo: 'colmeia',
+  categoria: 'fabricado',
+  fechada: true,
+  alturaH: 1.0,
+  fraseMinima: 'colmeia com 308 tris acima do teto 280',
+  decisaoManual: '7 caixas chanfradas (308 tris) para testar teto 280',
+};
+export const paleta = PALETA_TESTE;
+export function criarPeca() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: paleta.familias[3].degraus[1], flatShading: true });
+  for (let i = 0; i < 7; i++) {
+    const m = new THREE.Mesh(criarGeometriaCaixaChanfrada(0.12, 0.08, 0.10, 0.006), mat);
+    m.position.set((i % 4) * 0.14 - 0.2, Math.floor(i / 4) * 0.10, 0);
+    g.add(m);
+  }
+  return g;
+}
+`,
+  );
+  assert.equal(rel5a.veredito, 'FAIL');
+  assert.deepEqual(regrasFalhas(rel5a), ['triangulos-e-desenho']);
+
+  // fake-5b: colmeia em InstancedMesh x5 (5 * 44 = 220 tris, 1 draw call, chanfro 0,6% H) -> PASS
+  const rel5b = await avaliarFonteTmp(
+    'fake-5b-colmeia-264-instanced-5x',
+    `import * as THREE from ${JSON.stringify(THREE_URL)};
+import { PALETA_TESTE, criarGeometriaCaixaChanfrada } from ${JSON.stringify(HELPERS_URL)};
+export const ficha = {
+  id: 'auditoria/fake-5b',
+  nome: 'fake-5b-colmeia-264-instanced-5x',
+  tipo: 'colmeia',
+  categoria: 'fabricado',
+  fechada: true,
+  alturaH: 1.0,
+  fraseMinima: 'colmeia instanciada 5x com chanfro 0,6% H em 1 draw call',
+  decisaoManual: 'InstancedMesh x5 com 44 tris por instância (220 tris totais <= 280)',
+};
+export const paleta = PALETA_TESTE;
+export function criarPeca() {
+  const geo = criarGeometriaCaixaChanfrada(0.12, 0.09, 0.10, 0.006);
+  const mat = new THREE.MeshStandardMaterial({ color: paleta.familias[3].degraus[1], flatShading: true });
+  const inst = new THREE.InstancedMesh(geo, mat, 5);
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < 5; i++) {
+    m.makeTranslation((i - 2) * 0.15, 0.045, 0);
+    inst.setMatrixAt(i, m);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  return inst;
+}
+`,
+  );
+  assert.equal(rel5b.veredito, 'PASS', JSON.stringify(rel5b.regras.filter((r) => r.status === 'FAIL')));
+
+  // fake-6: fabricado sem chanfro (6 cubos BoxGeometry = 72 tris, 0 chanfro) -> FAIL exclusivo em chanfro-fabricado
+  const rel6 = await avaliarFonteTmp(
+    'fake-6-fabricado-sem-chanfro',
+    `import * as THREE from ${JSON.stringify(THREE_URL)};
+import { PALETA_TESTE } from ${JSON.stringify(HELPERS_URL)};
+export const ficha = {
+  id: 'auditoria/fake-6',
+  nome: 'fake-6-fabricado-sem-chanfro',
+  tipo: 'colmeia',
+  categoria: 'fabricado',
+  fechada: true,
+  alturaH: 1.0,
+  fraseMinima: 'colmeia feita só de cubos retos sem chanfro',
+  decisaoManual: '6 BoxGeometry sem chanfro (72 tris) para testar checagem real de chanfro',
+};
+export const paleta = PALETA_TESTE;
+export function criarPeca() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: paleta.familias[3].degraus[1], flatShading: true });
+  for (let i = 0; i < 6; i++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.10).toNonIndexed(), mat);
+    m.position.set((i % 3) * 0.14 - 0.14, Math.floor(i / 3) * 0.10, 0);
+    g.add(m);
+  }
+  return g;
+}
+`,
+  );
+  assert.equal(rel6.veredito, 'FAIL', 'fake-6 (fabricado sem chanfro) deve reprovar');
+  assert.deepEqual(regrasFalhas(rel6), ['chanfro-fabricado'], JSON.stringify(regrasFalhas(rel6)));
+
+  // Controle: fabricado com chanfro fino demais (0,20% H < 0,50% H) -> FAIL em chanfro-fabricado
+  const relChanfroFino = await avaliarFonteTmp(
+    'fabricado-chanfro-020',
+    `import * as THREE from ${JSON.stringify(THREE_URL)};
+import { PALETA_TESTE, criarGeometriaCaixaChanfrada } from ${JSON.stringify(HELPERS_URL)};
+export const ficha = {
+  id: 'auditoria/chanfro-020',
+  nome: 'Fabricado com chanfro 0,20% H',
+  tipo: 'colmeia',
+  categoria: 'fabricado',
+  fechada: true,
+  alturaH: 1.0,
+  fraseMinima: 'caixas com chanfro 0,20% H abaixo do piso 0,50% H',
+  decisaoManual: 'duas caixas com chanfro 0,002 H para testar piso 0,50% H',
+};
+export const paleta = PALETA_TESTE;
+export function criarPeca() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: paleta.familias[3].degraus[1], flatShading: true });
+  g.add(new THREE.Mesh(criarGeometriaCaixaChanfrada(0.24, 0.14, 0.18, 0.002), mat));
+  const b = new THREE.Mesh(criarGeometriaCaixaChanfrada(0.20, 0.10, 0.16, 0.002), mat);
+  b.position.y = 0.13;
+  g.add(b);
+  return g;
+}
+`,
+  );
+  assert.equal(relChanfroFino.veredito, 'FAIL', 'chanfro 0,20% H (< 0,50% H) deve reprovar');
+  assert.ok(regrasFalhas(relChanfroFino).includes('chanfro-fabricado'), JSON.stringify(regrasFalhas(relChanfroFino)));
+
+  // Controle: fabricado com chanfro grosso demais (1,50% H > 0,80% H) -> FAIL em chanfro-fabricado
+  const relChanfroGrosso = await avaliarFonteTmp(
+    'fabricado-chanfro-150',
+    `import * as THREE from ${JSON.stringify(THREE_URL)};
+import { PALETA_TESTE, criarGeometriaCaixaChanfrada } from ${JSON.stringify(HELPERS_URL)};
+export const ficha = {
+  id: 'auditoria/chanfro-150',
+  nome: 'Fabricado com chanfro 1,50% H',
+  tipo: 'colmeia',
+  categoria: 'fabricado',
+  fechada: true,
+  alturaH: 1.0,
+  fraseMinima: 'caixas com chanfro 1,50% H acima do teto 0,80% H',
+  decisaoManual: 'duas caixas com chanfro 0,015 H para testar teto 0,80% H',
+};
+export const paleta = PALETA_TESTE;
+export function criarPeca() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: paleta.familias[3].degraus[1], flatShading: true });
+  g.add(new THREE.Mesh(criarGeometriaCaixaChanfrada(0.24, 0.14, 0.18, 0.015), mat));
+  const b = new THREE.Mesh(criarGeometriaCaixaChanfrada(0.20, 0.10, 0.16, 0.015), mat);
+  b.position.y = 0.13;
+  g.add(b);
+  return g;
+}
+`,
+  );
+  assert.equal(relChanfroGrosso.veredito, 'FAIL', 'chanfro 1,50% H (> 0,80% H) deve reprovar');
+  assert.deepEqual(regrasFalhas(relChanfroGrosso), ['chanfro-fabricado'], JSON.stringify(regrasFalhas(relChanfroGrosso)));
+});

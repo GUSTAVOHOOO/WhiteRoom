@@ -243,6 +243,27 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     },
   });
 
+  // b1.6. Chanfro único em fabricados fechados (Regra 3: 0,50–0,80% H)
+  const limChanfro = limites.chanfro ?? {};
+  const minFaixasChanfro = limChanfro.minFaixasNaFaixa ?? 4;
+  const aplicaChanfro = ficha.categoria === 'fabricado' && fechada;
+  const falhaChanfro = aplicaChanfro && (geom.chanfros?.faixasNaFaixa ?? 0) < minFaixasChanfro;
+  regras.push({
+    id: 'chanfro-fabricado',
+    regra: 'Chanfro único em fabricados 0,50–0,80% H (Regra 3)',
+    status: falhaChanfro ? 'FAIL' : 'PASS',
+    medido: aplicaChanfro
+      ? `${geom.chanfros.faixasNaFaixa} faixa(s) na faixa (${geom.chanfros.faixasCandidatas} candidata(s), mediana=${formatarNum(geom.chanfros.medianaInsetNaFaixaFracaoH * 100, 2)}% H)`
+      : 'não aplicável (natureza ou peça aberta)',
+    limite: aplicaChanfro
+      ? `≥ ${minFaixasChanfro} faixas chanfradas em ${(limChanfro.minFracaoH * 100).toFixed(2)}–${(limChanfro.maxFracaoH * 100).toFixed(2)}% H`
+      : 'aplicável a fabricado fechado',
+    detalhes: {
+      aplicaChanfro,
+      ...geom.chanfros,
+    },
+  });
+
   // b2. Ângulos entre faces vizinhas (Regra 4)
   const cfgOrg = limites.angulos.organicoEsculpido;
   const declaraOrg =
@@ -280,6 +301,49 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     ) {
       probAng.push(
         `mediana ${formatarNum(geom.angulos.medianaGraus, 1)}° fora de ${medNatMin}–${medNatMax}° (natureza${orgValido ? ' orgânico esculpido' : ''})`,
+      );
+    }
+  }
+  // Em organico-esculpido, valida cada sub-malha (THREE.Mesh) e cada casca conexa >= 24 facetas,
+  // e bloqueia soma de cascas < 24 facetas > 10% da área da peça (impede esconder tronco liso sob a copa).
+  let areaCascasPequenasFrac = 0;
+  if (orgValido) {
+    const minFacCasca = cfgOrg.minFacetasCasca ?? 24;
+    const maxAreaPeq = cfgOrg.maxFracaoAreaCascasPequenas ?? 0.10;
+    for (const sub of geom.angulosPorSubMalha ?? []) {
+      if (sub.arestasEntreFacetas === 0) continue;
+      if (sub.totalFacetas < minFacCasca && sub.fracaoAreaPeca <= maxAreaPeq) continue;
+      if (sub.porcentagemFaixaProibida > maxPctFaixaProibida) {
+        probAng.push(
+          `sub-malha "${sub.nome}" tem ${formatarNum(sub.porcentagemFaixaProibida, 1)}% em 3°–12° (limite ≤ ${maxPctFaixaProibida}%)`,
+        );
+      }
+      if (sub.medianaGraus < medNatMin || sub.medianaGraus > medNatMax) {
+        probAng.push(
+          `sub-malha "${sub.nome}" tem mediana ${formatarNum(sub.medianaGraus, 1)}° fora de ${medNatMin}–${medNatMax}°`,
+        );
+      }
+    }
+    for (const c of geom.cascas ?? []) {
+      if (c.totalFacetas < minFacCasca) {
+        areaCascasPequenasFrac += c.fracaoAreaPeca;
+        continue;
+      }
+      if (c.arestasEntreFacetas === 0) continue;
+      if (c.porcentagemFaixaProibida > maxPctFaixaProibida) {
+        probAng.push(
+          `casca #${c.cascaId} (${c.nomeMalha}, ${c.totalFacetas} facetas) tem ${formatarNum(c.porcentagemFaixaProibida, 1)}% em 3°–12° (limite ≤ ${maxPctFaixaProibida}%)`,
+        );
+      }
+      if (c.medianaGraus < medNatMin || c.medianaGraus > medNatMax) {
+        probAng.push(
+          `casca #${c.cascaId} (${c.nomeMalha}, ${c.totalFacetas} facetas) tem mediana ${formatarNum(c.medianaGraus, 1)}° fora de ${medNatMin}–${medNatMax}°`,
+        );
+      }
+    }
+    if (areaCascasPequenasFrac > maxAreaPeq + 1e-6) {
+      probAng.push(
+        `soma das cascas < ${minFacCasca} facetas (${formatarNum(areaCascasPequenasFrac * 100, 1)}% da área) excede teto ≤ ${formatarNum(maxAreaPeq * 100, 0)}% em organico-esculpido`,
       );
     }
   }

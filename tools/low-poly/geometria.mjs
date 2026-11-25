@@ -796,20 +796,36 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     box.getCenter(centroMundo);
   }
 
-  // Cascas conexas de facetas (por malha) — usadas no grupo tipográfico (R6) e em organico-esculpido (R4)
+  // Cascas conexas de facetas (por malha) com estatísticas de ângulos — usadas no grupo tipográfico (R6) e em organico-esculpido (R4)
+  const resumoAngulosLista = (vals) => {
+    const naProib = vals.filter(
+      (a) => a >= limites.angulos.coplanarMaxGraus && a <= limites.angulos.visivelMinGraus,
+    ).length;
+    return {
+      arestasEntreFacetas: vals.length,
+      medianaGraus: mediana(vals),
+      contagemFaixaProibida: naProib,
+      porcentagemFaixaProibida: vals.length > 0 ? (naProib / vals.length) * 100 : 0,
+    };
+  };
+
   const cascas = [];
   const visCasca = new Uint8Array(facetas.length);
+  const cascaDaFaceta = new Int32Array(facetas.length).fill(-1);
   for (let i = 0; i < facetas.length; i++) {
     if (visCasca[i]) continue;
     visCasca[i] = 1;
+    const cid = cascas.length;
     const fila = [i];
     const indicesFacetas = [i];
+    cascaDaFaceta[i] = cid;
     const mId = facetas[i].malhaId;
     while (fila.length > 0) {
       const atual = fila.shift();
       for (const viz of facetas[atual].vizinhos) {
         if (!visCasca[viz] && facetas[viz].malhaId === mId) {
           visCasca[viz] = 1;
+          cascaDaFaceta[viz] = cid;
           indicesFacetas.push(viz);
           fila.push(viz);
         }
@@ -817,14 +833,107 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     }
     const areaCasca = indicesFacetas.reduce((acc, fi) => acc + facetas[fi].area, 0);
     cascas.push({
-      cascaId: cascas.length,
+      cascaId: cid,
       malhaId: mId,
       nomeMalha: subMalhas[mId]?.nome ?? `malha-${mId}`,
       facetas: indicesFacetas,
       totalFacetas: indicesFacetas.length,
       area: areaCasca,
+      fracaoAreaPeca: areaTotal > 0 ? areaCasca / areaTotal : 0,
+      _angs: [],
     });
   }
+
+  const angsPorSub = Array.from({ length: subMalhas.length }, () => []);
+  const areaPorSub = new Float64Array(subMalhas.length);
+  const facetasPorSub = new Int32Array(subMalhas.length);
+  for (const f of facetas) {
+    if (f.malhaId < subMalhas.length) {
+      areaPorSub[f.malhaId] += f.area;
+      facetasPorSub[f.malhaId]++;
+    }
+  }
+  for (const ar of arestasEntreFacetas) {
+    const cA = cascaDaFaceta[ar.a];
+    if (cA !== -1 && cA === cascaDaFaceta[ar.b]) {
+      cascas[cA]._angs.push(ar.anguloGraus);
+    }
+    const mA = facetas[ar.a].malhaId;
+    if (mA === facetas[ar.b].malhaId && mA < angsPorSub.length) {
+      angsPorSub[mA].push(ar.anguloGraus);
+    }
+  }
+  for (const c of cascas) {
+    Object.assign(c, resumoAngulosLista(c._angs));
+    delete c._angs;
+  }
+  const angulosPorSubMalha = subMalhas.map((sub, idx) => ({
+    malhaId: sub.malhaId,
+    nome: sub.nome,
+    totalFacetas: facetasPorSub[idx],
+    area: areaPorSub[idx],
+    fracaoAreaPeca: areaTotal > 0 ? areaPorSub[idx] / areaTotal : 0,
+    ...resumoAngulosLista(angsPorSub[idx]),
+  }));
+
+  // Medição automática de chanfros (Regra 3 — fabricados: faixa 0,50–0,80% H)
+  const limCh = limites.chanfro ?? {};
+  const chAngMin = limCh.anguloMinGraus ?? 30;
+  const chAngMax = limCh.anguloMaxGraus ?? 60;
+  const chVizMin = limCh.anguloVizinhosMinGraus ?? 70;
+  const chVizMax = limCh.anguloVizinhosMaxGraus ?? 115;
+  const chAspMin = limCh.minAspectoFaixa ?? 1.5;
+  const chMaxCand = limCh.maxInsetCandidatoFracaoH ?? 0.03;
+  const chMinH = (limCh.minFracaoH ?? 0.005) - (limCh.toleranciaFracaoH ?? 0.00015);
+  const chMaxH = (limCh.maxFracaoH ?? 0.008) + (limCh.toleranciaFracaoH ?? 0.00015);
+
+  const insetsCandidatos = [];
+  const insetsNaFaixa = [];
+  for (const f of facetas) {
+    if (f.vizinhos.length < 2) continue;
+    let ehPonteChanfro = false;
+    for (let i = 0; i < f.vizinhos.length && !ehPonteChanfro; i++) {
+      const n1 = facetas[f.vizinhos[i]].normal;
+      const a1 =
+        (Math.acos(Math.max(-1, Math.min(1, f.normal[0] * n1[0] + f.normal[1] * n1[1] + f.normal[2] * n1[2]))) *
+          180) /
+        Math.PI;
+      if (a1 < chAngMin || a1 > chAngMax) continue;
+      for (let j = i + 1; j < f.vizinhos.length; j++) {
+        const n2 = facetas[f.vizinhos[j]].normal;
+        const a2 =
+          (Math.acos(Math.max(-1, Math.min(1, f.normal[0] * n2[0] + f.normal[1] * n2[1] + f.normal[2] * n2[2]))) *
+            180) /
+          Math.PI;
+        if (a2 < chAngMin || a2 > chAngMax) continue;
+        const a12 =
+          (Math.acos(Math.max(-1, Math.min(1, n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]))) * 180) / Math.PI;
+        if (a12 >= chVizMin && a12 <= chVizMax) {
+          ehPonteChanfro = true;
+          break;
+        }
+      }
+    }
+    if (!ehPonteChanfro) continue;
+    const minW = f.larguraMin3D ?? 0;
+    const maxL = f.comprimentoMax3D ?? 0;
+    if (minW <= 1e-8) continue;
+    const aspecto = maxL / minW;
+    const insetFracH = minW / Math.SQRT2 / alturaH;
+    if (aspecto < chAspMin || insetFracH > chMaxCand) continue;
+    insetsCandidatos.push(insetFracH);
+    if (insetFracH >= chMinH && insetFracH <= chMaxH) {
+      insetsNaFaixa.push(insetFracH);
+    }
+  }
+
+  const chanfros = {
+    faixasCandidatas: insetsCandidatos.length,
+    faixasNaFaixa: insetsNaFaixa.length,
+    minInsetFracaoH: insetsCandidatos.length ? Number(Math.min(...insetsCandidatos).toFixed(5)) : 0,
+    maxInsetFracaoH: insetsCandidatos.length ? Number(Math.max(...insetsCandidatos).toFixed(5)) : 0,
+    medianaInsetNaFaixaFracaoH: insetsNaFaixa.length ? Number(mediana(insetsNaFaixa).toFixed(5)) : 0,
+  };
 
   return {
     triangulos: totalTriangulos,
@@ -845,6 +954,8 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     subMalhas,
     cascas,
     angulos,
+    angulosPorSubMalha,
+    chanfros,
     tamanhos,
     caixaMundo: {
       min: [box.min.x, box.min.y, box.min.z],

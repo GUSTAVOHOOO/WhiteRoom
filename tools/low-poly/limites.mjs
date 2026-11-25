@@ -62,9 +62,17 @@ export const LIMITES = {
   },
 
   chanfro: {
-    // Conflito v0 (0,3% vs Regra 6 0,5% H) fechado em A5: faixa única 0,5–0,8% H
-    minFracaoH: 0.005, // 0,5% H (Regras 3 e 6)
-    maxFracaoH: 0.008, // 0,8% H (Regra 3)
+    // Conflito v0 (0,3% vs Regra 6 0,5% H) fechado em A5: faixa única 0,50–0,80% H checada automaticamente
+    minFracaoH: 0.005, // 0,50% H (Regras 3 e 6)
+    maxFracaoH: 0.008, // 0,80% H (Regra 3)
+    toleranciaFracaoH: 0.00015, // folga de arredondamento geométrico/escala (não afrouxa 0,2% nem 1,5%)
+    anguloMinGraus: 30, // ângulo entre faixa chanfrada e cada face principal vizinha (~45°)
+    anguloMaxGraus: 60,
+    anguloVizinhosMinGraus: 70, // ângulo entre as duas faces principais ligadas pelo chanfro (~90°)
+    anguloVizinhosMaxGraus: 115,
+    minAspectoFaixa: 1.5, // faixa alongada ao longo da aresta (comprimento/largura)
+    maxInsetCandidatoFracaoH: 0.03, // ignora rampas arquitetônicas largas (> 3% H)
+    minFaixasNaFaixa: 4, // mínimo de faixas chanfradas na faixa 0,50–0,80% H (reais: Colmeia 16, Casa 16, Passaporte 14)
   },
 
   angulos: {
@@ -78,9 +86,11 @@ export const LIMITES = {
     organicoEsculpido: {
       excecaoNome: 'organico-esculpido',
       tiposPermitidos: ['arvore', 'tronco', 'copa-g', 'copa-p'],
-      maxPorcentagemFaixaProibida: 20, // Ipê = 17,69%
-      medianaMinGraus: 25, // obriga dobras marcadas na maioria das arestas (Ipê = 37,34°)
+      maxPorcentagemFaixaProibida: 20, // Ipê = 17,69% (por casca >= 24 facetas: 15,0–16,5%)
+      medianaMinGraus: 25, // obriga dobras marcadas na maioria das arestas (Ipê = 37,34°; cascas >= 24: 32,9–39,4°)
       medianaMaxGraus: 45,
+      minFacetasCasca: 24, // mesmo piso minFacetasParaReguaFirme para avaliar cada casca conexa
+      maxFracaoAreaCascasPequenas: 0.10, // soma das cascas < 24 facetas <= 10% da área (Ipê = 8,65%: galhoMeio 1,55% + copaC 7,10%)
     },
   },
 

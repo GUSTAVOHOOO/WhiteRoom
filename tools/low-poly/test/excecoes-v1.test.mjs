@@ -36,7 +36,7 @@ async function avaliarFonteTmp(nome, codigoJs) {
 
 /** Cria uma malha fechada composta por N caixas chanfradas (44 tris cada) ou cubos (12 tris cada). */
 function codigoCaixas(nCaixas, tipo, extraFicha = '', opts = {}) {
-  const chanfro = opts.chanfro ?? 0.006;
+  const chanfro = opts.chanfro ?? 0.0065;
   const corHex = opts.corHex ?? null;
   const corExpr = corHex ? JSON.stringify(corHex) : 'PALETA_TESTE.familias[3].degraus[1]';
   const usarCubos = Boolean(opts.usarCubos);
@@ -64,8 +64,8 @@ export function criarPeca() {
   const n = ${nCaixas};
   const posTodos = Array.from({ length: ${chamadasSeparadas} }, () => []);
   for (let i = 0; i < n; i++) {
-    const g = ${usarCubos ? 'new THREE.BoxGeometry(0.08, 0.08, 0.08).toNonIndexed()' : `criarGeometriaCaixaChanfrada(0.12, 0.08, 0.10, ${chanfro})`};
-    g.translate((i % 10) * 0.14 - 0.6, Math.floor(i / 10) * 0.10 + 0.05, 0);
+    const g = ${usarCubos ? 'new THREE.BoxGeometry(0.08, 0.08, 0.08).toNonIndexed()' : `criarGeometriaCaixaChanfrada(0.10, 0.07, 0.09, ${chanfro})`};
+    g.translate((i % 6) * 0.12 - 0.30, Math.floor(i / 6) * 0.09 - 0.18, 0);
     const arr = g.attributes.position.array;
     const dst = posTodos[i % ${chamadasSeparadas}];
     for (let k = 0; k < arr.length; k++) dst.push(arr[k]);
@@ -283,8 +283,8 @@ test('v1 exceção 5 (colmeia teto 280 tris): passa em 264 tris e reprova logo a
   const relOk = await avaliarFonteTmp('colmeia-264', codigoCaixas(6, 'colmeia'));
   assert.equal(relOk.veredito, 'PASS', JSON.stringify(relOk.regras.filter((r) => r.status === 'FAIL')));
 
-  // 24 cubos * 12 tris = 288 tris (> 280) -> FAIL exclusivo em triangulos-e-desenho
-  const relFail = await avaliarFonteTmp('colmeia-288', codigoCaixas(24, 'colmeia', '', { usarCubos: true }));
+  // 7 caixas chanfradas * 44 tris = 308 tris (> 280) -> FAIL exclusivo em triangulos-e-desenho
+  const relFail = await avaliarFonteTmp('colmeia-308', codigoCaixas(7, 'colmeia'));
   assert.equal(relFail.veredito, 'FAIL');
   assert.deepEqual(regrasFalhas(relFail), ['triangulos-e-desenho']);
 });
@@ -360,10 +360,10 @@ export function criarPecaSimplificada() {
   assert.equal(relCalls.veredito, 'FAIL');
   assert.deepEqual(regrasFalhas(relCalls), ['triangulos-e-desenho']);
 
-  // 6c. Sem texto-vetorial, 1.248 tris (> 1.200) continua FAIL (teto geral 1.200 mantido!)
+  // 6c. Sem texto-vetorial, 1.232 tris (28 * 44 > 1.200) continua FAIL (teto geral 1.200 mantido!)
   const relSemTexto = await avaliarFonteTmp(
-    'simbolo-sem-texto-1248',
-    codigoCaixas(104, 'objeto-simbolo', '', { usarCubos: true }),
+    'simbolo-sem-texto-1232',
+    codigoCaixas(28, 'objeto-simbolo', ''),
   );
   assert.equal(relSemTexto.veredito, 'FAIL');
   assert.deepEqual(regrasFalhas(relSemTexto), ['triangulos-e-desenho']);
