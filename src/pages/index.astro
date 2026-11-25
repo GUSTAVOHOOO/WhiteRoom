@@ -10,7 +10,7 @@ const textoFrase = FRASE_INICIAL.trim();
 
 <Base titulo="WhiteRoom Software House" descricao="Portfólio da WhiteRoom Software House.">
 	<script is:inline slot="head">
-		(()=>{const r=document.documentElement,p=new URLSearchParams(location.search),c=r.classList;if(p.has('debug')){c.add('splash-ativa','splash-debug');if(p.get('debug')==='captura')c.add('splash-captura');return}if(p.has('quarto')){const m=(p.get('quarto')||'').trim().toLowerCase();if(m!=='entrada'){c.add('quarto-ativo');return}c.add('quarto-entrada')}if(p.get('simples')==='1'){try{sessionStorage.setItem('wr_modo_simples','1')}catch{}r.dataset.wrModoSimples='1';return}if(p.get('simples')==='0'){try{sessionStorage.removeItem('wr_modo_simples')}catch{}}else{try{if(sessionStorage.getItem('wr_modo_simples')==='1'){r.dataset.wrModoSimples='1';return}}catch{}}try{const n=performance.getEntriesByType?.('navigation')?.[0];if(sessionStorage.getItem('wr_voltar_sem_splash')==='1'){sessionStorage.removeItem('wr_voltar_sem_splash');if(!(n&&'type'in n&&n.type==='reload')){r.dataset.wrVoltaSemSplash='1';c.add('quarto-ativo');return}}}catch{}addEventListener('pageshow',e=>{if(e.persisted){c.remove('splash-ativa','splash-reduzida','quarto-entrada-header');document.querySelector('[data-splash-overlay]')?.remove()}});window.__wrSplashHeadInicio=performance.now();c.add('splash-ativa','quarto-ativo');if(matchMedia?.('(prefers-reduced-motion: reduce)').matches)c.add('splash-reduzida');setTimeout(()=>{if(window.__wrSplashIniciada!==true){c.remove('splash-ativa','splash-reduzida','quarto-ativo','quarto-entrada-header');document.querySelector('[data-splash-overlay]')?.remove();const g=document.querySelector('[data-palco]');if(g instanceof HTMLElement){g.style.opacity='0';g.style.visibility='hidden'}}},12000)})();
+		(()=>{const r=document.documentElement,p=new URLSearchParams(location.search),c=r.classList,s=p.get('simples');if(p.has('debug')){c.add('splash-ativa','splash-debug');if(p.get('debug')==='captura')c.add('splash-captura');return}if(p.has('quarto')){const m=(p.get('quarto')||'').trim().toLowerCase();if(m!=='entrada'){c.add('quarto-ativo');return}c.add('quarto-entrada')}try{if(s==='1'){sessionStorage.setItem('wr_modo_simples','1');r.dataset.wrModoSimples='1';return}if(s==='0')sessionStorage.removeItem('wr_modo_simples');else if(sessionStorage.getItem('wr_modo_simples')==='1'){r.dataset.wrModoSimples='1';return}const n=performance.getEntriesByType?.('navigation')?.[0];if(sessionStorage.getItem('wr_voltar_sem_splash')==='1'){sessionStorage.removeItem('wr_voltar_sem_splash');if(!(n&&'type'in n&&n.type==='reload')){r.dataset.wrVoltaSemSplash='1';c.add('quarto-ativo');return}}}catch{if(s==='1'){r.dataset.wrModoSimples='1';return}}addEventListener('pageshow',e=>{if(e.persisted){c.remove('splash-ativa','splash-reduzida','quarto-entrada-header');document.querySelector('[data-splash-overlay]')?.remove()}});window.__wrSplashHeadInicio=performance.now();c.add('splash-ativa','quarto-ativo');if(matchMedia?.('(prefers-reduced-motion: reduce)').matches)c.add('splash-reduzida');setTimeout(()=>{if(window.__wrSplashIniciada!==true){c.remove('splash-ativa','splash-reduzida','quarto-ativo','quarto-entrada-header');document.querySelector('[data-splash-overlay]')?.remove();const g=document.querySelector('[data-palco]');if(g instanceof HTMLElement){g.style.opacity='0';g.style.visibility='hidden'}}},12000)})();
 	</script>
 
 	<Splash />
@@ -18,21 +18,21 @@ const textoFrase = FRASE_INICIAL.trim();
 
 	<main id="wr-conteudo" data-wr-pagina="quarto" class="relative z-10 mx-auto max-w-5xl px-6 py-16 sm:py-24">
 		<div class="border-t border-parede pt-10">
-			<div class="flex flex-wrap items-end justify-between gap-6">
+			<div class="flex flex-wrap items-center justify-between gap-4">
 				<div>
 					<p class="text-xs tracking-widest text-ocre uppercase">Software House</p>
 					<h1 tabindex="-1" class="mt-3 text-4xl font-semibold tracking-tight text-carbono outline-none sm:text-5xl">
 						WhiteRoom
 					</h1>
-					{textoFrase.length > 0 && <p class="mt-4 max-w-xl text-base text-carbono/75">{textoFrase}</p>}
+					{textoFrase.length > 0 && <p class="mt-5 text-base text-carbono/75">{textoFrase}</p>}
 				</div>
 
-				<div class="flex flex-col items-start gap-2 sm:items-end">
+				<div>
 					<button
 						type="button"
 						data-btn-ver-3d
 						hidden
-						class="inline-flex min-h-11 cursor-pointer items-center border border-carbono px-5 py-2.5 text-sm font-semibold text-carbono hover:bg-carbono hover:text-papel focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-carbono"
+						class="inline-flex min-h-11 items-center border border-carbono px-5 py-2.5 text-sm font-semibold text-carbono hover:bg-carbono hover:text-papel"
 					>
 						Ver em 3D
 					</button>
@@ -47,20 +47,11 @@ const textoFrase = FRASE_INICIAL.trim();
 
 			<section aria-labelledby="wr-titulo-obras" class="mt-14 border-t border-parede pt-8">
 				<p id="wr-titulo-obras" class="text-xs font-semibold tracking-widest text-[#4a4a47] uppercase">Obras</p>
-				<ul data-quarto-obras="1" aria-label="Obras no Quarto" class="mt-6 grid gap-6 sm:grid-cols-2">
+				<ul data-quarto-obras="1" aria-label="Obras no Quarto" class="mt-5 grid gap-4 sm:grid-cols-2">
 					{
 						OBRAS_LANCAMENTO.map((obra, indice) => (
-							<li
-								data-obra-estatica="1"
-								data-obra-id={obra.id}
-								data-tipo={obra.tipo}
-								class="border border-parede bg-papel transition-colors hover:border-carbono"
-							>
-								<a
-									href={obra.url}
-									data-obra-link={obra.id}
-									class="flex h-full flex-col justify-between gap-6 p-6 text-carbono no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-carbono"
-								>
+							<li data-obra-estatica="1" data-obra-id={obra.id} data-tipo={obra.tipo} class="border border-parede bg-papel hover:border-carbono">
+								<a href={obra.url} data-obra-link={obra.id} class="flex flex-col justify-between gap-4 p-6 text-carbono no-underline">
 									<div aria-hidden="true" class="flex items-center justify-between text-xs text-[#4a4a47] tabular-nums">
 										<span>0{indice + 1}</span>
 										<span>→</span>
@@ -76,12 +67,12 @@ const textoFrase = FRASE_INICIAL.trim();
 				</ul>
 			</section>
 
-			<footer class="mt-14 flex flex-wrap items-center justify-between gap-4 border-t border-parede pt-8">
+			<footer class="mt-14 border-t border-parede pt-8">
 				<a
 					href="/contato/"
 					data-porta-contato-link="1"
 					aria-label="Porta Contato — abrir página de contato"
-					class="inline-flex min-h-11 items-center border border-carbono px-5 py-2.5 text-sm font-semibold text-carbono no-underline hover:bg-carbono hover:text-papel focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-carbono"
+					class="inline-flex min-h-11 items-center border border-carbono px-5 py-2.5 text-sm font-semibold text-carbono no-underline hover:bg-carbono hover:text-papel"
 				>
 					Contato
 				</a>

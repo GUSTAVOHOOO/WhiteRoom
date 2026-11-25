@@ -1,3 +1,4 @@
+import { iniciarModoSimples } from '../modo-simples';
 import type { IdObra } from '../quarto/vitrines/medidas';
 
 /**
@@ -137,6 +138,7 @@ function iniciarFraseInicial(): void {
 export function iniciarNavbar(): void {
 	if (navbarIniciada) return;
 	navbarIniciada = true;
+	iniciarModoSimples();
 
 	const headerEl = document.querySelector<HTMLElement>('header');
 	if (!headerEl) return;

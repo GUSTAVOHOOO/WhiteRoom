@@ -340,6 +340,13 @@ html.quarto-ativo [data-btn-ver-3d],
 .wr-menu-modo-mob {
 	display: none;
 }
+[data-btn-ver-3d] {
+	cursor: pointer;
+}
+main :is(a, [data-btn-ver-3d]):focus-visible {
+	outline: 2px solid var(--color-carbono);
+	outline-offset: 2px;
+}
 @media (min-width: 640px) {
 	html.quarto-ativo .wr-nav-simples {
 		display: inline-flex;

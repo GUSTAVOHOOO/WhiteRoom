@@ -947,10 +947,27 @@ try {
 		});
 		const pRed = await ctxRed.newPage();
 		anexarConsole(pRed, 'reduzido-inicial');
+		await pRed.addInitScript(() => {
+			window.__wrQ8Fade = { inicio: null, fim: null };
+			const rastrear = () => {
+				const ov = document.querySelector('[data-splash-overlay]');
+				if (ov instanceof HTMLElement) {
+					if (window.__wrQ8Fade.inicio === null && (ov.style.zIndex === '9999' || (ov.style.opacity !== '' && Number(ov.style.opacity) < 1))) {
+						window.__wrQ8Fade.inicio = performance.now();
+					}
+					requestAnimationFrame(rastrear);
+				} else if (window.__wrQ8Fade.inicio !== null && window.__wrQ8Fade.fim === null) {
+					window.__wrQ8Fade.fim = performance.now();
+				} else if (window.__wrQ8Fade.fim === null) {
+					requestAnimationFrame(rastrear);
+				}
+			};
+			requestAnimationFrame(rastrear);
+		});
 		let reduzidoInicial;
 		try {
 			await pRed.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
-			// Mede a duração real do esmaecimento de chegada (depois de carregar o módulo do quarto)
+			// Mede a duração real do esmaecimento de chegada (do início do fade do overlay até sua remoção)
 			await pRed.waitForFunction(
 				() =>
 					!document.querySelector('[data-splash-overlay]') &&
@@ -965,20 +982,21 @@ try {
 				const btn = document.querySelector('[data-btn-modo-simples="barra"]');
 				const cs = btn ? getComputedStyle(btn) : null;
 				const r = btn?.getBoundingClientRect();
+				const fd = window.__wrQ8Fade ?? { inicio: null, fim: null };
 				return {
 					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
 					movimentoReduzido: q?.movimentoReduzido ?? false,
 					cameraMoveu: q?.cameraMoveuEmReduzido ?? true,
 					wrMovRed: document.documentElement.dataset.wrMovimentoReduzido ?? null,
-					splashDurMs: window.__wrSplashEstado?.tempoTotalMs ?? null,
-					tempoCarregMs: window.__wrSplashEstado?.tempoCarregamentoMs ?? null,
+					fadeInicioMs: fd.inicio,
+					fadeFimMs: fd.fim,
 					btnSimplesVisivel: Boolean(btn && cs && cs.display !== 'none' && r && r.width > 0 && r.height > 0),
 				};
 			});
 			const durFadeChegadaMs =
-				estadoChegada.splashDurMs !== null && estadoChegada.tempoCarregMs !== null
-					? Number((estadoChegada.splashDurMs - estadoChegada.tempoCarregMs).toFixed(1))
-					: 0;
+				estadoChegada.fadeInicioMs !== null && estadoChegada.fadeFimMs !== null
+					? Number((estadoChegada.fadeFimMs - estadoChegada.fadeInicioMs).toFixed(1))
+					: 9999;
 
 			// 2 s de observação dos Mini-mundos: 0,00% de mudança e 0 desenhos
 			const q0 = await pRed.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? 0);
