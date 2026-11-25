@@ -331,3 +331,10 @@ html.splash-ativa [data-splash-alvo] {
 	visibility: hidden;
 	opacity: 0;
 }
+
+/* Q8: versão simples em HTML e alternador de modo */
+[data-btn-ver-3d][hidden],
+[data-aviso-sem-webgl][hidden],
+html.quarto-ativo [data-btn-ver-3d] {
+	display: none;
+}
