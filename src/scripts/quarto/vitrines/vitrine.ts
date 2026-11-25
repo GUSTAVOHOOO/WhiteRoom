@@ -385,6 +385,16 @@ export function criarVitrine(opts: {
 		return m;
 	};
 
+	// Instância das barras criada antes de matCorpo para preservar a mesma ordem de desenho
+	// opaco da 49927cd (barras antes da base na costura coplanar do topo da base branca).
+	const matBarrasInst = compartilhados.barras.clone();
+	matBarrasInst.uniforms.uCorBase = compartilhados.barras.uniforms.uCorBase;
+	matBarrasInst.uniforms.uDirLuz = compartilhados.barras.uniforms.uDirLuz;
+	matBarrasInst.uniforms.uCorSol = compartilhados.barras.uniforms.uCorSol;
+	matBarrasInst.uniforms.uCorCeu = compartilhados.barras.uniforms.uCorCeu;
+	matBarrasInst.uniforms.uYPisoMundo = { value: Y_PISO_MUNDO };
+	descartaveisMat.push(matBarrasInst);
+
 	const matCorpo = registrarMatSuperficie(
 		criarMaterialSuperficieVitrine({
 			estadoLuz,
@@ -560,14 +570,6 @@ export function criarVitrine(opts: {
 	grupoTopoVitrine.add(grupoMiniMundo);
 
 	// 2d. 12 barras finas geométricas das arestas do vidro (mesmo programa compilado, uYPisoMundo por Vitrine)
-	const matBarrasInst = compartilhados.barras.clone();
-	matBarrasInst.uniforms.uCorBase = compartilhados.barras.uniforms.uCorBase;
-	matBarrasInst.uniforms.uDirLuz = compartilhados.barras.uniforms.uDirLuz;
-	matBarrasInst.uniforms.uCorSol = compartilhados.barras.uniforms.uCorSol;
-	matBarrasInst.uniforms.uCorCeu = compartilhados.barras.uniforms.uCorCeu;
-	matBarrasInst.uniforms.uYPisoMundo = { value: Y_PISO_MUNDO };
-	descartaveisMat.push(matBarrasInst);
-
 	const geomBarras = criarGeometriaBarrasVidro(
 		spec.larguraVidroM,
 		spec.alturaVidroM,
