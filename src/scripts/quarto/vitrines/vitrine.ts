@@ -625,24 +625,41 @@ export function criarVitrine(opts: {
 		matSombraContato.uniforms.uFatorContato.value = fatorSombraContatoAtual;
 	};
 
+	const malhasSombraMiniMundo: THREE.Mesh[] = [];
+	miniMundo.objeto.traverse((obj) => {
+		if (obj instanceof THREE.Mesh) malhasSombraMiniMundo.push(obj);
+	});
+	if (!miniMundo.objetoSimboloForaDoVidro) {
+		miniMundo.objetoSimbolo?.traverse((obj) => {
+			if (obj instanceof THREE.Mesh) malhasSombraMiniMundo.push(obj);
+		});
+	}
+	const malhasSombraPassaporte: THREE.Mesh[] = [];
+	if (miniMundo.objetoSimboloForaDoVidro) {
+		miniMundo.objetoSimbolo?.traverse((obj) => {
+			if (obj instanceof THREE.Mesh) malhasSombraPassaporte.push(obj);
+		});
+	}
+	let sombraMiniMundoAtiva: boolean | null = null;
+	let sombraPassaporteAtiva: boolean | null = null;
+
 	const sincronizarSombraMiniMundo = (): void => {
 		const ativo = sombraContatoPermitida && topoVisivelAtual;
-		miniMundo.objeto.traverse((obj) => {
-			if (obj instanceof THREE.Mesh) obj.castShadow = ativo;
-		});
-		if (!miniMundo.objetoSimboloForaDoVidro) {
-			miniMundo.objetoSimbolo?.traverse((obj) => {
-				if (obj instanceof THREE.Mesh) obj.castShadow = ativo;
-			});
+		if (ativo === sombraMiniMundoAtiva) return;
+		sombraMiniMundoAtiva = ativo;
+		for (let i = 0; i < malhasSombraMiniMundo.length; i++) {
+			malhasSombraMiniMundo[i].castShadow = ativo;
 		}
 	};
 
 	const sincronizarSombraPassaporte = (): void => {
-		if (!miniMundo.objetoSimboloForaDoVidro) return;
+		if (malhasSombraPassaporte.length === 0) return;
 		const ativo = sombraContatoPermitida && passaporteProjSombraPermitida;
-		miniMundo.objetoSimbolo?.traverse((obj) => {
-			if (obj instanceof THREE.Mesh) obj.castShadow = ativo;
-		});
+		if (ativo === sombraPassaporteAtiva) return;
+		sombraPassaporteAtiva = ativo;
+		for (let i = 0; i < malhasSombraPassaporte.length; i++) {
+			malhasSombraPassaporte[i].castShadow = ativo;
+		}
 	};
 
 	const instancia: InstanciaVitrine = {
