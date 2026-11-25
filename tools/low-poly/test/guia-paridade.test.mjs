@@ -106,6 +106,7 @@ export function verificarParidadeGuiaCodigo(guiaMarkdown, limites = LIMITES) {
   const ch = limites.chanfro;
   esperarNaCelula(r3, `${fmtPt(ch.minFracaoH * 100, 2)}–${fmtPt(ch.maxFracaoH * 100, 2)}% H`, 'R3 chanfro faixa');
   esperarNaCelula(r3, `≥ ${ch.minFaixasNaFaixa} faixas`, 'R3 chanfro.minFaixasNaFaixa');
+  esperarNaCelula(r3, `${ch.anguloMinGraus}–${ch.anguloMaxGraus}°`, 'R3 chanfro.anguloMinGraus/MaxGraus');
   esperarNaCelula(r3, `≥ ${Math.round(ch.minFracaoQuinasExternas * 100)}% do comprimento das quinas externas ${ch.anguloVizinhosMinGraus}–${ch.anguloVizinhosMaxGraus}°`, 'R3 chanfro quinas');
   esperarNaCelula(r3, `≥ ${Math.round(ch.minFracaoAreaCascasComChanfro * 100)}% da área das cascas principais (≥ ${Math.round(ch.minFracaoAreaCascaPrincipal * 100)}% da peça)`, 'R3 chanfro área cascas');
   const tx = limites.dobraTextil;
@@ -136,7 +137,9 @@ export function verificarParidadeGuiaCodigo(guiaMarkdown, limites = LIMITES) {
   // --- Regra 5: Tamanhos de faceta ---
   const r5 = celulaRegra(5);
   const tm = limites.tamanhos;
+  const alvo = tm.alvoPorcentagem;
   const bd = tm.bandasAceitasPorcentagem;
+  esperarNaCelula(r5, `Alvo ${alvo.G}/${alvo.M}/${alvo.P}%`, 'R5 tamanhos.alvoPorcentagem');
   esperarNaCelula(
     r5,
     `banda ${bd.G.min}–${bd.G.max} / ${bd.M.min}–${bd.M.max} / ${bd.P.min}–${bd.P.max}%`,
@@ -144,6 +147,10 @@ export function verificarParidadeGuiaCodigo(guiaMarkdown, limites = LIMITES) {
   );
   esperarNaCelula(r5, `< ${fmtPt(tm.razaoMaiorMenorMin, 1)}×`, 'R5 tamanhos.razaoMaiorMenorMin');
   esperarNaCelula(r5, `≥ ${tm.minFacetasParaReguaFirme} facetas`, 'R5 tamanhos.minFacetasParaReguaFirme');
+  const sec2Limpa = limparCelula(sec2);
+  esperarNaCelula(sec2Limpa, `percentil ${Math.round(tm.percentilReferencia * 100)}`, 'R5 tamanhos.percentilReferencia');
+  esperarNaCelula(sec2Limpa, `G (≥ ${Math.round(tm.limiarGFracaoRef * 100)}% de a_ref)`, 'R5 tamanhos.limiarGFracaoRef');
+  esperarNaCelula(sec2Limpa, `M (${Math.round(tm.limiarMFracaoRef * 100)}–${Math.round(tm.limiarGFracaoRef * 100)}%)`, 'R5 tamanhos.limiarMFracaoRef');
 
   // --- Regra 6: Detalhe mínimo ---
   const r6 = celulaRegra(6);
@@ -393,6 +400,47 @@ test('item 7 — 6 mutações provam que trocar qualquer número ou tipo no cód
     /dobraTextil/,
     'Mutação 6 (faixa de dobra têxtil alterada no guia) deve reprovar',
   );
+
+  // Mutação 7 (R5): tamanhos.alvoPorcentagem (60/30/10 -> 50/35/15) e percentil/limiares
+  const limMut7 = structuredClone(LIMITES);
+  limMut7.tamanhos.alvoPorcentagem = { G: 50, M: 35, P: 15 };
+  assert.throws(
+    () => verificarParidadeGuiaCodigo(guia, limMut7),
+    /tamanhos\.alvoPorcentagem/,
+    'Mutação 7a (tamanhos.alvoPorcentagem no código) deve reprovar',
+  );
+  const limMut7b = structuredClone(LIMITES);
+  limMut7b.tamanhos.limiarGFracaoRef = 0.45;
+  assert.throws(
+    () => verificarParidadeGuiaCodigo(guia, limMut7b),
+    /tamanhos\.limiarGFracaoRef/,
+    'Mutação 7b (tamanhos.limiarGFracaoRef no código) deve reprovar',
+  );
+
+  // Mutação 8 (R5): chanfro.anguloMinGraus (30 -> 20)
+  const limMut8 = structuredClone(LIMITES);
+  limMut8.chanfro.anguloMinGraus = 20;
+  assert.throws(
+    () => verificarParidadeGuiaCodigo(guia, limMut8),
+    /anguloMinGraus/,
+    'Mutação 8a (chanfro.anguloMinGraus no código) deve reprovar',
+  );
+  const guiaMut8 = guia.replace('30–60°', '25–60°');
+  assert.notEqual(guiaMut8, guia);
+  assert.throws(
+    () => verificarParidadeGuiaCodigo(guiaMut8, LIMITES),
+    /anguloMinGraus/,
+    'Mutação 8b (chanfro.anguloMinGraus no guia) deve reprovar',
+  );
+});
+
+test('item 3 (R5) — guia não menciona mais "9 perguntas", explica peça fina (< 1,6% H) sem chanfro e objeto misto com lona', () => {
+  const guia = readFileSync(GUIA_PATH, 'utf8');
+  assert.ok(!/9\s+perguntas/i.test(guia), 'docs/guia-low-poly.md não pode mais mencionar "9 perguntas"');
+  assert.ok(guia.includes('10 perguntas'), 'docs/guia-low-poly.md deve mencionar "10 perguntas"');
+  assert.ok(guia.includes('1,6% H'), 'guia deve documentar o piso prático de ~1,6% H para peça fina sem chanfro');
+  assert.ok(/grade|aleta/i.test(guia), 'guia deve citar grade/aleta fina sem chanfro');
+  assert.ok(/misto.*lona|lona.*misto|poste com lona/i.test(guia), 'guia deve explicar objeto misto com lona');
 });
 
 test('guia contém lista de conferência visual auto-contida (≤ 10 perguntas) alinhada a conferencia.mjs e não promete "nada falso escapa"', () => {
