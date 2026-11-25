@@ -47,6 +47,7 @@ const META_PASSAPORTE_SALTO_D2_MAX_M = 0.002;
 const META_PASSAPORTE_PARADA_MAX_S = 1.62;
 const META_CONTRASTE_HEADER_MIN = 7.0;
 const LIMIAR_TINTA_MASCARA_SRGB = 16;
+const RECUO_PAISAGEM_ESTREITA_PX = 0;
 const TIMEOUT_SCRIPT_MS = 5 * 60 * 1000;
 const LIMITE_ARTEFATOS_MB = rodada >= 2 ? 3 : 8;
 const META_ARTEFATOS_MAX_BYTES = LIMITE_ARTEFATOS_MB * 1024 * 1024;
@@ -529,11 +530,10 @@ function medirTransparenciaFaixaHeader(rawCom, rawSem, dpr, headerRect, linkRect
 	const w = rawCom.info.width;
 	const h = rawCom.info.height;
 	const yMax = Math.min(h, Math.ceil((headerRect.y + headerRect.height) * dpr));
-	const margemPx = Math.ceil(2 * dpr);
-	const lx0 = Math.floor(linkRect.x * dpr) - margemPx;
-	const ly0 = Math.floor(linkRect.y * dpr) - margemPx;
-	const lx1 = Math.ceil((linkRect.x + linkRect.width) * dpr) + margemPx;
-	const ly1 = Math.ceil((linkRect.y + linkRect.height) * dpr) + margemPx;
+	const lx0 = Math.floor(linkRect.x * dpr);
+	const ly0 = Math.floor(linkRect.y * dpr);
+	const lx1 = Math.ceil((linkRect.x + linkRect.width) * dpr);
+	const ly1 = Math.ceil((linkRect.y + linkRect.height) * dpr);
 
 	let analisados = 0;
 	let diferentes = 0;
@@ -559,14 +559,157 @@ function medirTransparenciaFaixaHeader(rawCom, rawSem, dpr, headerRect, linkRect
 	};
 }
 
-function compararRectsHeader(a, b) {
+async function capturarRecorteLinkSemFundo(page, limparFundoHeader = false) {
+	const prev = await page.evaluate((limparHdr) => {
+		const html = document.documentElement;
+		const body = document.body;
+		const canvas = document.querySelector('[data-palco]');
+		const main = document.querySelector('main');
+		const header = document.querySelector('header');
+		const estado = {
+			htmlBg: html.style.getPropertyValue('background'),
+			htmlBgPrio: html.style.getPropertyPriority('background'),
+			bodyBg: body.style.getPropertyValue('background'),
+			bodyBgPrio: body.style.getPropertyPriority('background'),
+			canvasVis: canvas?.style.visibility ?? '',
+			mainVis: main?.style.visibility ?? '',
+			hdrBg: header?.style.getPropertyValue('background-color') ?? '',
+			hdrBgPrio: header?.style.getPropertyPriority('background-color') ?? '',
+			hdrBorder: header?.style.getPropertyValue('border-bottom-color') ?? '',
+			hdrBorderPrio: header?.style.getPropertyPriority('border-bottom-color') ?? '',
+		};
+		html.style.setProperty('background', 'transparent', 'important');
+		body.style.setProperty('background', 'transparent', 'important');
+		if (canvas) canvas.style.visibility = 'hidden';
+		if (main) main.style.visibility = 'hidden';
+		if (limparHdr && header) {
+			header.style.setProperty('background-color', 'transparent', 'important');
+			header.style.setProperty('border-bottom-color', 'transparent', 'important');
+		}
+		return estado;
+	}, limparFundoHeader);
+	await aguardar2Raf(page);
+	const buf = await page.locator('header a').screenshot({ omitBackground: true });
+	await page.evaluate(({ estado, limparHdr }) => {
+		const html = document.documentElement;
+		const body = document.body;
+		const canvas = document.querySelector('[data-palco]');
+		const main = document.querySelector('main');
+		const header = document.querySelector('header');
+		const restoreProp = (el, prop, val, prio) => {
+			if (!el) return;
+			if (val) el.style.setProperty(prop, val, prio);
+			else el.style.removeProperty(prop);
+		};
+		restoreProp(html, 'background', estado.htmlBg, estado.htmlBgPrio);
+		restoreProp(body, 'background', estado.bodyBg, estado.bodyBgPrio);
+		if (canvas) {
+			if (estado.canvasVis) canvas.style.visibility = estado.canvasVis;
+			else canvas.style.removeProperty('visibility');
+		}
+		if (main) {
+			if (estado.mainVis) main.style.visibility = estado.mainVis;
+			else main.style.removeProperty('visibility');
+		}
+		if (limparHdr && header) {
+			restoreProp(header, 'background-color', estado.hdrBg, estado.hdrBgPrio);
+			restoreProp(header, 'border-bottom-color', estado.hdrBorder, estado.hdrBorderPrio);
+		}
+	}, { estado: prev, limparHdr: limparFundoHeader });
+	await aguardar2Raf(page);
+	return buf;
+}
+
+async function compararRecorteSemFundoRgba(bufA, bufB) {
+	const rawA = await decodificarRawRgba(bufA);
+	const rawB = await decodificarRawRgba(bufB);
+	const w = rawA.info.width;
+	const h = rawA.info.height;
+	if (w !== rawB.info.width || h !== rawB.info.height) {
+		return {
+			largura: w,
+			altura: h,
+			dimensoesIguais: false,
+			totalPixels: w * h,
+			pixelsDiferentes: w * h,
+			pixelsAlphaDiferentes: w * h,
+			porcentagem: 100,
+			maxDeltaCanal: 255,
+		};
+	}
+	const total = w * h;
+	let pixelsDiferentes = 0;
+	let pixelsAlphaDiferentes = 0;
+	let maxCanal = 0;
+	for (let i = 0; i < total; i++) {
+		const o = i * 4;
+		const aA = rawA.data[o + 3];
+		const aB = rawB.data[o + 3];
+		const da = Math.abs(aA - aB);
+		if (aA === 0 && aB === 0) continue;
+		const dr = Math.abs(rawA.data[o] - rawB.data[o]);
+		const dg = Math.abs(rawA.data[o + 1] - rawB.data[o + 1]);
+		const db = Math.abs(rawA.data[o + 2] - rawB.data[o + 2]);
+		const dCor = Math.max(dr, dg, db);
+		const dMax = Math.max(dCor, da);
+		if (dMax > maxCanal) maxCanal = dMax;
+		const diffAlpha = da > 1;
+		const diffCor = aA > 0 && aB > 0 && dCor > 2;
+		if (diffAlpha) pixelsAlphaDiferentes++;
+		if (diffAlpha || diffCor) pixelsDiferentes++;
+	}
+	return {
+		largura: w,
+		altura: h,
+		dimensoesIguais: true,
+		totalPixels: total,
+		pixelsDiferentes,
+		pixelsAlphaDiferentes,
+		porcentagem: total > 0 ? Number(((pixelsDiferentes / total) * 100).toFixed(4)) : 0,
+		maxDeltaCanal: maxCanal,
+	};
+}
+
+function validarCssHeaderTransparente(estilos) {
+	const bordaLinkZero = (w, c) => parseFloat(w || '0') === 0 || c === 'rgba(0, 0, 0, 0)';
+	return (
+		estilos.headerBg === 'rgba(0, 0, 0, 0)' &&
+		estilos.headerBorderBottomColor === 'rgba(0, 0, 0, 0)' &&
+		estilos.headerBoxShadow === 'none' &&
+		estilos.headerBackdropFilter === 'none' &&
+		estilos.headerFilter === 'none' &&
+		estilos.headerPointerEvents === 'none' &&
+		estilos.linkBg === 'rgba(0, 0, 0, 0)' &&
+		bordaLinkZero(estilos.linkBorderTopWidth, estilos.linkBorderTopColor) &&
+		bordaLinkZero(estilos.linkBorderRightWidth, estilos.linkBorderRightColor) &&
+		bordaLinkZero(estilos.linkBorderBottomWidth, estilos.linkBorderBottomColor) &&
+		bordaLinkZero(estilos.linkBorderLeftWidth, estilos.linkBorderLeftColor) &&
+		estilos.linkBoxShadow === 'none' &&
+		estilos.linkTextShadow === 'none' &&
+		estilos.linkBackdropFilter === 'none' &&
+		estilos.linkFilter === 'none' &&
+		estilos.linkColor === 'rgb(23, 23, 23)' &&
+		estilos.linkOpacity === '1' &&
+		estilos.linkPointerEvents === 'auto' &&
+		estilos.alvoBg === 'rgba(0, 0, 0, 0)' &&
+		estilos.alvoBoxShadow === 'none' &&
+		estilos.alvoFilter === 'none' &&
+		estilos.nomeBg === 'rgba(0, 0, 0, 0)' &&
+		estilos.nomeBoxShadow === 'none' &&
+		estilos.nomeTextShadow === 'none' &&
+		estilos.nomeFilter === 'none'
+	);
+}
+
+function compararRectsHeader(a, b, deslocamentoXEsperado = 0) {
 	let maxDelta = 0;
 	const deltas = {};
 	for (const chave of ['header', 'container', 'link', 'alvo', 'nome']) {
 		const ra = a[chave];
 		const rb = b[chave];
+		const expDx = chave === 'link' || chave === 'alvo' || chave === 'nome' ? deslocamentoXEsperado : 0;
 		const d = Math.max(
-			Math.abs(ra.x - rb.x),
+			Math.abs(ra.x - (rb.x + expDx)),
 			Math.abs(ra.y - rb.y),
 			Math.abs(ra.width - rb.width),
 			Math.abs(ra.height - rb.height),
@@ -574,7 +717,12 @@ function compararRectsHeader(a, b) {
 		deltas[chave] = Number(d.toFixed(3));
 		if (d > maxDelta) maxDelta = d;
 	}
-	return { maxDeltaPx: Number(maxDelta.toFixed(3)), deltas };
+	return {
+		deslocamentoXEsperado,
+		deslocamentoXRealLink: Number((a.link.x - b.link.x).toFixed(3)),
+		maxDeltaPx: Number(maxDelta.toFixed(3)),
+		deltas,
+	};
 }
 
 async function lerGeometriaEEstiloHeader(page) {
@@ -590,6 +738,8 @@ async function lerGeometriaEEstiloHeader(page) {
 		const nome = link?.querySelector('span:last-child');
 		const csHeader = header ? getComputedStyle(header) : null;
 		const csLink = link ? getComputedStyle(link) : null;
+		const csAlvo = alvo ? getComputedStyle(alvo) : null;
+		const csNome = nome ? getComputedStyle(nome) : null;
 		return {
 			rects: {
 				header: pick(header),
@@ -602,8 +752,33 @@ async function lerGeometriaEEstiloHeader(page) {
 			estilos: {
 				headerBg: csHeader?.backgroundColor ?? '',
 				headerBorderBottomColor: csHeader?.borderBottomColor ?? '',
+				headerBoxShadow: csHeader?.boxShadow ?? '',
+				headerBackdropFilter: csHeader?.backdropFilter ?? 'none',
+				headerFilter: csHeader?.filter ?? 'none',
 				headerPointerEvents: csHeader?.pointerEvents ?? '',
+				linkBg: csLink?.backgroundColor ?? '',
+				linkBorderTopWidth: csLink?.borderTopWidth ?? '',
+				linkBorderRightWidth: csLink?.borderRightWidth ?? '',
+				linkBorderBottomWidth: csLink?.borderBottomWidth ?? '',
+				linkBorderLeftWidth: csLink?.borderLeftWidth ?? '',
+				linkBorderTopColor: csLink?.borderTopColor ?? '',
+				linkBorderRightColor: csLink?.borderRightColor ?? '',
+				linkBorderBottomColor: csLink?.borderBottomColor ?? '',
+				linkBorderLeftColor: csLink?.borderLeftColor ?? '',
+				linkBoxShadow: csLink?.boxShadow ?? '',
+				linkTextShadow: csLink?.textShadow ?? '',
+				linkBackdropFilter: csLink?.backdropFilter ?? 'none',
+				linkFilter: csLink?.filter ?? 'none',
+				linkColor: csLink?.color ?? '',
+				linkOpacity: csLink?.opacity ?? '',
 				linkPointerEvents: csLink?.pointerEvents ?? '',
+				alvoBg: csAlvo?.backgroundColor ?? '',
+				alvoBoxShadow: csAlvo?.boxShadow ?? '',
+				alvoFilter: csAlvo?.filter ?? 'none',
+				nomeBg: csNome?.backgroundColor ?? '',
+				nomeBoxShadow: csNome?.boxShadow ?? '',
+				nomeTextShadow: csNome?.textShadow ?? '',
+				nomeFilter: csNome?.filter ?? 'none',
 			},
 		};
 	});
@@ -1944,7 +2119,8 @@ try {
 				const geo = await lerGeometriaEEstiloHeader(page);
 				const pAntes = path.join(tempCapturasDir, `header-antes-${vp.id}.png`);
 				await page.screenshot({ path: pAntes });
-				refAntesQuarto[vp.id] = { geo, path: pAntes };
+				const recorteSemFundo = await capturarRecorteLinkSemFundo(page, true);
+				refAntesQuarto[vp.id] = { geo, path: pAntes, recorteSemFundo };
 				await ctx.close();
 			}
 
@@ -2100,6 +2276,7 @@ try {
 				const contrasteNome = await medirContrastePixelsReais(page, rawSem, vp.dpr, 'nome', {
 					incluirMascara: rodada >= 2,
 				});
+				const bufRecorteSemFundo = await capturarRecorteLinkSemFundo(page, false);
 				await ctx.close();
 
 				if (rodada >= 2) {
@@ -2117,22 +2294,25 @@ try {
 				const { mascaraCoords: _mcLogo, ...contrasteLogoMetric } = contrasteLogo;
 				const { mascaraCoords: _mcNome, ...contrasteNomeMetric } = contrasteNome;
 				const transparencia = medirTransparenciaFaixaHeader(rawCom, rawSem, vp.dpr, geo.rects.header, geo.rects.link);
-				const posCmp = compararRectsHeader(geo.rects, refAntesQuarto[vp.id].geo.rects);
+				const recorteVsMain = await compararRecorteSemFundoRgba(
+					bufRecorteSemFundo,
+					refAntesQuarto[vp.id].recorteSemFundo,
+				);
+				const ehPaisagemEstreita = vp.width > vp.height && vp.height <= 500;
+				const recuoEsperado = ehPaisagemEstreita ? RECUO_PAISAGEM_ESTREITA_PX : 0;
+				const posCmp = compararRectsHeader(geo.rects, refAntesQuarto[vp.id].geo.rects, recuoEsperado);
 				const svgIdentico = geo.svgHtml === refAntesQuarto[vp.id].geo.svgHtml;
 				const piorContraste = Math.min(contrasteLogoMetric.piorContraste, contrasteNomeMetric.piorContraste);
 
-				const cssOk =
-					geo.estilos.headerBg === 'rgba(0, 0, 0, 0)' &&
-					geo.estilos.headerBorderBottomColor === 'rgba(0, 0, 0, 0)' &&
-					geo.estilos.headerPointerEvents === 'none' &&
-					geo.estilos.linkPointerEvents === 'auto';
+				const cssOk = validarCssHeaderTransparente(geo.estilos);
 
 				poseFinal4[vp.id] = {
 					label: vp.label,
 					ok:
 						cssOk &&
 						transparencia.diferentes === 0 &&
-						posCmp.maxDeltaPx <= 0.5 &&
+						recorteVsMain.pixelsDiferentes === 0 &&
+						posCmp.maxDeltaPx === 0 &&
 						svgIdentico &&
 						clsTotal === 0 &&
 						contrasteLogoMetric.pixelsMascara > 0 &&
@@ -2141,6 +2321,7 @@ try {
 					cssOk,
 					estilos: geo.estilos,
 					transparenciaFaixa: transparencia,
+					recorteLogoNomeSemFundo: recorteVsMain,
 					posicaoVs0981091: posCmp,
 					svgIdentico,
 					clsTotal,
@@ -2536,14 +2717,46 @@ try {
 				await aguardar2Raf(page);
 				const geoBorder = await lerGeometriaEEstiloHeader(page);
 				const transpBorder = medirTransparenciaFaixaHeader(await decodificarRawRgba(await page.screenshot()), rawSem, 1, geoBorder.rects.header, geoBorder.rects.link);
+
+				// Sabotagem C: fundo em `header a` precisa reprovar (CSS e recorte sem fundo)
+				await page.evaluate(() => {
+					const h = document.querySelector('header');
+					const a = document.querySelector('header a');
+					if (h) h.style.removeProperty('border-bottom-color');
+					if (a) a.style.backgroundColor = '#fafaf8';
+				});
+				await aguardar2Raf(page);
+				const geoLinkBg = await lerGeometriaEEstiloHeader(page);
+				const bufRecorteLinkBg = await capturarRecorteLinkSemFundo(page, false);
 				await ctx.close();
 
-				const bgReprovou = geoBg.estilos.headerBg !== 'rgba(0, 0, 0, 0)' && transpBg.diferentes > 0;
-				const borderReprovou = geoBorder.estilos.headerBorderBottomColor !== 'rgba(0, 0, 0, 0)' && transpBorder.diferentes > 0;
+				const recorteLinkBg = await compararRecorteSemFundoRgba(
+					bufRecorteLinkBg,
+					refAntesQuarto['1440x900'].recorteSemFundo,
+				);
+				const bgReprovou =
+					!validarCssHeaderTransparente(geoBg.estilos) &&
+					geoBg.estilos.headerBg !== 'rgba(0, 0, 0, 0)' &&
+					transpBg.diferentes > 0;
+				const borderReprovou =
+					!validarCssHeaderTransparente(geoBorder.estilos) &&
+					geoBorder.estilos.headerBorderBottomColor !== 'rgba(0, 0, 0, 0)' &&
+					transpBorder.diferentes > 0;
+				const linkBgReprovou =
+					!validarCssHeaderTransparente(geoLinkBg.estilos) &&
+					geoLinkBg.estilos.linkBg !== 'rgba(0, 0, 0, 0)' &&
+					recorteLinkBg.pixelsDiferentes > 0 &&
+					recorteLinkBg.pixelsAlphaDiferentes > 0;
 				sabotagemFundo = {
-					ok: bgReprovou && borderReprovou,
+					ok: bgReprovou && borderReprovou && linkBgReprovou,
 					fundoDeVolta: { bg: geoBg.estilos.headerBg, pixelsDiferentes: transpBg.diferentes, reprovouComoEsperado: bgReprovou },
 					linhaDeVolta: { border: geoBorder.estilos.headerBorderBottomColor, pixelsDiferentes: transpBorder.diferentes, reprovouComoEsperado: borderReprovou },
+					fundoNoLinkDeVolta: {
+						linkBg: geoLinkBg.estilos.linkBg,
+						pixelsDiferentesRecorte: recorteLinkBg.pixelsDiferentes,
+						pixelsAlphaDiferentes: recorteLinkBg.pixelsAlphaDiferentes,
+						reprovouComoEsperado: linkBgReprovou,
+					},
 				};
 			}
 
