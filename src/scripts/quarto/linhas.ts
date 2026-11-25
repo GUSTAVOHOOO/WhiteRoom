@@ -92,10 +92,11 @@ function ehEmendaCoplanarTopo(
 function extrairArestasComRecorteHlr(
 	malha: THREE.Mesh,
 	filtrarOmbroR: boolean,
+	usarGeometriaVisual = false,
 ): number[] {
 	malha.updateWorldMatrix(true, false);
 	const meta = (malha.userData.hlr ?? {}) as MetadadosMalhaHlr;
-	const geom = meta.geometria ?? malha.geometry;
+	const geom = usarGeometriaVisual ? malha.geometry : (meta.geometria ?? malha.geometry);
 	const posAttr = geom.getAttribute('position');
 	if (!posAttr || posAttr.count < 3) return [];
 
@@ -189,7 +190,14 @@ function extrairArestasComRecorteHlr(
 	for (const reg of mapaArestas.values()) {
 		let manter = false;
 		if (reg.faces.length === 1) {
-			manter = true;
+			// Quando o recorte do ombro do R descarta a parede curva superior, a face traseira
+			// de R (nx < -0,5, em x = +0,365) ganha uma borda aberta oculta; o HLR descarta essa
+			// borda de costas (dotVisao <= 0) para o encontro aro/curva fechar em bico limpo.
+			if (filtrarOmbroR && reg.faces[0].nx < -0.5) {
+				manter = false;
+			} else {
+				manter = true;
+			}
 		} else {
 			const f1 = reg.faces[0];
 			const f2 = reg.faces[1];
@@ -251,7 +259,9 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 		papel: 'w' | 'r-corpo' | 'r-quina' | 'fe' | 'fd',
 	): void => {
 		if (!malha) return;
-		const brutos = extrairArestasComRecorteHlr(malha, papel === 'r-corpo');
+		// Para malha-r-corpo usa a geometria visual (64 segmentos na curva) para que o contorno
+		// coincida vértice a vértice com a face ocre curva (zero corda cortada / escadinha).
+		const brutos = extrairArestasComRecorteHlr(malha, papel === 'r-corpo', papel === 'r-corpo');
 
 		for (let i = 0; i < brutos.length; i += 6) {
 			const ax = brutos[i];
@@ -290,6 +300,18 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 				if (perto(ay, -0.5) && perto(by, -0.5) && perto(az, B) && perto(bz, B)) continue;
 				// Aresta traseira oculta no pé frontal do R (x = B, y = -0,5, z em [0,288..B])
 				if (perto(ay, -0.5) && perto(by, -0.5) && perto(ax, B) && perto(bx, B) && mz > 0.25) {
+					continue;
+				}
+				// Emenda transversal no topo branco criada pelo recorte do ombro do R (y = +0,5, z ≈ +0,16):
+				// o aro superior é contínuo sobre o ombro até z = -0,5, sem corte transversal no branco.
+				if (
+					perto(ay, 0.5) &&
+					perto(by, 0.5) &&
+					perto(az, bz) &&
+					Math.abs(ax - bx) > 0.02 &&
+					az > -B + EPS &&
+					az < B - EPS
+				) {
 					continue;
 				}
 				// Emenda traseira coplanar com FD em z = -0,5 (exceto borda externa x = 0,5)
@@ -349,6 +371,7 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 interface UniformesLinhaAA {
 	uAaPadPx: { value: number };
 	uDpr: { value: number };
+	uBiasProf: { value: number };
 	uMascaraDireitaR: { value: number };
 	uEscalaR: { value: number };
 	uRazaoProjYX: { value: number };
@@ -373,6 +396,7 @@ function criarCamadaLine2(
 	const uniformesAA: UniformesLinhaAA = {
 		uAaPadPx: { value: 0 },
 		uDpr: { value: 1 },
+		uBiasProf: { value: 0 },
 		uMascaraDireitaR: { value: comMascaraDireitaR ? 1 : 0 },
 		uEscalaR: { value: 1 },
 		uRazaoProjYX: { value: RAZAO_PROJECAO_Y_SOBRE_X },
@@ -402,22 +426,23 @@ function criarCamadaLine2(
 			.replace(
 				'uniform float linewidth;',
 				comMascaraDireitaR
-					? 'uniform float linewidth;\nuniform float uAaPadPx;\nvarying vec3 vWrWorldPos;'
-					: 'uniform float linewidth;\nuniform float uAaPadPx;',
+					? 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasProf;\nvarying vec3 vWrWorldPos;'
+					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasProf;',
 			)
 			.replace(
 				'offset *= linewidth;',
 				'offset *= ( linewidth + 2.0 * uAaPadPx );',
-			);
-		if (comMascaraDireitaR) {
-			shader.vertexShader = shader.vertexShader.replace(
+			)
+			.replace(
 				'gl_Position = clip;',
-				/* glsl */ `vec3 wrWStart = ( modelMatrix * vec4( instanceStart, 1.0 ) ).xyz;
+				comMascaraDireitaR
+					? /* glsl */ `vec3 wrWStart = ( modelMatrix * vec4( instanceStart, 1.0 ) ).xyz;
 				vec3 wrWEnd = ( modelMatrix * vec4( instanceEnd, 1.0 ) ).xyz;
 				vWrWorldPos = ( position.y < 0.5 ) ? wrWStart : wrWEnd;
-				gl_Position = clip;`,
+				clip.z -= uBiasProf * clip.w;
+				gl_Position = clip;`
+					: 'clip.z -= uBiasProf * clip.w;\n\t\t\tgl_Position = clip;',
 			);
-		}
 		shader.fragmentShader = shader.fragmentShader
 			.replace(
 				'uniform float linewidth;',
@@ -688,6 +713,7 @@ function criarCamadaMiters(
 							vValido = 1.0;
 
 							clipV.xy += ( offPx / pxScale ) * clipV.w;
+							clipV.z -= 0.0025 * clipV.w;
 						}
 					}
 				}
@@ -916,6 +942,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		const usarStencil = suavizacaoCor > 0.02;
 		const pesoAaAnalitico = Math.max(0, 1 - suavizacaoCor * 1.4);
 		const aaPadPx = pesoAaAnalitico > 0.01 ? (1.25 / dprSeguro) * pesoAaAnalitico : 0;
+		const biasProf = 0.0025 * fatorEspessura;
 
 		for (const c of todasPrincipais) {
 			c.mat.linewidth = espAtual;
@@ -924,6 +951,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			c.mat.stencilWrite = usarStencil;
 			c.mat.stencilFunc = usarStencil ? THREE.NotEqualStencilFunc : THREE.AlwaysStencilFunc;
 			c.uniformesAA.uAaPadPx.value = aaPadPx;
+			c.uniformesAA.uBiasProf.value = biasProf;
 			c.obj.visible = opacidadeContorno > 0.004;
 		}
 
@@ -936,6 +964,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			? THREE.NotEqualStencilFunc
 			: THREE.AlwaysStencilFunc;
 		camPortaSplash.uniformesAA.uAaPadPx.value = aaPadPx;
+		camPortaSplash.uniformesAA.uBiasProf.value = biasProf;
 		camPortaSplash.obj.visible = opPortaSplash > 0.004 && origPortaSplash.length >= 6;
 
 		// Miters visíveis enquanto o traço é opaco/grosso (t <= 0,72), dissolvendo antes da expansão e do stencil

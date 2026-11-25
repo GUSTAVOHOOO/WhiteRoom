@@ -182,10 +182,15 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	const matTopoUnico = criarMaterialParedeQuarto({
 		estadoLuz: luz.estado,
 	});
-	// Offset positivo menor que o das paredes (+1,5): fica à frente das tampas das paredes
-	// sem jamais passar na frente do contorno LineSegments2 (offset 0).
-	matTopoUnico.polygonOffsetFactor = 0.75;
-	matTopoUnico.polygonOffsetUnits = 0.75;
+	// Ordenação estrita de polygonOffset positivo:
+	// LineSegments2 (0 + uBiasProf) < topo único (+0,5) < selo ocre R (+0,75) < R (+1,0) < W/FE (+1,5) < FD (+2,0).
+	// Impede qualquer sliver de FD ou de W de vazar por 1 subamostra MSAA na face ocre do R.
+	matTopoUnico.polygonOffsetFactor = 0.5;
+	matTopoUnico.polygonOffsetUnits = 0.5;
+	matR.polygonOffsetFactor = 1.0;
+	matR.polygonOffsetUnits = 1.0;
+	matFD.polygonOffsetFactor = 2.0;
+	matFD.polygonOffsetUnits = 2.0;
 
 	const materiaisParede = [matW, matR, matFE, matFD, matTopoUnico];
 	const uniformesParedes = materiaisParede.map(

@@ -123,7 +123,7 @@ export function criarControladorGeometriaQuarto(opts: {
 	pecas.r.scale.set(1, 1, 1);
 	pecas.quarto.scale.set(1, 1, 1);
 	if (meshRSolido) meshRSolido.visible = false;
-	if (meshRTopoContinuo) meshRTopoContinuo.visible = false;
+	if (meshRTopoContinuo) meshRTopoContinuo.visible = true;
 	meshRCorpo.visible = true;
 	meshRLamina.visible = true;
 	meshW.castShadow = true;
@@ -135,27 +135,27 @@ export function criarControladorGeometriaQuarto(opts: {
 	const origFE = new Float32Array(posFEAttr.array as Float32Array);
 	const origFD = new Float32Array(posFDAttr.array as Float32Array);
 
-	// 1. Selo ocre sobre a emenda vertical z = +0,365 entre malha-r-corpo e malha-r-quina
-	// Usa polygonOffset positivo (atrás de Line2 = 0 e à frente de matR = +1,5) e altura recuada
+	// 1. Selo ocre sobre a emenda vertical z = +0,365 entre malha-r-corpo e malha-r-quina.
+	// Fica direto na `scene` (fora de `pecas.r`) para jamais entrar na extração do HLR em t = 0;
+	// usa polygonOffset positivo (atrás de Line2 = 0 e à frente de matR = +1,5) e altura recuada
 	// para nunca morder o contorno preto na quina superior ou inferior do R.
 	const matSeloOcreR = new THREE.MeshBasicMaterial({
 		color: 0xcd9016,
 		polygonOffset: true,
-		polygonOffsetFactor: 1.0,
-		polygonOffsetUnits: 1.0,
+		polygonOffsetFactor: 0.75,
+		polygonOffsetUnits: 0.75,
 	});
 	descartaveisMat.push(matSeloOcreR);
 	const geomSeloR = new THREE.PlaneGeometry(0.012, 0.98);
 	geomSeloR.rotateY(Math.PI / 2);
-	geomSeloR.translate(0.5, 0, BORDA_INTERNA);
 	descartaveisGeom.push(geomSeloR);
 	const meshSeloR = new THREE.Mesh(geomSeloR, matSeloOcreR);
 	meshSeloR.name = 'quarto-selo-ocre-r';
+	meshSeloR.position.set(0.5, 0, BORDA_INTERNA);
 	meshSeloR.castShadow = false;
 	meshSeloR.receiveShadow = false;
 	meshSeloR.visible = true;
-	const conteudoR = pecas.r.getObjectByName('peca-r-conteudo') ?? pecas.r;
-	conteudoR.add(meshSeloR);
+	scene.add(meshSeloR);
 
 	// 2. Superfície única do topo branco (y = +0,500): 9 quads estanques sem T-junctions nem emendas
 	//    cobrindo W, FE, FD e R (incluindo o aro contínuo acima do ombro curvo do R).
@@ -289,6 +289,8 @@ export function criarControladorGeometriaQuarto(opts: {
 			POSICOES_FINAIS.r.z - 0.5 * expansao,
 		);
 
+		meshSeloR.position.set(0.5, 0, 0.5 - (0.5 - BORDA_INTERNA) * sWR);
+		meshSeloR.scale.set(1, 1, sWR);
 		meshSeloR.visible = true;
 		meshTopoUnico.visible = true;
 
@@ -321,7 +323,6 @@ export function criarControladorGeometriaQuarto(opts: {
 		pecas.quarto.position.copy(POSICOES_FINAIS.quarto);
 		if (meshRTopoContinuo) meshRTopoContinuo.visible = true;
 		meshSeloR.visible = false;
-		meshSeloR.removeFromParent();
 	};
 
 	const reanexar = (): void => {
@@ -335,19 +336,17 @@ export function criarControladorGeometriaQuarto(opts: {
 		pecas.r.scale.set(1, 1, 1);
 		pecas.quarto.scale.set(1, 1, 1);
 		if (meshRSolido) meshRSolido.visible = false;
-		if (meshRTopoContinuo) meshRTopoContinuo.visible = false;
+		if (meshRTopoContinuo) meshRTopoContinuo.visible = true;
 		meshRCorpo.visible = true;
 		meshRLamina.visible = true;
 		meshW.castShadow = true;
 		meshRCorpo.castShadow = true;
 		meshRLamina.castShadow = true;
-		if (meshSeloR.parent !== conteudoR) {
-			conteudoR.add(meshSeloR);
-		}
+		meshSeloR.visible = true;
 	};
 
 	const destruir = (): void => {
-		conteudoR.remove(meshSeloR);
+		scene.remove(meshSeloR);
 		scene.remove(meshTopoUnico);
 		scene.remove(meshPiso);
 		for (const g of descartaveisGeom) g.dispose();

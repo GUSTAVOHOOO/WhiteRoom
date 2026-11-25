@@ -188,7 +188,7 @@ bool wrEstaADireitaDoRNaTela(vec3 worldPos, vec3 camPos, float escalaR, float ra
 	if ( isOrthographic ) {
 		return wrEstaADireitaDoR( worldPos, razaoProjYX );
 	}
-	if ( camPos.x <= 0.501 || worldPos.x >= 0.4999 ) return false;
+	if ( camPos.x <= 0.501 ) return false;
 	vec3 ray = camPos - worldPos;
 	if ( ray.x <= 1.0e-5 ) return false;
 	float frac = ( 0.5 - worldPos.x ) / ray.x;
@@ -943,14 +943,18 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 				if ( wrDistExt > 0.68 ) discard;
 
 				vec3 wrN = vec3( 0.0, 1.0, 0.0 );
-				float wrSombra = wrAmostrarSombraQuartoComMaciez( wrN, uDirLuz, uShadowParams, uMaciezSombra );
+				float wrSombraBruta = wrAmostrarSombraQuartoComMaciez( wrN, uDirLuz, uShadowParams, uMaciezSombra );
+				// Elimina ruído residual < 1% de 4-MSM em pleno sol para o chão fora do cubo
+				// jamais pulsar entre 249 / 250 / 251 sRGB de um quadro para o outro.
+				float wrSombra = clamp( ( wrSombraBruta - 0.008 ) / 0.992, 0.0, 1.0 );
 
 				// Enquanto visto de fora (e além das paredes do cubo): piso ao sol casa exatamente com o
 				// fundo #FAFAF8 e a sombra de W e R atravessa a borda dissolvendo com a distância.
 				vec3 wrIndiretaBase = uCorCavidade + uCorCeu * ( uIntensidadeCeu * 0.48 );
 				vec3 wrCorSombraChao = clamp( vec3( 0.975, 0.968, 0.948 ) * wrIndiretaBase * 1.025, 0.0, 0.996 );
 				float wrAtenSombraExt = exp( -wrDistExt * 3.2 ) * ( 1.0 - smoothstep( 0.22, 0.62, wrDistExt ) );
-				vec3 wrCorChaoContinuo = mix( uCorFundo, wrCorSombraChao, wrSombra * wrAtenSombraExt );
+				float wrForcaSombraFora = wrSombra * wrAtenSombraExt;
+				vec3 wrCorChaoContinuo = mix( uCorFundo, wrCorSombraChao, wrForcaSombraFora );
 
 				// Tom final do Quarto entra suavemente quando a câmera já está dentro (uTomSalaPiso -> 1)
 				// e se dissolve continuamente pela porta/janela para fora, sem corte reto na soleira.
@@ -976,9 +980,18 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 					wrCorPiso = mix( wrCorChaoContinuo, wrCorPisoSala, wrPesoSala );
 				}
 
-				outgoingLight = wrCorPiso;
+				// Ao sol fora do tom da sala (wrPesoSala == 0 e wrForcaSombraFora == 0), descarta
+				// para que apareça o #FAFAF8 exato da página (250,250,248) sem arredondamento
+				// premultiplicado que faz o piso pulsar entre quadros.
+				float wrAlphaEfetivo = clamp( max( wrPesoSala, wrForcaSombraFora ), 0.0, 1.0 );
+				if ( wrAlphaEfetivo <= 0.001 ) discard;
+				vec3 wrCorSaida = ( wrAlphaEfetivo >= 0.999 )
+					? wrCorPiso
+					: clamp( uCorFundo + ( wrCorPiso - uCorFundo ) / wrAlphaEfetivo, 0.0, 1.0 );
+
+				outgoingLight = wrCorSaida;
 				float wrFadeBorda = 1.0 - smoothstep( 0.48, 0.68, wrDistExt );
-				diffuseColor.a = uOpacidade * wrFadeBorda;
+				diffuseColor.a = uOpacidade * wrFadeBorda * wrAlphaEfetivo;
 
 				#include <opaque_fragment>
 				`,
