@@ -252,7 +252,7 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 	const wCorpo = h(0.26); // + 2 * 3% H beiral = 32,0% H
 	const dCorpo = h(0.18); // + 2 * 3% H beiral = 24,0% H
 	const wLaje = wCorpo + h(0.028); // 28,8% H (varanda perimetral limpa como no Estudo A)
-	const dLaje = dCorpo + h(0.028); // 20,8% H
+	const dLaje = dCorpo + h(0.024); // 20,4% H (mantém folga limpa contra pedra-grande-2 R3 no Patamar 3)
 
 	// 1) Base elevada sobre 6 pilaretes de concreto (#939386) — vazio e sombra claros por baixo
 	const hPilar = h(0.034);
