@@ -30,7 +30,7 @@ Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id ru
 | P1, P2, A3 | Aprovadas, não mergear. A3 rodada 3b em `972fc67`, revisada por mim; o dono aprovou a composição antes dela |
 | **Q3, Vitrines no Quarto** | Rodada 2 (`551cbad`) **revisada pelo quinto orquestrador**; o dono escolheu **A, sobem** e apontou erros na passagem da splash para a sala. Analista Hydrogen rodando (`ctx_71505110f4d5`, só laudo, em `docs/gauntlet/q3/analise-quadros/`); o servidor 4414 é meu e fica no ar |
 | **Q2, a chegada** | Rodando (`ctx_8c4168cb74d3`, porta 4413), nos gates finais às 22:36 |
-| **A4 pedra**, rodada 2 | Rodando (`ctx_63f637f00131`, 4416) |
+| **A4 pedra**, rodada 3 | Rodada 2 (`6c2a78b`) revisada: boa em três quartos, ruim de perfil e nas pequenas, gate afrouxado. Rodada 3 com construtor novo (`ctx_d62a634a57b5`, 4416, `briefing-r3.md`) |
 | **A4 ipê**, rodada 2 | Rodando (`ctx_72dc15d55dd5`, 4411) |
 | **A4 passaporte**, rodada 2 | Rodando (`ctx_8f07135c25e7`, 4418) |
 | A4 Casa do Mel / colmeia | Prontas e revisadas (`1b989cf` / `7538ae6`) |
