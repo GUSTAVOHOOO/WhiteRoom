@@ -156,6 +156,19 @@ export function iniciarSplash(): void {
 
 	const root = document.documentElement;
 	const overlayEl = document.querySelector<HTMLElement>('[data-splash-overlay]');
+	const paramsUrl = new URLSearchParams(window.location.search);
+	const modoQuartoParam = paramsUrl.has('quarto')
+		? (paramsUrl.get('quarto') ?? '').trim().toLowerCase()
+		: null;
+	const quartoEntrada = modoQuartoParam === 'entrada';
+
+	if (modoQuartoParam !== null && !quartoEntrada) {
+		overlayEl?.remove();
+		void import('../quarto/modo-quarto').then(({ iniciarModoQuarto }) => {
+			iniciarModoQuarto({ modo: 'parado' });
+		});
+		return;
+	}
 
 	if (!root.classList.contains('splash-ativa')) {
 		overlayEl?.remove();
@@ -164,7 +177,7 @@ export function iniciarSplash(): void {
 
 	const fundoEl = document.querySelector<HTMLElement>('[data-splash-fundo]');
 	const logoEl = document.querySelector<HTMLElement>('[data-splash-logo]');
-	const canvasEl = document.querySelector<HTMLCanvasElement>('[data-splash-canvas]');
+	const canvasEl = document.querySelector<HTMLCanvasElement>('[data-palco]');
 	const linhasEl = document.querySelector<SVGSVGElement>('[data-splash-linhas]');
 	const svgFinalEl = document.querySelector<HTMLElement>('[data-splash-svg-final]');
 	const alvoEl = document.querySelector<HTMLElement>('[data-splash-alvo]');
@@ -311,6 +324,61 @@ export function iniciarSplash(): void {
 		}
 	};
 
+	const pModuloQuarto = quartoEntrada ? import('../quarto/modo-quarto') : null;
+
+	const entregarParaQuarto = (opcoesQuarto: {
+		reduzido?: boolean;
+		pularImediato?: boolean;
+	}): void => {
+		if (finalizada) return;
+		finalizada = true;
+
+		limparTimersCarregamento();
+		limparTimersAnimacao();
+		barra.destruir();
+
+		tweenFallbackLogo?.kill();
+		tweenFallbackFundo?.kill();
+		tweenFallbackConstrucao?.kill();
+		tweenFallbackContorno?.kill();
+		tweenReduzida?.kill();
+		tweenPularBarra?.kill();
+
+		window.removeEventListener('pointerdown', onPointerDown);
+		window.removeEventListener('keydown', onKeyDown);
+		window.removeEventListener('resize', onResize);
+		window.removeEventListener('orientationchange', onResize);
+		window.visualViewport?.removeEventListener('resize', onResize);
+		overlayEl.removeEventListener('touchmove', onTouchMove);
+		limparBloqueioClick();
+
+		const pecasTransferidas = animacao3D?.transferirPecas?.();
+		if (animacao3D) {
+			try {
+				animacao3D.destruir();
+			} catch {
+				// ignora erros ao encerrar splash
+			}
+			animacao3D = null;
+		}
+
+		publicarEstado('finalizada');
+
+		const promessa = pModuloQuarto ?? import('../quarto/modo-quarto');
+		void promessa.then(({ iniciarModoQuarto }) => {
+			iniciarModoQuarto({
+				modo: 'entrada',
+				pecasReaproveitadas: pecasTransferidas as Parameters<
+					typeof iniciarModoQuarto
+				>[0]['pecasReaproveitadas'],
+				svgLinhas: linhasEl,
+				overlayEl,
+				reduzido: opcoesQuarto.reduzido,
+				pularImediato: opcoesQuarto.pularImediato,
+			});
+		});
+	};
+
 	const finalizar = (): void => {
 		if (finalizada) return;
 		finalizada = true;
@@ -354,6 +422,8 @@ export function iniciarSplash(): void {
 		}
 
 		alvoEl.style.removeProperty('visibility');
+		canvasEl.style.opacity = '0';
+		canvasEl.style.visibility = 'hidden';
 		root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta');
 		overlayEl.remove();
 		publicarEstado('finalizada');
@@ -520,6 +590,7 @@ export function iniciarSplash(): void {
 
 		// Mostra a logo do header por trás antes do fade para não piscar
 		alvoEl.style.visibility = 'visible';
+		overlayEl.style.zIndex = '9999';
 
 		tweenReduzida?.kill();
 		tweenReduzida = gsap.to(overlayEl, {
@@ -549,6 +620,7 @@ export function iniciarSplash(): void {
 		}
 
 		armarRedesSegurancaAnimacao('fallback');
+		overlayEl.style.zIndex = '9999';
 		tweenPularBarra?.kill();
 		tweenPularBarra = gsap.to(overlayEl, {
 			opacity: 0,
@@ -564,6 +636,12 @@ export function iniciarSplash(): void {
 	const pular = (): void => {
 		if (finalizada || pulando) return;
 		pulando = true;
+
+		if (quartoEntrada) {
+			desistiuCarregamento = true;
+			entregarParaQuarto({ pularImediato: true });
+			return;
+		}
 
 		if (faseAtual === 'carregando') {
 			executarPularDuranteCarregamento();
@@ -652,6 +730,10 @@ export function iniciarSplash(): void {
 	if (reduzida) {
 		const iniciarFaseReduzida = (): void => {
 			if (finalizada || pulando) return;
+			if (quartoEntrada) {
+				entregarParaQuarto({ reduzido: true });
+				return;
+			}
 			limparTimersCarregamento();
 			barra.ocultarImediatamente();
 			root.classList.add('splash-reduzida-pronta');
@@ -746,6 +828,7 @@ export function iniciarSplash(): void {
 				svgFinal: svgFinalEl ?? undefined,
 				fundo: fundoEl,
 				container: overlayEl,
+				pararNaMontagem: quartoEntrada,
 			});
 
 			if (finalizada || desistiuCarregamento || pulando) {
@@ -795,6 +878,7 @@ export function iniciarSplash(): void {
 			// 3D pronto: mantém a logo de reserva oculta, exibe canvas + camada SVG de linhas e toca.
 			// O fade do fundo acontece durante o voo do SVG (2,60 → 3,10 s) dentro de `instancia.tocar()`.
 			logoEl.style.visibility = 'hidden';
+			canvasEl.style.visibility = 'visible';
 			canvasEl.style.opacity = '1';
 			if (linhasEl) {
 				linhasEl.classList.remove('hidden');
@@ -805,7 +889,11 @@ export function iniciarSplash(): void {
 			await instancia.tocar();
 
 			if (animacao3D && !finalizada && !pulando) {
-				finalizar();
+				if (quartoEntrada) {
+					entregarParaQuarto({});
+				} else {
+					finalizar();
+				}
 			}
 		})
 		.catch(() => {
