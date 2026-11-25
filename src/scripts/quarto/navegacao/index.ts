@@ -58,8 +58,12 @@ export function criarNavegacaoQuarto(
 	if (!vitrines) return null;
 
 	const ui = criarControladorInterface({
-		aoClicarVoltar: () => {
+		aoClicarVoltar: (porTeclado) => {
+			const obraAnterior = obraAtual ?? obraEnquadrada;
 			void voltarAoQuarto();
+			if (porTeclado) {
+				teclado.restaurarFocoObra(obraAnterior);
+			}
 		},
 		aoClicarAnteriorMovel: () => {
 			void trocarObra(-1, true);

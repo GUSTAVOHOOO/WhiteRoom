@@ -4,7 +4,7 @@ import { calcularAreaUtil, projetarAncoraEtiquetaTela } from './poses';
 import type { AreaUtilQuarto, NivelQuarto } from './tipos';
 
 export interface CallbacksInterfaceQuarto {
-	aoClicarVoltar: () => void;
+	aoClicarVoltar: (porTeclado: boolean) => void;
 	aoClicarAnteriorMovel: () => void;
 	aoClicarProximaMovel: () => void;
 	aoClicarNomeMovel: () => void;
@@ -149,11 +149,22 @@ export function criarControladorInterface(
 		return calcularAreaUtil(largura, altura, topo, base);
 	};
 
-	const onVoltar = (): void => cb.aoClicarVoltar();
+	let voltarAtivadoPorTeclado = false;
+	const onVoltarKeyDown = (ev: KeyboardEvent): void => {
+		if (ev.key === 'Enter' || ev.key === ' ' || ev.code === 'Space') {
+			voltarAtivadoPorTeclado = true;
+		}
+	};
+	const onVoltar = (ev: MouseEvent): void => {
+		const porTeclado = ev.detail === 0 || voltarAtivadoPorTeclado;
+		voltarAtivadoPorTeclado = false;
+		cb.aoClicarVoltar(porTeclado);
+	};
 	const onAnt = (): void => cb.aoClicarAnteriorMovel();
 	const onProx = (): void => cb.aoClicarProximaMovel();
 	const onNomeMovel = (): void => cb.aoClicarNomeMovel();
 
+	btnVoltar?.addEventListener('keydown', onVoltarKeyDown);
 	btnVoltar?.addEventListener('click', onVoltar);
 	btnAnt?.addEventListener('click', onAnt);
 	btnProx?.addEventListener('click', onProx);
@@ -304,6 +315,7 @@ export function criarControladorInterface(
 	const destruir = (): void => {
 		window.visualViewport?.removeEventListener('resize', onVisualViewport);
 		window.visualViewport?.removeEventListener('scroll', onVisualViewport);
+		btnVoltar?.removeEventListener('keydown', onVoltarKeyDown);
 		btnVoltar?.removeEventListener('click', onVoltar);
 		btnAnt?.removeEventListener('click', onAnt);
 		btnProx?.removeEventListener('click', onProx);
