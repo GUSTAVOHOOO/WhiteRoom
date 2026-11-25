@@ -635,7 +635,7 @@ try {
 			});
 			const page = await ctx.newPage();
 			anexarColetaConsole(page, `quarto-${vp.id}`, consoleMensagens);
-			await page.goto(`${URL_BASE}/?quarto&t=0`, { waitUntil: 'networkidle' });
+			await page.goto(`${URL_BASE}/?quarto&vazio&t=0`, { waitUntil: 'networkidle' });
 			await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
 				timeout: 15000,
 			});
@@ -706,7 +706,7 @@ try {
 			});
 			const page = await ctx.newPage();
 			anexarColetaConsole(page, 'luminancia-60hz', consoleMensagens);
-			await page.goto(`${URL_BASE}/?quarto&t=0`, { waitUntil: 'networkidle' });
+			await page.goto(`${URL_BASE}/?quarto&vazio&t=0`, { waitUntil: 'networkidle' });
 			await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
 				timeout: 15000,
 			});
@@ -803,7 +803,7 @@ try {
 			const pageEntrada = await ctxEntrada.newPage();
 			anexarColetaConsole(pageEntrada, 'ctx-entrada', consoleMensagens);
 			await injetarSondaContexto(pageEntrada);
-			await pageEntrada.goto(`${URL_BASE}/?quarto=entrada`, { waitUntil: 'domcontentloaded' });
+			await pageEntrada.goto(`${URL_BASE}/?quarto=entrada&vazio`, { waitUntil: 'domcontentloaded' });
 			await pageEntrada.waitForFunction(() => window.__wrQuarto?.obterEstado().concluida === true, undefined, {
 				timeout: 12000,
 			});
@@ -817,7 +817,7 @@ try {
 			const pagePular = await ctxPular.newPage();
 			anexarColetaConsole(pagePular, 'ctx-pular', consoleMensagens);
 			await injetarSondaContexto(pagePular);
-			await pagePular.goto(`${URL_BASE}/?quarto=entrada`, { waitUntil: 'domcontentloaded' });
+			await pagePular.goto(`${URL_BASE}/?quarto=entrada&vazio`, { waitUntil: 'domcontentloaded' });
 			await pagePular.waitForTimeout(550);
 			await pagePular.keyboard.press('Escape');
 			await pagePular.waitForFunction(() => window.__wrQuarto?.obterEstado().concluida === true, undefined, {
@@ -835,7 +835,7 @@ try {
 			const pageRed = await ctxRed.newPage();
 			anexarColetaConsole(pageRed, 'ctx-reduzido', consoleMensagens);
 			await injetarSondaContexto(pageRed);
-			await pageRed.goto(`${URL_BASE}/?quarto=entrada`, { waitUntil: 'domcontentloaded' });
+			await pageRed.goto(`${URL_BASE}/?quarto=entrada&vazio`, { waitUntil: 'domcontentloaded' });
 			await pageRed.waitForFunction(() => window.__wrQuarto?.obterEstado().concluida === true, undefined, {
 				timeout: 5000,
 			});
@@ -855,7 +855,7 @@ try {
 					if (e.persisted) window.__bfPersisted = true;
 				});
 			});
-			await pageBf.goto(`${URL_BASE}/?quarto`, { waitUntil: 'networkidle' });
+			await pageBf.goto(`${URL_BASE}/?quarto&vazio`, { waitUntil: 'networkidle' });
 			await pageBf.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
 				timeout: 15000,
 			});
@@ -925,7 +925,7 @@ try {
 			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 			const page = await ctx.newPage();
 			anexarColetaConsole(page, 'parado-memoria', consoleMensagens);
-			await page.goto(`${URL_BASE}/?quarto`, { waitUntil: 'networkidle' });
+			await page.goto(`${URL_BASE}/?quarto&vazio`, { waitUntil: 'networkidle' });
 			await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
 				timeout: 15000,
 			});
@@ -987,7 +987,7 @@ try {
 					const cdp = await ctx.newCDPSession(page);
 					await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuRate });
 				}
-				await page.goto(`${URL_BASE}/?quarto&t=0.5`, { waitUntil: 'networkidle' });
+				await page.goto(`${URL_BASE}/?quarto&vazio&t=0.5`, { waitUntil: 'networkidle' });
 				await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
 					timeout: 15000,
 				});
@@ -1054,7 +1054,7 @@ try {
 					return orig.call(this, tipo, ...resto);
 				};
 			});
-			await page.goto(`${URL_BASE}/?quarto`, { waitUntil: 'networkidle' });
+			await page.goto(`${URL_BASE}/?quarto&vazio`, { waitUntil: 'networkidle' });
 			await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
 				timeout: 15000,
 			});

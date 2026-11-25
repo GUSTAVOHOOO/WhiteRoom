@@ -28,6 +28,12 @@ import {
 	type UniformesMaterialPisoQuarto,
 } from './materiais';
 import { JANELA_LARGURA, PARAMETROS_QUARTO, PORTA_LARGURA } from './parametros';
+import {
+	criarConjuntoVitrinesQuarto,
+	type ConjuntoVitrinesQuarto,
+	type EstadoLuzVitrines,
+	type ModoEntradaVitrines,
+} from './vitrines';
 
 export interface LinhasHlrReaproveitadas {
 	linhas: LinhasHLR;
@@ -46,9 +52,13 @@ export interface OpcoesCriarQuarto {
 	svgLinhasHlr?: SVGSVGElement | null;
 	linhasHlrReaproveitadas?: LinhasHlrReaproveitadas;
 	estadoLuz?: EstadoLuz;
+	estadoLuzVitrines?: EstadoLuzVitrines;
 	opcoesSombra?: OpcoesSombraQuarto;
 	iniciarNaPoseFinal?: boolean;
 	preaquecer?: boolean;
+	vitrines?: boolean;
+	futuras?: boolean;
+	modoEntradaVitrines?: ModoEntradaVitrines;
 }
 
 export interface OpcoesAtivarQuarto {
@@ -64,6 +74,7 @@ export interface InstanciaQuarto {
 	readonly luz: ControladorLuzQuarto;
 	readonly pecas: PecasCubo;
 	readonly meshPiso: THREE.Mesh;
+	readonly vitrines: ConjuntoVitrinesQuarto | null;
 	readonly reutilizouPecas: boolean;
 	ativar: (pecasTransferidas: PecasReaproveitadas, opcoesAtivar?: OpcoesAtivarQuarto) => void;
 	aplicarEntrada: (tSeg: number, renderizar?: boolean) => EstadoCameraQuarto;
@@ -218,6 +229,27 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	const linhas3d: Linhas3DQuarto = criarLinhas3DQuarto(pecas);
 	scene.add(linhas3d.grupo);
 
+	const paramsUrl =
+		typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+	const incluirVitrines = opcoes?.vitrines ?? !(paramsUrl?.has('vazio') ?? false);
+	const incluirFuturas = opcoes?.futuras ?? (paramsUrl?.has('futuras') ?? false);
+	const modoVitrinesUrl = (paramsUrl?.get('vitrines') ?? '').trim().toLowerCase();
+	const modoEntradaVitrines: ModoEntradaVitrines =
+		opcoes?.modoEntradaVitrines ??
+		(modoVitrinesUrl === 'esmaecem' ? 'esmaecem' : 'sobem');
+	const vitrines: ConjuntoVitrinesQuarto | null = incluirVitrines
+		? criarConjuntoVitrinesQuarto({
+				estadoLuz: luz.estado,
+				futuras: incluirFuturas,
+				modoEntrada: modoEntradaVitrines,
+				luzVitrines: opcoes?.estadoLuzVitrines,
+			})
+		: null;
+	if (vitrines) {
+		scene.add(vitrines.grupo);
+		todosUniformesLuz.push(...vitrines.uniformesLuz);
+	}
+
 	// HLR SVG opcional (criado sob demanda somente se houver svg e t < hlrFimS)
 	let svgLinhasHlr = opcoes?.svgLinhasHlr ?? null;
 	let cameraOrthoHlr: THREE.OrthographicCamera | null = opcoes?.linhasHlrReaproveitadas?.camera ?? null;
@@ -262,6 +294,21 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		});
 
 		const dirSolAtiva = luzExternaSobrescrita ? undefined : estado.direcaoSol;
+		if (vitrines) {
+			const mudouSombraVitrines = vitrines.atualizarEntrada({
+				t: estado.t,
+				expansaoQuarto: estado.expansaoQuarto,
+				bordaMinInterna: estado.bordaMinInterna,
+				bordaMaxInterna: estado.bordaMaxInterna,
+				largura: larguraAtual,
+				altura: alturaAtual,
+				direcaoSol: dirSolAtiva ?? luz.estado.direcaoSol,
+			});
+			if (mudouSombraVitrines) {
+				luz.marcarSombraSuja();
+			}
+		}
+
 		const sombra = luz.atualizar({
 			renderer,
 			expansaoQuarto: estado.expansaoQuarto,
@@ -518,6 +565,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		linhasHlr?.destruir();
 		linhasHlr = null;
 		linhas3d.destruir();
+		vitrines?.destruir();
 		geomQuarto.destruir();
 		luz.destruir();
 
@@ -525,6 +573,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		if (pecas.w.parent === scene) scene.remove(pecas.w);
 		if (pecas.r.parent === scene) scene.remove(pecas.r);
 		scene.remove(linhas3d.grupo);
+		if (vitrines) scene.remove(vitrines.grupo);
 		scene.remove(luz.direcional);
 		scene.remove(luz.direcional.target);
 
@@ -573,8 +622,18 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			redimensionar: false,
 			politicaDpr: POLITICA_DPR_PADRAO,
 		});
-		// Inicializa dimensões e pose (padrão: pose final parada)
+		// Inicializa dimensões, aquece variantes de shader das Vitrines (0 recompilações na descida) e desenha pose inicial
 		palco.redimensionarAgora();
+		if (vitrines && !palco.estaContextoPerdido()) {
+			const estadoAquecimento = avaliar(PARAMETROS_QUARTO.duracaoEntradaS, larguraAtual, alturaAtual, dprAtual);
+			sincronizarCena(estadoAquecimento);
+			vitrines.aquecerShaders(renderer, scene, camera);
+			luz.marcarSombraSuja();
+			prepararMomentosAntesDoRender(camera);
+			const estadoReal = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
+			sincronizarCena(estadoReal);
+			luz.marcarSombraSuja();
+		}
 		palco.desenharAgora();
 	}
 
@@ -585,6 +644,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		luz,
 		pecas,
 		meshPiso: geomQuarto.meshPiso,
+		vitrines,
 		reutilizouPecas,
 		ativar,
 		aplicarEntrada,

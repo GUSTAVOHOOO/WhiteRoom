@@ -453,29 +453,32 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	}
 
 	if (deveCarregarTelemetria()) {
-		void import('./telemetria').then(({ anexarTelemetriaQuarto }) => {
-			anexarTelemetriaQuarto({
-				obterQuarto: () => quartoAtual,
-				definirQuarto: (novo) => {
-					quartoAtual = novo;
-				},
-				obterSvgHlr: () => svgHlr,
-				obterFlagsAnimacao: () => ({
-					concluida,
-					movimentoReduzido,
-					cameraMoveuEmReduzido,
-				}),
-				cancelarAnimacao: () => {
-					removerListenersEntrada();
-					cancelarAnimacao();
-				},
-				aoSeek: (tSeg) => {
-					logoHeader.aplicarTempo(tSeg);
-				},
-				pularAnimacao,
-			});
-			document.documentElement.dataset.quartoPronto = '1';
-		});
+		void Promise.all([import('./telemetria'), import('./vitrines/telemetria')]).then(
+			([{ anexarTelemetriaQuarto }, { anexarTelemetriaVitrines }]) => {
+				anexarTelemetriaQuarto({
+					obterQuarto: () => quartoAtual,
+					definirQuarto: (novo) => {
+						quartoAtual = novo;
+					},
+					obterSvgHlr: () => svgHlr,
+					obterFlagsAnimacao: () => ({
+						concluida,
+						movimentoReduzido,
+						cameraMoveuEmReduzido,
+					}),
+					cancelarAnimacao: () => {
+						removerListenersEntrada();
+						cancelarAnimacao();
+					},
+					aoSeek: (tSeg) => {
+						logoHeader.aplicarTempo(tSeg);
+					},
+					pularAnimacao,
+				});
+				anexarTelemetriaVitrines(() => quartoAtual);
+				document.documentElement.dataset.quartoPronto = '1';
+			},
+		);
 	} else {
 		document.documentElement.dataset.quartoPronto = '1';
 	}
