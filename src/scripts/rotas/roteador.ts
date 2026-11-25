@@ -250,7 +250,9 @@ export function criarRoteador(): Roteador {
 			if (pagCache !== null) return pagCache;
 		}
 		const res = await fetch(destino.href, { signal, headers: { 'X-WR-Rota': '1' } });
-		const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+		const html = await res.text();
+		if (signal.aborted) throw new DOMException('Abort', 'AbortError');
+		const doc = new DOMParser().parseFromString(html, 'text/html');
 		const extraida = extrairPaginaDeDoc(doc, res.status);
 		if (res.status === 200 && extraida.main) {
 			if (cachePrebusca.size >= 8) {
@@ -266,8 +268,10 @@ export function criarRoteador(): Roteador {
 		try {
 			const res = await fetch('/404.html', { signal });
 			if (res.ok) {
+				const html = await res.text();
+				if (signal.aborted) throw new DOMException('Abort', 'AbortError');
 				const extraida = extrairPaginaDeDoc(
-					new DOMParser().parseFromString(await res.text(), 'text/html'),
+					new DOMParser().parseFromString(html, 'text/html'),
 					404,
 				);
 				if (extraida.main) return extraida;
@@ -365,6 +369,7 @@ export function criarRoteador(): Roteador {
 			sinalExterno.removeEventListener('abort', abortarLocal);
 			passagem.cancelar();
 			liberarRevelacao();
+			if (passagemAtual === passagem) passagemAtual = null;
 			if (seq === navegacaoSeq) {
 				navegacaoEmCurso = false;
 				abortAtual = null;
@@ -387,7 +392,8 @@ export function criarRoteador(): Roteador {
 			window.location.assign(destino.href);
 		};
 
-		const foiCancelada = (): boolean => controlador.signal.aborted || seq !== navegacaoSeq;
+		const foiCancelada = (): boolean =>
+			controlador.signal.aborted || sinalExterno.aborted || seq !== navegacaoSeq;
 
 		let pagina: PaginaExtraida;
 
@@ -435,7 +441,7 @@ export function criarRoteador(): Roteador {
 		// Garante o Quarto pronto e desenhado em opacidade 0 antes de a fase 2 revelá-lo
 		const indoParaQuarto = ehRotaQuarto(destinoCaminho);
 		if (indoParaQuarto) {
-			await garantirERetomarQuarto(!transicaoSistema);
+			await garantirERetomarQuarto(!transicaoSistema, controlador.signal);
 			if (foiCancelada()) {
 				encerrarAbortado();
 				return;
@@ -489,20 +495,23 @@ export function criarRoteador(): Roteador {
 		await passagem.promessaFim;
 		sinalExterno.removeEventListener('abort', abortarLocal);
 
-		if (seq === navegacaoSeq) {
-			navegacaoEmCurso = false;
-			navegacoesConcluidas += 1;
-			passagemAtual = null;
-			abortAtual = null;
-			if (!ehRotaQuarto(destinoCaminho) && modoAtivo === 'navigation-api') {
-				agendarPreloadQuartoOcioso(() => !ehRotaQuarto(caminhoAtual));
-			}
-			window.dispatchEvent(
-				new CustomEvent('wr:navegacao-fim', {
-					detail: { origem: origemCaminho, destino: destinoCaminho, tipo, status: statusResposta },
-				}),
-			);
+		if (foiCancelada()) {
+			encerrarAbortado();
+			return;
 		}
+
+		navegacaoEmCurso = false;
+		navegacoesConcluidas += 1;
+		passagemAtual = null;
+		abortAtual = null;
+		if (!ehRotaQuarto(destinoCaminho) && modoAtivo === 'navigation-api') {
+			agendarPreloadQuartoOcioso(() => !ehRotaQuarto(caminhoAtual));
+		}
+		window.dispatchEvent(
+			new CustomEvent('wr:navegacao-fim', {
+				detail: { origem: origemCaminho, destino: destinoCaminho, tipo, status: statusResposta },
+			}),
+		);
 	};
 
 	const navegarPara = (urlDestino: string): void => {
@@ -635,10 +644,35 @@ export function criarRoteador(): Roteador {
 
 	window.addEventListener('pageshow', (evento) => {
 		if (!evento.persisted) return;
+		limparMarcaVoltaSemSplash();
 		registrarBfcachePreservado();
+
+		if (abortAtual && !abortAtual.signal.aborted) {
+			navegacoesCanceladas += 1;
+			abortAtual.abort();
+		}
+		abortAtual = null;
+		if (passagemAtual) {
+			passagemAtual.cancelar();
+			passagemAtual = null;
+		}
+		navegacaoSeq += 1;
+		navegacaoEmCurso = false;
+
+		const urlAtual = new URL(window.location.href);
+		const caminhoUrl = normalizarCaminho(urlAtual.pathname);
+		if (modoAtivo === 'navigation-api' && caminhoUrl !== caminhoAtual) {
+			const ac = new AbortController();
+			void executarTroca(caminhoAtual, urlAtual, 'traverse', ac.signal, true);
+			return;
+		}
+
+		restaurarPaginaAtual(true);
 		if (ehRotaQuarto(caminhoAtual)) {
 			encerrarSplashAtivaSeHouver();
-			void garantirERetomarQuarto();
+			const ac = new AbortController();
+			abortAtual = ac;
+			void garantirERetomarQuarto(false, ac.signal);
 		} else {
 			pausarQuarto();
 		}

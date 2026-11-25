@@ -152,8 +152,11 @@ export function pausarQuarto(): void {
  * Garante o Quarto pronto em pose final (sem splash) e desenha o primeiro quadro
  * antes de o véu da Passagem abrir — 0 canvas branco, 0 clarão, 0 salto de câmera.
  */
-export async function garantirERetomarQuarto(iniciarOculto = false): Promise<boolean> {
-	pausadoPorRota = false;
+export async function garantirERetomarQuarto(
+	iniciarOculto = false,
+	signal?: AbortSignal,
+): Promise<boolean> {
+	if (signal?.aborted) return false;
 	cancelarPreloadOciosoPendente();
 
 	if (semWebGL) {
@@ -170,10 +173,11 @@ export async function garantirERetomarQuarto(iniciarOculto = false): Promise<boo
 	if (!palco) {
 		if (promessaPreparoOcioso) {
 			const ok = await promessaPreparoOcioso;
-			if (!ok) return false;
+			if (!ok || signal?.aborted) return false;
 		} else {
 			try {
 				const mod = await carregarModuloQuarto();
+				if (signal?.aborted) return false;
 				if (!mod.obterQuartoAtivo()) {
 					const inst = mod.prepararQuartoOcioso();
 					if (!inst) {
@@ -182,17 +186,19 @@ export async function garantirERetomarQuarto(iniciarOculto = false): Promise<boo
 					}
 				}
 			} catch {
-				semWebGL = true;
+				if (!signal?.aborted) semWebGL = true;
 				return false;
 			}
 		}
+		if (signal?.aborted) return false;
 		palco = obterPalcoDoCanvas();
 	}
 
-	if (!palco || !palco.obterCenaAtiva()) {
+	if (signal?.aborted || !palco || !palco.obterCenaAtiva()) {
 		return false;
 	}
 
+	pausadoPorRota = false;
 	const root = document.documentElement;
 	root.classList.remove('splash-ativa', 'splash-reduzida', 'quarto-entrada-header');
 	document.querySelector('[data-splash-overlay]')?.remove();
