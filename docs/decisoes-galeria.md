@@ -141,3 +141,16 @@ Ele respondeu "sim, canto reto, pode desligar a 4410" às recomendações do orq
 - **Passaporte com canto reto**, como a capa real. Substitui o canto cortado do estudo B.
 - **Pouso do passaporte na entrada mais calmo:** desce de mais perto e pousa por último.
 - **Ipê:** `#FFE100` em até 14% da área visível da copa.
+
+## Defeitos que o dono viu na chegada da Q2 (2026-11-24)
+- "Tem alguns frames antes da logo virar o quarto, tá o R bugando no W": linha preta que nasce no topo, entre o pilar do W e a barra do R, no segundo quadro da entrada, com falhas no contorno.
+- "Dentro do cubo o chão tá com uma cor diferente em lugares que tem luz, como se tivesse chão fora do cubo e um dentro": o piso acaba na base do cubo e o tom ao sol difere do fundo. O chão tem de parecer um só.
+- Os dois entram no laudo e na rodada de conserto, antes de qualquer merge da Q2 ou da Q3.
+
+## Header transparente no Quarto (2026-11-24)
+O dono aprovou ("sim, header transparente"): com o Quarto na tela, só a logo e o nome por cima da sala, sem faixa branca nem linha. A versão simples em HTML e as outras páginas ficam com o header de antes. Substitui, no Quarto, a exigência de header idêntico pixel a pixel da Q2; a posição e o desenho da logo continuam iguais.
+
+## Depois do teste nos celulares (2026-11-25)
+- O dono andou na P2 pelo iPhone e gostou: "tá perfeito, muito bom mesmo". A navegação da P2 continua sendo a base da Q4.
+- "Só que ainda tem um detalhe na transição da logo para a sala, quando a câmera vai começar a entrar": mandado à Q24, com atenção aos trechos 2,55 a 3,00 s e 3,30 a 3,70 s.
+- Qualidade adaptativa em movimento (dpr até 2, descendo a 1,5 se os quadros passarem de 20 ms; parado, um quadro em dpr cheio): proposta do orquestrador, a confirmar com ele.
