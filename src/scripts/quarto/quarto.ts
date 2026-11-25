@@ -408,9 +408,14 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 					pathConstrucao.style.opacity = opConstrucao.toFixed(4);
 					pathConstrucao.style.display = opConstrucao > 0.002 ? '' : 'none';
 				}
+				// Quando o contorno SVG já saiu e apenas as linhas de construção permanecem acima do WebGL,
+				// `darken` preserva integralmente o traço claro sobre o fundo off-white sem jamais pintar
+				// rastro cinza por cima do contorno preto 3D (ex.: borda direita da curva do R).
+				svgLinhasHlr.style.mixBlendMode = opContorno <= 0.002 ? 'darken' : '';
 			} else {
 				svgLinhasHlr.style.opacity = '0';
 				svgLinhasHlr.style.display = 'none';
+				svgLinhasHlr.style.mixBlendMode = '';
 			}
 		}
 	};

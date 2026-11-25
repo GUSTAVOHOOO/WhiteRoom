@@ -84,21 +84,28 @@ function ehEmendaCoplanarTopo(
 	return false;
 }
 
+interface ArestasExtraidas {
+	posicoes: number[];
+	norm1: number[];
+	norm2: number[];
+}
+
 /**
  * Extrai arestas de vinco e borda aberta diretamente da malha com os mesmos recortes do HLR
  * (descarta triângulos de `faceNoOmbroDescartadoR` antes de montar arestas, preservando
- * a curva externa do ombro do R sem gerar arestas internas fantasma).
+ * a curva externa do ombro do R sem gerar arestas internas fantasma) e preserva as normais
+ * das duas faces adjacentes para descarte exato de arestas voltadas de costas no vertex shader.
  */
 function extrairArestasComRecorteHlr(
 	malha: THREE.Mesh,
 	filtrarOmbroR: boolean,
 	usarGeometriaVisual = false,
-): number[] {
+): ArestasExtraidas {
 	malha.updateWorldMatrix(true, false);
 	const meta = (malha.userData.hlr ?? {}) as MetadadosMalhaHlr;
 	const geom = usarGeometriaVisual ? malha.geometry : (meta.geometria ?? malha.geometry);
 	const posAttr = geom.getAttribute('position');
-	if (!posAttr || posAttr.count < 3) return [];
+	if (!posAttr || posAttr.count < 3) return { posicoes: [], norm1: [], norm2: [] };
 
 	const indexAttr = geom.getIndex();
 	const numTris = indexAttr ? Math.floor(indexAttr.count / 3) : Math.floor(posAttr.count / 3);
@@ -183,16 +190,18 @@ function extrairArestasComRecorteHlr(
 		regAresta(i2, i0, face);
 	}
 
-	const saida: number[] = [];
+	const posicoes: number[] = [];
+	const norm1: number[] = [];
+	const norm2: number[] = [];
 	const vA = new THREE.Vector3();
 	const vB = new THREE.Vector3();
+	const nMat = new THREE.Matrix3().getNormalMatrix(malha.matrixWorld);
+	const vN1 = new THREE.Vector3();
+	const vN2 = new THREE.Vector3();
 
 	for (const reg of mapaArestas.values()) {
 		let manter = false;
 		if (reg.faces.length === 1) {
-			// Quando o recorte do ombro do R descarta a parede curva superior, a face traseira
-			// de R (nx < -0,5, em x = +0,365) ganha uma borda aberta oculta; o HLR descarta essa
-			// borda de costas (dotVisao <= 0) para o encontro aro/curva fechar em bico limpo.
 			if (filtrarOmbroR && reg.faces[0].nx < -0.5) {
 				manter = false;
 			} else {
@@ -212,24 +221,40 @@ function extrairArestasComRecorteHlr(
 		vB.set(verts[reg.b * 3], verts[reg.b * 3 + 1], verts[reg.b * 3 + 2]).applyMatrix4(
 			malha.matrixWorld,
 		);
-		saida.push(vA.x, vA.y, vA.z, vB.x, vB.y, vB.z);
+		const f1 = reg.faces[0];
+		const f2 = reg.faces.length >= 2 ? reg.faces[1] : f1;
+		vN1.set(f1.nx, f1.ny, f1.nz).applyMatrix3(nMat).normalize();
+		vN2.set(f2.nx, f2.ny, f2.nz).applyMatrix3(nMat).normalize();
+		posicoes.push(vA.x, vA.y, vA.z, vB.x, vB.y, vB.z);
+		norm1.push(vN1.x, vN1.y, vN1.z);
+		norm2.push(vN2.x, vN2.y, vN2.z);
 	}
 
-	return saida;
+	return { posicoes, norm1, norm2 };
+}
+
+interface ConjuntoSegmentos {
+	posicoes: number[];
+	norm1: number[];
+	norm2: number[];
+}
+
+function criarConjuntoSegmentos(): ConjuntoSegmentos {
+	return { posicoes: [], norm1: [], norm2: [] };
 }
 
 function extrairSegmentosPorPeca(pecas: PecasCubo): {
-	segW: number[];
-	segR: number[];
-	segFE: number[];
-	segFD: number[];
-	segPortaSplash: number[];
+	segW: ConjuntoSegmentos;
+	segR: ConjuntoSegmentos;
+	segFE: ConjuntoSegmentos;
+	segFD: ConjuntoSegmentos;
+	segPortaSplash: ConjuntoSegmentos;
 } {
-	const segW: number[] = [];
-	const segR: number[] = [];
-	const segFE: number[] = [];
-	const segFD: number[] = [];
-	const segPortaSplash: number[] = [];
+	const segW = criarConjuntoSegmentos();
+	const segR = criarConjuntoSegmentos();
+	const segFE = criarConjuntoSegmentos();
+	const segFD = criarConjuntoSegmentos();
+	const segPortaSplash = criarConjuntoSegmentos();
 
 	const vistosW = new Set<string>();
 	const vistosR = new Set<string>();
@@ -238,7 +263,7 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 	const vistosPortaSplash = new Set<string>();
 
 	const emitir = (
-		destino: number[],
+		destino: ConjuntoSegmentos,
 		vistos: Set<string>,
 		ax: number,
 		ay: number,
@@ -246,12 +271,20 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 		bx: number,
 		by: number,
 		bz: number,
+		n1x = 0,
+		n1y = 0,
+		n1z = 0,
+		n2x = 0,
+		n2y = 0,
+		n2z = 0,
 	): void => {
 		if (Math.hypot(bx - ax, by - ay, bz - az) < 1e-4) return;
 		const k = chaveSegmento(ax, ay, az, bx, by, bz);
 		if (vistos.has(k)) return;
 		vistos.add(k);
-		destino.push(ax, ay, az, bx, by, bz);
+		destino.posicoes.push(ax, ay, az, bx, by, bz);
+		destino.norm1.push(n1x, n1y, n1z);
+		destino.norm2.push(n2x, n2y, n2z);
 	};
 
 	const processarMalha = (
@@ -259,17 +292,21 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 		papel: 'w' | 'r-corpo' | 'r-quina' | 'fe' | 'fd',
 	): void => {
 		if (!malha) return;
-		// Para malha-r-corpo usa a geometria visual (64 segmentos na curva) para que o contorno
-		// coincida vértice a vértice com a face ocre curva (zero corda cortada / escadinha).
 		const brutos = extrairArestasComRecorteHlr(malha, papel === 'r-corpo', papel === 'r-corpo');
 
-		for (let i = 0; i < brutos.length; i += 6) {
-			const ax = brutos[i];
-			const ay = brutos[i + 1];
-			const az = brutos[i + 2];
-			const bx = brutos[i + 3];
-			const by = brutos[i + 4];
-			const bz = brutos[i + 5];
+		for (let i = 0, s = 0; i < brutos.posicoes.length; i += 6, s += 3) {
+			let ax = brutos.posicoes[i];
+			const ay = brutos.posicoes[i + 1];
+			const az = brutos.posicoes[i + 2];
+			let bx = brutos.posicoes[i + 3];
+			const by = brutos.posicoes[i + 4];
+			const bz = brutos.posicoes[i + 5];
+			const n1x = brutos.norm1[s];
+			const n1y = brutos.norm1[s + 1];
+			const n1z = brutos.norm1[s + 2];
+			const n2x = brutos.norm2[s];
+			const n2y = brutos.norm2[s + 1];
+			const n2z = brutos.norm2[s + 2];
 			const mx = (ax + bx) * 0.5;
 			const my = (ay + by) * 0.5;
 			const mz = (az + bz) * 0.5;
@@ -292,10 +329,15 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 				) {
 					continue;
 				}
-				emitir(segW, vistosW, ax, ay, az, bx, by, bz);
+				// Alinha recuo de 0,0008 u da quina W|R a x = 0,5 exato para fechar miters no topo e base
+				if (ax >= 0.498) ax = 0.5;
+				if (bx >= 0.498) bx = 0.5;
+				emitir(segW, vistosW, ax, ay, az, bx, by, bz, n1x, n1y, n1z, n2x, n2y, n2z);
 			} else if (papel === 'r-corpo') {
 				// Emenda vertical coplanar na face ocre entre malha-r-corpo e malha-r-quina (x = 0,5, z = B)
 				if (perto(ax, 0.5) && perto(bx, 0.5) && perto(az, B) && perto(bz, B)) continue;
+				// Emenda vertical interna oculta do corte de malha-r-corpo contra W (x = B, z = B)
+				if (perto(ax, B) && perto(bx, B) && perto(az, B) && perto(bz, B)) continue;
 				// Emenda inferior coplanar com a base do W (y = -0,5, z = B)
 				if (perto(ay, -0.5) && perto(by, -0.5) && perto(az, B) && perto(bz, B)) continue;
 				// Aresta traseira oculta no pé frontal do R (x = B, y = -0,5, z em [0,288..B])
@@ -316,22 +358,35 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 				}
 				// Emenda traseira coplanar com FD em z = -0,5 (exceto borda externa x = 0,5)
 				if (perto(az, -0.5) && perto(bz, -0.5) && mx < 0.495 && my > -0.495 && my < 0.495) continue;
-				emitir(segR, vistosR, ax, ay, az, bx, by, bz);
+				// Aresta de profundidade oculta atrás da ponta direita da perna do R (y = -0,5, z = -0,5)
+				if (perto(ay, -0.5) && perto(by, -0.5) && perto(az, -0.5) && perto(bz, -0.5)) continue;
+				emitir(segR, vistosR, ax, ay, az, bx, by, bz, n1x, n1y, n1z, n2x, n2y, n2z);
 			} else if (papel === 'r-quina') {
 				// Emenda vertical coplanar com malha-r-corpo em x = 0,5, z = B
 				if (perto(ax, 0.5) && perto(bx, 0.5) && perto(az, B) && perto(bz, B)) continue;
-				emitir(segR, vistosR, ax, ay, az, bx, by, bz);
+				// A lâmina fina em x = 0,5 só existe para o contorno frontal; sem descarte por normal
+				emitir(segR, vistosR, ax, ay, az, bx, by, bz, 0, 0, 0, 0, 0, 0);
 			} else if (papel === 'fe') {
 				if (perto(az, B) && perto(bz, B) && !(perto(ax, -B) && perto(bx, -B))) continue;
+				// Emenda vertical coplanar traseira FE–FD em (x = -B, z = -0,5) que gerava pontinha no topo
+				if (perto(ax, -B) && perto(bx, -B) && perto(az, -0.5) && perto(bz, -0.5)) continue;
 				if (perto(ay, -0.5) && perto(by, -0.5) && perto(az, -B) && perto(bz, -B)) continue;
-				emitir(segFE, vistosFE, ax, ay, az, bx, by, bz);
+				emitir(segFE, vistosFE, ax, ay, az, bx, by, bz, n1x, n1y, n1z, n2x, n2y, n2z);
 			} else if (papel === 'fd') {
 				if (perto(ax, -B) && perto(bx, -B) && !(perto(az, -B) && perto(bz, -B))) continue;
 				if (ax >= 0.494 && bx >= 0.494) continue;
 				if (ax > B + EPS && bx > B + EPS && my < 0.495) continue;
-				// Emite todas as arestas inteiras de FD: o descarte dinâmico pela silhueta real do R
-				// no shader de `camFD` mantém 1:1 com `matFD` sem estouro em t = 0,84 s.
-				emitir(segFD, vistosFD, ax, ay, az, bx, by, bz);
+				// Arestas internas de FD (y < 0,5) não avançam além de x = B para dentro da parede sólida de R
+				if (!perto(ay, 0.5) && !perto(by, 0.5) && perto(az, -B) && perto(bz, -B)) {
+					if (ax > B) ax = B;
+					if (bx > B) bx = B;
+				}
+				// Alinha recuo de 0,0008 u no topo direito (x = 0,4992 -> 0,5) para fechar miter em (0,5, 0,5, -0,5)
+				if (perto(ay, 0.5) && perto(by, 0.5)) {
+					if (ax >= 0.498) ax = 0.5;
+					if (bx >= 0.498) bx = 0.5;
+				}
+				emitir(segFD, vistosFD, ax, ay, az, bx, by, bz, n1x, n1y, n1z, n2x, n2y, n2z);
 			}
 		}
 
@@ -375,6 +430,7 @@ interface UniformesLinhaAA {
 	uMascaraDireitaR: { value: number };
 	uEscalaR: { value: number };
 	uRazaoProjYX: { value: number };
+	uInvEscala2: { value: THREE.Vector3 };
 }
 
 interface CamadaLine2 {
@@ -408,22 +464,41 @@ function calcularAtributosSegmentos(
 		const dz = Math.abs(bz - az);
 		const noTopo = perto(ay, 0.5) && perto(by, 0.5);
 
-		// Arestas de profundidade da espessura da parede (-Z em W/FD, -X em R/FE fora do topo):
-		// usam recuo mínimo para jamais atravessar a face frontal sólida formando pontinhas nos vértices.
-		let ehRecuoProfundidade = false;
-		if (!noTopo) {
+		// Calibração por papel de aresta:
+		// - Quinas verticais internas sob o aro do topo ((-B,y,B) em FE e (B,y,-B) em FD): bias mínimo (0,12×)
+		//   para jamais furar a superfície branca do topo em t = 0 mantendo nitidez dentro da sala.
+		// - Arestas de profundidade da espessura (-Z em W/FD, -X em R/FE fora do topo): 0,45×
+		//   para preservar 100% da espessura no pé da perna do R e do W sem vazar pela face frontal.
+		let fatorBias = 1.0;
+		const ehQuinaInternaSobTopo =
+			!noTopo &&
+			dy > 0.2 &&
+			dx < 0.01 &&
+			dz < 0.01 &&
+			((papel === 'fe' && perto(ax, -B) && perto(az, B)) ||
+				(papel === 'fd' && perto(ax, B) && perto(az, -B)));
+		const ehTraseiraOlhoR =
+			papel === 'r' && !noTopo && ax < 0.45 && bx < 0.45 && (ay > 0.12 || by > 0.12);
+		const ehInteriorFD = papel === 'fd' && !noTopo;
+		const naBaseInferior = perto(ay, -0.5) && perto(by, -0.5);
+		if (ehQuinaInternaSobTopo) {
+			fatorBias = 0.08;
+		} else if (ehTraseiraOlhoR || ehInteriorFD) {
+			fatorBias = 0.14;
+		} else if (!noTopo && !naBaseInferior) {
 			if ((papel === 'r' || papel === 'fe') && dx > 0.05 && dy < 0.01 && dz < 0.01) {
-				ehRecuoProfundidade = true;
+				fatorBias = 0.22;
 			} else if ((papel === 'w' || papel === 'fd') && dz > 0.05 && dx < 0.01 && dy < 0.01) {
-				ehRecuoProfundidade = true;
+				fatorBias = 0.22;
 			}
 		}
 
-		// Cordas curtas da curva do bojo do R mantêm junta redonda contínua; segmentos retos usam topo seco (butt cap).
+		// Todas as cordas curtas das curvas externa e interna (olho) do R mantêm junta redonda contínua,
+		// inclusive nos pontos de tangente vertical (dz ≈ 0) ou horizontal (dy ≈ 0).
 		const comp = Math.hypot(dx, dy, dz);
-		const ehCurvaR = papel === 'r' && dx < 0.01 && dy > 0.001 && dz > 0.001 && comp < 0.09;
+		const ehCurvaR = papel === 'r' && dx < 0.01 && comp < 0.075;
 
-		segInfo[s * 2] = ehRecuoProfundidade ? 0.02 : 1.0;
+		segInfo[s * 2] = fatorBias;
 		segInfo[s * 2 + 1] = ehCurvaR ? 1.0 : 0.0;
 	}
 	return segInfo;
@@ -431,18 +506,29 @@ function calcularAtributosSegmentos(
 
 function criarCamadaLine2(
 	nome: string,
-	posicoes: number[],
+	seg: ConjuntoSegmentos,
 	cor: string,
 	renderOrder: number,
 	comMascaraDireitaR = false,
 	papel: 'w' | 'r' | 'fe' | 'fd' | 'outro' = 'outro',
 ): CamadaLine2 {
+	const posicoes = seg.posicoes;
+	const numSegs = Math.max(1, Math.floor(posicoes.length / 6));
 	const geom = new LineSegmentsGeometry();
 	geom.setPositions(posicoes.length >= 6 ? posicoes : [0, 0, 0, 0, 0, 0]);
 	geom.setAttribute(
 		'aSegInfo',
 		new THREE.InstancedBufferAttribute(calcularAtributosSegmentos(posicoes, papel), 2),
 	);
+	const n1Arr = new Float32Array(numSegs * 3);
+	const n2Arr = new Float32Array(numSegs * 3);
+	if (seg.norm1.length === numSegs * 3 && seg.norm2.length === numSegs * 3) {
+		n1Arr.set(seg.norm1);
+		n2Arr.set(seg.norm2);
+	}
+	geom.setAttribute('aNorm1', new THREE.InstancedBufferAttribute(n1Arr, 3));
+	geom.setAttribute('aNorm2', new THREE.InstancedBufferAttribute(n2Arr, 3));
+
 	const uniformesAA: UniformesLinhaAA = {
 		uAaPadPx: { value: 0 },
 		uDpr: { value: 1 },
@@ -450,6 +536,7 @@ function criarCamadaLine2(
 		uMascaraDireitaR: { value: comMascaraDireitaR ? 1 : 0 },
 		uEscalaR: { value: 1 },
 		uRazaoProjYX: { value: RAZAO_PROJECAO_Y_SOBRE_X },
+		uInvEscala2: { value: new THREE.Vector3(1, 1, 1) },
 	};
 	const mat = new LineMaterial({
 		color: new THREE.Color(cor).getHex(),
@@ -459,8 +546,6 @@ function criarCamadaLine2(
 		depthTest: true,
 		depthWrite: false,
 		worldUnits: false,
-		// Guarda de stencil por sub-amostra MSAA para o estágio translúcido (zero pontinhos em dpr 3);
-		// desligada enquanto o traço está opaco (t <= 0,55) para não criar entalhes nas quinas com AA.
 		stencilWrite: true,
 		stencilRef: 1,
 		stencilFunc: THREE.NotEqualStencilFunc,
@@ -469,19 +554,29 @@ function criarCamadaLine2(
 		stencilZPass: THREE.ReplaceStencilOp,
 	});
 	mat.resolution.set(1440, 900);
-	mat.customProgramCacheKey = () => (comMascaraDireitaR ? 'wr-line2-aa-fd-v2' : 'wr-line2-aa-v2');
+	mat.customProgramCacheKey = () => (comMascaraDireitaR ? 'wr-line2-aa-fd-v3' : 'wr-line2-aa-v3');
 	mat.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, uniformesAA);
 		shader.vertexShader = shader.vertexShader
 			.replace(
 				'uniform float linewidth;',
 				comMascaraDireitaR
-					? 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;\nattribute vec2 aSegInfo;\nvarying float vWrCapRedondo;\nvarying vec3 vWrWorldPos;'
-					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;\nattribute vec2 aSegInfo;\nvarying float vWrCapRedondo;',
+					? 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;\nuniform vec3 uInvEscala2;\nattribute vec2 aSegInfo;\nattribute vec3 aNorm1;\nattribute vec3 aNorm2;\nvarying float vWrCapRedondo;\nvarying vec3 vWrWorldPos;'
+					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;\nuniform vec3 uInvEscala2;\nattribute vec2 aSegInfo;\nattribute vec3 aNorm1;\nattribute vec3 aNorm2;\nvarying float vWrCapRedondo;',
 			)
 			.replace(
 				'vec4 clipStart = projectionMatrix * start;',
 				/* glsl */ `vWrCapRedondo = aSegInfo.y;
+			bool wrCularCostas = false;
+			vec3 wrN1Loc = aNorm1 * uInvEscala2;
+			if ( dot( wrN1Loc, wrN1Loc ) > 0.01 ) {
+				vec3 wrViewMV = isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( -0.5 * ( start.xyz + end.xyz ) );
+				vec3 wrN1MV = normalize( mat3( modelViewMatrix ) * wrN1Loc );
+				vec3 wrN2MV = normalize( mat3( modelViewMatrix ) * ( aNorm2 * uInvEscala2 ) );
+				if ( dot( wrN1MV, wrViewMV ) < -0.005 && dot( wrN2MV, wrViewMV ) < -0.005 ) {
+					wrCularCostas = true;
+				}
+			}
 			float wrBiasEfetivo = uBiasMundo * aSegInfo.x;
 			if ( wrBiasEfetivo > 0.0 ) {
 				float wrLenS = length( start.xyz );
@@ -501,8 +596,8 @@ function criarCamadaLine2(
 					? /* glsl */ `vec3 wrWStart = ( modelMatrix * vec4( instanceStart, 1.0 ) ).xyz;
 				vec3 wrWEnd = ( modelMatrix * vec4( instanceEnd, 1.0 ) ).xyz;
 				vWrWorldPos = ( position.y < 0.5 ) ? wrWStart : wrWEnd;
-				gl_Position = clip;`
-					: 'gl_Position = clip;',
+				gl_Position = wrCularCostas ? vec4( 2.0, 2.0, 2.0, 1.0 ) : clip;`
+					: 'gl_Position = wrCularCostas ? vec4( 2.0, 2.0, 2.0, 1.0 ) : clip;',
 			);
 		shader.fragmentShader = shader.fragmentShader
 			.replace(
@@ -552,10 +647,10 @@ function criarCamadaLine2(
 						float wrDistPx = length( vec2( wrAx, wrAy ) );
 						wrCob = 1.0 - smoothstep( wrHalfW - 0.5 * wrFw, wrHalfW + 0.5 * wrFw, wrDistPx );
 					} else {
-						// Topo seco (butt cap, idêntico ao SVG HLR da splash) nos segmentos retos,
-						// eliminando as pontinhas arredondadas nos cantos do W, porta, janela e R.
+						// Topo seco (butt cap, idêntico ao SVG HLR da splash) nos segmentos retos:
+						// cobertura total no corpo |vUv.y| <= 1,0 e queda rápida na ponta para zero sobra.
 						float wrCobX = 1.0 - smoothstep( wrHalfW - 0.5 * wrFw, wrHalfW + 0.5 * wrFw, wrAx );
-						float wrCobY = ( wrAy <= 0.0 ) ? 1.0 : ( 1.0 - smoothstep( 0.0, 0.65 * wrFw, wrAy ) );
+						float wrCobY = ( wrAy <= 0.0 ) ? 1.0 : ( 1.0 - smoothstep( 0.0, 0.35 * wrFw, wrAy ) );
 						wrCob = wrCobX * wrCobY;
 					}
 					if ( wrCob < 0.004 ) discard;
@@ -729,6 +824,8 @@ function criarCamadaMiters(
 			varying vec2 vOffPx;
 			varying vec2 vN1;
 			varying vec2 vN2;
+			varying vec2 vBis;
+			varying float vMaxBis;
 			varying float vHalfW;
 			varying float vValido;
 
@@ -761,6 +858,8 @@ function criarCamadaMiters(
 				vOffPx = vec2( 0.0 );
 				vN1 = vec2( 0.0, 1.0 );
 				vN2 = vec2( 0.0, 1.0 );
+				vBis = vec2( 0.0, 1.0 );
+				vMaxBis = 1e6;
 
 				if ( clipV.w > 0.0 && l1 > 0.5 && l2 > 0.5 ) {
 					vec2 d1 = d1Raw / l1;
@@ -793,6 +892,9 @@ function criarCamadaMiters(
 							vOffPx = offPx;
 							vN1 = n1;
 							vN2 = n2;
+							vBis = bis;
+							bool ehPicoTrasW = abs( position.z - 0.365 ) < 0.02 && position.y > 0.1 && position.y < 0.45 && abs( position.x ) < 0.1;
+							vMaxBis = ehPicoTrasW ? ( vHalfW * 1.15 ) : 1e6;
 							vValido = 1.0;
 
 							clipV.xy += ( offPx / pxScale ) * clipV.w;
@@ -809,6 +911,8 @@ function criarCamadaMiters(
 			varying vec2 vOffPx;
 			varying vec2 vN1;
 			varying vec2 vN2;
+			varying vec2 vBis;
+			varying float vMaxBis;
 			varying float vHalfW;
 			varying float vValido;
 
@@ -817,7 +921,8 @@ function criarCamadaMiters(
 				float fw = 0.85 / max( uDpr, 1.0 );
 				float d1 = dot( vOffPx, vN1 ) - vHalfW;
 				float d2 = dot( vOffPx, vN2 ) - vHalfW;
-				float distFora = max( d1, d2 );
+				float dBis = dot( vOffPx, vBis ) - vMaxBis;
+				float distFora = max( max( d1, d2 ), dBis );
 				float cob = 1.0 - smoothstep( -0.5 * fw, 0.5 * fw, distFora );
 				if ( cob < 0.004 ) discard;
 				gl_FragColor = vec4( uCor, uOpacidade * cob );
@@ -854,53 +959,53 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 	const { segW: segWBruto, segR: segRBruto, segFE, segFD, segPortaSplash } = extrairSegmentosPorPeca(pecas);
 	// Separa apenas as poucas arestas internas do topo de W (z=B) e R (x=B) para ancorar
 	// o vértice interno em V (B, 0,5, B) em bufFE sem reenviar os buffers grandes de camW/camR.
-	const segW: number[] = [];
-	const segR: number[] = [];
-	const segTopoWInt: number[] = [];
-	const segTopoRInt: number[] = [];
-	for (let i = 0; i < segWBruto.length; i += 6) {
+	const segW = criarConjuntoSegmentos();
+	const segR = criarConjuntoSegmentos();
+	const segTopoWInt = criarConjuntoSegmentos();
+	const segTopoRInt = criarConjuntoSegmentos();
+	const copiarSeg = (src: ConjuntoSegmentos, i: number, s: number, dst: ConjuntoSegmentos): void => {
+		dst.posicoes.push(
+			src.posicoes[i], src.posicoes[i + 1], src.posicoes[i + 2],
+			src.posicoes[i + 3], src.posicoes[i + 4], src.posicoes[i + 5],
+		);
+		dst.norm1.push(src.norm1[s], src.norm1[s + 1], src.norm1[s + 2]);
+		dst.norm2.push(src.norm2[s], src.norm2[s + 1], src.norm2[s + 2]);
+	};
+	for (let i = 0, s = 0; i < segWBruto.posicoes.length; i += 6, s += 3) {
 		if (
-			perto(segWBruto[i + 1], 0.5) &&
-			perto(segWBruto[i + 4], 0.5) &&
-			perto(segWBruto[i + 2], B) &&
-			perto(segWBruto[i + 5], B)
+			perto(segWBruto.posicoes[i + 1], 0.5) &&
+			perto(segWBruto.posicoes[i + 4], 0.5) &&
+			perto(segWBruto.posicoes[i + 2], B) &&
+			perto(segWBruto.posicoes[i + 5], B)
 		) {
-			segTopoWInt.push(
-				segWBruto[i], segWBruto[i + 1], segWBruto[i + 2],
-				segWBruto[i + 3], segWBruto[i + 4], segWBruto[i + 5],
-			);
+			copiarSeg(segWBruto, i, s, segTopoWInt);
 		} else {
-			segW.push(
-				segWBruto[i], segWBruto[i + 1], segWBruto[i + 2],
-				segWBruto[i + 3], segWBruto[i + 4], segWBruto[i + 5],
-			);
+			copiarSeg(segWBruto, i, s, segW);
 		}
 	}
-	for (let i = 0; i < segRBruto.length; i += 6) {
+	for (let i = 0, s = 0; i < segRBruto.posicoes.length; i += 6, s += 3) {
 		if (
-			perto(segRBruto[i + 1], 0.5) &&
-			perto(segRBruto[i + 4], 0.5) &&
-			perto(segRBruto[i], B) &&
-			perto(segRBruto[i + 3], B)
+			perto(segRBruto.posicoes[i + 1], 0.5) &&
+			perto(segRBruto.posicoes[i + 4], 0.5) &&
+			perto(segRBruto.posicoes[i], B) &&
+			perto(segRBruto.posicoes[i + 3], B)
 		) {
-			segTopoRInt.push(
-				segRBruto[i], segRBruto[i + 1], segRBruto[i + 2],
-				segRBruto[i + 3], segRBruto[i + 4], segRBruto[i + 5],
-			);
+			copiarSeg(segRBruto, i, s, segTopoRInt);
 		} else {
-			segR.push(
-				segRBruto[i], segRBruto[i + 1], segRBruto[i + 2],
-				segRBruto[i + 3], segRBruto[i + 4], segRBruto[i + 5],
-			);
+			copiarSeg(segRBruto, i, s, segR);
 		}
 	}
-	const segFEComTopoWR = [...segFE, ...segTopoWInt, ...segTopoRInt];
-	const origFE = new Float32Array(segFE);
-	const origTopoWInt = new Float32Array(segTopoWInt);
-	const origTopoRInt = new Float32Array(segTopoRInt);
-	const origFD = new Float32Array(segFD);
-	const origPortaSplash = new Float32Array(segPortaSplash);
-	const bufFE = new Float32Array(segFEComTopoWR.length);
+	const segFEComTopoWR: ConjuntoSegmentos = {
+		posicoes: [...segFE.posicoes, ...segTopoWInt.posicoes, ...segTopoRInt.posicoes],
+		norm1: [...segFE.norm1, ...segTopoWInt.norm1, ...segTopoRInt.norm1],
+		norm2: [...segFE.norm2, ...segTopoWInt.norm2, ...segTopoRInt.norm2],
+	};
+	const origFE = new Float32Array(segFE.posicoes);
+	const origTopoWInt = new Float32Array(segTopoWInt.posicoes);
+	const origTopoRInt = new Float32Array(segTopoRInt.posicoes);
+	const origFD = new Float32Array(segFD.posicoes);
+	const origPortaSplash = new Float32Array(segPortaSplash.posicoes);
+	const bufFE = new Float32Array(segFEComTopoWR.posicoes.length);
 	const bufFD = new Float32Array(origFD.length);
 	const bufPortaSplash = new Float32Array(origPortaSplash.length);
 
@@ -921,16 +1026,22 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 	);
 	const camRodape = criarCamadaLine2(
 		'quarto-linhas-rodape',
-		calcularRodape(0),
+		{ posicoes: calcularRodape(0), norm1: [], norm2: [] },
 		PARAMETROS_QUARTO.corLinhaInterna,
 		2,
 		false,
 		'outro',
 	);
 
-	// Encontros em bico (miter) fundidos em 1 única malha (1 draw call enquanto expansaoQuarto == 0):
-	// face frontal de W, face ocre de R, aberturas da porta (x = -B) e da janela (z = -B) e aro do topo.
-	const todosSegsPrincipais = [...segWBruto, ...segRBruto, ...segFE, ...segFD];
+	// Encontros em bico (miter) fundidos em 1 única malha (1 draw call):
+	// face frontal e traseira visível de W, face ocre de R, aberturas da porta/janela,
+	// aro completo do topo (incluindo quinas internas esquerda/direita) e quinas frontais.
+	const todosSegsPrincipais = [
+		...segWBruto.posicoes,
+		...segRBruto.posicoes,
+		...segFE.posicoes,
+		...segFD.posicoes,
+	];
 	const verticesComArestaVertical = new Set<string>();
 	for (let i = 0; i < todosSegsPrincipais.length; i += 6) {
 		const ay = todosSegsPrincipais[i + 1];
@@ -947,42 +1058,135 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 	verticesComArestaVertical.delete(chavePonto(-0.5, 0.5, -0.5));
 	verticesComArestaVertical.delete(chavePonto(-B, 0.5, -B));
 	verticesComArestaVertical.delete(chavePonto(B, 0.5, B));
+	verticesComArestaVertical.delete(chavePonto(B, 0.5, -B));
+	verticesComArestaVertical.delete(chavePonto(-B, 0.5, B));
+
+	// Exclui quinas 3D já atendidas por `quinasTopo` (topo y = +0,5 e bico inferior frontal (0,5, -0,5, 0,5))
+	// para que miters de planos verticais nunca criem pontinhas laterais em junções de 3 arestas.
+	const excluirQuinas3D = new Set<string>([chavePonto(0.5, -0.5, 0.5)]);
+	for (let i = 0; i < todosSegsPrincipais.length; i += 6) {
+		if (perto(todosSegsPrincipais[i + 1], 0.5)) {
+			excluirQuinas3D.add(
+				chavePonto(todosSegsPrincipais[i], todosSegsPrincipais[i + 1], todosSegsPrincipais[i + 2]),
+			);
+		}
+		if (perto(todosSegsPrincipais[i + 4], 0.5)) {
+			excluirQuinas3D.add(
+				chavePonto(
+					todosSegsPrincipais[i + 3],
+					todosSegsPrincipais[i + 4],
+					todosSegsPrincipais[i + 5],
+				),
+			);
+		}
+	}
+
+	// Vértices em W (z = 0,5) e R (x = 0,5) onde uma aresta de profundidade visível na vista isométrica
+	// encontra a face frontal têm grau 3 em 2D (no SVG HLR não recebem miter; evitar bicos laterais).
+	const coletarGrau3Profundidade = (seg: ConjuntoSegmentos, eixo: 'x' | 'z'): Set<string> => {
+		const out = new Set<string>(excluirQuinas3D);
+		const vx = 0.57735027;
+		const vy = 0.57735027;
+		const vz = 0.57735027;
+		for (let i = 0, s = 0; i < seg.posicoes.length; i += 6, s += 3) {
+			const ax = seg.posicoes[i];
+			const ay = seg.posicoes[i + 1];
+			const az = seg.posicoes[i + 2];
+			const bx = seg.posicoes[i + 3];
+			const by = seg.posicoes[i + 4];
+			const bz = seg.posicoes[i + 5];
+			const ehProf =
+				eixo === 'z'
+					? Math.abs(bz - az) > 0.05 && Math.abs(bx - ax) < 0.01 && Math.abs(by - ay) < 0.01
+					: Math.abs(bx - ax) > 0.05 && Math.abs(by - ay) < 0.01 && Math.abs(bz - az) < 0.01;
+			if (!ehProf) continue;
+			const d1 = seg.norm1[s] * vx + seg.norm1[s + 1] * vy + seg.norm1[s + 2] * vz;
+			const d2 = seg.norm2[s] * vx + seg.norm2[s + 1] * vy + seg.norm2[s + 2] * vz;
+			if (d1 >= -0.005 || d2 >= -0.005) {
+				out.add(chavePonto(ax, ay, az));
+				out.add(chavePonto(bx, by, bz));
+			}
+		}
+		return out;
+	};
+	const excluirW = coletarGrau3Profundidade(segWBruto, 'z');
 
 	const quinasW = coletarQuinasMiterNoPlano(
-		segWBruto,
+		segWBruto.posicoes,
 		(_ax, _ay, az, _bx, _by, bz) => perto(az, 0.5) && perto(bz, 0.5),
+		excluirW,
+	);
+	// Pico traseiro central visível do W em z = B (0,0055, 0,2585, B)
+	const quinasWTras = coletarQuinasMiterNoPlano(
+		segWBruto.posicoes,
+		(_ax, ay, az, _bx, by, bz) => perto(az, B) && perto(bz, B) && ay < 0.45 && by < 0.45 && ay > -0.45 && by > -0.45,
+		excluirQuinas3D,
 	);
 	const quinasR = coletarQuinasMiterNoPlano(
-		segRBruto,
+		segRBruto.posicoes,
 		(ax, _ay, _az, bx) => perto(ax, 0.5) && perto(bx, 0.5),
+		excluirQuinas3D,
 	);
 	const quinasFE = coletarQuinasMiterNoPlano(
-		segFE,
+		segFE.posicoes,
 		(ax, _ay, _az, bx) => perto(ax, -B) && perto(bx, -B),
+		excluirQuinas3D,
 	);
+	const excluirFD = new Set<string>(excluirQuinas3D);
+	for (const k of coletarGrau3Profundidade(segFD, 'z')) {
+		const [, yStr] = k.split(',');
+		if (Number(yStr) < 400) excluirFD.add(k);
+	}
 	const quinasFD = coletarQuinasMiterNoPlano(
-		segFD,
+		segFD.posicoes,
 		(_ax, _ay, az, _bx, _by, bz) => perto(az, -B) && perto(bz, -B),
+		excluirFD,
 	);
 	const quinasTopo = coletarQuinasMiterNoPlano(
 		todosSegsPrincipais,
 		(_ax, ay, _az, _bx, by) => perto(ay, 0.5) && perto(by, 0.5),
 		verticesComArestaVertical,
 	);
-	quinasTopo.push({
-		vx: -0.5,
-		vy: 0.5,
-		vz: 0.5,
-		ax: -0.5,
-		ay: 0.5,
-		az: -0.5,
-		bx: -0.5,
-		by: -0.5,
-		bz: 0.5,
-	});
+	quinasTopo.push(
+		{
+			vx: -0.5,
+			vy: 0.5,
+			vz: 0.5,
+			ax: -0.5,
+			ay: 0.5,
+			az: -0.5,
+			bx: -0.5,
+			by: -0.5,
+			bz: 0.5,
+		},
+		{
+			vx: 0.5,
+			vy: -0.5,
+			vz: 0.5,
+			ax: 0.27,
+			ay: -0.5,
+			az: 0.5,
+			bx: 0.5,
+			by: -0.5,
+			bz: 0.288,
+		},
+	);
+
+	interface QuinaComDono {
+		q: QuinaMiter;
+		dono: 'w' | 'r' | 'fe' | 'fd' | 'topo';
+	}
+	const quinasComDono: QuinaComDono[] = [
+		...quinasW.map((q): QuinaComDono => ({ q, dono: 'w' })),
+		...quinasWTras.map((q): QuinaComDono => ({ q, dono: 'w' })),
+		...quinasR.map((q): QuinaComDono => ({ q, dono: 'r' })),
+		...quinasFE.map((q): QuinaComDono => ({ q, dono: 'fe' })),
+		...quinasFD.map((q): QuinaComDono => ({ q, dono: 'fd' })),
+		...quinasTopo.map((q): QuinaComDono => ({ q, dono: 'topo' })),
+	];
 	const mitersUnificados = criarCamadaMiters(
 		'quarto-miters-unificados',
-		[...quinasW, ...quinasR, ...quinasFE, ...quinasFD, ...quinasTopo],
+		quinasComDono.map((it) => it.q),
 		CORES.contorno,
 		2,
 	);
@@ -1012,16 +1216,48 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		geom.setPositions(buf);
 	};
 
+	const mapearPontoMiter = (
+		x: number,
+		y: number,
+		z: number,
+		dono: QuinaComDono['dono'],
+		expansao: number,
+	): [number, number, number] => {
+		if (expansao <= 1e-7) return [x, y, z];
+		const sWR = 1 + expansao;
+		if (dono === 'w') return [0.5 - (0.5 - x) * sWR, y, z];
+		if (dono === 'r') return [x, y, 0.5 - (0.5 - z) * sWR];
+		if (dono === 'fe') return mapearPontoFundoEsquerda(x, y, z, expansao);
+		if (dono === 'fd') return mapearPontoFundoDireita(x, y, z, expansao);
+		// Topo / quinas: mapeia coordenadas de borda externa/interna de forma exata
+		let nx = x;
+		let nz = z;
+		if (perto(x, -0.5)) nx = -0.5 - expansao;
+		else if (perto(x, -B)) nx = -B - expansao;
+		else if (perto(x, B)) nx = B;
+		else if (perto(x, 0.5)) nx = 0.5;
+		else if (perto(z, B) || perto(z, 0.5)) nx = 0.5 - (0.5 - x) * sWR;
+		if (perto(z, -0.5)) nz = -0.5 - expansao;
+		else if (perto(z, -B)) nz = -B - expansao;
+		else if (perto(z, B)) nz = B;
+		else if (perto(z, 0.5)) nz = 0.5;
+		else if (perto(x, B) || perto(x, 0.5)) nz = 0.5 - (0.5 - z) * sWR;
+		return [nx, y, nz];
+	};
+
 	const atualizarGeometriasExpandidas = (expansao: number): void => {
 		if (Math.abs(expansao - ultimaExpansao) < 1e-7) return;
 		ultimaExpansao = expansao;
 
 		const sWR = 1 + expansao;
+		const invS2 = 1 / (sWR * sWR);
 		camW.obj.scale.set(sWR, 1, 1);
 		camW.obj.position.set(-0.5 * expansao, 0, 0);
+		camW.uniformesAA.uInvEscala2.value.set(invS2, 1, 1);
 
 		camR.obj.scale.set(1, 1, sWR);
 		camR.obj.position.set(0, 0, -0.5 * expansao);
+		camR.uniformesAA.uInvEscala2.value.set(1, 1, invS2);
 
 		let off = 0;
 		for (let i = 0; i < origFE.length; i += 3) {
@@ -1083,6 +1319,29 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		}
 		atualizarPosicoesInPlace(camFD.geom, bufFD);
 
+		// Atualiza miters in-place para acompanhar a expansão do Quarto sem desligar nos cantos
+		const posVAttr = mitersUnificados.geom.getAttribute('position') as THREE.BufferAttribute;
+		const posAAttr = mitersUnificados.geom.getAttribute('aVizA') as THREE.BufferAttribute;
+		const posBAttr = mitersUnificados.geom.getAttribute('aVizB') as THREE.BufferAttribute;
+		const posVArr = posVAttr.array as Float32Array;
+		const posAArr = posAAttr.array as Float32Array;
+		const posBArr = posBAttr.array as Float32Array;
+		for (let q = 0; q < quinasComDono.length; q++) {
+			const { q: it, dono } = quinasComDono[q];
+			const [vx, vy, vz] = mapearPontoMiter(it.vx, it.vy, it.vz, dono, expansao);
+			const [ax, ay, az] = mapearPontoMiter(it.ax, it.ay, it.az, dono, expansao);
+			const [bx, by, bz] = mapearPontoMiter(it.bx, it.by, it.bz, dono, expansao);
+			for (let k = 0; k < 6; k++) {
+				const idx = (q * 6 + k) * 3;
+				posVArr[idx] = vx; posVArr[idx + 1] = vy; posVArr[idx + 2] = vz;
+				posAArr[idx] = ax; posAArr[idx + 1] = ay; posAArr[idx + 2] = az;
+				posBArr[idx] = bx; posBArr[idx + 1] = by; posBArr[idx + 2] = bz;
+			}
+		}
+		posVAttr.needsUpdate = true;
+		posAAttr.needsUpdate = true;
+		posBAttr.needsUpdate = true;
+
 		atualizarPosicoesInPlace(camRodape.geom, calcularRodape(expansao));
 	};
 
@@ -1126,7 +1385,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		const usarStencil = suavizacaoCor > 0.02;
 		const pesoAaAnalitico = Math.max(0, 1 - suavizacaoCor * 1.4);
 		const aaPadPx = pesoAaAnalitico > 0.01 ? (1.25 / dprSeguro) * pesoAaAnalitico : 0;
-		const biasMundo = 0.024 * fatorEspessura;
+		const biasMundo = 0.022 * fatorEspessura;
 
 		for (const c of todasPrincipais) {
 			c.mat.linewidth = espAtual;
@@ -1151,9 +1410,8 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		camPortaSplash.uniformesAA.uBiasMundo.value = biasMundo;
 		camPortaSplash.obj.visible = opPortaSplash > 0.004 && origPortaSplash.length >= 6;
 
-		// Miters visíveis enquanto o traço é opaco/grosso (t <= 0,72), dissolvendo antes da expansão e do stencil
-		const opMiter =
-			opacidadeContorno * Math.max(0, 1 - suavizacaoCor * 6.0) * (expansaoQuarto < 1e-5 ? 1 : 0);
+		// Miters acompanham a expansão até o traço afinar/suavizar (zero tocos em vértices durante a entrada)
+		const opMiter = opacidadeContorno * Math.max(0, 1 - suavizacaoCor * 4.0);
 		const mostrarMiter = opMiter > 0.004 && espAtual > 1.8;
 		for (const m of todasMiters) {
 			m.mat.uniforms.uCor.value.copy(corTemp);
@@ -1161,7 +1419,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			m.mat.uniforms.uLarguraPx.value = espAtual;
 			m.mat.uniforms.uResolucao.value.set(w, h);
 			m.mat.uniforms.uDpr.value = dprSeguro;
-			m.mat.uniforms.uBiasMundo.value = biasMundo;
+			m.mat.uniforms.uBiasMundo.value = 0.006 * fatorEspessura;
 			m.mesh.visible = mostrarMiter;
 		}
 
