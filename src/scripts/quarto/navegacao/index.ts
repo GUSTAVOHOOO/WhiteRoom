@@ -89,9 +89,9 @@ export function criarNavegacaoQuarto(
 
 	let aoEntrarCb = opcoes?.aoEntrar;
 	const aoEnqCb = opcoes?.aoEnquadrar;
-	const reduzido =
-		Boolean(opcoes?.movimentoReduzido) ||
-		(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+	// Q8: lê prefers-reduced-motion ao vivo sem recriar a navegação (sem conflito com qualidade 3691076)
+	const mqlRed = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+	const ehReduzido = (): boolean => (mqlRed ? mqlRed.matches : Boolean(opcoes?.movimentoReduzido));
 
 	let dest = false;
 	let pausada = false;
@@ -206,7 +206,7 @@ export function criarNavegacaoQuarto(
 		if (hover !== undefined && porta.definirHover(hover)) mudou = true;
 		if (foco !== undefined && porta.definirFoco(foco)) mudou = true;
 		if (!mudou) return;
-		if (reduzido) {
+		if (ehReduzido()) {
 			portaAnimando = false;
 			if (porta.atualizarAnimacao(0, true)) desenhar();
 			return;
@@ -357,7 +357,7 @@ export function criarNavegacaoQuarto(
 			if (st.s === 'laco-nao-para') agendar();
 			return Promise.resolve();
 		}
-		if (reduzido) {
+		if (ehReduzido()) {
 			parar();
 			return rodarFade(
 				() => {
@@ -431,7 +431,7 @@ export function criarNavegacaoQuarto(
 		yawR = MU.clamp(dy, -LIM_YAW, LIM_YAW);
 		pitR = 0;
 		ui.anunciar(`Obra ${inst.spec.nome}.`);
-		if (reduzido) {
+		if (ehReduzido()) {
 			const ay = aplicarLimiteMacio(yawR, LIM_YAW);
 			void rodarFade(() => {
 				yaw = ay;
@@ -694,7 +694,7 @@ export function criarNavegacaoQuarto(
 				st.f,
 				!pausada && (st.v || raf !== 0),
 				!pausada && st.v,
-				reduzido,
+				ehReduzido(),
 				yaw,
 				pit,
 				ultEntrar,
