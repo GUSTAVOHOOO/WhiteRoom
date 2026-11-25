@@ -5,6 +5,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import {
+	LIMIARES_R4,
+	iniciarServidorEstaticoSwitchavel,
+	executarSondaContorno0a1s,
+	medirPrimeiraTelaAFrio5Perfis,
+	testarFuturasRedeLentaSemTelemetria,
+	testarFailLoudLineMaterial,
+} from './q24-r4-sondas.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,6 +34,8 @@ const argRodada = process.argv.find((a) => /^\d+$/.test(a)) ?? '1';
 const APENAS_HEAD = process.argv.includes('--apenas-head');
 const PULAR_SABOTAGENS = process.argv.includes('--sem-sabotagens');
 const PULAR_BUILD = process.argv.includes('--sem-build');
+const SO_R4 = process.argv.includes('--so-r4');
+const PULAR_FRIO_R4 = process.argv.includes('--sem-frio-r4');
 
 const OUT_DIR = path.join(ROOT_DIR, 'docs', 'gauntlet', 'q24', `rodada-${argRodada}`);
 // Usa pasta temporária irmã (fora de AppData/Temp oculto no Windows) para que o scanner
@@ -83,6 +93,7 @@ export const LIMIARES_Q24 = {
 	custoExtraFatorMax: 1.1,
 	piorQuadroCpu4xMaxMs: 50.0,
 	artefatosMaxBytes: 8 * 1024 * 1024,
+	...LIMIARES_R4,
 };
 
 const VIEWPORTS = [
@@ -1273,9 +1284,9 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 			res.pontosCorte.selosAtivos_017_019_px = await medirPar(0.017, 0.019);
 
 			if (!modoRapido15) {
-				// 1) Máscara do R sondada em TODOS os quadros entre 0,80 e 0,90 s (passos de 0,005 s + 0,839/0,840)
+				// 1) Máscara do R sondada em TODOS os quadros entre 0,80 e 1,00 s (passos de 0,005 s + 0,839/0,840)
 				const temposMascara = [];
-				for (let ms = 800; ms <= 900; ms += 5) temposMascara.push(ms / 1000);
+				for (let ms = 800; ms <= 1000; ms += 5) temposMascara.push(ms / 1000);
 				if (!temposMascara.includes(0.839)) temposMascara.push(0.839);
 				temposMascara.sort((a, b) => a - b);
 				const rawsMasc = [];
@@ -3342,6 +3353,95 @@ async function main() {
 	watchdog.unref();
 
 	try {
+		relatorio.r4Sondas = null;
+		// 2b. Sondas da Rodada 4: Contorno 0..1,0s em 5 viewports + tempo real, 1ª tela a frio (5 perfis alternados),
+		//     /?futuras rede lenta sem telemetria e fail-loud dos replace do LineMaterial.
+		const executarSondasR4 = async (browserAtivo) => {
+			const wt0981 = path.join(TMP_ROOT, 'wt-r4-0981091');
+			let srvR4 = null;
+			try {
+				const wtAdd = rodarCmd(`git worktree add --detach "${wt0981}" ${COMMIT_DONO}`, ROOT_DIR);
+				if (!wtAdd.ok) throw new Error(`git worktree add ${COMMIT_DONO} falhou: ${wtAdd.stderr}`);
+				fs.symlinkSync(path.join(ROOT_DIR, 'node_modules'), path.join(wt0981, 'node_modules'), 'junction');
+				const b0981 = rodarCmd('npm run build', wt0981);
+				if (!b0981.ok) throw new Error(`Build ${COMMIT_DONO} falhou: ${b0981.stderr}`);
+
+				const headDist = path.join(ROOT_DIR, 'dist');
+				const refDist = path.join(wt0981, 'dist');
+				srvR4 = await iniciarServidorEstaticoSwitchavel(PORTA, HOST, headDist);
+
+				console.log('[Q24-R4] Sonda 1: Contorno 0..1,0s quadro a quadro nos 5 viewports + velocidade real vs 0981091...');
+				const contorno0a1s = await executarSondaContorno0a1s({
+					browser: browserAtivo,
+					urlBase: URL_BASE,
+					definirDir: srvR4.definirDir,
+					headDistDir: headDist,
+					ref0981DistDir: refDist,
+					avaliarCamera,
+					projetarMundo,
+				});
+
+				console.log('[Q24-R4] Sonda 3: /?futuras sem telemetria em rede lenta (3.800 ms)...');
+				srvR4.definirDir(headDist);
+				const futurasRedeLenta = await testarFuturasRedeLentaSemTelemetria(browserAtivo, URL_BASE);
+
+				let primeiraTelaAFrio = null;
+				if (!PULAR_FRIO_R4) {
+					// Fecha o browser compartilhado antes de abrir perfis limpos 1 por vez (regra: 1 navegador por vez)
+					await browserAtivo.close().catch(() => {});
+					console.log('[Q24-R4] Sonda 2: Primeira tela a frio em 5 perfis limpos alternados (HEAD vs 0981091)...');
+					primeiraTelaAFrio = await medirPrimeiraTelaAFrio5Perfis({
+						urlBase: URL_BASE,
+						definirDir: srvR4.definirDir,
+						headDistDir: headDist,
+						ref0981DistDir: refDist,
+						tmpRoot: TMP_ROOT,
+						numPerfis: 5,
+					});
+				}
+
+				await srvR4.fechar();
+				srvR4 = null;
+
+				console.log('[Q24-R4] Sonda 4: Fail-loud dos replace do LineMaterial (build + runtime)...');
+				const lineMaterialFailLoud = testarFailLoudLineMaterial();
+
+				return {
+					contorno0a1s,
+					primeiraTelaAFrio,
+					futurasRedeLenta,
+					lineMaterialFailLoud,
+					passou:
+						contorno0a1s.passou &&
+						(primeiraTelaAFrio ? primeiraTelaAFrio.passou : true) &&
+						futurasRedeLenta.passou &&
+						lineMaterialFailLoud.passou,
+				};
+			} finally {
+				if (srvR4) await srvR4.fechar().catch(() => {});
+				if (fs.existsSync(wt0981)) {
+					try {
+						fs.unlinkSync(path.join(wt0981, 'node_modules'));
+					} catch {}
+					rodarCmd(`git worktree remove --force "${wt0981}"`, ROOT_DIR);
+				}
+			}
+		};
+
+		if (SO_R4) {
+			if (!PULAR_BUILD) {
+				console.log('[Q24-R4] Build de produção do HEAD...');
+				const bHead = rodarCmd('npm run build', ROOT_DIR);
+				if (!bHead.ok) throw new Error(`Build HEAD falhou:\n${bHead.stdout}\n${bHead.stderr}`);
+			}
+			relatorio.r4Sondas = await executarSondasR4(browser);
+			relatorio.passouGeral = relatorio.r4Sondas.passou;
+			fs.writeFileSync(path.join(OUT_DIR, 'r4-sondas.json'), JSON.stringify(relatorio, null, 2));
+			console.log(JSON.stringify(relatorio, null, 2));
+			if (!relatorio.passouGeral) process.exitCode = 1;
+			return;
+		}
+
 		// 1. Build e medição do HEAD
 		if (!PULAR_BUILD) {
 			console.log('[Q24] Build de produção do HEAD...');
@@ -3415,6 +3515,7 @@ async function main() {
 			relatorio.headResultado.performance.passou =
 				relatorio.headResultado.performance.compilacoesNaDescida <= LIMIARES_Q24.compilacoesNaDescidaMax &&
 				custoRatio <= LIMIARES_Q24.custoExtraFatorMax &&
+				(perfInt ? perfInt.estavelNoLimite === true : true) &&
 				(relatorio.headResultado.performance.piorQuadroCpu4xMs ?? 0) <= LIMIARES_Q24.piorQuadroCpu4xMaxMs;
 
 			await montarFolhas6Regioes(
@@ -3468,6 +3569,11 @@ async function main() {
 			relatorio.sabotagens = await executarSabotagens(browser);
 		}
 
+		// 4. Sondas da Rodada 4 (contorno 0..1s em 5 VPs + RT, /?futuras rede lenta, 1ª tela 5 perfis, LineMaterial fail-loud)
+		if (!APENAS_HEAD) {
+			relatorio.r4Sondas = await executarSondasR4(browser);
+		}
+
 		// Remove _diag se existir antes de medir tamanho total dos artefatos
 		fs.rmSync(path.join(OUT_DIR, '_diag'), { recursive: true, force: true });
 
@@ -3489,8 +3595,9 @@ async function main() {
 		const sabOk = relatorio.sabotagens
 			? Object.values(relatorio.sabotagens).every((s) => s.reprovouComoEsperado)
 			: true;
+		const r4Ok = relatorio.r4Sondas ? Boolean(relatorio.r4Sondas.passou) : true;
 		relatorio.passouGeral =
-			checksHead && perfOk && poseOk && baseFailOk && sabOk && bytesArtefatos <= LIMIARES_Q24.artefatosMaxBytes;
+			checksHead && perfOk && poseOk && baseFailOk && sabOk && r4Ok && bytesArtefatos <= LIMIARES_Q24.artefatosMaxBytes;
 
 		fs.writeFileSync(path.join(OUT_DIR, 'resultado.json'), JSON.stringify(relatorio, null, 2));
 		console.log(JSON.stringify(relatorio, null, 2));
@@ -3500,7 +3607,7 @@ async function main() {
 	} finally {
 		clearTimeout(watchdog);
 		encerrarServidorNaPorta(PORTA, srvHead);
-		await browser.close();
+		await browser.close().catch(() => {});
 		fs.rmSync(TMP_ROOT, { recursive: true, force: true });
 	}
 }
