@@ -942,15 +942,13 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 				float wrDistExt = length( wrForaExt );
 				if ( wrDistExt > 0.68 ) discard;
 
-				vec2 wrForaInt = max(
-					max( uQuartoLimites.xz - vWrWorldPos.xz, vWrWorldPos.xz - uQuartoLimites.yw ),
-					vec2( 0.0 )
-				);
-				float wrDistInt = length( wrForaInt );
-				bool wrDentroSala = wrDistInt <= 0.0001;
-				// Fora dos limites internos da sala, a extensão do piso dissolve suavemente quando
-				// uTomSalaPiso -> 1 (câmera já dentro), devolvendo a soleira da porta exatamente
-				// igual à 0981091 na pose final sem sombra azulada vazando para fora.
+				// Limite exato do piso interno aprovado (49927cd / 0981091: 0,07 na soleira da porta e 0,012 sob as paredes):
+				// fora disso a extensão dissolve suavemente quando uTomSalaPiso -> 1 (zero sombra azulada na porta).
+				bool wrDentroSala =
+					vWrWorldPos.x >= uQuartoLimites.x - 0.07 &&
+					vWrWorldPos.x <= uQuartoLimites.y + 0.012 &&
+					vWrWorldPos.z >= uQuartoLimites.z - 0.012 &&
+					vWrWorldPos.z <= uQuartoLimites.w + 0.012;
 				float wrFatorExt = wrDentroSala ? 1.0 : ( 1.0 - uTomSalaPiso );
 				float wrPesoSala = wrDentroSala ? uTomSalaPiso : 0.0;
 				float wrAtenSombraExt = exp( -wrDistExt * 3.2 ) * ( 1.0 - smoothstep( 0.22, 0.62, wrDistExt ) ) * wrFatorExt;

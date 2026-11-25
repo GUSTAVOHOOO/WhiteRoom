@@ -851,15 +851,56 @@ function calcularRodape(expansao: number): number[] {
 }
 
 export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
-	const { segW, segR, segFE, segFD, segPortaSplash } = extrairSegmentosPorPeca(pecas);
-	const origW = new Float32Array(segW);
-	const origR = new Float32Array(segR);
+	const { segW: segWBruto, segR: segRBruto, segFE, segFD, segPortaSplash } = extrairSegmentosPorPeca(pecas);
+	// Separa apenas as poucas arestas internas do topo de W (z=B) e R (x=B) para ancorar
+	// o vértice interno em V (B, 0,5, B) em bufFE sem reenviar os buffers grandes de camW/camR.
+	const segW: number[] = [];
+	const segR: number[] = [];
+	const segTopoWInt: number[] = [];
+	const segTopoRInt: number[] = [];
+	for (let i = 0; i < segWBruto.length; i += 6) {
+		if (
+			perto(segWBruto[i + 1], 0.5) &&
+			perto(segWBruto[i + 4], 0.5) &&
+			perto(segWBruto[i + 2], B) &&
+			perto(segWBruto[i + 5], B)
+		) {
+			segTopoWInt.push(
+				segWBruto[i], segWBruto[i + 1], segWBruto[i + 2],
+				segWBruto[i + 3], segWBruto[i + 4], segWBruto[i + 5],
+			);
+		} else {
+			segW.push(
+				segWBruto[i], segWBruto[i + 1], segWBruto[i + 2],
+				segWBruto[i + 3], segWBruto[i + 4], segWBruto[i + 5],
+			);
+		}
+	}
+	for (let i = 0; i < segRBruto.length; i += 6) {
+		if (
+			perto(segRBruto[i + 1], 0.5) &&
+			perto(segRBruto[i + 4], 0.5) &&
+			perto(segRBruto[i], B) &&
+			perto(segRBruto[i + 3], B)
+		) {
+			segTopoRInt.push(
+				segRBruto[i], segRBruto[i + 1], segRBruto[i + 2],
+				segRBruto[i + 3], segRBruto[i + 4], segRBruto[i + 5],
+			);
+		} else {
+			segR.push(
+				segRBruto[i], segRBruto[i + 1], segRBruto[i + 2],
+				segRBruto[i + 3], segRBruto[i + 4], segRBruto[i + 5],
+			);
+		}
+	}
+	const segFEComTopoWR = [...segFE, ...segTopoWInt, ...segTopoRInt];
 	const origFE = new Float32Array(segFE);
+	const origTopoWInt = new Float32Array(segTopoWInt);
+	const origTopoRInt = new Float32Array(segTopoRInt);
 	const origFD = new Float32Array(segFD);
 	const origPortaSplash = new Float32Array(segPortaSplash);
-	const bufW = new Float32Array(origW.length);
-	const bufR = new Float32Array(origR.length);
-	const bufFE = new Float32Array(origFE.length);
+	const bufFE = new Float32Array(segFEComTopoWR.length);
 	const bufFD = new Float32Array(origFD.length);
 	const bufPortaSplash = new Float32Array(origPortaSplash.length);
 
@@ -868,7 +909,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 
 	const camW = criarCamadaLine2('quarto-linhas-w', segW, CORES.contorno, 2, false, 'w');
 	const camR = criarCamadaLine2('quarto-linhas-r', segR, CORES.contorno, 2, false, 'r');
-	const camFE = criarCamadaLine2('quarto-linhas-fe', segFE, CORES.contorno, 2, false, 'fe');
+	const camFE = criarCamadaLine2('quarto-linhas-fe', segFEComTopoWR, CORES.contorno, 2, false, 'fe');
 	const camFD = criarCamadaLine2('quarto-linhas-fd', segFD, CORES.contorno, 2, true, 'fd');
 	const camPortaSplash = criarCamadaLine2(
 		'quarto-linhas-porta-splash',
@@ -887,10 +928,9 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		'outro',
 	);
 
-	// Encontros em bico (miter) para face frontal de W (z = +0,5), face ocre de R (x = +0,5),
-	// aberturas da porta (x = -B) e da janela (z = -B) e aro superior do topo (mantendo o vértice
-	// externo superior (-0,5, 0,5, -0,5) e o canto interno (-B, 0,5, -B) nítidos como na splash).
-	const todosSegsPrincipais = [...segW, ...segR, ...segFE, ...segFD];
+	// Encontros em bico (miter) fundidos em 1 única malha (1 draw call enquanto expansaoQuarto == 0):
+	// face frontal de W, face ocre de R, aberturas da porta (x = -B) e da janela (z = -B) e aro do topo.
+	const todosSegsPrincipais = [...segWBruto, ...segRBruto, ...segFE, ...segFD];
 	const verticesComArestaVertical = new Set<string>();
 	for (let i = 0; i < todosSegsPrincipais.length; i += 6) {
 		const ay = todosSegsPrincipais[i + 1];
@@ -904,18 +944,16 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			);
 		}
 	}
-	// Os cantos traseiro-externo (-0,5, 0,5, -0,5) e traseiro-interno (-B, 0,5, -B) formam ângulo obtuso
-	// limpo na silhueta do topo; o vértice (-0,5, 0,5, 0,5) usa miter entre a aresta vertical esquerda e o topo FE.
 	verticesComArestaVertical.delete(chavePonto(-0.5, 0.5, -0.5));
 	verticesComArestaVertical.delete(chavePonto(-B, 0.5, -B));
 	verticesComArestaVertical.delete(chavePonto(B, 0.5, B));
 
 	const quinasW = coletarQuinasMiterNoPlano(
-		segW,
+		segWBruto,
 		(_ax, _ay, az, _bx, _by, bz) => perto(az, 0.5) && perto(bz, 0.5),
 	);
 	const quinasR = coletarQuinasMiterNoPlano(
-		segR,
+		segRBruto,
 		(ax, _ay, _az, bx) => perto(ax, 0.5) && perto(bx, 0.5),
 	);
 	const quinasFE = coletarQuinasMiterNoPlano(
@@ -931,7 +969,6 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		(_ax, ay, _az, _bx, by) => perto(ay, 0.5) && perto(by, 0.5),
 		verticesComArestaVertical,
 	);
-	// Silhueta esquerda do cubo em (-0,5, 0,5, 0,5): encontra topo FE (-0,5, 0,5, -0,5) com vertical esquerda (-0,5, -0,5, 0,5)
 	quinasTopo.push({
 		vx: -0.5,
 		vy: 0.5,
@@ -943,12 +980,13 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		by: -0.5,
 		bz: 0.5,
 	});
-	const mitersW = criarCamadaMiters('quarto-miters-w', quinasW, CORES.contorno, 2);
-	const mitersR = criarCamadaMiters('quarto-miters-r', quinasR, CORES.contorno, 2);
-	const mitersFE = criarCamadaMiters('quarto-miters-fe', quinasFE, CORES.contorno, 2);
-	const mitersFD = criarCamadaMiters('quarto-miters-fd', quinasFD, CORES.contorno, 2);
-	const mitersTopo = criarCamadaMiters('quarto-miters-topo', quinasTopo, CORES.contorno, 2);
-	const todasMiters = [mitersW, mitersR, mitersFE, mitersFD, mitersTopo];
+	const mitersUnificados = criarCamadaMiters(
+		'quarto-miters-unificados',
+		[...quinasW, ...quinasR, ...quinasFE, ...quinasFD, ...quinasTopo],
+		CORES.contorno,
+		2,
+	);
+	const todasMiters = [mitersUnificados];
 
 	const todasPrincipais = [camW, camR, camFE, camFD];
 	const todasCamadas = [...todasPrincipais, camPortaSplash, camRodape];
@@ -966,42 +1004,13 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		ultimaExpansao = expansao;
 
 		const sWR = 1 + expansao;
-		// Mapeia W e R mantendo os vértices internos do topo em (B, 0,5, B), (-B - exp, 0,5, B)
-		// e (B, 0,5, -B - exp) exatamente alinhados com meshTopoUnico (zero falha no vértice em V).
-		for (let i = 0; i < origW.length; i += 3) {
-			const x0 = origW[i];
-			const y0 = origW[i + 1];
-			const z0 = origW[i + 2];
-			let nx = 0.5 - (0.5 - x0) * sWR;
-			if (perto(y0, 0.5) && perto(z0, B)) {
-				if (perto(x0, B)) nx = B;
-				else if (perto(x0, -B)) nx = -B - expansao;
-			}
-			bufW[i] = nx;
-			bufW[i + 1] = y0;
-			bufW[i + 2] = z0;
-		}
-		camW.geom.setPositions(bufW);
-		mitersW.mesh.scale.set(sWR, 1, 1);
-		mitersW.mesh.position.set(-0.5 * expansao, 0, 0);
+		camW.obj.scale.set(sWR, 1, 1);
+		camW.obj.position.set(-0.5 * expansao, 0, 0);
 
-		for (let i = 0; i < origR.length; i += 3) {
-			const x0 = origR[i];
-			const y0 = origR[i + 1];
-			const z0 = origR[i + 2];
-			let nz = 0.5 - (0.5 - z0) * sWR;
-			if (perto(y0, 0.5) && perto(x0, B)) {
-				if (perto(z0, B)) nz = B;
-				else if (perto(z0, -B)) nz = -B - expansao;
-			}
-			bufR[i] = x0;
-			bufR[i + 1] = y0;
-			bufR[i + 2] = nz;
-		}
-		camR.geom.setPositions(bufR);
-		mitersR.mesh.scale.set(1, 1, sWR);
-		mitersR.mesh.position.set(0, 0, -0.5 * expansao);
+		camR.obj.scale.set(1, 1, sWR);
+		camR.obj.position.set(0, 0, -0.5 * expansao);
 
+		let off = 0;
 		for (let i = 0; i < origFE.length; i += 3) {
 			const [nx, ny, nz] = mapearPontoFundoEsquerda(
 				origFE[i],
@@ -1009,9 +1018,27 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 				origFE[i + 2],
 				expansao,
 			);
-			bufFE[i] = nx;
-			bufFE[i + 1] = ny;
-			bufFE[i + 2] = nz;
+			bufFE[off++] = nx;
+			bufFE[off++] = ny;
+			bufFE[off++] = nz;
+		}
+		for (let i = 0; i < origTopoWInt.length; i += 3) {
+			const x0 = origTopoWInt[i];
+			let nx = 0.5 - (0.5 - x0) * sWR;
+			if (perto(x0, B)) nx = B;
+			else if (perto(x0, -B)) nx = -B - expansao;
+			bufFE[off++] = nx;
+			bufFE[off++] = origTopoWInt[i + 1];
+			bufFE[off++] = origTopoWInt[i + 2];
+		}
+		for (let i = 0; i < origTopoRInt.length; i += 3) {
+			const z0 = origTopoRInt[i + 2];
+			let nz = 0.5 - (0.5 - z0) * sWR;
+			if (perto(z0, B)) nz = B;
+			else if (perto(z0, -B)) nz = -B - expansao;
+			bufFE[off++] = origTopoRInt[i];
+			bufFE[off++] = origTopoRInt[i + 1];
+			bufFE[off++] = nz;
 		}
 		camFE.geom.setPositions(bufFE);
 

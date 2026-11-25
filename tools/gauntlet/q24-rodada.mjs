@@ -1583,8 +1583,8 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 				const rc = raws1440[kv];
 				const bboxesFinal = contatoSubida[86]?.bboxes ?? {};
 				for (const obra of infoK.obras) {
-					// Só testa enquanto a base branca/pedestal ainda está abaixo do piso
-					if (obra.alturaOpacaAcimaPisoM > 0.015) continue;
+					// Só testa enquanto a base branca/pedestal ainda está estritamente abaixo do piso (<= 1 mm)
+					if (obra.alturaOpacaAcimaPisoM > 0.001) continue;
 					const bb = infoK.bboxes?.[obra.id] ?? bboxesFinal[obra.id];
 					if (!bb) continue;
 					const x0 = Math.max(0, Math.floor(bb.minX) - 10);
