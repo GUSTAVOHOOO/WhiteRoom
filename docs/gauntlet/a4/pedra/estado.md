@@ -1,40 +1,38 @@
-# Estado — A4 Pedra (TraceFarm · Rodada 1)
+# Estado — A4 Pedra (TraceFarm · Rodada 2)
 
-Peça final implementada em `src/scripts/prototipo-a3/pecas/pedra.ts` (`criarPedra`, `criarPeca`, `ficha`, `paleta`, `semente`), sem alterar nenhum arquivo compartilhado. Gate da peça (`tools/gauntlet/a4-pedra-rodada.mjs`): **15/15 PASS** (`0,67 MB` em `rodada-1/`). Vitrine inteira (`a3-rodada.mjs` verificado em rodada temporária descartada): **24/24 PASS** (`9.670` triângulos totais, `24` draw calls, `0` interpenetrações em `26` sólidos, `0` z-fighting).
+Peça refeita à mão em `src/scripts/prototipo-a3/pecas/pedra.ts` (`criarPedra`, `criarPeca`, `ficha`, `paleta`, `semente`), sem alterar nenhum arquivo compartilhado. Gate da peça (`tools/gauntlet/a4-pedra-rodada.mjs 2`): **18/18 PASS** (`0,73 MB` em `rodada-2/`). Vitrine inteira (`a3-rodada.mjs` em rodada temporária descartada): **24/24 PASS** (`9.634` triângulos totais, `24` draw calls, `0` colisões de colmeias, `0` interpenetrações em `26` sólidos, `0` z-fighting).
 
-## Decisão manual e forma
+## Decisão manual e forma (Rodada 2)
 - **Frase mínima:** `pedra = bloco baixo assentado no chão + 1 corte plano inclinado que limpa a face`.
-- **Decisão manual:** poliedro convexo exato por recorte de semi-espaços (14 facetas na grande, 8 na pequena), massa baixa e deitada com **1 corte plano inclinado dominante** voltado ao sol (`dot ≈ 0,96`), ombros superiores assimétricos em dois planos, cintura reentrante em planos virados para baixo (gerando a faixa escura **só pela luz e geometria**, sem cor pintada) e base enterrada `0,30% H` no terreno (sem fresta e sem base plana aparente).
-- **Família de sementes:** `pedra-grande-1` usa o estudo **B** (mais baixa e deitada) como principal; `pedra-grande-2` e as demais sementes variam continuamente entre **B** e **A** (mais cheia), alternando lado do corte e giro mantendo sempre a regra do corte único. Todas as **12 sementes** testadas passam sem fendas, degenerados ou pedras em pé (`sementes-vitrine.png`, `sementes-12.png`).
-- **Cor:** paleta v0 (`pedra-abrigo`: `#d8d0c1` no grupo do corte principal e `#b5b1a3` no corpo), aplicada por **5 ilhas conexas de 2–4 faces** (`0%` ilhas unitárias, mediana `3` faces, `ΔL ≤ 0,026`, `ΔH ≤ 4,8°` — Regra 9 PASS).
+- **Modelagem manual (fim dos semi-espaços):** 16 vértices nomeados (`28` tris) na pedra grande — 14 lidos diretamente do **estudo B** na vista 3/4 (`az=32°, el=20°, fov=34°`) + 2 de fechamento traseiro — e 11 vértices (`18` tris) na pequena. Massa deitada (`W/H = 1,572` vs `1,54` no estudo B), ponta esquerda baixa, crista deslocada à direita, apoio largo no chão (`0,30% H` enterrado), **1 corte plano longo em diagonal** estritamente coplanar (`0,000°`) e cintura a `~40% H` com leve concavidade real que gera as facetas alternadas (`escuro, médio, escuro diagonal, claro`) só pela luz e geometria.
+- **Família de sementes:** segundo conjunto manual para o **estudo A** (mais cheio); as 12 sementes só interpolam vértice a vértice entre B e A, espelham no eixo do estudo, giram e esticam até 12%. Todas as pequenas permanecem deitadas (`W/H ≥ 1,35` medido por semente) e `12/12` passam sem fendas nem degenerados.
+- **Cor:** paleta v0 (`pedra-abrigo`: `#d8d0c1` no corte e rampa frontal; `#b5b1a3` no corpo), em ilhas conexas de 2–4 facetas (`0%` ilhas unitárias, Regra 9 e Regra 10 PASS).
 
 ## Medidas (`H = 1,05 m`)
 | Item | Declarado / Faixa | Medido | Status |
 |---|---|---|---|
-| Caixa `pedra-grande-1` (L × A × P) | `12,50 × 8,00 × 10,50% H` (±0,5%) | `12,50 × 8,00 × 10,50% H` (erro `0,000%`) | PASS |
-| Triângulos / draw calls (`pedra-g` / `pedra-p`) | `24–60` / `8–20` tris · `1` call | `42–44` tris (`14` facetas) / `18–20` tris (`8` facetas) · `1` call | PASS |
-| Base no terreno (5 pedras na Vitrine) | Entra `0,10–0,40% H`, `0` fresta | `-0,30% H` (grandes) · `-0,165` a `-0,198% H` (pequenas) | PASS |
-| Regressão Vitrine fora máscara pedra+sombra | `ΔE μ ≤ 0,005`, `p99 ≤ 0,02` | Aprox. `μ=0,00035, p99=0,0090` · Perto `μ=0,00072, p99=0,0129` | PASS |
-| Sabotagens (`pedra.md`) | Sem corte / Erguida `+1% H` | Ambas **FAIL** comprovado (`corte=7,82%` / `delta=+0,70% H`) | PASS |
+| Caixa `pedra-grande-1` (L × A × P) | `12,80 × 8,00 × 10,60% H` (`L ≤ 14% H`) | `12,80 × 8,00 × 10,60% H` (erro `0,000%`) | PASS |
+| Silhueta 3/4 vs Estudo B (IoU) | `IoU ≥ 0,85` | **`IoU = 0,9274`** (`W/H = 1,572` vs `1,54`) | PASS |
+| Facetas visíveis em 3/4 | Estudo B = `11` (faixa `9–13`) | **`10` visíveis** (`23` totais) | PASS |
+| Orçamento (`pedra-g` / `pedra-p`) | `24–60` / `8–20` tris · `1` call | `28` tris / `18` tris · `1` call | PASS |
+| 12 sementes + assentamento Vitrine | `W/H ≥ 1,35` (peq.) · `-0,1` a `-0,4% H` | `12/12 OK` · `-0,300%` (G), `-0,165` a `-0,198%` (P) | PASS |
+| Regressão Vitrine fora pedra+sombra | `ΔE μ ≤ 0,005`, `p99 ≤ 0,02` | Aprox. `μ=0,00035, p99=0,00904` · Perto `μ=0,00072, p99=0,01294` | PASS |
+| Sabotagem R1 (`f8854d3`) + 2 originais | R1 reprova IoU e facetas; corte/erguida FAIL | R1 `IoU=0,774` e `8` vis. (FAIL); sem corte `5,76%`; erguida `+0,7% H` | PASS |
 
-## Diferenças residuais para o estudo B (após 3 voltas visuais)
-1. **Vinco escuro diagonal inferior-direito menos fundo que no estudo B:** num casco estritamente convexo com base larga assentada, a faceta direita sob a cintura recebe luz rasante da hemisférica sem formar a cunha côncava escura pintada no estudo; foi preservada a convexidade real para manter sombra física limpa em 360°.
-2. **Proporção ligeiramente mais compacta no enquadramento isolado:** o estudo B foi estilizado com base mais alongada (~1,7× visual), enquanto a peça crava a caixa declarada em `medidas.ts` (`12,5 × 8,0 × 10,5% H`) para não invadir o tufo vizinho nem a borda da água na Vitrine.
-3. **Sombra de contato no piso ausente na captura isolada:** o estudo desenha sombra azulada chapada sob a pedra; no modo `?peca=pedra`, `luz.ts` oculta o piso (`ocultarPiso: true`), então a sombra de contato aparece só dentro da Vitrine.
+## As 2 diferenças residuais para o estudo B
+1. **Contraste ligeiramente mais suave na cunha diagonal inferior-direita e faixa sob a cintura:** no estudo B ilustrado, a faixa da cintura é mais larga e a cunha diagonal direita cai quase ao mesmo cinza-escuro do flanco esquerdo; na malha 3D sob a luz hemisférica real da cena (`luz.ts`), a faixa é mais estreita e a cunha direita lê como cinza-médio escuro (sem escurecimento artificial por cor pintada).
+2. **Apoio inferior sem sombra azulada chapada e topo ligeiramente mais arredondado na vista isolada:** o estudo B desenha sombra azulada chapada no chão e tem quina superior-direita levemente mais retilínea; no modo `?peca=pedra`, `luz.ts` oculta o piso (a sombra de contato aparece na Vitrine) e o fechamento traseiro 3D suaviza o contorno superior direito em ~`0,07` de área fora da interseção (`IoU = 0,9274`).
 
-## Números propostos para a A5 (1 regra calibrada com motivo medido)
-- **Regra 4 — `angulos.medianaNaturezaMaxGraus` (`tools/low-poly/limites.mjs`):** o gate `tools/low-poly/gate.mjs` deu **12 PASS · 1 FAIL (`angulos`) · 1 AVISO (`contraste-faces-vizinhas`)**. O único FAIL é `mediana = 60,5°` contra `20–45°` (com `0,0%` em `3°–12°`). Motivo medido (Gauss-Bonnet): num casco convexo fechado de `F` facetas, o ângulo diedro médio escala como `~218° / √F` — para `pedra-g` (`14` facetas) fica em `55–63°` e para `pedra-p` (`8` facetas) em `72–79°`. O teto v0 `45°` foi calibrado na fixture `pedra-boa` de 30 facetas; subdividir a pedra até 30 facetas viola o briefing (`8–14 pontos: pedra se faz com pouco`).
-- **Proposta para A5:** calibrar `medianaNaturezaMaxGraus` por faixa de facetas/tipo — `20–65°` para `pedra-g` (`10–18` facetas) e `20–82°` para `pedra-p` (`6–10` facetas), mantendo `≤ 5%` em `3°–12°` rígido.
+## Calibração proposta para a A5
+- **Regra 4 — `angulos.medianaNaturezaMaxGraus` (`tools/low-poly/limites.mjs`):** `tools/low-poly/gate.mjs` deu **12 PASS · 1 FAIL (`angulos`) · 1 AVISO (`tamanhos-facetas`)**, com **`0,0%` em `3°–12°`** e `mediana = 48,8°` (apenas `3,8°` acima do teto v0 de `45°`, porque malhas fechadas de ~23 facetas têm diedro médio próximo de `~48°`). Proposta A5: abrir `medianaNaturezaMaxGraus` para `52°` em `pedra-g` (`≤ 25` facetas) e `65°` em `pedra-p` (`≤ 16` facetas), mantendo `≤ 5%` em `3°–12°` rígido.
 
 ## Fraquezas conhecidas
-- **Pedras pequenas (`pedra-p`, `18–20` tris):** estão no teto da faixa `8–20`; reduzi-las para `12–16` tris na A5 dá ainda mais folga mantendo o corte único.
-- **Folga justa na Vitrine (`pedra-grande-1` e `pedra-apoio-2`):** os tufos vizinhos em `medidas.ts` ficam a ~`0,5–0,8% H` das bordas das pedras; não houve alteração em `medidas.ts`, mas na A5 vale afastar os dois tufos em `1% H` para abrir respiro visual.
-- **Contraste em sombra no modelo Anexo A:** `88,9%` (`8/9` arestas em sombra `≥ 0,015`, meta `90%`, AVISO no gate low-poly; `100%` no lado claro).
+- **Estiramento por semente nas pequenas (`18` tris):** perto do teto de `20` tris; na A5 dá para reduzir o fechamento traseiro para `14–16` tris sem alterar a silhueta frontal.
+- **Folga lateral na Vitrine (`pedra-grande-1`):** `+5,5 mm` livre da `colmeia-2` e `0` colisões/interpenetrações; afastar `colmeia-2` ou o tufo vizinho em `1% H` na A5 abre mais respiro.
 
 ## Como rodar
 ```sh
-npm ci && (cd tools/gauntlet && npm ci)
-node tools/gauntlet/a4-pedra-rodada.mjs 1
+node tools/gauntlet/a4-pedra-rodada.mjs 2
 npx rolldown src/scripts/prototipo-a3/pecas/pedra.ts --format esm --external three --file node_modules/.cache/a4-pedra-gate/pedra.mjs
 node tools/low-poly/gate.mjs node_modules/.cache/a4-pedra-gate/pedra.mjs
 ```

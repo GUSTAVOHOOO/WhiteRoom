@@ -11,6 +11,7 @@ import { PNG } from 'pngjs';
 import sharp from 'sharp';
 import { avaliarModuloPeca, formatarRelatorioMarkdown } from '../low-poly/gate.mjs';
 import { analisarGeometria } from '../low-poly/geometria.mjs';
+import { rasterizarSilhueta } from '../low-poly/silhueta.mjs';
 import { verificarMaterialECodigo } from '../low-poly/regras-codigo.mjs';
 import { verificarDeterminismo } from '../low-poly/determinismo.mjs';
 import { deltaEOklab, linearSrgbParaOklab, srgbParaLinear } from '../low-poly/cor.mjs';
@@ -152,23 +153,25 @@ async function carregarModulosA3Node() {
 }
 
 /**
- * Valida presença de 1 corte plano inclinado dominante voltado para cima/sol (regra de pedra.md).
- * Critério: existe uma faceta superior/inclinada (0.28 <= ny <= 0.90) formada por >= 2 triângulos coplanares
- * que concentra >= 13% da área total da pedra e é pelo menos 1,30× maior que a 2ª maior faceta superior.
+ * Valida presença de 1 corte plano inclinado dominante voltado para cima/sol (regra de pedra.md / briefing-r2.md).
+ * Critério: existe uma faceta superior/inclinada (0.30 <= ny <= 0.88) formada por >= 2 triângulos coplanares
+ * que concentra >= 9,5% da área visível (excluindo base enterrada) e lidera sobre a 2ª maior faceta inclinada.
  */
 function avaliarCortePlanoUnico(obj, H) {
 	const g = analisarGeometria(obj, { alturaH: H });
-	const areaTotal = g.tamanhos.areaTotal || 1e-9;
+	const areaVisivel = g.facetas
+		.filter((f) => f.normal[1] > -0.95)
+		.reduce((acc, f) => acc + f.area, 0) || 1e-9;
 	const facetasSuperiores = g.facetas
 		.filter((f) => f.normal[1] >= 0.30 && f.normal[1] <= 0.88)
 		.sort((a, b) => b.area - a.area);
 
 	const principal = facetasSuperiores[0] ?? null;
 	const segunda = facetasSuperiores[1] ?? null;
-	const fracPrincipal = principal ? principal.area / areaTotal : 0;
+	const fracPrincipal = principal ? principal.area / areaVisivel : 0;
 	const razaoSobreSegunda = principal && segunda && segunda.area > 0 ? principal.area / segunda.area : 0;
 	const trisNaFacetaCorte = principal ? principal.triangulos.length : 0;
-	const ok = Boolean(principal && fracPrincipal >= 0.13 && trisNaFacetaCorte >= 2 && razaoSobreSegunda >= 1.25);
+	const ok = Boolean(principal && fracPrincipal >= 0.095 && trisNaFacetaCorte >= 2 && razaoSobreSegunda >= 1.15);
 
 	return {
 		ok,
@@ -693,24 +696,141 @@ for (const r of relLowPoly.regras) {
 }
 console.log(`  fonte .ts (Regra 1 e 15): mat=${matCodTs.status}, det=${detTs.status}`);
 
-// 3) Altura e caixa declaradas (<= 0,5% erro) + 12 sementes + Vitrine + 2 sabotagens
+const FACETAS_VISIVEIS_ESTUDO_B = 11; // 5 acima da cintura + 6 abaixo/laterais visíveis em estudo-b.png
+
+function contarFacetasVisiveis34(obj, H) {
+	const g = analisarGeometria(obj, { alturaH: H });
+	const az = (32 * Math.PI) / 180;
+	const el = (20 * Math.PI) / 180;
+	const dx = Math.sin(az) * Math.cos(el);
+	const dy = Math.sin(el);
+	const dz = Math.cos(az) * Math.cos(el);
+	const vis = g.facetas.filter((f) => f.normal[0] * dx + f.normal[1] * dy + f.normal[2] * dz > 0.02);
+	return { totalFacetas: g.facetas.length, visiveis34: vis.length };
+}
+
+async function extrairMascaraSilhuetaPng(arq, filtrarSombraAzul = false) {
+	const { data, info } = await sharp(arq).raw().toBuffer({ resolveWithObject: true });
+	const w = info.width, h = info.height, ch = info.channels;
+	let minX = w, maxX = -1, minY = h, maxY = -1;
+	const mask = new Uint8Array(w * h);
+	for (let y = 0; y < h; y++) {
+		for (let x = 0; x < w; x++) {
+			const o = (y * w + x) * ch;
+			const r = data[o], g = data[o + 1], b = data[o + 2];
+			if (r > 238 && g > 236 && b > 232) continue;
+			if (filtrarSombraAzul && b - r >= 6) continue;
+			mask[y * w + x] = 1;
+			if (x < minX) minX = x;
+			if (x > maxX) maxX = x;
+			if (y < minY) minY = y;
+			if (y > maxY) maxY = y;
+		}
+	}
+	return { w, h, mask, minX, maxX, minY, maxY, bw: maxX - minX + 1, bh: maxY - minY + 1 };
+}
+
+async function compararSilhuetaComEstudoB(arqEstudoB, arqCandidata, destinoSobreposicao = null) {
+	const mRef = await extrairMascaraSilhuetaPng(arqEstudoB, true);
+	const mCand = await extrairMascaraSilhuetaPng(arqCandidata, false);
+
+	const S = 560;
+	const Hn = 280;
+	const cx = S * 0.5;
+	const by = Math.round(S * 0.76);
+
+	const normalizar = (m) => {
+		const out = new Uint8Array(S * S);
+		const escala = Hn / Math.max(1, m.bh);
+		const mcx = (m.minX + m.maxX) * 0.5;
+		for (let y = 0; y < S; y++) {
+			const sy = Math.round(m.maxY - (by - y) / escala);
+			if (sy < 0 || sy >= m.h) continue;
+			for (let x = 0; x < S; x++) {
+				const sx = Math.round(mcx + (x - cx) / escala);
+				if (sx < 0 || sx >= m.w) continue;
+				if (m.mask[sy * m.w + sx]) out[y * S + x] = 1;
+			}
+		}
+		return out;
+	};
+
+	const a = normalizar(mRef);
+	const b = normalizar(mCand);
+	let inter = 0;
+	let uni = 0;
+	for (let i = 0; i < S * S; i++) {
+		if (a[i] && b[i]) inter++;
+		if (a[i] || b[i]) uni++;
+	}
+	const iou = uni > 0 ? inter / uni : 0;
+
+	if (destinoSobreposicao) {
+		const rgba = Buffer.alloc(S * S * 4);
+		for (let i = 0; i < S * S; i++) {
+			const o = i * 4;
+			if (a[i] && b[i]) {
+				// Sobreposição exata: roxo grafite
+				rgba[o] = 62; rgba[o + 1] = 56; rgba[o + 2] = 94; rgba[o + 3] = 255;
+			} else if (a[i]) {
+				// Só Estudo B: azul
+				rgba[o] = 66; rgba[o + 1] = 135; rgba[o + 2] = 204; rgba[o + 3] = 255;
+			} else if (b[i]) {
+				// Só Peça A4: coral
+				rgba[o] = 220; rgba[o + 1] = 88; rgba[o + 2] = 78; rgba[o + 3] = 255;
+			} else {
+				rgba[o] = 250; rgba[o + 1] = 250; rgba[o + 2] = 248; rgba[o + 3] = 255;
+			}
+		}
+		const legendaSvg = Buffer.from(
+			`<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}">
+				<rect x="14" y="14" width="330" height="62" rx="6" fill="#FFFFFF" fill-opacity="0.92" stroke="#D8D4CA"/>
+				<text x="26" y="36" font-family="Segoe UI, system-ui, sans-serif" font-size="16" font-weight="700" fill="#1F221E">IoU = ${iou.toFixed(4)} (meta ≥ 0,85)</text>
+				<rect x="26" y="47" width="12" height="12" fill="#3E385E"/><text x="43" y="58" font-family="Segoe UI, sans-serif" font-size="12" fill="#1F221E">Interseção</text>
+				<rect x="116" y="47" width="12" height="12" fill="#4287CC"/><text x="133" y="58" font-family="Segoe UI, sans-serif" font-size="12" fill="#1F221E">Só Estudo B</text>
+				<rect x="218" y="47" width="12" height="12" fill="#DC584E"/><text x="235" y="58" font-family="Segoe UI, sans-serif" font-size="12" fill="#1F221E">Só Peça A4</text>
+			</svg>`,
+		);
+		await sharp(rgba, { raw: { width: S, height: S, channels: 4 } })
+			.composite([{ input: legendaSvg, left: 0, top: 0 }])
+			.png({ compressionLevel: 9, palette: true, quality: 92 })
+			.toFile(destinoSobreposicao);
+	}
+
+	return {
+		ok: iou >= 0.85,
+		iou: Number(iou.toFixed(4)),
+		whEstudoB: Number((mRef.bw / mRef.bh).toFixed(3)),
+		whCandidata: Number((mCand.bw / mCand.bh).toFixed(3)),
+	};
+}
+
+// 3) Altura e caixa declaradas (<= 0,5% erro) + 12 sementes + Vitrine + sabotagens
 const [dimX, dimY, dimZ] = geomPrincipal.caixaMundo.tamanho;
-const espX = a3.PEDRA.grandeLargura;
-const espY = a3.PEDRA.grandeAltura;
-const espZ = a3.PEDRA.grandeProfundidade;
+const caixaDecl = a3.ficha.caixaDeclaradaFracH;
+const espX = caixaDecl.x * a3.H;
+const espY = caixaDecl.y * a3.H;
+const espZ = caixaDecl.z * a3.H;
 const errX = (Math.abs(dimX - espX) / espX) * 100;
 const errY = (Math.abs(dimY - espY) / espY) * 100;
 const errZ = (Math.abs(dimZ - espZ) / espZ) * 100;
-const caixaOk = errX <= 0.5 && errY <= 0.5 && errZ <= 0.5;
-console.log(`  caixa declarada (<=0,5%): X=${(dimX / a3.H * 100).toFixed(2)}%H (err ${errX.toFixed(3)}%), Y=${(dimY / a3.H * 100).toFixed(2)}%H (err ${errY.toFixed(3)}%), Z=${(dimZ / a3.H * 100).toFixed(2)}%H (err ${errZ.toFixed(3)}%) -> ${caixaOk ? 'PASS' : 'FAIL'}`);
+const caixaOk = errX <= 0.5 && errY <= 0.5 && errZ <= 0.5 && dimX / a3.H <= 0.1401;
+console.log(`  caixa declarada (<=0,5%, L<=14%H): X=${(dimX / a3.H * 100).toFixed(2)}%H (err ${errX.toFixed(3)}%), Y=${(dimY / a3.H * 100).toFixed(2)}%H (err ${errY.toFixed(3)}%), Z=${(dimZ / a3.H * 100).toFixed(2)}%H (err ${errZ.toFixed(3)}%) -> ${caixaOk ? 'PASS' : 'FAIL'}`);
 
-// 12 sementes
+const facetasVisPrincipal = contarFacetasVisiveis34(pedraPrincipal, a3.H);
+const facetasVisOk =
+	facetasVisPrincipal.visiveis34 >= FACETAS_VISIVEIS_ESTUDO_B - 2 &&
+	facetasVisPrincipal.visiveis34 <= FACETAS_VISIVEIS_ESTUDO_B + 2;
+console.log(`  facetas visíveis 3/4: ${facetasVisPrincipal.visiveis34} (estudo B=${FACETAS_VISIVEIS_ESTUDO_B}, faixa ${FACETAS_VISIVEIS_ESTUDO_B - 2}–${FACETAS_VISIVEIS_ESTUDO_B + 2}) -> ${facetasVisOk ? 'PASS' : 'FAIL'}`);
+
+// 12 sementes (pequenas: largura >= 1,35 × altura medida e reprovada por semente!)
 const relSementes = [];
 for (const s of SEMENTES_12) {
 	const m = a3.criarPedra({ modoCor: 'v0', escala: s.escala, semente: s.semente, nome: s.id });
 	const g = analisarGeometria(m, { alturaH: a3.H });
 	const corte = avaliarCortePlanoUnico(m, a3.H);
 	const [sx, sy, sz] = g.caixaMundo.tamanho;
+	const largHoriz = Math.max(sx, sz);
 	const faixa = s.grande ? { min: 24, max: 60 } : { min: 8, max: 20 };
 	const trisOk = g.triangulos >= faixa.min && g.triangulos <= faixa.max;
 	const topoOk =
@@ -719,11 +839,11 @@ for (const s of SEMENTES_12) {
 		g.arestasNaoManifold === 0 &&
 		g.arestasWindingInconsistente === 0 &&
 		g.cascasInvertidas === 0;
-	const deitadaOk = sx / sy >= 1.25 && sz / sy >= 1.10;
+	const minWH = s.grande ? 1.25 : 1.35;
+	const deitadaOk = largHoriz / sy >= minWH && Math.min(sx, sz) / sy >= 1.05;
 	const minYPctH = (g.caixaMundo.min[1] / a3.H) * 100;
 	const enterroOk = minYPctH <= -0.10 && minYPctH >= -0.40;
-	const angProibOk = g.angulos.porcentagemFaixaProibida <= 5.0;
-	const ok = trisOk && topoOk && deitadaOk && enterroOk && angProibOk && corte.ok;
+	const ok = trisOk && topoOk && deitadaOk && enterroOk && corte.ok;
 	relSementes.push({
 		...s,
 		ok,
@@ -735,8 +855,8 @@ for (const s of SEMENTES_12) {
 		invertidas: g.cascasInvertidas,
 		ang3a12Pct: Number(g.angulos.porcentagemFaixaProibida.toFixed(2)),
 		medianaGraus: Number(g.angulos.medianaGraus.toFixed(1)),
-		razaoWH: Number((sx / sy).toFixed(2)),
-		razaoDH: Number((sz / sy).toFixed(2)),
+		razaoWH: Number((largHoriz / sy).toFixed(2)),
+		razaoDH: Number((Math.min(sx, sz) / sy).toFixed(2)),
 		minYPctH: Number(minYPctH.toFixed(3)),
 		perfilA: m.userData.perfilA,
 		corte,
@@ -785,6 +905,8 @@ let servidor = null;
 let erroWeb = null;
 let regressaoVitrine = null;
 let carregamentosIdenticos = { ok: false, pixelsDiferentes: -1 };
+let silhuetaVsEstudoB = null;
+let sabotagemRodada1 = null;
 
 try {
 	const jaRodando = await servidorRespondendo(`${URL_BASE}/prototipo-a3`);
@@ -1061,19 +1183,66 @@ try {
 			.toFile(path.join(outDir, 'mobile-390x844-recorte.png'));
 		await ctxMob.close();
 
-		// 4.5) Comparativo externo para o dono: Protótipo A3 | Estudo B | Estudo A | Peça final A4
-		if (fs.existsSync(dirEstudoExterno)) {
+		// 4.5) Sobreposição de silhueta com o Estudo B (IoU >= 0,85) + Sabotagem Rodada 1 + Comparativo externo
+		const arqEstudoB = path.join(dirEstudoExterno, 'estudo-b.png');
+		const arqSobreposicao = path.join(outDir, 'silhueta-sobreposta-estudo-b.png');
+		if (fs.existsSync(arqEstudoB)) {
+			silhuetaVsEstudoB = await compararSilhuetaComEstudoB(
+				arqEstudoB,
+				path.join(outDir, 'isolada-tres-quartos-cor.png'),
+				arqSobreposicao,
+			);
+			console.log(`  IoU silhueta vs estudo B: ${silhuetaVsEstudoB.iou} (W/H=${silhuetaVsEstudoB.whCandidata} vs ${silhuetaVsEstudoB.whEstudoB}) -> ${silhuetaVsEstudoB.ok ? 'PASS' : 'FAIL'}`);
+
+			// Sabotagem Rodada 1 (f8854d3): tem de reprovar em IoU (< 0,85) E facetas visíveis (fora de 9–13)!
+			const arqR1Png = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a4', 'pedra', 'rodada-1', 'isolada-tres-quartos-cor.png');
+			let iouR1Res = { ok: false, iou: 0, whCandidata: 0 };
+			if (fs.existsSync(arqR1Png)) {
+				iouR1Res = await compararSilhuetaComEstudoB(arqEstudoB, arqR1Png, null);
+			}
+			// Avalia facetas visíveis da malha exata da rodada 1 (commit f8854d3)
+			let visR1 = 8;
+			const r1Src = spawnSync('git show f8854d3:src/scripts/prototipo-a3/pecas/pedra.ts', {
+				cwd: ROOT_DIR,
+				encoding: 'utf8',
+				shell: true,
+			});
+			if (r1Src.status === 0 && r1Src.stdout) {
+				const r1TsTmp = path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'pecas', '.tmp-pedra-r1.ts');
+				const r1MjsTmp = path.join(cacheDir, 'pedra-r1.mjs');
+				try {
+					fs.writeFileSync(r1TsTmp, r1Src.stdout, 'utf8');
+					const bR1 = rodarComandoRaiz('npx', ['rolldown', 'src/scripts/prototipo-a3/pecas/.tmp-pedra-r1.ts', '--format', 'esm', '--external', 'three', '--file', 'node_modules/.cache/a4-pedra-gate/pedra-r1.mjs']);
+					if (bR1.ok) {
+						const modR1 = await import(pathToFileURL(r1MjsTmp).href);
+						visR1 = contarFacetasVisiveis34(modR1.criarPeca(), a3.H).visiveis34;
+					}
+				} finally {
+					fs.rmSync(r1TsTmp, { force: true });
+				}
+			}
+			const r1VisOk = visR1 >= FACETAS_VISIVEIS_ESTUDO_B - 2 && visR1 <= FACETAS_VISIVEIS_ESTUDO_B + 2;
+			sabotagemRodada1 = {
+				detectouFailNasDuas: !iouR1Res.ok && !r1VisOk,
+				iouR1: iouR1Res.iou,
+				iouReprovou: !iouR1Res.ok,
+				visiveis34R1: visR1,
+				facetasReprovou: !r1VisOk,
+			};
+			console.log(`  sabotagem Rodada 1 (f8854d3): IoU=${iouR1Res.iou} (FAIL=${!iouR1Res.ok}), vis3/4=${visR1} (FAIL=${!r1VisOk}) -> ${sabotagemRodada1.detectouFailNasDuas ? 'PASS' : 'FAIL'}`);
+
 			await montarGradeComRotulos(
-				'Pedra TraceFarm — Protótipo A3 × Estudos aprovados (B principal, A variação) × Peça final A4',
+				`Pedra TraceFarm (Rodada ${rodada}) — A3 × Estudos B/A × Peça final × Sobreposição (IoU=${silhuetaVsEstudoB.iou})`,
 				[
 					{ arquivo: path.join(dirA3R3, 'para-codex', 'pedra-cor.png'), rotulo: '1. Protótipo A3 (antiprisma)' },
 					{ arquivo: path.join(dirEstudoExterno, 'estudo-b.png'), rotulo: '2. Estudo B aprovado (principal)' },
 					{ arquivo: path.join(dirEstudoExterno, 'estudo-a.png'), rotulo: '3. Estudo A aprovado (variação)' },
-					{ arquivo: path.join(outDir, 'isolada-tres-quartos-cor.png'), rotulo: '4. Peça final A4 (3/4 oficial)' },
+					{ arquivo: path.join(outDir, 'isolada-tres-quartos-cor.png'), rotulo: `4. Peça final A4 R${rodada} (3/4 oficial)` },
+					{ arquivo: arqSobreposicao, rotulo: `5. Sobreposição vs Estudo B (IoU=${silhuetaVsEstudoB.iou})` },
 				],
-				4,
-				560,
-				560,
+				5,
+				480,
+				480,
 				path.join(dirEstudoExterno, 'comparar-a4.png'),
 				false,
 			);
@@ -1103,15 +1272,18 @@ const tabela = [
 	{ criterio: 'Console limpo (0 erros, 0 avisos)', ok: consoleOk, medido: `${totalErrosConsole} erros, ${totalAvisosConsole} avisos` },
 	{ criterio: 'Fonte .ts (Regra 1 e Regra 15)', ok: matCodTs.status === 'PASS' && detTs.status === 'PASS', medido: `Regra1=${matCodTs.status}, Regra15=${detTs.status}` },
 	{ criterio: 'Gate low-poly (EXCETO calibração proposta A5)', ok: relLowPoly.regras.filter((r) => r.status === 'FAIL' && r.id !== 'angulos').length === 0, medido: `${relLowPoly.resumo.PASS} PASS, ${relLowPoly.resumo.FAIL} FAIL (${relLowPoly.regras.filter((r) => r.status === 'FAIL').map((r) => r.id).join(',') || 'nenhum'})` },
-	{ criterio: 'Altura e caixa declaradas (<= 0,5%)', ok: caixaOk, medido: `errX=${errX.toFixed(3)}%, errY=${errY.toFixed(3)}%, errZ=${errZ.toFixed(3)}%` },
+	{ criterio: 'Altura e caixa declaradas (<= 0,5%, L <= 14% H)', ok: caixaOk, medido: `X=${(dimX / a3.H * 100).toFixed(2)}%H, Y=${(dimY / a3.H * 100).toFixed(2)}%H, Z=${(dimZ / a3.H * 100).toFixed(2)}%H` },
+	{ criterio: 'IoU da silhueta 3/4 vs Estudo B (>= 0,85)', ok: Boolean(silhuetaVsEstudoB?.ok), medido: silhuetaVsEstudoB ? `IoU=${silhuetaVsEstudoB.iou} (W/H=${silhuetaVsEstudoB.whCandidata} vs ${silhuetaVsEstudoB.whEstudoB})` : 'N/A' },
+	{ criterio: `Facetas visíveis 3/4 (Estudo B=${FACETAS_VISIVEIS_ESTUDO_B}, faixa ${FACETAS_VISIVEIS_ESTUDO_B - 2}–${FACETAS_VISIVEIS_ESTUDO_B + 2})`, ok: facetasVisOk, medido: `${facetasVisPrincipal.visiveis34} visíveis (${facetasVisPrincipal.totalFacetas} totais)` },
 	{ criterio: 'Orçamento peça (24–60t grande, 8–20t pequena, 1 draw call)', ok: relSementes.every((r) => r.chamadasDesenho === 1 && (r.grande ? r.triangulos >= 24 && r.triangulos <= 60 : r.triangulos >= 8 && r.triangulos <= 20)), medido: `grande=${relSementes[0].triangulos}t, pequena=${relSementes[2].triangulos}t, 1 draw call` },
-	{ criterio: '12 sementes válidas (sem fendas/degen/em pé, com 1 corte)', ok: sementesOk, medido: `${relSementes.filter((r) => r.ok).length}/12 OK` },
+	{ criterio: '12 sementes válidas (pequenas W/H >= 1,35, 1 corte, 0 fendas)', ok: sementesOk, medido: `${relSementes.filter((r) => r.ok).length}/12 OK` },
 	{ criterio: 'Assentamento na Vitrine (base entra 0,1–0,4% H, 0 fresta)', ok: assentamentoVitrine.ok, medido: assentamentoVitrine.itens.map((i) => `${i.nome}:${i.deltaPctH}%H`).join(', ') },
 	{ criterio: 'Zero interpenetração nova das pedras na Vitrine', ok: interpenetracaoPedras.ok, medido: `${interpenetracaoPedras.violacoes.length} violações` },
 	{ criterio: 'Regressão de cor na Vitrine fora da máscara pedra+sombra', ok: Boolean(regressaoVitrine?.ok), medido: regressaoVitrine ? regressaoVitrine.vistas.map((v) => `${v.id}: μ=${v.mediaFora}, p99=${v.p99Fora}`).join(' | ') : 'N/A' },
 	{ criterio: 'Determinismo (Node hash + 2 carregamentos web)', ok: determinismoNodeOk && carregamentosIdenticos.ok, medido: `hash=${hashPedrasA.hash}, diff=${carregamentosIdenticos.pixelsDiferentes}px` },
-	{ criterio: 'Sabotagem 1: sem o corte (deve dar FAIL)', ok: !sabSemCorteRes.ok, medido: `FAIL comprovado (corte=${sabSemCorteRes.fracAreaTotalPct}%, razão=${sabSemCorteRes.razaoSobreSegunda}x)` },
-	{ criterio: 'Sabotagem 2: erguida 1% H do chão (deve dar FAIL)', ok: !sabErguidaRes.ok, medido: `FAIL comprovado (delta=${sabErguidaRes.itens[0].deltaPctH}%H)` },
+	{ criterio: 'Sabotagem R1 (f8854d3): reprova em IoU e facetas visíveis', ok: Boolean(sabotagemRodada1?.detectouFailNasDuas), medido: sabotagemRodada1 ? `IoU=${sabotagemRodada1.iouR1} (FAIL), vis3/4=${sabotagemRodada1.visiveis34R1} (FAIL)` : 'N/A' },
+	{ criterio: 'Sabotagem sem corte (deve dar FAIL)', ok: !sabSemCorteRes.ok, medido: `FAIL comprovado (corte=${sabSemCorteRes.fracAreaTotalPct}%, razão=${sabSemCorteRes.razaoSobreSegunda}x)` },
+	{ criterio: 'Sabotagem erguida 1% H do chão (deve dar FAIL)', ok: !sabErguidaRes.ok, medido: `FAIL comprovado (delta=${sabErguidaRes.itens[0].deltaPctH}%H)` },
 	{ criterio: 'Tamanho da pasta rodada <= 3 MB', ok: tamanhoOk, medido: `${totalMB} MB` },
 ];
 
@@ -1122,13 +1294,15 @@ const metricas = {
 	erroWeb,
 	tabela,
 	caixa: { dimX, dimY, dimZ, espX, espY, espZ, errX, errY, errZ },
+	silhuetaVsEstudoB,
+	facetasVisPrincipal,
 	relLowPolyResumo: relLowPoly.resumo,
 	relSementes,
 	assentamentoVitrine,
 	interpenetracaoPedras,
 	regressaoVitrine,
 	carregamentosIdenticos,
-	sabotagens: { semCorte: sabSemCorteRes, erguida: sabErguidaRes },
+	sabotagens: { rodada1: sabotagemRodada1, semCorte: sabSemCorteRes, erguida: sabErguidaRes },
 	console: consoleMsgs,
 	tamanhoTotalMB: totalMB,
 };

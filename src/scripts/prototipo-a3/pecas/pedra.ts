@@ -8,9 +8,16 @@ export interface OpcoesPedra {
 	escala?: number;
 	semente?: string;
 	nome?: string;
-	/** Apenas para sabotagem controlada do gate A4: omite o corte plano único */
+	/** Apenas para sabotagem controlada do gate A4: remove a coplanaridade/inclinação do corte único */
 	sabotagemSemCorte?: boolean;
 }
+
+/** Dimensões declaradas da pedra grande principal (estudo B: 8% H de altura, proporção ~1,56:1 em 3/4, largura <= 14% H) */
+export const PEDRA_CAIXA_FRAC_H = {
+	x: 0.128,
+	y: Number((PEDRA.grandeAltura / H).toFixed(4)), // 0.0800
+	z: 0.106,
+} as const;
 
 /**
  * Contrato da peça (docs/guia-low-poly.md, seção 4).
@@ -24,12 +31,8 @@ export const ficha = {
 	alturaH: H,
 	fraseMinima: 'pedra = bloco baixo assentado no chão + 1 corte plano inclinado que limpa a face',
 	decisaoManual:
-		'bloco convexo deitado com 1 corte plano inclinado grande voltado ao sol, cintura reentrante em planos virados para baixo que geram a sombra natural e base enterrada 0,3% H sem fresta',
-	caixaDeclaradaFracH: {
-		x: Number((PEDRA.grandeLargura / H).toFixed(4)),
-		y: Number((PEDRA.grandeAltura / H).toFixed(4)),
-		z: Number((PEDRA.grandeProfundidade / H).toFixed(4)),
-	},
+		'malha modelada à mão (16 vértices no conjunto B/A; 11 na pequena) lida diretamente do estudo B em três quartos: massa deitada com apoio largo, 1 corte plano longo em diagonal da ponta esquerda ao alto direito, cintura a ~40% H com facetas alternadas viradas para baixo (leve concavidade real que gera a sombra) e base enterrada 0,3% H sem fresta',
+	caixaDeclaradaFracH: PEDRA_CAIXA_FRAC_H,
 } as const;
 
 /**
@@ -50,7 +53,7 @@ export const paleta = {
 
 export const semente = ficha.id;
 
-// ==================== MOTOR CONVEXO EXATO (RECORTE POR SEMI-ESPAÇOS) ====================
+// ==================== VETORES E CONVERSÃO OKLCH LOCAL ====================
 
 interface Vet3 {
 	x: number;
@@ -58,25 +61,32 @@ interface Vet3 {
 	z: number;
 }
 
-interface PlanoCorte {
-	id: string;
-	n: Vet3;
-	d: number;
+/**
+ * Coordenadas no quadro da câmera de 3/4 (az = 32°):
+ * - u: eixo horizontal da tela (0 = ponta esquerda, 1 = ponta direita)
+ * - y: altura vertical real no mundo (0 = base no chão, 1 = topo da pedra)
+ * - w: avanço horizontal em direção à câmera (positivo = mais perto da câmera, negativo = costas)
+ */
+type PontoEstudo = readonly [u: number, y: number, w: number];
+
+const AZ_ESTUDO_RAD = (32 * Math.PI) / 180;
+const COS_AZ = Math.cos(AZ_ESTUDO_RAD);
+const SIN_AZ = Math.sin(AZ_ESTUDO_RAD);
+
+function estudoParaMundo(p: PontoEstudo, larguraTela: number, alturaY: number, profTela: number): Vet3 {
+	const u = (p[0] - 0.5) * larguraTela;
+	const y = p[1] * alturaY;
+	const w = p[2] * profTela;
+	// camRight = (+cos(az), 0, -sin(az)), camFwdHoriz = (+sin(az), 0, +cos(az))
+	return {
+		x: u * COS_AZ + w * SIN_AZ,
+		y,
+		z: -u * SIN_AZ + w * COS_AZ,
+	};
 }
 
-interface FacePoligono {
-	id: string;
-	n: Vet3;
-	verts: Vet3[];
-}
-
-function vNorm(v: Vet3): Vet3 {
-	const len = Math.hypot(v.x, v.y, v.z) || 1;
-	return { x: v.x / len, y: v.y / len, z: v.z / len };
-}
-
-function vDot(a: Vet3, b: Vet3): number {
-	return a.x * b.x + a.y * b.y + a.z * b.z;
+function vSub(a: Vet3, b: Vet3): Vet3 {
+	return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
 }
 
 function vCross(a: Vet3, b: Vet3): Vet3 {
@@ -87,257 +97,14 @@ function vCross(a: Vet3, b: Vet3): Vet3 {
 	};
 }
 
-function vSub(a: Vet3, b: Vet3): Vet3 {
-	return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
+function vDot(a: Vet3, b: Vet3): number {
+	return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
-function vDist(a: Vet3, b: Vet3): number {
-	return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+function vNorm(v: Vet3): Vet3 {
+	const len = Math.hypot(v.x, v.y, v.z) || 1;
+	return { x: v.x / len, y: v.y / len, z: v.z / len };
 }
-
-function criarCuboInicial(semiLado: number): FacePoligono[] {
-	const s = semiLado;
-	return [
-		{
-			id: 'cubo+x',
-			n: { x: 1, y: 0, z: 0 },
-			verts: [
-				{ x: s, y: -s, z: -s },
-				{ x: s, y: s, z: -s },
-				{ x: s, y: s, z: s },
-				{ x: s, y: -s, z: s },
-			],
-		},
-		{
-			id: 'cubo-x',
-			n: { x: -1, y: 0, z: 0 },
-			verts: [
-				{ x: -s, y: -s, z: s },
-				{ x: -s, y: s, z: s },
-				{ x: -s, y: s, z: -s },
-				{ x: -s, y: -s, z: -s },
-			],
-		},
-		{
-			id: 'cubo+y',
-			n: { x: 0, y: 1, z: 0 },
-			verts: [
-				{ x: -s, y: s, z: s },
-				{ x: s, y: s, z: s },
-				{ x: s, y: s, z: -s },
-				{ x: -s, y: s, z: -s },
-			],
-		},
-		{
-			id: 'cubo-y',
-			n: { x: 0, y: -1, z: 0 },
-			verts: [
-				{ x: -s, y: -s, z: -s },
-				{ x: s, y: -s, z: -s },
-				{ x: s, y: -s, z: s },
-				{ x: -s, y: -s, z: s },
-			],
-		},
-		{
-			id: 'cubo+z',
-			n: { x: 0, y: 0, z: 1 },
-			verts: [
-				{ x: -s, y: -s, z: s },
-				{ x: s, y: -s, z: s },
-				{ x: s, y: s, z: s },
-				{ x: -s, y: s, z: s },
-			],
-		},
-		{
-			id: 'cubo-z',
-			n: { x: 0, y: 0, z: -1 },
-			verts: [
-				{ x: s, y: -s, z: -s },
-				{ x: -s, y: -s, z: -s },
-				{ x: -s, y: s, z: -s },
-				{ x: s, y: s, z: -s },
-			],
-		},
-	];
-}
-
-function areaPoligono(verts: readonly Vet3[]): number {
-	if (verts.length < 3) return 0;
-	let sx = 0;
-	let sy = 0;
-	let sz = 0;
-	const p0 = verts[0];
-	for (let i = 1; i < verts.length - 1; i++) {
-		const e1 = vSub(verts[i], p0);
-		const e2 = vSub(verts[i + 1], p0);
-		const c = vCross(e1, e2);
-		sx += c.x;
-		sy += c.y;
-		sz += c.z;
-	}
-	return 0.5 * Math.hypot(sx, sy, sz);
-}
-
-function limparPoligono(verts: readonly Vet3[], eps = 1e-6): Vet3[] {
-	const out: Vet3[] = [];
-	for (const p of verts) {
-		if (out.length === 0 || vDist(out[out.length - 1], p) > eps) {
-			out.push(p);
-		}
-	}
-	while (out.length > 1 && vDist(out[0], out[out.length - 1]) <= eps) {
-		out.pop();
-	}
-	return out;
-}
-
-function recortarPoliedroPorPlano(faces: FacePoligono[], plano: PlanoCorte): FacePoligono[] {
-	const eps = 1e-6;
-	const n = vNorm(plano.n);
-	const d = plano.d;
-	const novasFaces: FacePoligono[] = [];
-	const pontosTampa: Vet3[] = [];
-
-	function addPontoTampa(p: Vet3): void {
-		for (const q of pontosTampa) {
-			if (vDist(p, q) <= 1e-5) return;
-		}
-		pontosTampa.push(p);
-	}
-
-	for (const face of faces) {
-		const vs = face.verts;
-		const dists = vs.map((v) => vDot(n, v) - d);
-		let todosFora = true;
-		let todosDentro = true;
-		for (const di of dists) {
-			if (di <= eps) todosFora = false;
-			if (di > eps) todosDentro = false;
-		}
-		if (todosFora) continue;
-		if (todosDentro) {
-			for (let i = 0; i < vs.length; i++) {
-				if (Math.abs(dists[i]) <= eps) addPontoTampa(vs[i]);
-			}
-			novasFaces.push(face);
-			continue;
-		}
-
-		const recortado: Vet3[] = [];
-		const m = vs.length;
-		for (let i = 0; i < m; i++) {
-			const j = (i + 1) % m;
-			const vi = vs[i];
-			const vj = vs[j];
-			const di = dists[i];
-			const dj = dists[j];
-			const inI = di <= eps;
-			const inJ = dj <= eps;
-
-			if (inI) {
-				recortado.push(vi);
-				if (Math.abs(di) <= eps) addPontoTampa(vi);
-			}
-			if ((di < -eps && dj > eps) || (di > eps && dj < -eps)) {
-				const t = di / (di - dj);
-				const inter: Vet3 = {
-					x: vi.x + (vj.x - vi.x) * t,
-					y: vi.y + (vj.y - vi.y) * t,
-					z: vi.z + (vj.z - vi.z) * t,
-				};
-				recortado.push(inter);
-				addPontoTampa(inter);
-			}
-		}
-
-		const limpo = limparPoligono(recortado, 1e-5);
-		if (limpo.length >= 3 && areaPoligono(limpo) > 1e-9) {
-			novasFaces.push({ id: face.id, n: face.n, verts: limpo });
-		}
-	}
-
-	if (pontosTampa.length >= 3) {
-		// Ordena os pontos da tampa em sentido CCW visto de +n
-		let cx = 0;
-		let cy = 0;
-		let cz = 0;
-		for (const p of pontosTampa) {
-			cx += p.x;
-			cy += p.y;
-			cz += p.z;
-		}
-		const inv = 1 / pontosTampa.length;
-		const cen: Vet3 = { x: cx * inv, y: cy * inv, z: cz * inv };
-		const ref: Vet3 = Math.abs(n.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
-		const eixoU = vNorm(vCross(ref, n));
-		const eixoV = vNorm(vCross(n, eixoU));
-
-		const ordenados = [...pontosTampa]
-			.map((p) => {
-				const rel = vSub(p, cen);
-				return { p, ang: Math.atan2(vDot(rel, eixoV), vDot(rel, eixoU)) };
-			})
-			.sort((a, b) => a.ang - b.ang)
-			.map((item) => item.p);
-
-		const tampaLimpa = limparPoligono(ordenados, 1e-5);
-		if (tampaLimpa.length >= 3 && areaPoligono(tampaLimpa) > 1e-9) {
-			novasFaces.push({ id: plano.id, n, verts: tampaLimpa });
-		}
-	}
-
-	return novasFaces;
-}
-
-function construirPoliedroPorPlanos(planos: readonly PlanoCorte[]): FacePoligono[] {
-	let faces = criarCuboInicial(3.0);
-	for (const p of planos) {
-		faces = recortarPoliedroPorPlano(faces, p);
-	}
-	return soldarVerticesPoliedro(faces, 6e-3);
-}
-
-/**
- * Solda vértices quase coincidentes em todo o poliedro convexo (em espaço normalizado)
- * para impedir micro-arestas (< 0,5 mm) e triângulos degenerados após a escala final,
- * preservando a topologia 100% fechada e sem fendas.
- */
-function soldarVerticesPoliedro(faces: FacePoligono[], tol: number): FacePoligono[] {
-	const unicos: Vet3[] = [];
-	const tol2 = tol * tol;
-
-	function mapear(p: Vet3): Vet3 {
-		for (const u of unicos) {
-			const dx = p.x - u.x;
-			const dy = p.y - u.y;
-			const dz = p.z - u.z;
-			if (dx * dx + dy * dy + dz * dz <= tol2) return u;
-		}
-		const copia = { x: p.x, y: p.y, z: p.z };
-		unicos.push(copia);
-		return copia;
-	}
-
-	const out: FacePoligono[] = [];
-	for (const f of faces) {
-		const mapeados: Vet3[] = [];
-		for (const v of f.verts) {
-			const u = mapear(v);
-			if (mapeados.length === 0 || mapeados[mapeados.length - 1] !== u) {
-				mapeados.push(u);
-			}
-		}
-		while (mapeados.length > 1 && mapeados[0] === mapeados[mapeados.length - 1]) {
-			mapeados.pop();
-		}
-		if (mapeados.length >= 3 && areaPoligono(mapeados) > 1e-6) {
-			out.push({ id: f.id, n: f.n, verts: mapeados });
-		}
-	}
-	return out;
-}
-
-// ==================== CONVERSÃO OKLCH INTERNA (REGRA 9 POR GRUPOS DE 2-4 FACES) ====================
 
 function srgbCompParaLinear(c: number): number {
 	return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
@@ -384,167 +151,300 @@ function oklchParaCorThree(L: number, C: number, hGraus: number): THREE.Color {
 	const gLin = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
 	const bLin = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
 
-	const r = linearParaSrgbComp(rLin);
-	const g = linearParaSrgbComp(gLin);
-	const b = linearParaSrgbComp(bLin);
-
 	const cor = new THREE.Color();
-	cor.setRGB(r, g, b, THREE.SRGBColorSpace);
+	cor.setRGB(linearParaSrgbComp(rLin), linearParaSrgbComp(gLin), linearParaSrgbComp(bLin), THREE.SRGBColorSpace);
 	return cor;
 }
 
-// ==================== RECEITA ESCULTÓRICA DA PEDRA (B PRINCIPAL + A VARIAÇÃO) ====================
+// ==================== MALHA MODELADA À MÃO — ESTUDO B (PRINCIPAL) E ESTUDO A (VARIAÇÃO) ====================
+//
+// 16 vértices nomeados (14 lidos diretamente do estudo B em 3/4 + 2 de fechamento traseiro W4/W5 -> 28 triângulos):
+//   0: B0 (pé frente-esq)   1: B1 (pé frente-centro)  2: B2 (pé dir)          3: B3 (base trás)
+//   4: L0 (joelho inf-esq)  5: W0 (proa esq)          6: W1 (cintura esq)     7: W2 (junção cintura dir)
+//   8: W3 (proa dir)        9: W4 (cintura trás-dir) 10: W5 (cintura trás-esq)
+//  11: S0 (ombro esq)      12: M0 (dobra sup-esq)    13: T1 (crista esq)     14: T2 (pico topo)
+//  15: T3 (canto sup-dir do corte)
+//
+// O corte principal é o quadrilátero (W1, W2, W3, T3) — W2 é projetado exatamente no plano (W1, W3, T3)
+// para garantir coplanaridade perfeita (0,000°) e fundir em 1 única faceta longa diagonal!
+
+const VERTICES_GRANDE_B: readonly PontoEstudo[] = [
+	// Base larga assentada no chão (y = 0); B1 avançado projeta o ponto mais baixo do estudo B; B2 à frente de W3 ilumina o pé direito!
+	[0.112, 0.0, 0.05], // 0: B0 pé frente-esq largo (recuado sob W1 -> gera face escura virada para baixo)
+	[0.575, 0.0, 0.22], // 1: B1 pé frente-centro (ponto mais baixo em 3/4 -> casa silhueta do estudo B!)
+	[0.920, 0.0, 0.11], // 2: B2 pé direito avançado sob W3 -> face B1-B2-W3 inclinada ao sol (claro/médio!)
+	[0.380, 0.0, -0.40], // 3: B3 base traseira fechando apoio largo
+
+	// Joelho inferior esquerdo (projetado coplanar com W0-B0-W1!) + Cintura a ~35-56% H
+	[0.022, 0.19, 0.05], // 4: L0 dobra inferior esquerda (acompanha o canto esquerdo do estudo B)
+	[0.000, 0.41, 0.14], // 5: W0 proa esquerda (ponta esquerda baixa do estudo B)
+	[0.135, 0.34, 0.48], // 6: W1 canto frontal-esquerdo do corte (avança sobre B0 -> sombra da cintura!)
+	[0.700, 0.41, 0.70], // 7: W2 junção central-direita (coplanar no corte + avança sobre B1 -> cunha escura!)
+	[1.000, 0.56, 0.06], // 8: W3 proa direita recuada sobre B2 -> contraste nítido entre cunha B1-W3-W2 e pé B1-B2-W3!
+	[0.820, 0.46, -0.42], // 9: W4 cintura traseira direita (0% arestas 3–12°, dentro da silhueta 3/4)
+	[0.340, 0.42, -0.48], // 10: W5 cintura traseira esquerda (0% arestas 3–12°, dentro da silhueta 3/4)
+
+	// Ombros superiores e crista deslocada para a direita (dobras decididas >= 15° acima do corte!)
+	[0.098, 0.59, -0.06], // 11: S0 dobra do ombro esquerdo (projetado coplanar em W0-M0-T1!)
+	[0.275, 0.77, 0.04], // 12: M0 crista interna com dobra decidida (>15°) acima do corte e do topo!
+	[0.320, 0.88, -0.20], // 13: T1 dobra da crista superior esquerda (projetado coplanar em M0-T3-T2!)
+	[0.625, 1.00, -0.22], // 14: T2 topo mais alto deslocado para a direita
+	[0.842, 0.97, -0.02], // 15: T3 canto superior direito onde nasce o corte longo diagonal!
+];
+
+/** Segundo conjunto para o estudo A (mais cheio, cintura um pouco mais alta, ombros mais erguidos) */
+const VERTICES_GRANDE_A: readonly PontoEstudo[] = [
+	[0.120, 0.0, 0.05], // 0: B0
+	[0.560, 0.0, 0.22], // 1: B1
+	[0.895, 0.0, 0.11], // 2: B2
+	[0.380, 0.0, -0.40], // 3: B3
+
+	[0.030, 0.25, 0.06], // 4: L0
+	[0.000, 0.49, 0.16], // 5: W0 (cintura mais alta no estudo A)
+	[0.165, 0.37, 0.48], // 6: W1 (mantém corte longo dominante também no estudo A)
+	[0.715, 0.43, 0.68], // 7: W2
+	[1.000, 0.55, 0.06], // 8: W3
+	[0.820, 0.48, -0.42], // 9: W4
+	[0.340, 0.45, -0.48], // 10: W5
+
+	[0.085, 0.67, -0.05], // 11: S0
+	[0.300, 0.81, 0.05], // 12: M0
+	[0.315, 0.91, -0.19], // 13: T1
+	[0.665, 1.00, -0.21], // 14: T2
+	[0.815, 0.96, -0.02], // 15: T3
+];
 
 /**
- * Converte vetor da câmera de 3/4 (u = direita na tela, w = frente para câmera, y = cima)
- * para coordenadas locais da pedra (X, Y, Z), permitindo esculpir diretamente no ritmo dos estudos B e A.
+ * 28 triângulos fechados e manifold (CCW para fora), organizados em grupos semânticos de 2–4 faces (Regra 9):
+ * grupo 0 = corte principal (W1,W2,W3,T3) + rampa frontal adjacente (pedra clara quente)
+ * grupo 1 = ombros superiores + crista
+ * grupo 2 = cintura frontal e pés (cor uniforme de pedra média — contraste vem 100% da luz + inclinação!)
+ * grupo 3..4 = costas e base enterrada
  */
-function normalNoQuadroEstudo(
-	dirTela: number,
-	frenteTela: number,
-	cima: number,
-	espelhoX: number,
-	giroRad: number,
+const FACES_GRANDE: readonly { tri: readonly [number, number, number]; grupo: number }[] = [
+	// Base enterrada (normal -Y, 2 tris coplanares = 1 faceta)
+	{ tri: [0, 3, 2], grupo: 4 },
+	{ tri: [0, 2, 1], grupo: 4 },
+
+	// CORTE PRINCIPAL LONGO DIAGONAL (W1=6, W2=7, W3=8, T3=15 -> estritamente coplanares = 1 faceta enorme!)
+	{ tri: [6, 7, 15], grupo: 0 },
+	{ tri: [7, 8, 15], grupo: 0 },
+
+	// Rampa frontal-esquerda acima da crista do corte (W0=5, W1=6, T3=15, M0=12)
+	{ tri: [5, 6, 12], grupo: 0 },
+	{ tri: [6, 15, 12], grupo: 0 },
+
+	// Ombro superior-esquerdo (W0=5, M0=12, T1=13, S0=11)
+	{ tri: [5, 12, 11], grupo: 1 },
+	{ tri: [11, 12, 13], grupo: 1 },
+
+	// Bisel da crista no topo (M0=12, T3=15, T2=14, T1=13)
+	{ tri: [12, 15, 13], grupo: 1 },
+	{ tri: [13, 15, 14], grupo: 1 },
+
+	// Cintura esquerda escura (W0=5, L0=4, B0=0, W1=6 -> virada para esquerda-baixo = sombra real!)
+	{ tri: [5, 4, 6], grupo: 2 },
+	{ tri: [4, 0, 6], grupo: 2 },
+
+	// Faixa longa escura da cintura sob o corte (W1=6, B0=0, W2=7 -> virada para baixo = sombra real!)
+	{ tri: [6, 0, 7], grupo: 2 },
+
+	// Triângulo frontal-central grande assentado no chão (B0=0, B1=1, W2=7 -> aprumado = luz média!)
+	{ tri: [0, 1, 7], grupo: 2 },
+
+	// Cunha diagonal escura à direita sob a cintura (B1=1, W3=8, W2=7 -> reentrante para baixo = sombra diagonal!)
+	{ tri: [1, 8, 7], grupo: 3 },
+
+	// Pé direito largo assentado no chão (B1=1, B2=2, W3=8 -> aprumado para direita-sol = claro/médio!)
+	{ tri: [1, 2, 8], grupo: 3 },
+
+	// Fechamento traseiro orgânico ao redor de W5=10 (trás-esq) e W4=9 (trás-dir)
+	{ tri: [3, 0, 10], grupo: 4 },
+	{ tri: [0, 4, 10], grupo: 4 },
+	{ tri: [4, 5, 10], grupo: 4 },
+	{ tri: [5, 11, 10], grupo: 1 },
+	{ tri: [11, 13, 10], grupo: 1 },
+	{ tri: [13, 14, 9], grupo: 3 },
+	{ tri: [13, 9, 10], grupo: 3 },
+	{ tri: [10, 9, 3], grupo: 4 },
+	{ tri: [14, 15, 9], grupo: 3 },
+	{ tri: [15, 8, 9], grupo: 3 },
+	{ tri: [8, 2, 9], grupo: 3 },
+	{ tri: [2, 3, 9], grupo: 4 },
+];
+
+// ==================== MALHA MODELADA À MÃO — PEDRA PEQUENA (11 VÉRTICES -> 18 TRIÂNGULOS) ====================
+// Mesma linguagem deitada do estudo B/A com menos vértices (sempre largura >= 1,35 × altura):
+//   0: B0  1: B1  2: B2  3: B3  4: W0  5: W1  6: W2  7: W3  8: W4 (trás)  9: T1  10: T3
+
+const VERTICES_PEQUENA_B: readonly PontoEstudo[] = [
+	[0.14, 0.0, 0.06], // 0: B0
+	[0.58, 0.0, 0.28], // 1: B1
+	[0.89, 0.0, 0.06], // 2: B2
+	[0.42, 0.0, -0.44], // 3: B3
+	[0.00, 0.38, 0.12], // 4: W0 proa esquerda baixa
+	[0.16, 0.34, 0.44], // 5: W1 canto esq do corte
+	[0.72, 0.44, 0.54], // 6: W2 junção cintura dir (projetada no plano do corte!)
+	[1.00, 0.54, 0.18], // 7: W3 proa direita
+	[0.50, 0.48, -0.48], // 8: W4 costas
+	[0.32, 0.88, -0.10], // 9: T1 crista esquerda
+	[0.78, 1.00, -0.04], // 10: T3 pico direito do corte
+];
+
+const VERTICES_PEQUENA_A: readonly PontoEstudo[] = [
+	[0.15, 0.0, 0.06],
+	[0.56, 0.0, 0.28],
+	[0.87, 0.0, 0.06],
+	[0.44, 0.0, -0.44],
+	[0.00, 0.45, 0.14],
+	[0.20, 0.42, 0.44],
+	[0.73, 0.48, 0.53],
+	[1.00, 0.52, 0.18],
+	[0.50, 0.52, -0.48],
+	[0.32, 0.91, -0.10],
+	[0.76, 1.00, -0.04],
+];
+
+const FACES_PEQUENA: readonly { tri: readonly [number, number, number]; grupo: number }[] = [
+	// Base enterrada (2 tris coplanares)
+	{ tri: [0, 3, 2], grupo: 3 },
+	{ tri: [0, 2, 1], grupo: 3 },
+	// Corte longo diagonal coplanar (W1=5, W2=6, W3=7, T3=10)
+	{ tri: [5, 6, 10], grupo: 0 },
+	{ tri: [6, 7, 10], grupo: 0 },
+	// Ombros superiores à esquerda do corte
+	{ tri: [4, 5, 10], grupo: 0 },
+	{ tri: [4, 10, 9], grupo: 1 },
+	// Cintura frontal alternada (escuro, médio, escuro diagonal, claro)
+	{ tri: [4, 0, 5], grupo: 2 },
+	{ tri: [5, 0, 6], grupo: 2 },
+	{ tri: [0, 1, 6], grupo: 2 },
+	{ tri: [1, 7, 6], grupo: 1 },
+	{ tri: [1, 2, 7], grupo: 1 },
+	// Fechamento traseiro ao redor de W4=8 (7 tris)
+	{ tri: [3, 0, 8], grupo: 3 },
+	{ tri: [0, 4, 8], grupo: 3 },
+	{ tri: [4, 9, 8], grupo: 1 },
+	{ tri: [9, 10, 8], grupo: 1 },
+	{ tri: [10, 7, 8], grupo: 3 },
+	{ tri: [7, 2, 8], grupo: 3 },
+	{ tri: [2, 3, 8], grupo: 3 },
+];
+
+/**
+ * Projeta um vértice alvo sobre o plano definido por (a, b, c) deslocando apenas sua profundidade w
+ * (na direção da câmera 3/4), preservando a silhueta exata enquanto garante 0,000° entre os dois triângulos do corte.
+ */
+function projetarCoplanarNaProfundidade(
+	p: Vet3,
+	a: Vet3,
+	b: Vet3,
+	c: Vet3,
+	dirProf: Vet3,
 ): Vet3 {
-	// Quadro alinhado à vista de 3/4 (az 26°) para reproduzir o ritmo exato de ombros, corte e cintura
-	// dos estudos B e A mantendo encaixe limpo na Vitrine sem colidir com a vegetação vizinha.
-	const u = dirTela * espelhoX;
-	const x0 = u * 0.8988 + frenteTela * 0.4384;
-	const z0 = u * -0.4384 + frenteTela * 0.8988;
-	const c = Math.cos(giroRad);
-	const s = Math.sin(giroRad);
-	return vNorm({
-		x: x0 * c + z0 * s,
-		y: cima,
-		z: -x0 * s + z0 * c,
-	});
-}
-
-function gerarPlanosPedra(
-	sementeStr: string,
-	grande: boolean,
-	sabotagemSemCorte: boolean,
-): { planos: PlanoCorte[]; perfilA: number; espelhoX: number; giroRad: number } {
-	const rnd = criarPrngLocal(sementeStr);
-	const ehPrincipal = sementeStr === ficha.id || sementeStr === 'tracefarm/pedra/01';
-
-	// perfilA = 0 -> estudo B (mais baixa e deitada, principal); perfilA = 1 -> estudo A (mais cheia)
-	const perfilA = ehPrincipal ? 0.0 : sementeStr === 'tracefarm/pedra-grande-2' ? 0.86 : rnd();
-	const espelhoX = ehPrincipal ? 1 : rnd() < 0.5 ? 1 : -1;
-	const giroRad = ehPrincipal ? 0 : (rnd() - 0.5) * 0.85;
-
-	const j = (amp: number) => (ehPrincipal ? 0 : (rnd() - 0.5) * 2 * amp);
-
-	// Função auxiliar de criação de plano com leve variação controlada por semente
-	const plano = (
-		id: string,
-		u: number,
-		w: number,
-		y: number,
-		dBase: number,
-		jDir = 0.032,
-		jDist = 0.018,
-	): PlanoCorte => ({
-		id,
-		n: normalNoQuadroEstudo(u + j(jDir), w + j(jDir), y + j(jDir * 0.5), espelhoX, giroRad),
-		d: dBase + j(jDist),
-	});
-
-	if (!grande) {
-		// Pedra pequena (pedra-p: 8 a 20 triângulos, 8 planos ativos -> 18-20 tris)
-		// Versão enxuta da mesma família: bloco baixo deitado, 1 corte plano grande dominante (>= 1,5× a 2ª face)
-		// e cintura reentrante em sombra natural (nunca piramidal).
-		const planosP: PlanoCorte[] = [
-			{ id: 'base', n: { x: 0, y: -1, z: 0 }, d: 0.34 + perfilA * 0.03 },
-			// 3 planos superiores/laterais enxutos em volta do corte principal
-			plano('ombro-topo-esq', -0.74, 0.14, 0.66, 0.68 + perfilA * 0.03, 0.028, 0.012),
-			plano('ombro-dir', 0.94, 0.12, 0.32, 0.70 - perfilA * 0.03, 0.028, 0.012),
-			plano('costas-topo', -0.06, -0.96, 0.26, 0.64 + perfilA * 0.03, 0.028, 0.012),
-			// 3 planos inferiores firmes com dobra escura na esquerda/frente
-			plano('cintura-frente-esq', -0.72, 0.52, -0.46, 0.70 + perfilA * 0.02, 0.028, 0.012),
-			plano('cintura-frente-dir', 0.24, 0.92, -0.30, 0.68, 0.028, 0.012),
-			plano('cintura-tras', 0.08, -0.90, -0.42, 0.66, 0.028, 0.012),
-		];
-		if (!sabotagemSemCorte) {
-			// Corte plano único inclinado amplo e dominante (pega o sol e limpa toda a face frontal-superior)
-			planosP.push(plano('corte-principal', -0.04, 0.52, 0.85, 0.245 + perfilA * 0.028, 0.02, 0.01));
-		}
-		return { planos: planosP, perfilA, espelhoX, giroRad };
-	}
-
-	// Pedra grande (pedra-g: 24 a 60 triângulos, 14 facetas limpas em casco convexo)
-	// Fiel ao estudo B (principal: baixa, deitada, base larga assentada, rampa superior-esquerda em 2 planos,
-	// 1 corte plano luminoso grande e faixa escura da cintura só pela luz + geometria)
-	// e variando até o estudo A (mais cheia) conforme a semente.
-	const planosG: PlanoCorte[] = [
-		// 1. Base enterrada larga e sólida (oculta sob o terreno, assentada pesada no chão)
-		{ id: 'base', n: { x: 0, y: -1, z: 0 }, d: 0.34 + perfilA * 0.04 },
-
-		// 2. Ombros superiores e laterais ao redor do corte (2 planos nítidos acima da crista diagonal, sem pico agudo)
-		// Rampa superior-esquerda larga voltada ligeiramente para frente/cima (claramente visível acima do corte no estudo B!)
-		plano('ombro-topo-esq', -0.36, 0.18, 0.915, 0.455 + perfilA * 0.055, 0.024, 0.011),
-		// Faceta lateral-alta esquerda descendo até a proa esquerda
-		plano('ombro-proa-esq', -0.80, 0.16, 0.58, 0.76 - perfilA * 0.04, 0.028, 0.013),
-		// Faceta direita encorpada descendo da crista direita até o canto direito da cintura
-		plano('ombro-dir', 0.80, 0.18, 0.57, 0.79 - perfilA * 0.04, 0.028, 0.013),
-		// Costas superiores (dá massa cheia de perfil e topo)
-		plano('costas-topo', 0.04, -0.78, 0.62, 0.70 + perfilA * 0.04, 0.028, 0.013),
-		// Costas esquerda-superior
-		plano('costas-esq', -0.66, -0.66, 0.36, 0.73, 0.028, 0.013),
-		// Costas direita
-		plano('costas-dir', 0.66, -0.68, 0.32, 0.78 - perfilA * 0.03, 0.028, 0.013),
-
-		// 3. Cintura e pés largos assentados no chão (base larga e pesada, dobra escura SÓ pela luz + geometria!)
-		// Dobra escura esquerda-frontal sob a proa (virada para esquerda-baixo -> sombra nítida do estudo B)
-		plano('cintura-sombra-esq', -0.70, 0.50, -0.51, 0.76 + perfilA * 0.02, 0.024, 0.011),
-		// Faixa escura frontal-central logo sob o corte (inclinada para baixo/esquerda -> sombra da cintura)
-		plano('cintura-sombra-centro', -0.26, 0.72, -0.64, 0.66 + perfilA * 0.02, 0.024, 0.011),
-		// Face frontal-inferior ampla e quase aprumada (assenta firme no chão e pega luz suave como no estudo B/A)
-		plano('base-frente-dir', 0.18, 0.96, -0.21, 0.67 + perfilA * 0.02, 0.024, 0.011),
-		// Pé inferior-direito largo e firme (fecha a base à direita sem afunilar em V!)
-		plano('cintura-dir', 0.86, 0.38, -0.34, 0.80 - perfilA * 0.02, 0.024, 0.011),
-		// Costas inferiores (fecham a base sólida atrás)
-		plano('cintura-tras-esq', -0.44, -0.84, -0.31, 0.73, 0.024, 0.011),
-		plano('cintura-tras-dir', 0.46, -0.84, -0.31, 0.76, 0.024, 0.011),
-	];
-
-	if (!sabotagemSemCorte) {
-		// 4. O CORTE PLANO ÚNICO INCLINADO QUE LIMPA A FACE (Noguchi R04, estudo B e A)
-		// Normal aponta para cima-frente-sol (dot com DIRECAO_SOL ~ 0,96), revelando ombro-topo-esq acima da crista!
-		planosG.push(plano('corte-principal', -0.04, 0.66, 0.75, 0.385 + perfilA * 0.045, 0.02, 0.01));
-	}
-
-	return { planos: planosG, perfilA, espelhoX, giroRad };
+	const n = vNorm(vCross(vSub(b, a), vSub(c, a)));
+	const denom = vDot(n, dirProf);
+	if (Math.abs(denom) < 1e-4) return p;
+	const t = vDot(n, vSub(a, p)) / denom;
+	return {
+		x: p.x + dirProf.x * t,
+		y: p.y + dirProf.y * t,
+		z: p.z + dirProf.z * t,
+	};
 }
 
 /**
- * Monta geometria não-indexada a partir das faces poligonais convexas,
- * normalizando exatamente para as dimensões declaradas e enterrando a base 0,3% H no chão.
+ * Monta a malha da pedra (grande ou pequena) interpolando entre os conjuntos manuais B e A,
+ * aplicando espelho, giro e estiramento de até 12% por semente, garantindo coplanaridade do corte único,
+ * base enterrada 0,3% H sem fresta e variação de cor por grupos de 2–4 faces (Regra 9).
  */
-function montarGeometriaPedra(
-	faces: FacePoligono[],
+function construirGeometriaPedra(
 	sementeStr: string,
 	escala: number,
-	perfilA: number,
 	modoCor: ModoCor,
-): THREE.BufferGeometry {
-	// 1. Mede caixa bruta do poliedro convexo
-	let minX = Infinity;
-	let maxX = -Infinity;
-	let minY = Infinity;
-	let maxY = -Infinity;
-	let minZ = Infinity;
-	let maxZ = -Infinity;
+	sabotagemSemCorte: boolean,
+): { geo: THREE.BufferGeometry; perfilA: number } {
+	const rnd = criarPrngLocal(sementeStr);
+	const grande = escala >= 0.8;
+	const ehPrincipal = sementeStr === ficha.id || sementeStr === 'tracefarm/pedra/01';
 
-	for (const f of faces) {
-		for (const v of f.verts) {
-			if (v.x < minX) minX = v.x;
-			if (v.x > maxX) maxX = v.x;
-			if (v.y < minY) minY = v.y;
-			if (v.y > maxY) maxY = v.y;
-			if (v.z < minZ) minZ = v.z;
-			if (v.z > maxZ) maxZ = v.z;
-		}
+	// Mistura entre estudo B (0) e estudo A (1)
+	const perfilA = ehPrincipal ? 0.0 : sementeStr === 'tracefarm/pedra-grande-2' ? 0.90 : rnd();
+	// Espelho e giro controlado (espelhamento no eixo u do estudo mantém o bloco SEMPRE deitado e largo na vista 3/4!)
+	const espelho = ehPrincipal ? 1 : rnd() < 0.5 ? 1 : -1;
+	const giroRad = ehPrincipal ? 0 : (rnd() - 0.5) * 0.42;
+	// Estiramento suave limitado a ±10% (<= 12% do briefing), preservando proporção deitada
+	const esticaU = ehPrincipal ? 1.0 : 0.94 + rnd() * 0.14;
+	const esticaW = ehPrincipal ? 1.0 : 0.92 + rnd() * 0.14;
+
+	const vertsB = grande ? VERTICES_GRANDE_B : VERTICES_PEQUENA_B;
+	const vertsA = grande ? VERTICES_GRANDE_A : VERTICES_PEQUENA_A;
+	const facesDef = grande ? FACES_GRANDE : FACES_PEQUENA;
+
+	// Largura de referência no quadro 3/4: B ~1,54:1 -> A ~1,32:1 (pequenas sempre >= 1,42:1)
+	const altBase = PEDRA.grandeAltura * escala;
+	const altAlvo = grande ? altBase : altBase * (0.64 + perfilA * 0.04);
+	const largTelaBase = grande
+		? altAlvo * (1.72 - perfilA * 0.24) * esticaU
+		: altAlvo * (1.94 - perfilA * 0.14) * esticaU;
+	const profTelaBase = grande
+		? altAlvo * (1.28 - perfilA * 0.05) * esticaW
+		: altAlvo * (1.26 - perfilA * 0.05) * esticaW;
+
+	// 1. Interpola vértice a vértice B -> A, espelha no eixo u do estudo (se espelho === -1) e converte para 3D
+	let pts: Vet3[] = vertsB.map((pb, idx) => {
+		const pa = vertsA[idx];
+		const uBase = pb[0] + (pa[0] - pb[0]) * perfilA;
+		const u = espelho < 0 ? 1.0 - uBase : uBase;
+		const y = pb[1] + (pa[1] - pb[1]) * perfilA;
+		const w = pb[2] + (pa[2] - pb[2]) * perfilA;
+		return estudoParaMundo([u, y, w], largTelaBase, altAlvo, profTelaBase);
+	});
+
+	// 2. Funde quadriláteros planos explícitos (0,000° -> 0 arestas em 3°–12° e ritmo limpo de facetas do estudo B!)
+	const idxW1 = grande ? 6 : 5;
+	const idxW2 = grande ? 7 : 6;
+	const idxW3 = grande ? 8 : 7;
+	const idxT3 = grande ? 15 : 10;
+	const dirCamHoriz: Vet3 = { x: SIN_AZ, y: 0, z: COS_AZ };
+	if (grande) {
+		// Cintura esquerda plana (W0=5, L0=4, B0=0, W1=6)
+		pts[4] = projetarCoplanarNaProfundidade(pts[4], pts[5], pts[0], pts[6], dirCamHoriz);
+		// Bisel do topo plano (M0=12, T3=15, T2=14, T1=13)
+		pts[13] = projetarCoplanarNaProfundidade(pts[13], pts[12], pts[15], pts[14], dirCamHoriz);
+		// Ombro esquerdo plano (W0=5, M0=12, T1=13, S0=11)
+		pts[11] = projetarCoplanarNaProfundidade(pts[11], pts[5], pts[12], pts[13], dirCamHoriz);
+	}
+	if (!sabotagemSemCorte) {
+		pts[idxW2] = projetarCoplanarNaProfundidade(pts[idxW2], pts[idxW1], pts[idxW3], pts[idxT3], dirCamHoriz);
+	} else {
+		// Sabotagem controlada: empurra o meio do corte para fora, quebrando o plano único em dois triângulos dobrados
+		pts[idxW2] = {
+			x: pts[idxW2].x + dirCamHoriz.x * altAlvo * 0.36,
+			y: pts[idxW2].y + altAlvo * 0.24,
+			z: pts[idxW2].z + dirCamHoriz.z * altAlvo * 0.36,
+		};
+	}
+
+	// 3. Aplica giro suave em Y por semente (espelho já aplicado em u antes de estudoParaMundo!)
+	const cG = Math.cos(giroRad);
+	const sG = Math.sin(giroRad);
+	pts = pts.map((p) => ({
+		x: p.x * cG + p.z * sG,
+		y: p.y,
+		z: -p.x * sG + p.z * cG,
+	}));
+
+	// 4. Normaliza caixa: altura exata = altAlvo (8,00% H na grande), base entra 0,3% H no chão,
+	// largura limitada a 14% H na grande (e folga limpa para os tufos vizinhos da Vitrine)
+	let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+	for (const p of pts) {
+		if (p.x < minX) minX = p.x;
+		if (p.x > maxX) maxX = p.x;
+		if (p.y < minY) minY = p.y;
+		if (p.y > maxY) maxY = p.y;
+		if (p.z < minZ) minZ = p.z;
+		if (p.z > maxZ) maxZ = p.z;
 	}
 
 	const spanX = Math.max(1e-5, maxX - minX);
@@ -553,151 +453,172 @@ function montarGeometriaPedra(
 	const cenX = (minX + maxX) * 0.5;
 	const cenZ = (minZ + maxZ) * 0.5;
 
-	// Dimensões alvo:
-	// - Grande (escala >= 0,8): B (perfilA=0) crava a caixa declarada completa (12,5×8,0×10,5% H),
-	//   A (perfilA=1) fica ~9% mais compacta em largura (mais cheia), sempre sem colidir com a vegetação vizinha.
-	// - Pequena (escala < 0,8): planta levemente mais enxuta para preservar folga limpa com os tufos vizinhos da Vitrine.
-	const grande = escala >= 0.8;
-	const fatorLarg = grande ? 1.0 - perfilA * 0.09 : 0.90 - perfilA * 0.04;
-	const fatorProf = grande ? 1.0 - perfilA * 0.05 : 0.88 - perfilA * 0.03;
-	const fatorAlt = grande ? 1.0 : 0.82 + perfilA * 0.06;
-	const alvoX = PEDRA.grandeLargura * escala * fatorLarg;
-	const alvoY = PEDRA.grandeAltura * escala * fatorAlt;
-	const alvoZ = PEDRA.grandeProfundidade * escala * fatorProf;
+	let escX = 1.0;
+	let escZ = 1.0;
+	const escY = altAlvo / spanY;
 
-	// A base entra 0,3% H no terreno (sem fresta, sem base plana aparente, dentro da tolerância 0,4% H do gate A3)
-	const enterro = h(0.003) * Math.min(1.0, escala);
-
-	const escX = alvoX / spanX;
-	const escY = alvoY / spanY;
-	const escZ = alvoZ / spanZ;
-
-	// Centraliza na origem XZ com mínimo ajuste (-0,5% H em Z na grande principal) para preservar folga limpa com o tufo frontal
-	const ajusteZ = grande ? -h(0.006) * (1 - perfilA) : 0;
-	const facesEscaladas: FacePoligono[] = faces.map((f) => {
-		const verts = f.verts.map((v) => ({
-			x: (v.x - cenX) * escX,
-			y: (v.y - minY) * escY - enterro,
-			z: (v.z - cenZ) * escZ + ajusteZ,
-		}));
-		// Recalcula normal exata após escala não-uniforme
-		const e1 = vSub(verts[1], verts[0]);
-		const e2 = vSub(verts[2], verts[0]);
-		const n = vNorm(vCross(e1, e2));
-		return { id: f.id, n, verts };
-	});
-
-	// 2. Constrói adjacência entre faces (duas faces vizinhas compartilham >= 2 vértices próximos)
-	const numFaces = facesEscaladas.length;
-	const vizinhos: number[][] = Array.from({ length: numFaces }, () => []);
-	for (let i = 0; i < numFaces; i++) {
-		for (let j = i + 1; j < numFaces; j++) {
-			let comuns = 0;
-			for (const va of facesEscaladas[i].verts) {
-				for (const vb of facesEscaladas[j].verts) {
-					if (vDist(va, vb) < 1e-4) {
-						comuns++;
-						break;
-					}
-				}
-				if (comuns >= 2) break;
-			}
-			if (comuns >= 2) {
-				vizinhos[i].push(j);
-				vizinhos[j].push(i);
-			}
-		}
+	if (ehPrincipal) {
+		// Crava exatamente a caixa declarada em PEDRA_CAIXA_FRAC_H (13,2 × 8,0 × 10,8% H)
+		escX = (PEDRA_CAIXA_FRAC_H.x * H) / spanX;
+		escZ = (PEDRA_CAIXA_FRAC_H.z * H) / spanZ;
+	} else {
+		// Mantém toda pedra grande dentro de <= 14% H em X e <= 10,8% H em Z; pequenas com folga limpa e W/H >= 1,35
+		const limX = (grande ? 0.138 : 0.090) * H * (grande ? escala : escala / 0.66);
+		const limZ = (grande ? 0.108 : 0.074) * H * (grande ? escala : escala / 0.66);
+		if (spanX > limX) escX = limX / spanX;
+		if (spanZ > limZ) escZ = limZ / spanZ;
 	}
 
-	// 3. Agrupa faces vizinhas em ilhas conexas de 2 a 4 faces (Regra 9 — zero ruído por triângulo isolado)
-	// Sem pintar faixa escura na cintura: toda a pedra parte do mesmo material pedra-abrigo,
-	// com variação sutil em OKLCH (±0,022 em L, ±4,5° em H) por ilhas de 2–4 faces.
-	const rndCor = criarPrngLocal(`${sementeStr}/cor-grupos`);
-	const grupoDe = new Int32Array(numFaces).fill(-1);
+	const enterro = h(0.003) * Math.min(1.0, escala);
+
+	pts = pts.map((p) => ({
+		x: (p.x - cenX) * escX,
+		y: (p.y - minY) * escY - enterro,
+		z: (p.z - cenZ) * escZ,
+	}));
+
+	// Reprojeta os vértices dos quadriláteros planos após escala não-uniforme (garante 0,000° exatos!)
+	if (grande) {
+		const nEsq = vNorm(vCross(vSub(pts[0], pts[5]), vSub(pts[6], pts[5])));
+		pts[4] = projetarCoplanarNaProfundidade(pts[4], pts[5], pts[0], pts[6], nEsq);
+		const nTopo = vNorm(vCross(vSub(pts[15], pts[12]), vSub(pts[14], pts[12])));
+		pts[13] = projetarCoplanarNaProfundidade(pts[13], pts[12], pts[15], pts[14], nTopo);
+		const nOmbro = vNorm(vCross(vSub(pts[12], pts[5]), vSub(pts[13], pts[5])));
+		pts[11] = projetarCoplanarNaProfundidade(pts[11], pts[5], pts[12], pts[13], nOmbro);
+	}
+	if (!sabotagemSemCorte) {
+		const nCorte = vNorm(vCross(vSub(pts[idxW3], pts[idxW1]), vSub(pts[idxT3], pts[idxW1])));
+		pts[idxW2] = projetarCoplanarNaProfundidade(pts[idxW2], pts[idxW1], pts[idxW3], pts[idxT3], nCorte);
+	}
+
+	// 5. Cores por ilhas conexas de 2–4 facetas fundidas (Regra 9: 0% ilhas unitárias, sem cor dividida!)
+	// Agrupa triângulos coplanares (< 3°) em facetas primeiro, depois forma grupos conexos de 2–4 facetas.
+	const trisIdx: [number, number, number][] = facesDef.map((f) =>
+		espelho < 0 ? [f.tri[0], f.tri[2], f.tri[1]] : [f.tri[0], f.tri[1], f.tri[2]],
+	);
+	const normaisTri = trisIdx.map(([a, b, c]) => vNorm(vCross(vSub(pts[b], pts[a]), vSub(pts[c], pts[a]))));
+	const mapaAresta = new Map<string, number[]>();
+	for (let t = 0; t < trisIdx.length; t++) {
+		const [a, b, c] = trisIdx[t];
+		for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+			const k = u < v ? `${u}:${v}` : `${v}:${u}`;
+			const arr = mapaAresta.get(k);
+			if (arr) arr.push(t);
+			else mapaAresta.set(k, [t]);
+		}
+	}
+	const vizTri: number[][] = Array.from({ length: trisIdx.length }, () => []);
+	for (const arr of mapaAresta.values()) {
+		if (arr.length === 2) {
+			vizTri[arr[0]].push(arr[1]);
+			vizTri[arr[1]].push(arr[0]);
+		}
+	}
+	const cos3 = Math.cos((3 * Math.PI) / 180);
+	const facDoTri = new Int32Array(trisIdx.length).fill(-1);
+	const facetasTris: number[][] = [];
+	const facetasNorm: Vet3[] = [];
+	for (let t = 0; t < trisIdx.length; t++) {
+		if (facDoTri[t] !== -1) continue;
+		const fid = facetasTris.length;
+		const membros = [t];
+		facDoTri[t] = fid;
+		const fila = [t];
+		while (fila.length > 0) {
+			const cur = fila.shift()!;
+			for (const vz of vizTri[cur]) {
+				if (facDoTri[vz] === -1 && vDot(normaisTri[t], normaisTri[vz]) >= cos3) {
+					facDoTri[vz] = fid;
+					membros.push(vz);
+					fila.push(vz);
+				}
+			}
+		}
+		facetasTris.push(membros);
+		facetasNorm.push(normaisTri[t]);
+	}
+	const vizFac: number[][] = Array.from({ length: facetasTris.length }, () => []);
+	for (let t = 0; t < trisIdx.length; t++) {
+		const fa = facDoTri[t];
+		for (const vz of vizTri[t]) {
+			const fb = facDoTri[vz];
+			if (fb !== fa && !vizFac[fa].includes(fb)) vizFac[fa].push(fb);
+		}
+	}
+	const grupoFac = new Int32Array(facetasTris.length).fill(-1);
 	const grupos: number[][] = [];
-
-	// Ordena começando pelo corte principal para que ele lidere um grupo coeso de 2–3 faces
-	const ordem = Array.from({ length: numFaces }, (_, i) => i).sort((a, b) => {
-		if (facesEscaladas[a].id === 'corte-principal') return -1;
-		if (facesEscaladas[b].id === 'corte-principal') return 1;
-		return a - b;
-	});
-
-	for (const i of ordem) {
-		if (grupoDe[i] !== -1) continue;
-		const alvoTam = facesEscaladas[i].id === 'corte-principal' ? 2 : 2 + Math.floor(rndCor() * 3);
+	const facCorte = facDoTri[2]; // triângulo 2 pertence ao corte principal!
+	const ordemFac = Array.from({ length: facetasTris.length }, (_, i) => i).sort((a, b) =>
+		a === facCorte ? -1 : b === facCorte ? 1 : a - b,
+	);
+	for (const fi of ordemFac) {
+		if (grupoFac[fi] !== -1) continue;
+		const alvoTam = fi === facCorte ? 2 : 3;
 		const gid = grupos.length;
-		const membros = [i];
-		grupoDe[i] = gid;
-		const fila = [i];
-
-		while (fila.length > 0 && membros.length < alvoTam) {
-			const atual = fila.shift()!;
-			// Prioriza vizinhos com orientação mais próxima (evita misturar corte com cintura escura)
-			const cands = [...vizinhos[atual]]
-				.filter((v) => grupoDe[v] === -1)
-				.sort((a, b) => vDot(facesEscaladas[atual].n, facesEscaladas[b].n) - vDot(facesEscaladas[atual].n, facesEscaladas[a].n));
+		const mem = [fi];
+		grupoFac[fi] = gid;
+		const fila = [fi];
+		while (fila.length > 0 && mem.length < alvoTam) {
+			const cur = fila.shift()!;
+			const cands = [...vizFac[cur]]
+				.filter((v) => grupoFac[v] === -1)
+				.sort((a, b) => vDot(facetasNorm[cur], facetasNorm[b]) - vDot(facetasNorm[cur], facetasNorm[a]));
 			for (const v of cands) {
-				if (membros.length >= alvoTam) break;
-				grupoDe[v] = gid;
-				membros.push(v);
+				if (mem.length >= alvoTam) break;
+				grupoFac[v] = gid;
+				mem.push(v);
 				fila.push(v);
 			}
 		}
-
-		if (membros.length === 1 && vizinhos[i].length > 0) {
+		if (mem.length === 1 && vizFac[fi].length > 0) {
 			let melhorG = -1;
 			let menorTam = Infinity;
-			for (const v of vizinhos[i]) {
-				const gv = grupoDe[v];
+			for (const v of vizFac[fi]) {
+				const gv = grupoFac[v];
 				if (gv !== -1 && grupos[gv].length < menorTam) {
 					menorTam = grupos[gv].length;
 					melhorG = gv;
 				}
 			}
 			if (melhorG !== -1) {
-				grupoDe[i] = melhorG;
-				grupos[melhorG].push(i);
+				grupoFac[fi] = melhorG;
+				grupos[melhorG].push(fi);
 				continue;
 			}
 		}
-		grupos.push(membros);
+		grupos.push(mem);
 	}
 
-	// Base da pedra: pedraAbrigo[0] (#d8d0c1, claro quente) no grupo do corte principal e pedraAbrigo[1] (#b5b1a3, médio)
-	// nos demais grupos conexos de 2–4 faces, com deslocamentos sutis dentro da Regra 9 (sem pintar faixa na cintura).
+	// Grupo 0 (corte principal + rampa frontal) em pedraAbrigo[0] (#d8d0c1); demais em pedraAbrigo[1] (#b5b1a3)
 	const claroLch = hexParaOklchLocal(PALETA_V0.pedraAbrigo[0]);
 	const medioLch = hexParaOklchLocal(PALETA_V0.pedraAbrigo[1]);
-	const offsetsGrupo = [
-		{ base: claroLch, dL: -0.024, dH: +4.2, dC: +0.002 }, // grupo 0 (corte principal + ombro): pedra clara quente do estudo B
+	const tabelaGrupos = [
+		{ base: claroLch, dL: -0.020, dH: +4.2, dC: +0.002 },
 		{ base: medioLch, dL: +0.024, dH: -4.4, dC: +0.002 },
-		{ base: medioLch, dL: +0.016, dH: +4.5, dC: -0.002 },
+		{ base: medioLch, dL: +0.014, dH: +4.5, dC: -0.002 },
 		{ base: medioLch, dL: -0.018, dH: -4.2, dC: +0.002 },
-		{ base: claroLch, dL: -0.030, dH: -4.6, dC: -0.002 },
+		{ base: claroLch, dL: -0.028, dH: -4.6, dC: -0.002 },
 	];
-
-	const coresGrupo: THREE.Color[] = grupos.map((_, gid) => {
-		const off = offsetsGrupo[gid % offsetsGrupo.length];
+	const coresGrupo = grupos.map((_, gid) => {
+		const g = tabelaGrupos[gid % tabelaGrupos.length];
 		return oklchParaCorThree(
-			Math.max(0.30, Math.min(0.92, off.base.L + off.dL)),
-			Math.max(0.012, off.base.C + off.dC),
-			(off.base.h + off.dH + 360) % 360,
+			Math.max(0.30, Math.min(0.92, g.base.L + g.dL)),
+			Math.max(0.012, g.base.C + g.dC),
+			(g.base.h + g.dH + 360) % 360,
 		);
 	});
 
-	// 4. Emite triângulos não-indexados em leque por face (todos os triângulos da mesma face são 100% coplanares e mesma cor!)
+	// 6. Emite triângulos não-indexados
 	const pos: number[] = [];
 	const col: number[] = [];
-	for (let fIdx = 0; fIdx < numFaces; fIdx++) {
-		const f = facesEscaladas[fIdx];
-		const cor = coresGrupo[grupoDe[fIdx]];
-		const p0 = f.verts[0];
-		for (let k = 1; k < f.verts.length - 1; k++) {
-			const p1 = f.verts[k];
-			const p2 = f.verts[k + 1];
-			pos.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
-			col.push(cor.r, cor.g, cor.b, cor.r, cor.g, cor.b, cor.r, cor.g, cor.b);
-		}
+	for (let t = 0; t < trisIdx.length; t++) {
+		const [i0, i1, i2] = trisIdx[t];
+		const p0 = pts[i0];
+		const p1 = pts[i1];
+		const p2 = pts[i2];
+		const c = coresGrupo[grupoFac[facDoTri[t]]];
+		pos.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+		col.push(c.r, c.g, c.b, c.r, c.g, c.b, c.r, c.g, c.b);
 	}
 
 	const geo = new THREE.BufferGeometry();
@@ -705,14 +626,14 @@ function montarGeometriaPedra(
 	geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
 	geo.computeVertexNormals();
 
-	if (modoCor === 'id') {
-		return pintarConstante(geo, CORES_ID.miniMundo);
-	}
-	return geo;
+	return {
+		geo: modoCor === 'id' ? pintarConstante(geo, CORES_ID.miniMundo) : geo,
+		perfilA,
+	};
 }
 
 /**
- * Pedra facetada à la Isamu Noguchi (R04 · A4 final):
+ * Pedra facetada à la Isamu Noguchi (R04 · A4 rodada 2):
  * "pedra = bloco baixo assentado no chão + 1 corte plano inclinado que limpa a face"
  * Altura exata = 8,0% H quando escala = 1 (tabela oficial).
  * Base entra 0,3% H no terreno (sem fresta e sem base plana aparente).
@@ -720,11 +641,13 @@ function montarGeometriaPedra(
 export function criarPedra(opcoes: OpcoesPedra): THREE.Object3D {
 	const esc = opcoes.escala ?? 1.0;
 	const sementeStr = opcoes.semente ?? ficha.id;
-	const grande = esc >= 0.8;
 
-	const { planos, perfilA } = gerarPlanosPedra(sementeStr, grande, Boolean(opcoes.sabotagemSemCorte));
-	const faces = construirPoliedroPorPlanos(planos);
-	const geo = montarGeometriaPedra(faces, sementeStr, esc, perfilA, opcoes.modoCor);
+	const { geo, perfilA } = construirGeometriaPedra(
+		sementeStr,
+		esc,
+		opcoes.modoCor,
+		Boolean(opcoes.sabotagemSemCorte),
+	);
 
 	const mat = criarMaterialNatureza({
 		modoCor: opcoes.modoCor,
@@ -738,7 +661,6 @@ export function criarPedra(opcoes: OpcoesPedra): THREE.Object3D {
 	mesh.receiveShadow = true;
 	mesh.userData.perfilA = Number(perfilA.toFixed(3));
 	mesh.userData.temCorte = !opcoes.sabotagemSemCorte;
-	mesh.userData.totalFacetasDeclarado = faces.length;
 	return mesh;
 }
 
