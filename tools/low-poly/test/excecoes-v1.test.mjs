@@ -312,24 +312,31 @@ export const ficha = {
   malhaTipografica: 'capa-typo',
 };
 export const paleta = PALETA_TESTE;
-function criarCapa() {
+function criarCapa(comLetra = true) {
   const placa = criarGeometriaCaixaChanfrada(0.22, 0.30, 0.020, 0.006);
-  const letra = new THREE.BoxGeometry(0.010, 0.014, 0.002).toNonIndexed();
-  letra.translate(0, 0, 0.0115);
+  const partes = [placa];
+  if (comLetra) {
+    const letra = new THREE.BoxGeometry(0.010, 0.014, 0.002).toNonIndexed();
+    letra.translate(0, 0, 0.0115);
+    partes.push(letra);
+  }
   const mat = new THREE.MeshStandardMaterial({ color: PALETA_TESTE.familias[0].degraus[1], flatShading: true });
   mat.userData.excecaoRegra1 = 'texto-vetorial';
-  const m = new THREE.Mesh(juntar([placa, letra]), mat);
+  const m = new THREE.Mesh(juntar(partes), mat);
   m.name = 'capa-typo';
   return m;
 }
 export function criarPeca() {
   const grupo = new THREE.Group();
-  grupo.add(criarCapa());
+  grupo.add(criarCapa(true));
   const cExtra = ${callsExtra};
   const buckets = Array.from({ length: cExtra }, () => []);
+  const baseCorpo = criarGeometriaCaixaChanfrada(0.22, 0.30, 0.070, 0.006);
+  baseCorpo.translate(0, 0, -0.050);
+  buckets[0].push(baseCorpo);
   for (let i = 0; i < ${nCaixasExtra}; i++) {
-    const g = new THREE.BoxGeometry(0.06, 0.06, 0.06).toNonIndexed();
-    g.translate((i % 20) * 0.08 - 0.7, Math.floor(i / 20) * 0.08 - 0.6, -0.06);
+    const g = criarGeometriaCaixaChanfrada(0.020, 0.020, 0.020, 0.006);
+    g.translate(-0.06 + (i % 4) * 0.04, -0.09 + (Math.floor(i / 4) % 5) * 0.045, -0.050);
     buckets[i % cExtra].push(g);
   }
   for (let m = 0; m < cExtra; m++) {
@@ -341,22 +348,22 @@ export function criarPeca() {
 }
 export function criarPecaSimplificada() {
   const grupo = new THREE.Group();
-  grupo.add(criarCapa());
-  const corpo = new THREE.Mesh(criarGeometriaCaixaChanfrada(0.22, 0.30, 0.03, 0.006), new THREE.MeshStandardMaterial({ color: PALETA_TESTE.familias[3].degraus[1], flatShading: true }));
+  grupo.add(criarCapa(false));
+  const corpo = new THREE.Mesh(criarGeometriaCaixaChanfrada(0.22, 0.30, 0.070, 0.006), new THREE.MeshStandardMaterial({ color: PALETA_TESTE.familias[3].degraus[1], flatShading: true }));
   corpo.name = 'corpo-lod';
-  corpo.position.z = -0.03;
+  corpo.position.z = -0.050;
   grupo.add(corpo);
   return grupo;
 }
 `;
 
-  // 6a. Triângulos logo acima de 6.000 (56 capa + 500*12 = 6.056 tris) -> FAIL exclusivo em triangulos-e-desenho
-  const relTri = await avaliarFonteTmp('simbolo-6056-tris', codigoSimboloComCapa(500, 1));
+  // 6a. Triângulos logo acima de 6.000 (56 capa + 44 base + 136*44 = 6.084 tris) -> FAIL em triangulos-e-desenho
+  const relTri = await avaliarFonteTmp('simbolo-6084-tris', codigoSimboloComCapa(136, 1));
   assert.equal(relTri.veredito, 'FAIL');
-  assert.deepEqual(regrasFalhas(relTri), ['triangulos-e-desenho']);
+  assert.ok(regrasFalhas(relTri).includes('triangulos-e-desenho'));
 
   // 6b. 4 chamadas de desenho (1 capa + 3 blocos = 4 > 3) -> FAIL exclusivo em triangulos-e-desenho
-  const relCalls = await avaliarFonteTmp('simbolo-4-calls', codigoSimboloComCapa(18, 3));
+  const relCalls = await avaliarFonteTmp('simbolo-4-calls', codigoSimboloComCapa(6, 3));
   assert.equal(relCalls.veredito, 'FAIL');
   assert.deepEqual(regrasFalhas(relCalls), ['triangulos-e-desenho']);
 

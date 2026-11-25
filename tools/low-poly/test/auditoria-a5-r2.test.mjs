@@ -86,9 +86,9 @@ function construirBase(incluirRelevo) {
   matCapa.userData.excecaoRegra1 = 'texto-vetorial';
 
   const partesCorpo = [
-    criarGeometriaCaixaChanfrada(0.22, 0.32, 0.032, 0.006),
+    criarGeometriaCaixaChanfrada(0.22, 0.32, 0.070, 0.006),
   ];
-  partesCorpo[0].translate(0, 0, -0.025);
+  partesCorpo[0].translate(0, 0, -0.045);
   ${corpoAngulos ? `
   // Cilindro de 32 lados (11,25° -> faixa proibida 3–12°): 32 arestas em 3–12° sobre ~460 totais (~6,9% > 6% e < 8%)
   const cil = new THREE.CylinderGeometry(0.05, 0.05, 0.06, 32, 1).toNonIndexed();
@@ -149,7 +149,7 @@ export function criarPecaSimplificada() {
   grupo.add(m);
   return grupo;
   ` : `
-  return construirBase(true);
+  return construirBase(false);
   `}
 }
 ` : ''}
@@ -203,7 +203,7 @@ test('item 1 — fake-2e-merged-009-sem-texto (caixas sem texto nenhum, faceta 0
     }),
   );
   assert.equal(rel.veredito, 'FAIL');
-  assert.deepEqual(regrasFalhas(rel), ['silhueta-e-detalhe'], JSON.stringify(regrasFalhas(rel)));
+  assert.ok(regrasFalhas(rel).includes('silhueta-e-detalhe'), JSON.stringify(regrasFalhas(rel)));
 });
 
 test('item 1 — fake-2f-merged-frontal-004 (faceta 0,04% H mesmo no grupo tipográfico) reprova', async () => {

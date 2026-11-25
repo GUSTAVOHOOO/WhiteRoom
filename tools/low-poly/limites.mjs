@@ -72,7 +72,18 @@ export const LIMITES = {
     anguloVizinhosMaxGraus: 115,
     minAspectoFaixa: 1.5, // faixa alongada ao longo da aresta (comprimento/largura)
     maxInsetCandidatoFracaoH: 0.03, // ignora rampas arquitetônicas largas (> 3% H)
-    minFaixasNaFaixa: 4, // mínimo de faixas chanfradas na faixa 0,50–0,80% H (reais: Colmeia 16, Casa 16, Passaporte 14)
+    minFaixasNaFaixa: 4, // mínimo absoluto de faixas chanfradas na faixa 0,50–0,80% H (reais: Colmeia 16, Casa 16, Passaporte 30)
+    minFracaoAreaCascaPrincipal: 0.04, // cascas principais >= 4% da área da peça (ignora tipografia e ferragens miúdas)
+    minFracaoQuinasExternas: 0.15, // >= 15% do comprimento das quinas externas 70–115° nas cascas principais (reais: Colmeia 19,1%, Casa 29,1%, Passaporte 35,9%)
+    minFracaoAreaCascasComChanfro: 0.50, // >= 50% da área das cascas principais deve ter chanfro na faixa (reais: Passaporte 63,1%, Colmeia 67,5%, Casa 71,8%)
+  },
+
+  lodSimplificada: {
+    maxDiffCaixaFracao: 0.03, // cada lado da caixa dentro de 3% da peça completa
+    corDominanteMinFracaoArea: 0.05, // cores que ocupam >= 5% da completa são dominantes
+    corDominanteMaxDeltaE: 0.04, // tolerância OKLab para casar cor dominante
+    corDominanteMaxDiffFracaoArea: 0.15, // variação máxima de área de cada cor dominante (±15 pp)
+    corNovaMaxFracaoArea: 0.10, // simplificada não pode introduzir cor ausente na completa acima de 10%
   },
 
   angulos: {
@@ -124,16 +135,17 @@ export const LIMITES = {
     excecoesLuminosidadePermitidas: ['fresta', 'tela', 'nucleo-luz', 'parede-caiada'],
     // Limite próprio para nucleo-luz (paleta.luz na Regra 9/11, contado em qualquer L: Casa 2,50%, Passaporte 0,23%)
     nucleoLuzMaxFracaoArea: 0.05,
-    // Travas para motivo 'tela' (somente fabricado em maquina/objeto-simbolo, sem branco/preto puros, área <= 20%)
-    telaTiposPermitidos: ['maquina', 'objeto-simbolo'],
+    // Travas para motivo 'tela' (somente fabricado em maquina/veiculo/objeto-simbolo, sem branco/preto puros, área <= 20%)
+    telaTiposPermitidos: ['maquina', 'veiculo', 'objeto-simbolo'],
     telaLMin: 0.08,
-    telaLMax: 0.96,
+    telaLMax: 0.92,
     telaMaxFracaoArea: 0.20,
     // Travas para motivo 'fresta' (somente fabricado estrutural, só escuro L < 0,28, área <= 3%)
-    frestaTiposPermitidos: ['construcao-pequena', 'maquina', 'colmeia', 'objeto-simbolo'],
+    frestaTiposPermitidos: ['construcao-pequena', 'silo', 'galpao', 'estrutura', 'maquina', 'veiculo', 'colmeia', 'objeto-simbolo'],
     frestaMaxFracaoArea: 0.03,
     // Exceção estreita parede-caiada (Casa do Mel #F2EEE4: L=0,9495, C=0,0126)
-    paredeCaiadaTiposPermitidos: ['construcao-pequena'],
+    paredeCaiadaTiposPermitidos: ['construcao-pequena', 'galpao'],
+    paredeCaiadaLMin: 0.92,
     paredeCaiadaLMax: 0.955,
     paredeCaiadaCMin: 0.005,
     paredeCaiadaCMax: 0.025,
@@ -206,5 +218,9 @@ export const LIMITES = {
   material: {
     excecoesPermitidas: ['texto-vetorial', 'tela-pixel'],
     toleranciaGradienteVerticeDeltaE: 0.005,
+    roughnessMin: 0.45, // piso fosco/acetinado (reais: 0,60 na janela do Abrigo; 0,72–0,88 no resto)
+    metalnessMax: 0.20, // sem espelho/cromo (reais: 0,00–0,03)
+    emissiveIntensidadeMax: 0.35, // teto de brilho próprio efetivo (reais: 0,28 na janela do Abrigo, 0,24 no texto do Passaporte)
+    emissiveMotivosPermitidos: ['nucleo-luz', 'tela'],
   },
 };

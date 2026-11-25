@@ -79,6 +79,13 @@ function validarExcecaoParedeCaiada(exc, lch, opcoes, lim) {
       motivo: `exceção "parede-caiada" não permitida para tipo "${opcoes.tipo}" (permitidos: ${tipos.join(', ')})`,
     };
   }
+  const lMin = lim.paredeCaiadaLMin ?? 0.92;
+  if (lch.L < lMin - 1e-4) {
+    return {
+      ok: false,
+      motivo: `"parede-caiada" com L=${lch.L.toFixed(4)} abaixo do piso mineral L≥${lMin}`,
+    };
+  }
   if (lch.L > lim.paredeCaiadaLMax + 1e-4) {
     return {
       ok: false,
@@ -410,7 +417,8 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
 
   const fracaoAreaTela = areaTotalFacetas > 0 ? areaTela / areaTotalFacetas : 0;
   const maxFracTela = lim.telaMaxFracaoArea ?? 0.20;
-  if (areaTela > 0 && fracaoAreaTela > maxFracTela + 1e-6) {
+  const telaExcedeu = areaTela > 0 && fracaoAreaTela > maxFracTela + 1e-6;
+  if (telaExcedeu) {
     violacoesL.push({
       origem: 'geometria:tela-area',
       hex: excecoesL.find((e) => e?.motivo === 'tela')?.hex ?? '#0f1218',
@@ -421,7 +429,8 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
 
   const fracaoAreaFresta = areaTotalFacetas > 0 ? areaFresta / areaTotalFacetas : 0;
   const maxFracFresta = lim.frestaMaxFracaoArea ?? 0.03;
-  if (areaFresta > 0 && fracaoAreaFresta > maxFracFresta + 1e-6) {
+  const frestaExcedeu = areaFresta > 0 && fracaoAreaFresta > maxFracFresta + 1e-6;
+  if (frestaExcedeu) {
     violacoesL.push({
       origem: 'geometria:fresta-area',
       hex: excecoesL.find((e) => e?.motivo === 'fresta')?.hex ?? '#0f1012',
@@ -471,6 +480,16 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     // 4b. Parede caiada declarada e válida (exata)
     const matchCaiada = correspondeExcecaoLuminosidade(cf.lab, cf.lch, excecoesL, ['parede-caiada'], opcoes, lim).exc;
     if (matchCaiada && deltaEOklab(cf.lab, hexParaOklab(matchCaiada.hex)) <= lim.toleranciaCorIgualDeltaE) {
+      continue;
+    }
+
+    // 4b2. Fresta e tela declaradas e válidas na Regra 11 (resolve conflito R9 × R11)
+    const matchFresta = correspondeExcecaoLuminosidade(cf.lab, cf.lch, excecoesL, ['fresta'], opcoes, lim).exc;
+    if (matchFresta && deltaEOklab(cf.lab, hexParaOklab(matchFresta.hex)) <= lim.toleranciaCorIgualDeltaE) {
+      continue;
+    }
+    const matchTela = correspondeExcecaoLuminosidade(cf.lab, cf.lch, excecoesL, ['tela'], opcoes, lim).exc;
+    if (matchTela && deltaEOklab(cf.lab, hexParaOklab(matchTela.hex)) <= lim.toleranciaCorIgualDeltaE) {
       continue;
     }
 
@@ -557,6 +576,16 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
   if (nucleoLuzExcedeu) {
     problemasVariacao.push(
       `Área de "nucleo-luz" / paleta.luz (${(fracaoAreaNucleoLuz * 100).toFixed(1)}%) excede limite ≤ ${(maxFracNucleoLuz * 100).toFixed(0)}% da peça`,
+    );
+  }
+  if (telaExcedeu) {
+    problemasVariacao.push(
+      `Área de "tela" (${(fracaoAreaTela * 100).toFixed(1)}%) excede limite ≤ ${(maxFracTela * 100).toFixed(0)}% da peça`,
+    );
+  }
+  if (frestaExcedeu) {
+    problemasVariacao.push(
+      `Área de "fresta" (${(fracaoAreaFresta * 100).toFixed(1)}%) excede limite ≤ ${(maxFracFresta * 100).toFixed(0)}% da peça`,
     );
   }
 

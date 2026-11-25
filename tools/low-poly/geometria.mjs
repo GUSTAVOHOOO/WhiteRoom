@@ -208,6 +208,7 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
   let triangulosDegenerados = 0;
   let triangulosComGradiente = 0;
   let triangulosComNormalSuave = 0;
+  let areaEmissiva = 0;
   const cosTolNormalPlana = Math.cos((opcoes.limites.angulos.coplanarMaxGraus * Math.PI) / 180);
 
   const limArea = opcoes.limites.geometria.areaDegeneradaMin;
@@ -255,6 +256,14 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
     ];
 
     const mat = materialDoTriangulo(mesh, t);
+    if (!degenerado && mat?.emissive?.isColor) {
+      const emEfetivo =
+        Math.max(mat.emissive.r, mat.emissive.g, mat.emissive.b) *
+        (typeof mat.emissiveIntensity === 'number' ? mat.emissiveIntensity : 1);
+      if (emEfetivo > 1e-3) {
+        areaEmissiva += area;
+      }
+    }
     const baseCor = corMaterialLinear(mat);
     const instCor = corInstancia ?? [1, 1, 1];
     const usaVertCor = Boolean(mat?.vertexColors && colorAttr);
@@ -590,6 +599,7 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
     triangulosDegenerados,
     triangulosComGradiente,
     triangulosComNormalSuave,
+    areaEmissiva,
     arestasBorda,
     arestasNaoManifold,
     arestasWindingInconsistente,
@@ -613,6 +623,7 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
   let triangulosComGradiente = 0;
   let triangulosComNormalSuave = 0;
   let malhasSemSombreamentoFacetado = 0;
+  let areaEmissivaTotal = 0;
   let arestasBorda = 0;
   let arestasNaoManifold = 0;
   let arestasWindingInconsistente = 0;
@@ -620,6 +631,7 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
   let totalMalhasProcessadas = 0;
   let todasMalhasDoubleSide = true;
   let facetasComCorDividida = 0;
+  const arestasBordaPorMalha = new Map();
 
   const facetas = [];
   const arestasEntreFacetas = [];
@@ -670,7 +682,9 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     triangulosComGradiente += res.triangulosComGradiente;
     triangulosComNormalSuave += res.triangulosComNormalSuave;
     if (res.triangulosComNormalSuave > 0) malhasSemSombreamentoFacetado++;
+    areaEmissivaTotal += res.areaEmissiva ?? 0;
     arestasBorda += res.arestasBorda;
+    arestasBordaPorMalha.set(res.nome, (arestasBordaPorMalha.get(res.nome) ?? 0) + res.arestasBorda);
     arestasNaoManifold += res.arestasNaoManifold;
     arestasWindingInconsistente += res.arestasWindingInconsistente;
     cascasInvertidas += res.cascasInvertidas;
@@ -876,7 +890,7 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     ...resumoAngulosLista(angsPorSub[idx]),
   }));
 
-  // Medição automática de chanfros (Regra 3 — fabricados: faixa 0,50–0,80% H)
+  // Medição automática de chanfros distribuídos por quina externa 70–115° (Regra 3 — fabricados: 0,50–0,80% H)
   const limCh = limites.chanfro ?? {};
   const chAngMin = limCh.anguloMinGraus ?? 30;
   const chAngMax = limCh.anguloMaxGraus ?? 60;
@@ -886,9 +900,13 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
   const chMaxCand = limCh.maxInsetCandidatoFracaoH ?? 0.03;
   const chMinH = (limCh.minFracaoH ?? 0.005) - (limCh.toleranciaFracaoH ?? 0.00015);
   const chMaxH = (limCh.maxFracaoH ?? 0.008) + (limCh.toleranciaFracaoH ?? 0.00015);
+  const minFracAreaPrim = limCh.minFracaoAreaCascaPrincipal ?? 0.04;
 
   const insetsCandidatos = [];
   const insetsNaFaixa = [];
+  const facetasChanfroNaFaixa = new Set();
+  const facetasChanfroFora = new Set();
+
   for (const f of facetas) {
     if (f.vizinhos.length < 2) continue;
     let ehPonteChanfro = false;
@@ -924,12 +942,91 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     insetsCandidatos.push(insetFracH);
     if (insetFracH >= chMinH && insetFracH <= chMaxH) {
       insetsNaFaixa.push(insetFracH);
+      facetasChanfroNaFaixa.add(f.indice);
+    } else {
+      facetasChanfroFora.add(f.indice);
     }
   }
+
+  // Distribuição nas cascas principais (>= 4% da área da peça; se nenhuma atingir, usa todas)
+  let cascasPrincipais = cascas.filter((c) => c.fracaoAreaPeca >= minFracAreaPrim);
+  if (cascasPrincipais.length === 0) cascasPrincipais = cascas;
+  const idsCascasPrincipais = new Set(cascasPrincipais.map((c) => c.cascaId));
+
+  let faixasNaFaixaPrincipais = 0;
+  let comprimentoChanfroNaFaixa = 0;
+  let comprimentoChanfroFora = 0;
+  let areaCascasPrincipais = 0;
+  let areaCascasPrincipaisComChanfro = 0;
+
+  for (const c of cascasPrincipais) {
+    areaCascasPrincipais += c.area;
+    let temNaFaixa = false;
+    for (const fi of c.facetas) {
+      if (facetasChanfroNaFaixa.has(fi)) {
+        faixasNaFaixaPrincipais++;
+        comprimentoChanfroNaFaixa += facetas[fi].comprimentoMax3D ?? 0;
+        temNaFaixa = true;
+      } else if (facetasChanfroFora.has(fi)) {
+        comprimentoChanfroFora += facetas[fi].comprimentoMax3D ?? 0;
+      }
+    }
+    if (temNaFaixa) {
+      areaCascasPrincipaisComChanfro += c.area;
+    }
+  }
+
+  // Conta quinas externas vivas (arestas convexas de 70–115° sem chanfro) nas cascas principais
+  let quinasExternasVivas = 0;
+  let comprimentoQuinasVivas = 0;
+  const chaveVertQuina = (p) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)},${Math.round(p[2] * 1e4)}`;
+  for (const ar of arestasEntreFacetas) {
+    if (ar.anguloGraus < chVizMin || ar.anguloGraus > chVizMax) continue;
+    const cA = cascaDaFaceta[ar.a];
+    if (cA === -1 || cA !== cascaDaFaceta[ar.b] || !idsCascasPrincipais.has(cA)) continue;
+    const fA = facetas[ar.a];
+    const fB = facetas[ar.b];
+    const dx = fB.centro[0] - fA.centro[0];
+    const dy = fB.centro[1] - fA.centro[1];
+    const dz = fB.centro[2] - fA.centro[2];
+    const dA = dx * fA.normal[0] + dy * fA.normal[1] + dz * fA.normal[2];
+    const dB = -dx * fB.normal[0] - dy * fB.normal[1] - dz * fB.normal[2];
+    if (!(dA < -1e-6 && dB < -1e-6)) continue; // apenas quinas externas (convexas)
+    quinasExternasVivas++;
+    const mapaA = new Map();
+    for (const vp of fA.vertices) mapaA.set(chaveVertQuina(vp), vp);
+    const comuns = [];
+    for (const vp of fB.vertices) {
+      if (mapaA.has(chaveVertQuina(vp))) comuns.push(vp);
+    }
+    let compAresta = 0;
+    for (let i = 0; i < comuns.length; i++) {
+      for (let j = i + 1; j < comuns.length; j++) {
+        const d = Math.hypot(
+          comuns[j][0] - comuns[i][0],
+          comuns[j][1] - comuns[i][1],
+          comuns[j][2] - comuns[i][2],
+        );
+        if (d > compAresta) compAresta = d;
+      }
+    }
+    comprimentoQuinasVivas += compAresta;
+  }
+
+  const comprimentoTotalQuinas = comprimentoChanfroNaFaixa + comprimentoChanfroFora + comprimentoQuinasVivas;
+  const fracaoComprimentoQuinasNaFaixa =
+    comprimentoTotalQuinas > 1e-9 ? comprimentoChanfroNaFaixa / comprimentoTotalQuinas : 0;
+  const fracaoAreaCascasComChanfro =
+    areaCascasPrincipais > 1e-9 ? areaCascasPrincipaisComChanfro / areaCascasPrincipais : 0;
 
   const chanfros = {
     faixasCandidatas: insetsCandidatos.length,
     faixasNaFaixa: insetsNaFaixa.length,
+    faixasNaFaixaPrincipais,
+    cascasPrincipais: cascasPrincipais.length,
+    quinasExternasVivas,
+    fracaoComprimentoQuinasNaFaixa: Number(fracaoComprimentoQuinasNaFaixa.toFixed(4)),
+    fracaoAreaCascasComChanfro: Number(fracaoAreaCascasComChanfro.toFixed(4)),
     minInsetFracaoH: insetsCandidatos.length ? Number(Math.min(...insetsCandidatos).toFixed(5)) : 0,
     maxInsetFracaoH: insetsCandidatos.length ? Number(Math.max(...insetsCandidatos).toFixed(5)) : 0,
     medianaInsetNaFaixaFracaoH: insetsNaFaixa.length ? Number(mediana(insetsNaFaixa).toFixed(5)) : 0,
@@ -941,8 +1038,10 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     triangulosComGradiente,
     triangulosComNormalSuave,
     malhasSemSombreamentoFacetado,
+    fracaoAreaEmissiva: areaTotal > 0 ? Number((areaEmissivaTotal / areaTotal).toFixed(4)) : 0,
     chamadasDesenho,
     arestasBorda,
+    arestasBordaPorMalha: Object.fromEntries(arestasBordaPorMalha.entries()),
     arestasNaoManifold,
     arestasWindingInconsistente,
     cascasInvertidas,

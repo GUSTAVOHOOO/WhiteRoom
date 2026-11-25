@@ -2,6 +2,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { LIMITES } from './limites.mjs';
+import { linearSrgbParaOklab, linearSrgbParaHex, deltaEOklab } from './cor.mjs';
 import { analisarGeometria } from './geometria.mjs';
 import { analisarPaletaECores } from './paleta.mjs';
 import { analisarSilhueta } from './silhueta.mjs';
@@ -10,6 +11,57 @@ import { verificarDeterminismo } from './determinismo.mjs';
 
 function formatarNum(n, casas = 2) {
   return Number.isFinite(n) ? Number(n).toFixed(casas) : String(n);
+}
+
+function avaliarChanfroDistribuido(chanfros, limChanfro) {
+  const minFaixas = limChanfro.minFaixasNaFaixa ?? 4;
+  const minFracQuinas = limChanfro.minFracaoQuinasExternas ?? 0.15;
+  const minFracArea = limChanfro.minFracaoAreaCascasComChanfro ?? 0.50;
+  const problemas = [];
+  if ((chanfros?.faixasNaFaixa ?? 0) < minFaixas) {
+    problemas.push(`apenas ${chanfros?.faixasNaFaixa ?? 0} faixa(s) na faixa (mínimo ≥ ${minFaixas})`);
+  }
+  if ((chanfros?.fracaoComprimentoQuinasNaFaixa ?? 0) < minFracQuinas - 1e-6) {
+    problemas.push(
+      `apenas ${formatarNum((chanfros?.fracaoComprimentoQuinasNaFaixa ?? 0) * 100, 1)}% do comprimento das quinas externas 70–115° chanfradas na faixa (mínimo ≥ ${formatarNum(minFracQuinas * 100, 0)}%)`,
+    );
+  }
+  if ((chanfros?.fracaoAreaCascasComChanfro ?? 0) < minFracArea - 1e-6) {
+    problemas.push(
+      `apenas ${formatarNum((chanfros?.fracaoAreaCascasComChanfro ?? 0) * 100, 1)}% da área das cascas principais tem chanfro na faixa (mínimo ≥ ${formatarNum(minFracArea * 100, 0)}%)`,
+    );
+  }
+  return problemas;
+}
+
+function extrairClustersCor(geomInfo, maxDeltaE = 0.04) {
+  const clusters = [];
+  const areaTotal = geomInfo.tamanhos?.areaTotal || 0;
+  if (areaTotal <= 0) return clusters;
+  for (const f of geomInfo.facetas) {
+    const lab = linearSrgbParaOklab(f.corLinear[0], f.corLinear[1], f.corLinear[2]);
+    let alvo = null;
+    for (const c of clusters) {
+      if (deltaEOklab(lab, c.lab) <= maxDeltaE) {
+        alvo = c;
+        break;
+      }
+    }
+    if (alvo) {
+      alvo.area += f.area;
+    } else {
+      clusters.push({
+        hex: linearSrgbParaHex(f.corLinear[0], f.corLinear[1], f.corLinear[2]),
+        lab,
+        area: f.area,
+      });
+    }
+  }
+  for (const c of clusters) {
+    c.fracao = c.area / areaTotal;
+  }
+  clusters.sort((a, b) => b.fracao - a.fracao);
+  return clusters;
 }
 
 function avaliarContratoFicha(modulo, limites = LIMITES) {
@@ -96,7 +148,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     malhaTipografica: ficha.malhaTipografica,
     detalheMinimoFacetaFracaoH: ehObjetoSimboloVetorial ? cfgSimboloVet?.detalheMinimoFacetaFracaoH : undefined,
   });
-  const matCod = verificarMaterialECodigo(objeto3d, geom, ficha, codigoFonte);
+  const matCod = verificarMaterialECodigo(objeto3d, geom, ficha, codigoFonte, limites);
   const det = verificarDeterminismo(modulo.criarPeca, semente, codigoFonte);
 
   const faixaTri = ehObjetoSimboloVetorial
@@ -107,7 +159,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     : limites.miniMundo.maxChamadasDesenho;
   const regras = [regraContrato];
 
-  // a. Triângulos, chamadas de desenho, degenerados e LOD simplificado (quando texto-vetorial)
+  // a. Triângulos, chamadas de desenho, degenerados e orçamento de LOD simplificado
   const probTri = [];
   if (geom.triangulos < faixaTri.min || geom.triangulos > faixaTri.max) {
     probTri.push(
@@ -121,32 +173,34 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     probTri.push(`${geom.triangulosDegenerados} triângulo(s) degenerado(s)`);
   }
   let lodSimplificadaInfo = null;
-  if (ehObjetoSimboloVetorial) {
-    if (typeof modulo.criarPecaSimplificada !== 'function') {
+  let objSimpRef = null;
+  let geomSimpRef = null;
+  const temFuncaoSimp = typeof modulo.criarPecaSimplificada === 'function';
+  if (ehObjetoSimboloVetorial && !temFuncaoSimp) {
+    probTri.push(
+      `objeto-simbolo com texto-vetorial deve exportar criarPecaSimplificada(semente) com ≤ ${cfgSimboloVet.triangulosSimplificadaMax} tris`,
+    );
+  } else if (temFuncaoSimp) {
+    objSimpRef = modulo.criarPecaSimplificada(semente);
+    geomSimpRef = analisarGeometria(objSimpRef, { alturaH, limites });
+    const tetoSimp = cfgSimboloVet?.triangulosSimplificadaMax ?? 1200;
+    lodSimplificadaInfo = {
+      triangulos: geomSimpRef.triangulos,
+      chamadasDesenho: geomSimpRef.chamadasDesenho,
+      triangulosDegenerados: geomSimpRef.triangulosDegenerados,
+    };
+    if (geomSimpRef.triangulos <= 0 || geomSimpRef.triangulos > tetoSimp) {
       probTri.push(
-        `objeto-simbolo com texto-vetorial deve exportar criarPecaSimplificada(semente) com ≤ ${cfgSimboloVet.triangulosSimplificadaMax} tris`,
+        `LOD simplificada (${geomSimpRef.triangulos} tris) excede teto de ${tetoSimp} tris`,
       );
-    } else {
-      const objSimp = modulo.criarPecaSimplificada(semente);
-      const geomSimp = analisarGeometria(objSimp, { alturaH, limites });
-      lodSimplificadaInfo = {
-        triangulos: geomSimp.triangulos,
-        chamadasDesenho: geomSimp.chamadasDesenho,
-        triangulosDegenerados: geomSimp.triangulosDegenerados,
-      };
-      if (geomSimp.triangulos <= 0 || geomSimp.triangulos > cfgSimboloVet.triangulosSimplificadaMax) {
-        probTri.push(
-          `LOD simplificada (${geomSimp.triangulos} tris) excede teto de ${cfgSimboloVet.triangulosSimplificadaMax} tris`,
-        );
-      }
-      if (geomSimp.chamadasDesenho > maxChamadasPeca) {
-        probTri.push(
-          `LOD simplificada (${geomSimp.chamadasDesenho} draw calls) excede teto de ${maxChamadasPeca}`,
-        );
-      }
-      if (geomSimp.triangulosDegenerados > 0) {
-        probTri.push(`LOD simplificada tem ${geomSimp.triangulosDegenerados} triângulo(s) degenerado(s)`);
-      }
+    }
+    if (geomSimpRef.chamadasDesenho > maxChamadasPeca) {
+      probTri.push(
+        `LOD simplificada (${geomSimpRef.chamadasDesenho} draw calls) excede teto de ${maxChamadasPeca}`,
+      );
+    }
+    if (geomSimpRef.triangulosDegenerados > 0) {
+      probTri.push(`LOD simplificada tem ${geomSimpRef.triangulosDegenerados} triângulo(s) degenerado(s)`);
     }
   }
   regras.push({
@@ -243,23 +297,26 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     },
   });
 
-  // b1.6. Chanfro único em fabricados fechados (Regra 3: 0,50–0,80% H)
+  // b1.6. Chanfro distribuído por quina externa em fabricados fechados (Regra 3: 0,50–0,80% H)
   const limChanfro = limites.chanfro ?? {};
   const minFaixasChanfro = limChanfro.minFaixasNaFaixa ?? 4;
-  const aplicaChanfro = ficha.categoria === 'fabricado' && fechada;
-  const falhaChanfro = aplicaChanfro && (geom.chanfros?.faixasNaFaixa ?? 0) < minFaixasChanfro;
+  const minFracQuinas = limChanfro.minFracaoQuinasExternas ?? 0.15;
+  const minFracAreaCascas = limChanfro.minFracaoAreaCascasComChanfro ?? 0.50;
+  const aplicaChanfro = ficha.categoria === 'fabricado' && fechada && geom.arestasBorda === 0;
+  const probChanfro = aplicaChanfro ? avaliarChanfroDistribuido(geom.chanfros, limChanfro) : [];
   regras.push({
     id: 'chanfro-fabricado',
-    regra: 'Chanfro único em fabricados 0,50–0,80% H (Regra 3)',
-    status: falhaChanfro ? 'FAIL' : 'PASS',
+    regra: 'Chanfro distribuído por quina externa em fabricados 0,50–0,80% H (Regra 3)',
+    status: probChanfro.length > 0 ? 'FAIL' : 'PASS',
     medido: aplicaChanfro
-      ? `${geom.chanfros.faixasNaFaixa} faixa(s) na faixa (${geom.chanfros.faixasCandidatas} candidata(s), mediana=${formatarNum(geom.chanfros.medianaInsetNaFaixaFracaoH * 100, 2)}% H)`
-      : 'não aplicável (natureza ou peça aberta)',
+      ? `${geom.chanfros.faixasNaFaixa} faixa(s), ${formatarNum(geom.chanfros.fracaoComprimentoQuinasNaFaixa * 100, 1)}% quinas externas, ${formatarNum(geom.chanfros.fracaoAreaCascasComChanfro * 100, 1)}% área das cascas principais (med=${formatarNum(geom.chanfros.medianaInsetNaFaixaFracaoH * 100, 2)}% H)`
+      : 'não aplicável (natureza ou malha aberta)',
     limite: aplicaChanfro
-      ? `≥ ${minFaixasChanfro} faixas chanfradas em ${(limChanfro.minFracaoH * 100).toFixed(2)}–${(limChanfro.maxFracaoH * 100).toFixed(2)}% H`
+      ? `≥ ${minFaixasChanfro} faixas em ${(limChanfro.minFracaoH * 100).toFixed(2)}–${(limChanfro.maxFracaoH * 100).toFixed(2)}% H; ≥ ${formatarNum(minFracQuinas * 100, 0)}% quinas externas 70–115°; ≥ ${formatarNum(minFracAreaCascas * 100, 0)}% área das cascas principais`
       : 'aplicável a fabricado fechado',
     detalhes: {
       aplicaChanfro,
+      problemas: probChanfro,
       ...geom.chanfros,
     },
   });
@@ -304,12 +361,13 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
       );
     }
   }
-  // Em organico-esculpido, valida cada sub-malha (THREE.Mesh) e cada casca conexa >= 24 facetas,
-  // e bloqueia soma de cascas < 24 facetas > 10% da área da peça (impede esconder tronco liso sob a copa).
+  // Trava geral em TODA peça orgânica (categoria === 'natureza'), com ou sem exceção na ficha:
+  // valida cada sub-malha (THREE.Mesh) e cada casca conexa >= 24 facetas, e em peças multi-casca
+  // bloqueia soma de cascas < 24 facetas > 10% da área (impede esconder tronco liso sob a copa).
   let areaCascasPequenasFrac = 0;
-  if (orgValido) {
-    const minFacCasca = cfgOrg.minFacetasCasca ?? 24;
-    const maxAreaPeq = cfgOrg.maxFracaoAreaCascasPequenas ?? 0.10;
+  if (ficha.categoria === 'natureza') {
+    const minFacCasca = cfgOrg?.minFacetasCasca ?? 24;
+    const maxAreaPeq = cfgOrg?.maxFracaoAreaCascasPequenas ?? 0.10;
     for (const sub of geom.angulosPorSubMalha ?? []) {
       if (sub.arestasEntreFacetas === 0) continue;
       if (sub.totalFacetas < minFacCasca && sub.fracaoAreaPeca <= maxAreaPeq) continue;
@@ -341,9 +399,9 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
         );
       }
     }
-    if (areaCascasPequenasFrac > maxAreaPeq + 1e-6) {
+    if ((geom.cascas?.length ?? 0) > 1 && areaCascasPequenasFrac > maxAreaPeq + 1e-6) {
       probAng.push(
-        `soma das cascas < ${minFacCasca} facetas (${formatarNum(areaCascasPequenasFrac * 100, 1)}% da área) excede teto ≤ ${formatarNum(maxAreaPeq * 100, 0)}% em organico-esculpido`,
+        `soma das cascas < ${minFacCasca} facetas (${formatarNum(areaCascasPequenasFrac * 100, 1)}% da área) excede teto ≤ ${formatarNum(maxAreaPeq * 100, 0)}% em natureza`,
       );
     }
   }
@@ -499,6 +557,134 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     limite: '0 divergências; sem MathUtils.seededRandom global nem Math.random()',
     detalhes: det,
   });
+
+  // h. Validação completa da versão simplificada (LOD) — mesmo gate da completa + caixa ≤ 3% + cores dominantes
+  if (objSimpRef && geomSimpRef) {
+    const limLod = limites.lodSimplificada ?? {};
+    const maxDiffCaixa = limLod.maxDiffCaixaFracao ?? 0.03;
+    const corDomMin = limLod.corDominanteMinFracaoArea ?? 0.05;
+    const corDomDE = limLod.corDominanteMaxDeltaE ?? 0.04;
+    const corDomDiffMax = limLod.corDominanteMaxDiffFracaoArea ?? 0.15;
+    const corNovaMax = limLod.corNovaMaxFracaoArea ?? 0.10;
+    const probLod = [];
+
+    // 1) Deve simplificar de verdade (menos triângulos que a completa)
+    if (geomSimpRef.triangulos >= geom.triangulos) {
+      probLod.push(
+        `LOD simplificada (${geomSimpRef.triangulos} tris) não reduz triângulos frente à completa (${geom.triangulos} tris)`,
+      );
+    }
+
+    // 2) Mesma caixa envolvente (cada lado dentro de 3%)
+    const dimC = geom.caixaMundo.tamanho;
+    const dimS = geomSimpRef.caixaMundo.tamanho;
+    const eixos = ['X', 'Y', 'Z'];
+    const diffCaixa = [];
+    for (let i = 0; i < 3; i++) {
+      const ref = Math.max(dimC[i], 1e-6);
+      const rel = Math.abs(dimC[i] - dimS[i]) / ref;
+      diffCaixa.push(Number((rel * 100).toFixed(2)));
+      if (rel > maxDiffCaixa + 1e-6) {
+        probLod.push(
+          `lado ${eixos[i]} da LOD simplificada difere ${(rel * 100).toFixed(1)}% da completa (limite ≤ ${(maxDiffCaixa * 100).toFixed(0)}%)`,
+        );
+      }
+    }
+
+    // 3) Mesmas cores dominantes
+    const clComp = extrairClustersCor(geom, corDomDE);
+    const clSimp = extrairClustersCor(geomSimpRef, corDomDE);
+    for (const cc of clComp) {
+      if (cc.fracao < corDomMin) continue;
+      const match = clSimp.find((cs) => deltaEOklab(cc.lab, cs.lab) <= corDomDE);
+      if (!match) {
+        probLod.push(
+          `cor dominante ${cc.hex} (${(cc.fracao * 100).toFixed(1)}% na completa) ausente na LOD simplificada`,
+        );
+      } else if (Math.abs(cc.fracao - match.fracao) > corDomDiffMax + 1e-6) {
+        probLod.push(
+          `cor dominante ${cc.hex} variou de ${(cc.fracao * 100).toFixed(1)}% para ${(match.fracao * 100).toFixed(1)}% (limite ±${(corDomDiffMax * 100).toFixed(0)} pp)`,
+        );
+      }
+    }
+    for (const cs of clSimp) {
+      if (cs.fracao < corNovaMax) continue;
+      const match = clComp.find((cc) => deltaEOklab(cs.lab, cc.lab) <= corDomDE);
+      if (!match) {
+        probLod.push(
+          `LOD simplificada introduz cor estranha ${cs.hex} em ${(cs.fracao * 100).toFixed(1)}% (limite ≤ ${(corNovaMax * 100).toFixed(0)}%)`,
+        );
+      }
+    }
+
+    // 4) Paleta (R11 + R9)
+    const palSimp = analisarPaletaECores(modulo.paleta, geomSimpRef, {
+      limites,
+      alturaH,
+      tipo: ficha.tipo,
+      categoria: ficha.categoria,
+      excecoesLuminosidade: ficha.excecoesLuminosidade ?? [],
+      excecoesCor: ficha.excecoesCor ?? [],
+    });
+    if (palSimp.luminosidade.status === 'FAIL') {
+      probLod.push(`LOD simplificada reprovou em luminosidade (${palSimp.luminosidade.violacoes.length} violação/ões)`);
+    }
+    if (palSimp.variacaoPorFace.status === 'FAIL') {
+      probLod.push(`LOD simplificada reprovou em variacao-cor-face (${palSimp.variacaoPorFace.problemas.join('; ')})`);
+    }
+
+    // 5) Material (R1 + brilho + MeshBasicMaterial + emissive)
+    const matSimp = verificarMaterialECodigo(objSimpRef, geomSimpRef, ficha, '', limites);
+    if (matSimp.status === 'FAIL') {
+      probLod.push(`LOD simplificada reprovou em material (${matSimp.violacoes.join('; ')})`);
+    }
+
+    // 6) Topologia e ângulos (permite plano tipográfico aberto apenas em malhaTipografica)
+    if (geomSimpRef.arestasNaoManifold > 0) {
+      probLod.push(`LOD simplificada tem ${geomSimpRef.arestasNaoManifold} aresta(s) não-manifold`);
+    }
+    if (!abertaDoubleSide && geomSimpRef.arestasWindingInconsistente > 0) {
+      probLod.push(`LOD simplificada tem ${geomSimpRef.arestasWindingInconsistente} aresta(s) com winding inconsistente`);
+    }
+    if (!abertaDoubleSide && geomSimpRef.cascasInvertidas > 0) {
+      probLod.push(`LOD simplificada tem ${geomSimpRef.cascasInvertidas} casca(s) invertida(s)`);
+    }
+    if (fechada) {
+      for (const [nomeMalha, bordas] of Object.entries(geomSimpRef.arestasBordaPorMalha ?? {})) {
+        if (bordas > 0 && nomeMalha !== ficha.malhaTipografica) {
+          probLod.push(`LOD simplificada tem ${bordas} aresta(s) de borda aberta na malha "${nomeMalha}"`);
+        }
+      }
+    }
+    if (geomSimpRef.angulos.porcentagemFaixaProibida > maxPctFaixaProibida) {
+      probLod.push(
+        `LOD simplificada tem ${formatarNum(geomSimpRef.angulos.porcentagemFaixaProibida, 1)}% em 3°–12° (limite ≤ ${maxPctFaixaProibida}%)`,
+      );
+    }
+
+    // 7) Chanfro distribuído (quando fabricado fechado)
+    if (ficha.categoria === 'fabricado' && fechada) {
+      const probChSimp = avaliarChanfroDistribuido(geomSimpRef.chanfros, limChanfro);
+      for (const p of probChSimp) {
+        probLod.push(`LOD simplificada chanfro: ${p}`);
+      }
+    }
+
+    regras.push({
+      id: 'lod-simplificada',
+      regra: 'Validação completa da versão simplificada (paleta, material, chanfro, caixa ≤ 3% e cores dominantes)',
+      status: probLod.length > 0 ? 'FAIL' : 'PASS',
+      medido:
+        probLod.length === 0
+          ? `${geomSimpRef.triangulos} tris (< ${geom.triangulos}), caixa Δ=[${diffCaixa.join(', ')}]%`
+          : probLod.join('; '),
+      limite: `mesmo gate da completa; redução real de tris; cada lado da caixa ≤ ${(maxDiffCaixa * 100).toFixed(0)}%; cores dominantes preservadas`,
+      detalhes: {
+        diffCaixaPct: diffCaixa,
+        problemas: probLod,
+      },
+    });
+  }
 
   const totalFail = regras.filter((r) => r.status === 'FAIL').length;
   const totalAviso = regras.filter((r) => r.status === 'AVISO').length;
