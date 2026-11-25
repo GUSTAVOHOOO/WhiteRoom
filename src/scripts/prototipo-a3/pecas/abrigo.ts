@@ -32,7 +32,7 @@ export const ficha = {
 	alturaH: H,
 	fraseMinima: 'abrigo = volume limpo sobre base elevada + fresta ventilada + telhado leve largo + janela acesa',
 	decisaoManual:
-		'Dois volumes limpos (beneficiamento caiado claro #F2EEE4 e recepção em madeira terra recuada 1,2% H com porta) sobre laje elevada em 6 pilaretes com vazio inferior, fresta sob os caibros com 8 apoios à vista fechada internamente por filete quente #FFF4D2 (Estudo A) sobre o volume branco e miolo recuado em madeira sobre a recepção (zero fundo vazando a 90°/270°), telhado único quase plano (3,9°) em folha chanfrada de beiral constante (3% H) e janela alta em faixa de 3 folhas com peitoril mel-escuro e plano de luz #FFF4D2.',
+		'Dois volumes limpos (beneficiamento caiado claro #F2EEE4 e recepção em madeira terra recuada 1,2% H com porta) sobre laje elevada em 6 pilaretes com vazio inferior, fresta sob os caibros com 8 apoios à vista fechada internamente por miolo opaco recuado em madeira escura nas laterais/costas e quina direita sem degrau (zero fundo vazando e 0% brilho a 90°/180°), com filete quente #FFF4D2 restrito apenas à frente sob os caibros (Estudo A), telhado único quase plano (3,9°) em folha chanfrada de beiral constante (3% H) e janela alta em faixa de 3 folhas com peitoril mel-escuro e plano de luz #FFF4D2.',
 	excecoesLuminosidade: [{ hex: PALETA_V0.luz, motivo: 'nucleo-luz' }],
 } as const;
 
@@ -411,10 +411,11 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 		partes.push(apoio);
 	}
 
-	// 5a-ii) Fechamento interno recuado sobre o volume de madeira (evita fundo vazando a 90°/270° sem tocar nos apoios)
+	// 5a-ii) Fechamento interno opaco recuado sob os caibros (madeira escura nas laterais, costas e quina direita sem degrau -> 0 vazamento e 0 bloco aceso a 90°/180°!)
 	const yBaseFresta = yTopoCorpo + folga;
 	const zFrestaTrasLim = -(zApoioFrente - espApoio * 0.5 - folga);
 	const zFrestaFrenteMadLim = zMadeira + dMadeira * 0.41 - espApoio * 0.5 - folga;
+	const zFrestaFrenteBrancoLim = zApoioFrente - espApoio * 0.5 - folga;
 	const xMadMioloIni = xMadeira - wMadeira * 0.44;
 	const xMadMioloFim = xBranco - wBranco * 0.5 - folga;
 	const wMadMiolo = xMadMioloFim - xMadMioloIni;
@@ -429,6 +430,40 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 		pos: [(xMadMioloIni + xMadMioloFim) * 0.5, yBaseFresta, zMadMioloCentro],
 	});
 	partes.push(mioloFrestaMadeira);
+
+	// Quina lateral direita opaca recuada (alinhada ao topo plano do corpo branco sem degrau de 0,004 H a 45°; oculta o filete frontal a 90°)
+	const xBrancoTopoDir = xBranco + wBranco * 0.5 - chanfroTopoCorpo;
+	const xQuinaDirIni = xBranco + wBranco * 0.42 - espApoio * 0.1;
+	const wQuinaDir = xBrancoTopoDir - xQuinaDirIni;
+	const dQuinaDir = zFrestaFrenteBrancoLim - zFrestaTrasLim;
+	const zQuinaDirCentro = (zFrestaTrasLim + zFrestaFrenteBrancoLim) * 0.5;
+	const hQuinaDir = yForroBaseCentro - zQuinaDirCentro * tanA - folga - yBaseFresta;
+	const quinaFrestaDir = pintarConstante(
+		criarApoioFresta(wQuinaDir, dQuinaDir, hQuinaDir, angTelhadoX),
+		cor(terraEscuro),
+	);
+	transformarGeometria(quinaFrestaDir, {
+		pos: [(xQuinaDirIni + xBrancoTopoDir) * 0.5, yBaseFresta, zQuinaDirCentro],
+	});
+	partes.push(quinaFrestaDir);
+
+	// Miolo traseiro/central opaco sobre o volume branco (fecha 180° sem bloco aceso, deixando só a ranhura frontal para o filete discreto #FFF4D2)
+	const dFileteFrente = h(0.0056);
+	const xBrancoMioloIni = xBranco - wBranco * 0.5 + folga;
+	const xBrancoMioloFim = xQuinaDirIni - folga;
+	const zBrancoMioloFrente = zFrestaFrenteBrancoLim - dFileteFrente - folga;
+	const wBrancoMiolo = xBrancoMioloFim - xBrancoMioloIni;
+	const dBrancoMiolo = zBrancoMioloFrente - zFrestaTrasLim;
+	const zBrancoMioloCentro = (zFrestaTrasLim + zBrancoMioloFrente) * 0.5;
+	const hBrancoMiolo = yForroBaseCentro - zBrancoMioloCentro * tanA - folga - yBaseFresta;
+	const mioloFrestaBranco = pintarConstante(
+		criarApoioFresta(wBrancoMiolo, dBrancoMiolo, hBrancoMiolo, angTelhadoX),
+		cor(terraEscuro),
+	);
+	transformarGeometria(mioloFrestaBranco, {
+		pos: [(xBrancoMioloIni + xBrancoMioloFim) * 0.5, yBaseFresta, zBrancoMioloCentro],
+	});
+	partes.push(mioloFrestaBranco);
 
 	// 5b) Forro fino em madeira terra (#ab7649) recuado levemente sob a folha do telhado
 	const yForroCentro = yForroBaseCentro + (hForro * 0.5) / cosA;
@@ -485,12 +520,12 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 		escala: [1, escalaY, 1],
 	});
 
-	const zFrestaFrenteBrancoLim = zApoioFrente - espApoio * 0.5 - folga;
-	const xLuzFrestaIni = xBranco - wBranco * 0.5 + folga;
-	const xLuzFrestaFim = xBranco + wBranco * 0.5 - h(0.004);
+	// Filete quente discreto (#FFF4D2) APENAS na frente (+Z) atrás dos caibros, protegido lateralmente por quinaFrestaDir e atrás por mioloFrestaBranco
+	const xLuzFrestaIni = xBrancoMioloIni;
+	const xLuzFrestaFim = xBrancoMioloFim;
 	const wLuzFresta = xLuzFrestaFim - xLuzFrestaIni;
-	const dLuzFresta = zFrestaFrenteBrancoLim - zFrestaTrasLim;
-	const zLuzFrestaCentro = (zFrestaTrasLim + zFrestaFrenteBrancoLim) * 0.5;
+	const dLuzFresta = dFileteFrente;
+	const zLuzFrestaCentro = zFrestaFrenteBrancoLim - dFileteFrente * 0.5;
 	const hLuzFresta = yForroBaseCentro - zLuzFrestaCentro * tanA - folga - yBaseFresta;
 	const geoFileteFresta = criarApoioFresta(wLuzFresta, dLuzFresta, hLuzFresta, angTelhadoX);
 	transformarGeometria(geoFileteFresta, {
