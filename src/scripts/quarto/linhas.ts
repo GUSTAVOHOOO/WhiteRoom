@@ -616,19 +616,22 @@ function criarCamadaLine2(
 					float wrRaioQuad = wrHalfW + uAaPadPx;
 					float wrAx = abs( vUv.x ) * wrRaioQuad;
 					float wrAy = max( 0.0, abs( vUv.y ) - 1.0 ) * wrRaioQuad;
-					// Largura de filtro isotrópica (norma L2 = 1 pixel físico em qualquer inclinação)
-					// evitando o alargamento L1 de fwidth() nas diagonais em dpr 1.
-					float wrFw = 1.0 / max( uDpr, 1.0 );
+					// Largura de filtro isotrópica simétrica ao redor de wrHalfW: acompanha o encolhimento de uAaPadPx
+					// na entrega ao MSAA (tQ ∈ 0,48..0,55 s) mantendo a espessura integrada exata sem degrau.
+					float wrDpr = max( uDpr, 1.0 );
+					float wrFw = min( 1.0 / wrDpr, 1.6 * uAaPadPx );
+					float wrDistPx = length( vec2( wrAx, wrAy ) );
+					float wrCobRedondo = 1.0 - smoothstep( wrHalfW - 0.5 * wrFw, wrHalfW + 0.5 * wrFw, wrDistPx );
 					float wrCob;
 					if ( vWrCapRedondo > 0.5 ) {
-						float wrDistPx = length( vec2( wrAx, wrAy ) );
-						wrCob = 1.0 - smoothstep( wrHalfW - 0.5 * wrFw, wrHalfW + 0.5 * wrFw, wrDistPx );
+						wrCob = wrCobRedondo;
 					} else {
-						// Topo seco (butt cap, idêntico ao SVG HLR da splash) nos segmentos retos:
-						// cobertura total no corpo |vUv.y| <= 1,0 e queda rápida na ponta para zero sobra.
+						// Topo seco (butt cap, idêntico ao SVG HLR da splash) nos segmentos retos até t ≈ 0,51 s,
+						// arredondando de forma contínua até 0,55 s antes de entregar ao MSAA + stencil.
 						float wrCobX = 1.0 - smoothstep( wrHalfW - 0.5 * wrFw, wrHalfW + 0.5 * wrFw, wrAx );
 						float wrCobY = ( wrAy <= 0.0 ) ? 1.0 : ( 1.0 - smoothstep( 0.0, 0.35 * wrFw, wrAy ) );
-						wrCob = wrCobX * wrCobY;
+						float wrMisturaCap = clamp( 1.0 - ( uAaPadPx * wrDpr ) / 0.75, 0.0, 1.0 );
+						wrCob = mix( wrCobX * wrCobY, wrCobRedondo, wrMisturaCap );
 					}
 					if ( wrCob < 0.004 ) discard;
 					alpha *= wrCob;
@@ -1356,12 +1359,14 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 
 		corTemp.copy(corInicio).lerp(corQuarto, suavizacaoCor);
 
-		// Antisserrilhado analítico (SDF por pixel físico) ativo no traço grosso da passagem;
-		// ao chegar no traço fino translúcido da sala (suavizacaoCor -> 1), devolve o controle
-		// ao stencil MSAA para manter 0,00% contra a pose final e zero pontinhos em dpr 3.
-		const usarStencil = suavizacaoCor > 0.02;
-		const pesoAaAnalitico = Math.max(0, 1 - suavizacaoCor * 1.4);
+		// Antisserrilhado analítico (SDF por pixel físico) ativo no traço grosso da passagem (t <= 0,48 s);
+		// recolhe simetricamente até 0 em t ∈ [0,48; 0,55] s (ainda com opacidade 1,0) e só então ativa
+		// o stencil MSAA (mutuamente exclusivos por construção: nenhum pixel da franja AA grava stencil
+		// nem fura o segmento vizinho na curva/olho do R ou nas demais linhas da sala).
+		const uAa = Math.max(0, Math.min(1, (fatorEspessura - 0.32) / 0.16));
+		const pesoAaAnalitico = uAa * uAa * (3 - 2 * uAa);
 		const aaPadPx = pesoAaAnalitico > 0.01 ? (1.25 / dprSeguro) * pesoAaAnalitico : 0;
+		const usarStencil = aaPadPx === 0;
 		const biasMundo = 0.022 * fatorEspessura;
 
 		for (const c of todasPrincipais) {
