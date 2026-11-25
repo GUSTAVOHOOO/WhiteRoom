@@ -394,10 +394,10 @@ function criarNinhoEsculpido(opcoes: {
 	// Gesto autoral: dobra de papel frontal inclinada a ~47,7° da vertical (faixa 45–55°),
 	// terminando logo acima do puxador e alinhada nos cantos ao chanfro lateral (zero entalhe a 90°/270°!)
 	const yTopoFrente = ly - cT;
-	const yVincoDobra = yGT + h(0.0032); // dy = ly - yVincoDobra ≈ 1,23% H, acima da diagonal FTL-GTL (0 winding inconsistente!) e rente ao puxador (Estudo B)
+	const yVincoDobra = yGT + h(0.0038); // acima da diagonal FTL-GTL (0 winding inconsistente!) e rente ao puxador (Estudo B)
 	const dyDobra = ly - yVincoDobra;
-	const cDobraZ = dyDobra * 1.1; // atan2(1.10, 1.0) = 47,73° da vertical (dentro de 45–55°!)
-	const xVinco = lx * 0.225;
+	const cDobraZ = dyDobra * 1.28; // atan2(1.28, 1.0) = 52,00° da vertical (dentro de 45–55°!)
+	const xVinco = lx * 0.242; // estritamente à direita da diagonal FTL-GTL (0 winding!) e ΔL dobra×asa >= 0,04 sem reabrir entalhe a 90°/270°
 
 	// Fenda do alvado: 0,54% H (dentro de 0,50–0,58% H, >= piso 0,5% H sem precisar de exceção fresta!),
 	// comprida (63% da largura) com fundo recuado vertical em terra-corte escurecida (#4a2c1d, L=0,327).
