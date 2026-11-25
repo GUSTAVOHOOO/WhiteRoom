@@ -114,6 +114,12 @@ html.quarto-ativo:not(.splash-ativa):not(.quarto-entrada-header)[data-header-log
 	visibility: visible;
 }
 
+@media (max-width: 768px), (pointer: coarse) {
+	[data-frase-inicial] {
+		bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
+	}
+}
+
 @media (orientation: landscape) and (max-height: 500px) {
 	[data-frase-inicial] {
 		bottom: 0.65rem;
