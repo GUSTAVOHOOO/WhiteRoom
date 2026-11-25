@@ -493,7 +493,9 @@ function criarCamadaLine2(
 					float wrAx = abs( vUv.x ) * wrRaioQuad;
 					float wrAy = max( 0.0, abs( vUv.y ) - 1.0 ) * wrRaioQuad;
 					float wrDistPx = length( vec2( wrAx, wrAy ) );
-					float wrFw = max( fwidth( wrDistPx ), 0.85 / max( uDpr, 1.0 ) );
+					// Largura de filtro isotrópica (norma L2 = 1 pixel físico em qualquer inclinação)
+					// evitando o alargamento L1 de fwidth() nas diagonais em dpr 1.
+					float wrFw = 1.0 / max( uDpr, 1.0 );
 					float wrCob = 1.0 - smoothstep( wrHalfW - 0.5 * wrFw, wrHalfW + 0.5 * wrFw, wrDistPx );
 					if ( wrCob < 0.004 ) discard;
 					alpha *= wrCob;
