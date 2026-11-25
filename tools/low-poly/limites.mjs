@@ -54,25 +54,25 @@ export const LIMITES = {
     estrutura: {
       nome: 'estrutura',
       tipos: ['colmeia', 'cerca', 'construcao-pequena', 'silo', 'galpao', 'estrutura'],
-      detalheMinimo2DFracaoH: 0.0036, // 0,36% H (Cerca 0,414%, Silo 0,421%, Colmeia 0,504%, Casa 0,605%; f5d1e51 Colmeia 0,317% FAIL)
-      detalheMinimoRaizArea3DFracaoH: 0.0026, // 0,26% H (Colmeia 0,301%, Cerca/Silo 0,391%)
-      detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Casa 0,160%, Colmeia 0,221%)
+      detalheMinimo2DFracaoH: 0.005, // 0,50% H (igual ao v0; Colmeia 0,504%, Cerca 0,507%, Silo 0,517%, Casa 0,605%)
+      detalheMinimoRaizArea3DFracaoH: 0.0028, // 0,28% H (Colmeia 0,301%, Silo 0,484%, Cerca 0,521%)
+      detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Casa 0,160%, Colmeia 0,220%)
       textoVetorial: null,
     },
     'maquina-veiculo': {
       nome: 'máquina ou veículo',
       tipos: ['maquina', 'veiculo', 'cabo', 'superficie-matematica'],
-      detalheMinimo2DFracaoH: 0.0034, // 0,34% H (Caminhão 0,383%)
-      detalheMinimoRaizArea3DFracaoH: 0.0024, // 0,24% H (Caminhão 0,352%)
-      detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Caminhão 0,463%)
+      detalheMinimo2DFracaoH: 0.005, // 0,50% H (igual ao v0; Caminhão R4 0,506%)
+      detalheMinimoRaizArea3DFracaoH: 0.0028, // 0,28% H (Caminhão R4 0,503%)
+      detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Caminhão R4 0,661%)
       textoVetorial: null,
     },
     placa: {
       nome: 'placa',
       tipos: ['placa'],
-      detalheMinimo2DFracaoH: 0.004, // 0,40% H (Placa corpo 0,476%)
-      detalheMinimoRaizArea3DFracaoH: 0.0026, // 0,26% H (Placa corpo 0,430%)
-      detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Placa corpo 0,566%)
+      detalheMinimo2DFracaoH: 0.005, // 0,50% H (igual ao v0; Placa MEL R4 corpo 0,533%)
+      detalheMinimoRaizArea3DFracaoH: 0.0028, // 0,28% H (Placa MEL R4 corpo 0,521%)
+      detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Placa MEL R4 corpo 0,686%)
       textoVetorial: {
         triangulosMin: 80,
         triangulosMax: 2500,
@@ -80,17 +80,17 @@ export const LIMITES = {
         triangulosSimplificadaMax: 800,
         maxChamadasDesenhoPeca: 4,
         maxPorcentagemFaixaProibida: 8,
-        detalheMinimoFacetaFracaoH: 0.0012, // 0,12% H em sqrt(area3D)
-        detalheMinimoLargura3DFacetaFracaoH: 0.0006, // 0,06% H em largura mínima 3D
-        relevoMaxFracaoH: 0.012, // 1,20% H (Placa MEL = 0,65% H -> folga +0,55% H)
-        areaTipograficaMaxFracaoMalha: 0.40, // <= 40% da tábua (Placa MEL ~20%)
-        areaTipograficaMaxFracaoPeca: 0.30, // <= 30% da peça (Placa MEL ~11%)
+        detalheMinimoFacetaFracaoH: 0.0012, // 0,12% H em sqrt(area3D) (~0,37 px celular)
+        detalheMinimoLargura3DFacetaFracaoH: 0.0006, // 0,06% H em largura mínima 3D (~0,19 px celular)
+        relevoMaxFracaoH: 0.012, // 1,20% H (Placa MEL R4 = 0,95% H -> folga -0,25% H)
+        areaTipograficaMaxFracaoMalha: 0.40, // <= 40% da tábua
+        areaTipograficaMaxFracaoPeca: 0.30, // <= 30% da peça
       },
     },
     'objeto-simbolo': {
       nome: 'objeto-símbolo',
       tipos: ['objeto-simbolo'],
-      detalheMinimo2DFracaoH: 0.0045, // 0,45% H (Passaporte corpo 0,856%)
+      detalheMinimo2DFracaoH: 0.005, // 0,50% H (igual ao v0; Passaporte corpo 0,856%)
       detalheMinimoRaizArea3DFracaoH: 0.0028, // 0,28% H (Passaporte corpo 0,438%)
       detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Passaporte corpo 0,160%)
       textoVetorial: {

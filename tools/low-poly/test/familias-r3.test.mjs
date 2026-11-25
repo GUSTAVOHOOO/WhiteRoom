@@ -102,3 +102,56 @@ export function criarPeca() {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('3d — piso R6 volta a 0,50% H / 0,28% H / 0,10% H em todas as 5 famílias (detalhe 0,42% H reprova)', async () => {
+  for (const [famId, fam] of Object.entries(LIMITES.familias)) {
+    assert.equal(fam.detalheMinimo2DFracaoH, 0.005, `família ${famId} deve exigir R6 2D = 0,50% H`);
+    assert.equal(fam.detalheMinimoRaizArea3DFracaoH, 0.0028, `família ${famId} deve exigir R6 sqrtA3 = 0,28% H`);
+    assert.equal(fam.detalheMinimoLargura3DFracaoH, 0.001, `família ${famId} deve exigir R6 larg3D = 0,10% H`);
+  }
+
+  // Controle negativo: faceta frontal de 0,42% H em veiculo (que passava na R3 em 0,34% H) agora REPROVA!
+  const dir = mkdtempSync(path.join(tmpdir(), 'gate-r6-050-'));
+  try {
+    const arq = path.join(dir, 'detalhe-042.mjs');
+    writeFileSync(
+      arq,
+      `import * as THREE from ${JSON.stringify(THREE_URL)};
+import { PALETA_FASE4, criarPrismaChanfrado, juntarPartesColoridas } from ${JSON.stringify(BASE_URL)};
+export const ficha = {
+  id: 'r4/detalhe-042',
+  nome: 'Veículo com detalhe 0,42% H (< 0,50% H)',
+  tipo: 'veiculo',
+  categoria: 'fabricado',
+  fechada: true,
+  alturaH: 1.0,
+  fraseMinima: 'caixas chanfradas + detalhe 0,42% H para provar retorno do piso R6 a 0,50% H',
+  decisaoManual: 'bloco pequeno de 0,42% H na frente',
+};
+export const paleta = PALETA_FASE4;
+export function criarPeca() {
+  const partes = [];
+  for (let i = 0; i < 5; i++) {
+    const b = criarPrismaChanfrado(0.14, 0.12, 0.14, 0.006);
+    b.translate(-0.16 + (i % 3) * 0.16, 0.06 + Math.floor(i / 3) * 0.13, 0);
+    partes.push({ geo: b, cor: paleta.familias[0].degraus[1] });
+  }
+  const micro = new THREE.BoxGeometry(0.0042, 0.0042, 0.0042).toNonIndexed();
+  micro.translate(0, 0.06, 0.08);
+  partes.push({ geo: micro, cor: paleta.familias[4].degraus[1] });
+  return new THREE.Mesh(
+    juntarPartesColoridas(partes),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, flatShading: false }),
+  );
+}
+`,
+      'utf8',
+    );
+    const rel = await avaliarModuloPeca(arq, { gerarPngs: false });
+    assert.equal(rel.veredito, 'FAIL', 'detalhe 0,42% H em veiculo deve reprovar com piso R6 = 0,50% H');
+    const falhas = rel.regras.filter((r) => r.status === 'FAIL').map((r) => r.id);
+    assert.ok(falhas.includes('silhueta-e-detalhe'), JSON.stringify(falhas));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
