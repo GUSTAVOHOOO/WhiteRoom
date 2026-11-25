@@ -15,6 +15,8 @@ import {
 	type InstanciaQuarto,
 } from './index';
 
+import { anexarTelemetriaVitrines } from './vitrines/telemetria';
+
 export interface MetricaTrocaProjecaoQuarto {
 	largura: number;
 	altura: number;
@@ -119,7 +121,28 @@ export interface ContextoTelemetriaQuarto {
  * Módulo de telemetria carregado exclusivamente em `/?quarto*` para o gate Q1.
  * Não é importado pelo produto na home normal.
  */
-export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
+export function anexarTelemetriaQuarto(
+	obterQuarto: () => InstanciaQuarto | null,
+	definirQuarto: (novo: InstanciaQuarto | null) => void,
+	obterSvgHlr: () => SVGSVGElement | null,
+	obterFlags: () => readonly [boolean, boolean, boolean],
+	cancelarAnimacao: () => void,
+	aoSeek: (tSeg: number) => void,
+	pularAnimacao: () => Promise<number>,
+): void {
+	const ctx: ContextoTelemetriaQuarto = {
+		obterQuarto,
+		definirQuarto,
+		obterSvgHlr,
+		obterFlagsAnimacao: () => {
+			const [concluida, movimentoReduzido, cameraMoveuEmReduzido] = obterFlags();
+			return { concluida, movimentoReduzido, cameraMoveuEmReduzido };
+		},
+		cancelarAnimacao,
+		aoSeek,
+		pularAnimacao,
+	};
+	anexarTelemetriaVitrines(obterQuarto);
 	const quartoInicial = ctx.obterQuarto();
 	if (!quartoInicial) return;
 

@@ -1,0 +1,164 @@
+---
+---
+
+<div data-quarto-nav hidden>
+	<div data-nav-superficie aria-hidden="true"></div>
+	<button type="button" data-nav-voltar data-visivel="0" tabindex="-1" aria-hidden="true" aria-label="Voltar ao Quarto">
+		<i aria-hidden="true"></i><span>Voltar</span>
+	</button>
+	<div data-nav-etiqueta hidden aria-hidden="true"></div>
+	<div data-nav-barra-movel hidden role="group" aria-label="Navegação entre Obras">
+		<button type="button" data-nav-ant aria-label="Obra anterior"><i aria-hidden="true"></i></button>
+		<button type="button" data-nav-nome-movel></button>
+		<button type="button" data-nav-prox aria-label="Próxima Obra"><i aria-hidden="true"></i></button>
+	</div>
+	<div data-nav-live role="status" aria-live="polite" aria-atomic="true"></div>
+</div>
+
+<style is:global>
+	[data-quarto-nav] {
+		--t: 0px;
+		--b: 0px;
+		display: contents;
+	}
+	[data-quarto-nav][hidden],
+	[data-nav-etiqueta][hidden],
+	[data-nav-barra-movel][hidden] {
+		display: none;
+	}
+	[data-quarto-nav] > * {
+		position: fixed;
+	}
+	[data-nav-superficie] {
+		inset: 0;
+		z-index: 5;
+		touch-action: pinch-zoom;
+		user-select: none;
+		-webkit-user-select: none;
+	}
+	[data-nav-voltar],
+	[data-nav-etiqueta],
+	[data-nav-barra-movel] {
+		border: 1px solid rgba(23, 23, 23, 0.22);
+		border-radius: 2px;
+		background: #fafaf8;
+	}
+	[data-nav-voltar],
+	[data-nav-barra-movel],
+	[data-nav-barra-movel] > button {
+		display: inline-flex;
+		align-items: center;
+	}
+	[data-nav-voltar],
+	[data-nav-barra-movel] > button {
+		min-height: 44px;
+		cursor: pointer;
+	}
+	[data-nav-voltar],
+	[data-nav-barra-movel] {
+		z-index: 20;
+	}
+	[data-nav-voltar] {
+		top: calc(var(--t) + env(safe-area-inset-top, 0px) + 10px);
+		right: max(1.5rem, calc((100vw - 64rem) / 2 + 1.5rem), env(safe-area-inset-right, 0px));
+		gap: 0.45rem;
+		min-width: 44px;
+		padding: 0 0.875rem 0 0.75rem;
+		font-size: 0.8125rem;
+		font-weight: 500;
+		letter-spacing: 0.01em;
+		line-height: 1;
+		transition: border-color 140ms ease, background-color 140ms ease;
+	}
+	[data-nav-voltar][data-visivel='0'] {
+		opacity: 0;
+		visibility: hidden;
+		pointer-events: none;
+	}
+	[data-nav-voltar]:hover {
+		border-color: #171717;
+		background: #fff;
+	}
+	[data-nav-voltar]:focus-visible,
+	[data-nav-etiqueta][data-foco='1'] {
+		outline: 2px solid #171717;
+		outline-offset: 2px;
+	}
+	[data-quarto-nav] i {
+		width: 7px;
+		height: 7px;
+		flex-shrink: 0;
+		border: solid currentColor;
+		border-width: 0 0 1.4px 1.4px;
+		transform: rotate(45deg);
+	}
+	[data-nav-prox] i {
+		transform: rotate(-135deg);
+	}
+	[data-nav-etiqueta] {
+		top: 0;
+		left: 0;
+		z-index: 15;
+		pointer-events: none;
+		padding: 0.3125rem 0.625rem;
+		font-size: 0.75rem;
+		font-weight: 500;
+		letter-spacing: 0.02em;
+		line-height: 1.25;
+		white-space: nowrap;
+	}
+	[data-nav-etiqueta][data-foco='1'] {
+		border-color: #171717;
+	}
+	[data-nav-barra-movel] {
+		left: 50%;
+		bottom: calc(var(--b) + env(safe-area-inset-bottom, 0px) + 12px);
+		transform: translateX(-50%);
+		max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+	}
+	@media (max-height: 440px) and (min-aspect-ratio: 7/4) {
+		[data-nav-barra-movel] {
+			left: max(12px, env(safe-area-inset-left, 0px));
+			transform: none;
+		}
+	}
+	[data-nav-barra-movel] > button {
+		justify-content: center;
+	}
+	[data-nav-ant],
+	[data-nav-prox] {
+		min-width: 44px;
+		padding: 0;
+	}
+	[data-nav-ant] {
+		border-right: 1px solid rgba(23, 23, 23, 0.14);
+	}
+	[data-nav-prox] {
+		border-left: 1px solid rgba(23, 23, 23, 0.14);
+	}
+	[data-nav-nome-movel] {
+		min-width: 112px;
+		padding: 0 0.875rem;
+		font-size: 0.8125rem;
+		font-weight: 500;
+		letter-spacing: 0.01em;
+		line-height: 1.2;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	[data-nav-barra-movel] > button:focus-visible {
+		outline: 2px solid #171717;
+		outline-offset: -2px;
+	}
+	[data-nav-live] {
+		width: 1px;
+		height: 1px;
+		margin: -1px;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+		border: 0;
+	}
+</style>
