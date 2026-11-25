@@ -86,51 +86,7 @@ html.quarto-entrada-header header {
 	opacity: 0;
 }
 
-[data-frase-inicial] {
-	position: fixed;
-	inset-inline: 0;
-	bottom: 1.5rem;
-	z-index: 10;
-	display: none;
-	justify-content: center;
-	padding-inline: 1.5rem;
-	pointer-events: none;
-	opacity: 0;
-	visibility: hidden;
-	transition: opacity 260ms ease-out;
-}
-[data-frase-inicial] p {
-	max-width: 28rem;
-	text-align: center;
-	font-size: 0.875rem;
-	line-height: 1.25rem;
-}
-
-html.quarto-ativo [data-frase-inicial] {
-	display: flex;
-}
-
-html.quarto-ativo:not(.splash-ativa):not(.quarto-entrada-header)[data-header-logo-pronta='1']:not(
-		[data-frase-dispensada='1']
-	)
-	[data-frase-inicial] {
-	opacity: 1;
-	visibility: visible;
-}
-
-html:has([data-nav-nivel='obra']) [data-frase-inicial] {
-	opacity: 0;
-	visibility: hidden;
-}
-
-@media (max-width: 768px), (pointer: coarse) {
-	[data-frase-inicial] {
-		bottom: calc(env(safe-area-inset-bottom, 0px) + 5rem);
-	}
-}
-
 @media (prefers-reduced-motion: reduce) {
-	[data-frase-inicial],
 	[data-menu-seta] {
 		transition: none;
 	}
@@ -292,11 +248,6 @@ header > div > a:focus-visible,
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
-	[data-frase-inicial] {
-		inset-inline: auto 1.5rem;
-		bottom: 1.15rem;
-		padding-inline: 0;
-	}
 	[data-menu-obras-painel] {
 		position: fixed;
 		top: 4rem;
@@ -316,10 +267,6 @@ header > div > a:focus-visible,
 @media (max-height: 440px) and (min-aspect-ratio: 7/4) {
 	html.quarto-ativo header > div {
 		padding-inline: calc(1.5rem + 26px) calc(1.5rem + 32px);
-	}
-	[data-frase-inicial] {
-		inset-inline: 0;
-		bottom: 0.65rem;
 	}
 }
 

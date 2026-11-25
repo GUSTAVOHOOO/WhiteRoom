@@ -1390,7 +1390,7 @@ try {
 			await aguardar2Raf(page);
 			const rectsHtmlQ6 = await page.evaluate((dpr) => {
 				const out = [];
-				for (const sel of ['header > div > nav', '[data-frase-inicial]']) {
+				for (const sel of ['header > div > nav']) {
 					const el = document.querySelector(sel);
 					if (!el) continue;
 					const cs = getComputedStyle(el);

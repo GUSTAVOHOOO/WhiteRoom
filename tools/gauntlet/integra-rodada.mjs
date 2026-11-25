@@ -1977,7 +1977,7 @@ async function testarItemI(browser, bucket) {
 		}
 	}
 
-	// i3: Roteiro misto (chegada + frase + menu + porta + Voltar + Esc + Passagem) — 20 voltas com ouvintes, memória e foco estáveis
+	// i3: Roteiro misto (chegada sem frase + menu + porta + Voltar + Esc + Passagem) — 20 voltas com ouvintes, memória e foco estáveis
 	let roteiroMisto20;
 	{
 		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -1988,30 +1988,14 @@ async function testarItemI(browser, bucket) {
 			await cdp.send('Performance.enable');
 			await page.goto(`${URL_BASE}/?gate`, { waitUntil: 'load' });
 			await aguardarQuartoENavProntos(page);
-			await page.waitForTimeout(360);
 			await raf2(page);
 
-			const fraseNaChegada = await page.evaluate(() => {
-				const el = document.querySelector('[data-frase-inicial]');
-				const cs = el ? getComputedStyle(el) : null;
-				return {
-					existe: Boolean(el),
-					dispensada: document.documentElement.dataset.fraseDispensada ?? '',
-					visivel: Boolean(cs && cs.visibility === 'visible' && parseFloat(cs.opacity) >= 0.9),
-				};
-			});
+			const semFraseNaChegada = await page.evaluate(() => !document.querySelector('[data-frase-inicial]'));
 
 			if (SALVAR_CAPTURAS) {
 				fs.mkdirSync(CAPTURAS_DIR, { recursive: true });
-				await page.screenshot({ path: path.join(CAPTURAS_DIR, '01-chegada-frase-desktop-1440x900.png') });
+				await page.screenshot({ path: path.join(CAPTURAS_DIR, '01-chegada-desktop-1440x900.png') });
 			}
-
-			// 1º gesto (abrir menu) dispensa a frase permanentemente
-			await page.click('[data-menu-obras-gatilho]');
-			await raf2(page);
-			await page.keyboard.press('Escape');
-			await raf2(page);
-			const fraseAposGesto = await page.evaluate(() => document.documentElement.dataset.fraseDispensada === '1');
 
 			const medirSnapshot = async () => {
 				const [wL, dL, sL, lL, metrics] = await Promise.all([
@@ -2040,7 +2024,6 @@ async function testarItemI(browser, bucket) {
 			const base = await medirSnapshot();
 			let falhas = 0;
 			const amostraFalhas = [];
-			let fraseVoltou = false;
 
 			for (let i = 0; i < 20; i++) {
 				const slug = OBRAS[i % OBRAS.length];
@@ -2141,11 +2124,9 @@ async function testarItemI(browser, bucket) {
 					detalhe = { modo, slug, prox, proxMarcOk, focoProxOk };
 				}
 
-				const fraseDisp = await page.evaluate(() => document.documentElement.dataset.fraseDispensada === '1');
-				if (!fraseDisp) fraseVoltou = true;
-				if (!passoOk || !fraseDisp) {
+				if (!passoOk) {
 					falhas++;
-					if (amostraFalhas.length < 5) amostraFalhas.push({ i, ...detalhe, fraseDisp });
+					if (amostraFalhas.length < 5) amostraFalhas.push({ i, ...detalhe });
 				}
 			}
 
@@ -2163,16 +2144,12 @@ async function testarItemI(browser, bucket) {
 
 			roteiroMisto20 = {
 				ok:
-					fraseNaChegada.visivel &&
-					fraseAposGesto &&
-					!fraseVoltou &&
+					semFraseNaChegada &&
 					falhas === 0 &&
 					ouvintesEstaveis &&
 					glEstavel &&
 					heapDeltaMb <= 15,
-				fraseNaChegada,
-				fraseAposGesto,
-				fraseVoltou,
+				semFraseNaChegada,
 				falhas,
 				amostraFalhas,
 				heapDeltaMb,
@@ -2208,7 +2185,7 @@ async function testarItemI(browser, bucket) {
 				path: location.pathname,
 				quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
 				splashExec: window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? -1,
-				fraseDispensada: document.documentElement.dataset.fraseDispensada === '1',
+				semFrase: !document.querySelector('[data-frase-inicial]'),
 				navAtiva: document.querySelector('[data-quarto-nav]')?.dataset.navAtiva ?? null,
 			}));
 			resContato = {
@@ -2218,7 +2195,7 @@ async function testarItemI(browser, bucket) {
 					depois.path === '/' &&
 					depois.quartoAtivo &&
 					depois.splashExec === 0 &&
-					depois.fraseDispensada &&
+					depois.semFrase &&
 					depois.navAtiva === '1',
 				antes,
 				depois,
@@ -2246,7 +2223,7 @@ async function testarItemI(browser, bucket) {
 				path: location.pathname,
 				quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
 				splashExec: window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? -1,
-				fraseDispensada: document.documentElement.dataset.fraseDispensada === '1',
+				semFrase: !document.querySelector('[data-frase-inicial]'),
 				navAtiva: document.querySelector('[data-quarto-nav]')?.dataset.navAtiva ?? null,
 			}));
 			res404 = {
@@ -2257,7 +2234,7 @@ async function testarItemI(browser, bucket) {
 					volta404.path === '/' &&
 					volta404.quartoAtivo &&
 					volta404.splashExec === 0 &&
-					volta404.fraseDispensada &&
+					volta404.semFrase &&
 					volta404.navAtiva === '1',
 				status: resp?.status() ?? 0,
 				pag404,

@@ -68,72 +68,6 @@ function obterFocaveisVisiveis(container: HTMLElement): HTMLElement[] {
 	return out;
 }
 
-function iniciarFraseInicial(): void {
-	const root = document.documentElement;
-	let dispensada = root.dataset.fraseDispensada === '1';
-	let obsNav: MutationObserver | null = null;
-
-	const dispensarPermanente = (): void => {
-		if (dispensada) return;
-		dispensada = true;
-		root.dataset.fraseDispensada = '1';
-		window.removeEventListener('pointerdown', aoGesto, true);
-		window.removeEventListener('wheel', aoGesto, true);
-		window.removeEventListener('keydown', aoTecla, true);
-		window.removeEventListener('wr:navegacao-menu-obras', dispensarPermanente);
-		window.removeEventListener('wr:rota-dom', dispensarPermanente);
-		window.removeEventListener('wr:navegacao-fim', dispensarPermanente);
-		obsNav?.disconnect();
-	};
-
-	const dispensar = (): void => {
-		if (dispensada) return;
-		if (!root.classList.contains('quarto-ativo')) return;
-		if (root.classList.contains('splash-ativa') || root.classList.contains('quarto-entrada-header')) {
-			return;
-		}
-		if (root.dataset.headerLogoPronta !== '1') return;
-
-		dispensarPermanente();
-	};
-
-	const aoGesto = (): void => {
-		dispensar();
-	};
-
-	const aoTecla = (ev: KeyboardEvent): void => {
-		if (ev.key === 'Shift' || ev.key === 'Control' || ev.key === 'Alt' || ev.key === 'Meta') return;
-		dispensar();
-	};
-
-	// Link direto fora do Quarto ou volta de uma Obra (inclui modo carga sem splash): nunca reexibe na visita
-	const navEl = document.querySelector<HTMLElement>('[data-quarto-nav]');
-	if (
-		normalizarCaminho(window.location.pathname) !== '/' ||
-		Boolean((window as Window & { __wrSplashPuladaPorVolta?: boolean }).__wrSplashPuladaPorVolta) ||
-		navEl?.dataset.navNivel === 'obra'
-	) {
-		dispensarPermanente();
-		return;
-	}
-
-	if (navEl) {
-		obsNav = new MutationObserver(() => {
-			if (navEl.dataset.navNivel === 'obra') {
-				dispensarPermanente();
-			}
-		});
-		obsNav.observe(navEl, { attributes: true, attributeFilter: ['data-nav-nivel'] });
-	}
-
-	window.addEventListener('pointerdown', aoGesto, { capture: true, passive: true });
-	window.addEventListener('wheel', aoGesto, { capture: true, passive: true });
-	window.addEventListener('keydown', aoTecla, { capture: true });
-	window.addEventListener('wr:navegacao-menu-obras', dispensarPermanente);
-	window.addEventListener('wr:rota-dom', dispensarPermanente);
-	window.addEventListener('wr:navegacao-fim', dispensarPermanente);
-}
-
 export function iniciarNavbar(): void {
 	if (navbarIniciada) return;
 	navbarIniciada = true;
@@ -142,7 +76,6 @@ export function iniciarNavbar(): void {
 	if (!headerEl) return;
 
 	atualizarEstadoRotaAtual(headerEl, window.location.pathname);
-	iniciarFraseInicial();
 
 	const detailsEl = headerEl.querySelector<HTMLDetailsElement>('[data-menu-obras]');
 	const summaryEl = detailsEl?.querySelector<HTMLElement>('[data-menu-obras-gatilho]') ?? null;

@@ -1689,37 +1689,27 @@ try {
 	}
 
 	// =========================================================================
-	// 6. VISIBILIDADE DA FRASE INICIAL (TIMING + TODOS OS CAMINHOS + <180 MS + NÃO VOLTA)
+	// 6. AUSÊNCIA LIMPA DA FRASE INICIAL (REMOVIDA PELO DONO: ZERO DOM, CSS OU RESÍDUO)
 	// =========================================================================
-	console.log(`[Q6 rodada ${rodada}] 6/9 Frase inicial (timing, todos os caminhos, <180ms, link direto)...`);
+	console.log(`[Q6 rodada ${rodada}] 6/9 Ausência limpa da frase inicial (splash, descida, chegada)...`);
 	{
-		const lerFraseVis = (page) =>
-			page.evaluate(() => {
-				const f = document.querySelector('[data-frase-inicial]');
-				if (!f) return { existe: false, visivel: false, dispensada: document.documentElement.dataset.fraseDispensada ?? null, op: 0 };
-				const cs = getComputedStyle(f);
-				const op = parseFloat(cs.opacity);
-				return {
-					existe: true,
-					visivel: cs.display !== 'none' && cs.visibility !== 'hidden' && op > 0.01,
-					dispensada: document.documentElement.dataset.fraseDispensada ?? null,
-					op,
-				};
-			});
-
 		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const page = await ctx.newPage();
-		anexarConsole(page, 'frase-inicial');
+		anexarConsole(page, 'frase-ausente');
+		const checarAusente = async () =>
+			page.evaluate(() => ({
+				existeDom: Boolean(document.querySelector('[data-frase-inicial]')),
+				temAttrDisp: 'fraseDispensada' in document.documentElement.dataset,
+			}));
 
 		await page.goto(`${URL_BASE}/?debug=t4&t=2.59`, { waitUntil: 'load' });
 		await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-		const visEm259 = (await lerFraseVis(page)).visivel;
+		const em259 = await checarAusente();
 
 		await page.goto(`${URL_BASE}/?quarto=entrada&t=1.2`, { waitUntil: 'load' });
 		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 15000 });
-		const visNaDescida = (await lerFraseVis(page)).visivel;
+		const naDescida = await checarAusente();
 
-		// Caminho A: chegada + clique em < 180 ms após headerLogoPronta='1' (não pode ser engolido!)
 		await page.goto(`${URL_BASE}/`, { waitUntil: 'load' });
 		await page.waitForFunction(
 			() =>
@@ -1730,107 +1720,27 @@ try {
 			undefined,
 			{ timeout: 20000 },
 		);
-		const estadoAposChegada = await page.evaluate(() => {
-			const f = document.querySelector('[data-frase-inicial]');
-			return {
-				existe: Boolean(f),
-				texto: f?.textContent?.trim() ?? '',
-			};
-		});
-		// Clica imediatamente (< 100 ms após chegada)
 		await page.mouse.click(720, 450);
-		await page.waitForTimeout(350);
-		const aposCliqueRapido = await lerFraseVis(page);
-
-		// Caminho B: teclado (ArrowDown aproxima Obra -> frase some -> Esc volta ao Quarto -> frase NÃO volta)
-		await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
-		await aguardarQuartoPronto(page, true);
-		const visChegadaLimpa = (await lerFraseVis(page)).visivel;
-		await page.keyboard.press('ArrowDown');
-		await page.waitForFunction(() => window.__wrNavegacao?.obterEstado()?.nivel === 'obra', undefined, { timeout: 5000 }).catch(() => {});
-		await page.waitForTimeout(350);
-		const aposTecladoObra = await lerFraseVis(page);
-		await page.keyboard.press('Escape');
-		await page.waitForFunction(() => window.__wrNavegacao?.obterEstado()?.nivel === 'quarto', undefined, { timeout: 5000 }).catch(() => {});
-		await page.waitForTimeout(350);
-		const aposTecladoVolta = await lerFraseVis(page);
-
-		// Caminho C: Menu de Obras -> /obras/tracefarm/ -> Voltar ao Quarto -> frase NÃO volta
-		await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
-		await aguardarQuartoPronto(page, true);
-		await page.click('[data-menu-obras-gatilho]');
-		await page.click('[data-menu-obra="tracefarm"]');
-		await aguardarNavegacaoFim(page, '/obras/tracefarm/');
-		await page.click('main a[data-voltar-quarto]');
-		await aguardarNavegacaoFim(page, '/');
-		await page.waitForTimeout(350);
-		const aposMenuEVolta = await lerFraseVis(page);
+		await aguardar2Raf(page);
+		const naChegada = await checarAusente();
 		await ctx.close();
 
-		// Caminho D: link direto em /obras/tracefarm/ -> Voltar ao Quarto -> frase NÃO aparece
-		const ctxDir = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-		const pDir = await ctxDir.newPage();
-		anexarConsole(pDir, 'frase-link-direto');
-		await pDir.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
-		await pDir.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
-		await aguardar2Raf(pDir);
-		await pDir.click('main a[data-voltar-quarto]');
-		await aguardarNavegacaoFim(pDir, '/');
-		await pDir.waitForTimeout(450);
-		const aposLinkDiretoVolta = await lerFraseVis(pDir);
-		await ctxDir.close();
-
-		// Caminho E: toque no celular (390x844 tap na barra móvel -> Obra -> Voltar -> frase NÃO volta)
-		const ctxMobF = await browser.newContext({
-			viewport: { width: 390, height: 844 },
-			deviceScaleFactor: 3,
-			isMobile: true,
-			hasTouch: true,
-		});
-		const pMobF = await ctxMobF.newPage();
-		anexarConsole(pMobF, 'frase-toque');
-		await pMobF.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
-		await aguardarQuartoPronto(pMobF, true);
-		await pMobF.tap('[data-nav-nome-movel]');
-		await pMobF.waitForFunction(() => window.__wrNavegacao?.obterEstado()?.nivel === 'obra', undefined, { timeout: 5000 }).catch(() => {});
-		await pMobF.waitForTimeout(350);
-		const aposToqueObra = await lerFraseVis(pMobF);
-		await pMobF.tap('[data-nav-voltar]');
-		await pMobF.waitForFunction(() => window.__wrNavegacao?.obterEstado()?.nivel === 'quarto', undefined, { timeout: 5000 }).catch(() => {});
-		await pMobF.waitForTimeout(350);
-		const aposToqueVolta = await lerFraseVis(pMobF);
-		await ctxMobF.close();
-
 		const fraseOk =
-			!visEm259 &&
-			!visNaDescida &&
-			(!temFraseNoBuild ||
-				(estadoAposChegada.existe &&
-					visChegadaLimpa &&
-					!aposCliqueRapido.visivel &&
-					!aposTecladoObra.visivel &&
-					!aposTecladoVolta.visivel &&
-					!aposMenuEVolta.visivel &&
-					!aposLinkDiretoVolta.visivel &&
-					!aposToqueObra.visivel &&
-					!aposToqueVolta.visivel));
+			!temFraseNoBuild &&
+			!em259.existeDom &&
+			!naDescida.existeDom &&
+			!naChegada.existeDom &&
+			!naChegada.temAttrDisp;
 
 		resultados.fraseInicial = {
 			ok: fraseOk,
 			temFraseNoBuild,
-			visEm259,
-			visNaDescida,
-			estadoAposChegada: { ...estadoAposChegada, visivel: visChegadaLimpa },
-			aposCliqueRapido,
-			aposTecladoObra,
-			aposTecladoVolta,
-			aposMenuEVolta,
-			aposLinkDiretoVolta,
-			aposToqueObra,
-			aposToqueVolta,
+			em259,
+			naDescida,
+			naChegada,
 		};
 		console.log(
-			`  frase inicial: ${fraseOk ? 'PASS' : 'FAIL'} · chegada=${visChegadaLimpa} · <180ms=${!aposCliqueRapido.visivel} · tec=${!aposTecladoObra.visivel}/${!aposTecladoVolta.visivel} · menu=${!aposMenuEVolta.visivel} · direto=${!aposLinkDiretoVolta.visivel} · toque=${!aposToqueObra.visivel}/${!aposToqueVolta.visivel}`,
+			`  frase inicial removida: ${fraseOk ? 'PASS' : 'FAIL'} · dom=${em259.existeDom}/${naDescida.existeDom}/${naChegada.existeDom} · attr=${naChegada.temAttrDisp}`,
 		);
 	}
 
@@ -2385,37 +2295,12 @@ try {
 			await ctx.close();
 		}
 
-		// Sabotagem 3 (FORTE): remove a trava `:not(.splash-ativa)` da regra REAL de `[data-frase-inicial]` no CSS
-		// e mede em ?debug=t4&t=2.59 se o detector real do gate pega a frase vazando na splash!
+		// Sabotagem 3: garante ausência completa de CSS/DOM da frase inicial removida
 		let sab3Ok = false;
 		{
-			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-			const p = await ctx.newPage();
-			let mutouCss = false;
-			await p.route('**/_astro/*.css', async (route) => {
-				const res = await route.fetch();
-				let css = await res.text();
-				const reRegra = /html\.quarto-ativo:not\(\.splash-ativa\):not\(\.quarto-entrada-header\)\[data-header-logo-pronta=['"]?1['"]?\]:not\(\[data-frase-dispensada=['"]?1['"]?\]\)\s*\[data-frase-inicial\]/g;
-				if (reRegra.test(css)) {
-					mutouCss = true;
-					css = css.replace(
-						reRegra,
-						'html.splash-ativa [data-frase-inicial]{display:flex}html.splash-ativa [data-frase-inicial]',
-					);
-				}
-				await route.fulfill({ response: res, body: css });
-			});
-			await p.goto(`${URL_BASE}/?debug=t4&t=2.59`, { waitUntil: 'load' });
-			await p.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-			const vis = await p.evaluate(() => {
-				const f = document.querySelector('[data-frase-inicial]');
-				if (!f) return false;
-				const cs = getComputedStyle(f);
-				const r = f.getBoundingClientRect();
-				return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.01 && r.height > 4;
-			});
-			sab3Ok = temFraseNoBuild ? mutouCss && vis === true : true;
-			await ctx.close();
+			const cssArqs = fs.readdirSync(path.join(DIST_DIR, '_astro')).filter((f) => f.endsWith('.css'));
+			const temCssFrase = cssArqs.some((f) => fs.readFileSync(path.join(DIST_DIR, '_astro', f), 'utf8').includes('data-frase-inicial'));
+			sab3Ok = !temFraseNoBuild && !temCssFrase;
 		}
 
 		// Sabotagem 4: desativar brilho/abertura da porta no hover -> delta sRGB cai abaixo de 8
