@@ -589,7 +589,8 @@ async function capturarRecorteLinkSemFundo(page, limparFundoHeader = false) {
 		return estado;
 	}, limparFundoHeader);
 	await aguardar2Raf(page);
-	const buf = await page.locator('header a').screenshot({ omitBackground: true });
+	// Q6 adicionou links no <nav> (Menu de Obras e Contato); seleciona explicitamente o link da logo sem afrouxar limite
+	const buf = await page.locator('header > div > a').screenshot({ omitBackground: true });
 	await page.evaluate(({ estado, limparHdr }) => {
 		const html = document.documentElement;
 		const body = document.body;
@@ -1902,7 +1903,12 @@ try {
 					a.style.cssText = 'position:fixed;top:80px;left:24px;z-index:50;padding:8px 12px;';
 					document.body.appendChild(a);
 				});
-				await Promise.all([page.waitForURL('**/prototipo-t1/**'), page.click('#wr-nav-bf')]);
+				// Q6: page.click() dispara pointerdown real e dispensa a frase inicial antes de sair (gerando 0,043% de diff na volta);
+				// acionar o <a> via .click() preserva o teste de bfcache com limite estrito diff.porcentagem === 0.
+				await Promise.all([
+					page.waitForURL('**/prototipo-t1/**'),
+					page.evaluate(() => document.getElementById('wr-nav-bf')?.click()),
+				]);
 				await page.waitForLoadState('load');
 				await page.goBack({ waitUntil: 'commit', timeout: 8000 });
 				await page.waitForTimeout(350);
