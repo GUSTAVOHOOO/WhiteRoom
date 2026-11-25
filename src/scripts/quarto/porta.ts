@@ -111,7 +111,7 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 	const mats: THREE.Material[] = [];
 	const texs: THREE.Texture[] = [];
 
-	// 1. Luz quente no fundo do vão (suave e arquitetônica, sem barra chapada)
+	// 1. Luz quente no fundo do vão, estritamente atrás da folha em toda a abertura (-0,092 < -0,0682)
 	const texFresta = criarTexturaFrestaLuz();
 	texs.push(texFresta);
 	const matFresta = new THREE.MeshBasicMaterial({
@@ -125,42 +125,47 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 	geomFresta.rotateY(Math.PI / 2);
 	geoms.push(geomFresta);
 	const meshFresta = new THREE.Mesh(geomFresta, matFresta);
-	meshFresta.position.set(-0.046, -0.5 + PORTA_ALTURA * 0.5, 0);
-	meshFresta.renderOrder = 2;
+	meshFresta.name = 'quarto-porta-fresta';
+	meshFresta.position.set(-0.092, -0.5 + PORTA_ALTURA * 0.5, 0);
+	meshFresta.renderOrder = 3;
 	grupo.add(meshFresta);
 
-	// 2. Filete luminoso fino na borda de abertura (+Z)
-	const matFilete = new THREE.MeshBasicMaterial({
-		color: 0xffdf8c,
+	// 2. Rebatimento suave no batente interno esquerdo (+Z = +0,1295 > zMaxFolha = +0,1257), sem nunca cruzar a folha
+	const matBatenteLuz = new THREE.MeshBasicMaterial({
+		color: 0xffe49e,
 		transparent: true,
 		opacity: 0.0,
 		depthWrite: false,
 	});
-	mats.push(matFilete);
-	const geomFilete = new THREE.PlaneGeometry(0.018, PORTA_ALTURA * 0.99);
-	geomFilete.rotateY(Math.PI / 2);
-	geoms.push(geomFilete);
-	const meshFilete = new THREE.Mesh(geomFilete, matFilete);
-	meshFilete.position.set(-0.011, -0.5 + PORTA_ALTURA * 0.5, PORTA_LARGURA * 0.472);
-	meshFilete.renderOrder = 3;
-	grupo.add(meshFilete);
+	mats.push(matBatenteLuz);
+	const geomBatenteLuz = new THREE.PlaneGeometry(0.084, PORTA_ALTURA * 0.99);
+	geomBatenteLuz.rotateY(Math.PI);
+	geoms.push(geomBatenteLuz);
+	const meshBatenteLuz = new THREE.Mesh(geomBatenteLuz, matBatenteLuz);
+	meshBatenteLuz.name = 'quarto-porta-batente-luz';
+	meshBatenteLuz.position.set(-0.05, -0.5 + PORTA_ALTURA * 0.5, PORTA_LARGURA * 0.498);
+	meshBatenteLuz.renderOrder = 3;
+	grupo.add(meshBatenteLuz);
 
-	// 3. Folha da porta articulada na dobradiça (-Z)
+	// 3. Folha da porta articulada na dobradiça (-Z); grava profundidade antes da fresta para oclusão real
 	const pivoFolha = new THREE.Group();
 	pivoFolha.position.set(-0.018, -0.5, -PORTA_LARGURA * 0.49);
 
 	const corFolhaRepouso = new THREE.Color(0xe6e7e8);
-	const corFolhaHover = new THREE.Color(0xefeae0);
+	const corFolhaHover = new THREE.Color(0xf1eadc);
 	const matFolha = new THREE.MeshBasicMaterial({
 		color: corFolhaRepouso.clone(),
 		transparent: true,
 		opacity: 0.0,
+		depthWrite: true,
 	});
 	mats.push(matFolha);
 	const geomFolha = new THREE.BoxGeometry(0.018, PORTA_ALTURA * 0.988, PORTA_LARGURA * 0.968);
 	geomFolha.translate(0, PORTA_ALTURA * 0.494, PORTA_LARGURA * 0.484);
 	geoms.push(geomFolha);
-	pivoFolha.add(new THREE.Mesh(geomFolha, matFolha));
+	const meshFolha = new THREE.Mesh(geomFolha, matFolha);
+	meshFolha.renderOrder = 1;
+	pivoFolha.add(meshFolha);
 
 	// 4. Maçaneta vertical limpa
 	const matMacaneta = new THREE.MeshBasicMaterial({ color: 0x2a2a27, transparent: true, opacity: 0.0 });
@@ -169,6 +174,7 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 	geoms.push(geomMacaneta);
 	const meshMacaneta = new THREE.Mesh(geomMacaneta, matMacaneta);
 	meshMacaneta.position.set(0.014, 0.21, PORTA_LARGURA * 0.85);
+	meshMacaneta.renderOrder = 2;
 	pivoFolha.add(meshMacaneta);
 
 	// 5. Plaqueta "Contato" na altura do olhar
@@ -185,6 +191,7 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 	geoms.push(geomPlaqueta);
 	const meshPlaqueta = new THREE.Mesh(geomPlaqueta, matPlaqueta);
 	meshPlaqueta.position.set(0.011, 0.465, PORTA_LARGURA * 0.484);
+	meshPlaqueta.renderOrder = 2;
 	pivoFolha.add(meshPlaqueta);
 
 	grupo.add(pivoFolha);
@@ -206,13 +213,13 @@ export function criarPortaContato(_estadoLuz: EstadoLuz): PortaInterativa {
 	let opEntrada = 0;
 
 	const aplicarVisual = (): void => {
-		matFresta.opacity = (0.05 + 0.88 * progresso) * opEntrada;
-		matFilete.opacity = (0.1 + 0.82 * progresso) * opEntrada;
+		matFresta.opacity = (0.04 + 0.9 * progresso) * opEntrada;
+		matBatenteLuz.opacity = 0.82 * progresso * opEntrada;
 		matFolha.opacity = opEntrada;
 		matFolha.color.copy(corFolhaRepouso).lerp(corFolhaHover, progresso);
 		matMacaneta.opacity = opEntrada;
 		matPlaqueta.opacity = 0.96 * opEntrada;
-		pivoFolha.rotation.y = -0.145 * progresso;
+		pivoFolha.rotation.y = -0.165 * progresso;
 	};
 
 	return {
