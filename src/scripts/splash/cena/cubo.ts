@@ -23,10 +23,16 @@ export interface CenaCubo {
 	linhas: LinhasHLR;
 	renderizar: () => void;
 	redimensionar: (largura: number, altura: number, dpr?: number) => void;
+	obterPecasEmprestadas: () => {
+		pecas: PecasCubo;
+		geometrias: THREE.BufferGeometry[];
+		materiaisSplash: THREE.Material[];
+	};
 	transferirPecas: () => {
 		pecas: PecasCubo;
 		geometrias: THREE.BufferGeometry[];
 		materiaisSplash: THREE.Material[];
+		linhasHlr: { linhas: LinhasHLR; camera: THREE.OrthographicCamera };
 	};
 	destruir: () => void;
 }
@@ -113,12 +119,19 @@ export function criarCena(
 		aplicarDimensoesInterno(largura, altura, dpr);
 	};
 
+	const obterPecasEmprestadas = () => ({
+		pecas: construcao.pecas,
+		geometrias: construcao.descartaveis.geometrias,
+		materiaisSplash: construcao.descartaveis.materiais,
+	});
+
 	const transferirPecas = () => {
 		pecasTransferidas = true;
 		return {
 			pecas: construcao.pecas,
 			geometrias: construcao.descartaveis.geometrias,
 			materiaisSplash: construcao.descartaveis.materiais,
+			linhasHlr: { linhas, camera },
 		};
 	};
 
@@ -130,8 +143,8 @@ export function criarCena(
 			palco.definirCena(null, { destruirAnterior: false });
 		}
 
-		linhas.destruir();
 		if (!pecasTransferidas) {
+			linhas.destruir();
 			for (const geom of construcao.descartaveis.geometrias) {
 				geom.dispose();
 			}
@@ -139,6 +152,9 @@ export function criarCena(
 				mat.dispose();
 			}
 		}
+		luz.direcional.shadow.map?.dispose();
+		luz.direcional.shadow.map = null;
+		luz.direcional.dispose();
 		// Nunca libera o renderer compartilhado do palco
 	};
 
@@ -152,6 +168,7 @@ export function criarCena(
 		linhas,
 		renderizar,
 		redimensionar,
+		obterPecasEmprestadas,
 		transferirPecas,
 		destruir,
 	};

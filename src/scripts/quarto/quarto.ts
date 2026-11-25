@@ -17,6 +17,7 @@ import {
 	criarEstadoLuzAprovado,
 	type ControladorLuzQuarto,
 	type EstadoLuz,
+	type OpcoesSombraQuarto,
 } from './luz';
 import {
 	aplicarUniformesLuz,
@@ -28,6 +29,11 @@ import {
 } from './materiais';
 import { JANELA_LARGURA, PARAMETROS_QUARTO, PORTA_LARGURA } from './parametros';
 
+export interface LinhasHlrReaproveitadas {
+	linhas: LinhasHLR;
+	camera: THREE.OrthographicCamera;
+}
+
 export interface PecasReaproveitadas {
 	pecas: PecasCubo;
 	geometrias: THREE.BufferGeometry[];
@@ -38,8 +44,17 @@ export interface OpcoesCriarQuarto {
 	palco?: Palco;
 	pecasReaproveitadas?: PecasReaproveitadas;
 	svgLinhasHlr?: SVGSVGElement | null;
+	linhasHlrReaproveitadas?: LinhasHlrReaproveitadas;
 	estadoLuz?: EstadoLuz;
+	opcoesSombra?: OpcoesSombraQuarto;
 	iniciarNaPoseFinal?: boolean;
+	preaquecer?: boolean;
+}
+
+export interface OpcoesAtivarQuarto {
+	iniciarNaPoseFinal?: boolean;
+	svgLinhasHlr?: SVGSVGElement | null;
+	linhasHlrReaproveitadas?: LinhasHlrReaproveitadas;
 }
 
 export interface InstanciaQuarto {
@@ -50,6 +65,7 @@ export interface InstanciaQuarto {
 	readonly pecas: PecasCubo;
 	readonly meshPiso: THREE.Mesh;
 	readonly reutilizouPecas: boolean;
+	ativar: (pecasTransferidas: PecasReaproveitadas, opcoesAtivar?: OpcoesAtivarQuarto) => void;
 	aplicarEntrada: (tSeg: number, renderizar?: boolean) => EstadoCameraQuarto;
 	aplicarPoseFinal: (renderizar?: boolean) => EstadoCameraQuarto;
 	definirLuz: (novoEstado: EstadoLuz, renderizar?: boolean) => void;
@@ -73,19 +89,50 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	scene.name = 'quarto-cena';
 
 	const camera = new THREE.PerspectiveCamera(PARAMETROS_QUARTO.fovFinalPaisagemGraus, 1, 0.015, 2000);
-	const luz = criarControladorLuzQuarto(opcoes?.estadoLuz ?? criarEstadoLuzAprovado());
+	const luz = criarControladorLuzQuarto(
+		opcoes?.estadoLuz ?? criarEstadoLuzAprovado(),
+		opcoes?.opcoesSombra,
+	);
 	scene.add(luz.direcional);
 	scene.add(luz.direcional.target);
 
+	const modoPreaquecer = Boolean(opcoes?.preaquecer && opcoes?.pecasReaproveitadas);
+	let ativada = !modoPreaquecer;
 	const reutilizouPecas = Boolean(opcoes?.pecasReaproveitadas);
 	let pecas: PecasCubo;
 	let geometriasPecas: THREE.BufferGeometry[];
 	let materiaisSplashDescartar: THREE.Material[];
 
+	let origParentQuarto: THREE.Object3D | null = null;
+	let origParentW: THREE.Object3D | null = null;
+	let origParentR: THREE.Object3D | null = null;
+	const origMateriais = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+	let origVisibilidade: {
+		w: boolean;
+		r: boolean;
+		quarto: boolean;
+		rSolido?: boolean;
+		rCorpo?: boolean;
+		rQuina?: boolean;
+	} | null = null;
+
 	if (opcoes?.pecasReaproveitadas) {
 		pecas = opcoes.pecasReaproveitadas.pecas;
 		geometriasPecas = opcoes.pecasReaproveitadas.geometrias;
 		materiaisSplashDescartar = opcoes.pecasReaproveitadas.materiaisSplash;
+		if (modoPreaquecer) {
+			origParentQuarto = pecas.quarto.parent;
+			origParentW = pecas.w.parent;
+			origParentR = pecas.r.parent;
+			origVisibilidade = {
+				w: pecas.w.visible,
+				r: pecas.r.visible,
+				quarto: pecas.quarto.visible,
+				rSolido: pecas.r.getObjectByName('malha-r-solido')?.visible,
+				rCorpo: pecas.r.getObjectByName('malha-r-corpo')?.visible,
+				rQuina: pecas.r.getObjectByName('malha-r-quina')?.visible,
+			};
+		}
 		pecas.quarto.removeFromParent();
 		pecas.w.removeFromParent();
 		pecas.r.removeFromParent();
@@ -131,22 +178,30 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		(m) => m.userData.uniformesQuarto as UniformesMaterialParedeQuarto,
 	);
 
-	const aplicarMat = (raiz: THREE.Object3D, nome: string, mat: THREE.Material): void => {
+	const aplicarMat = (raiz: THREE.Object3D, nome: string, mat: THREE.Material, salvarOriginal = false): void => {
 		const obj = raiz.getObjectByName(nome);
 		if (obj instanceof THREE.Mesh) {
+			if (salvarOriginal && !origMateriais.has(obj)) {
+				origMateriais.set(obj, obj.material);
+			}
 			obj.material = mat;
 		}
 	};
-	aplicarMat(pecas.w, 'malha-w', matW);
-	aplicarMat(pecas.r, 'malha-r-corpo', matR);
-	aplicarMat(pecas.r, 'malha-r-solido', matR);
-	aplicarMat(pecas.r, 'malha-r-quina', matR);
-	aplicarMat(pecas.r, 'malha-r-topo-continuo', matR);
-	aplicarMat(pecas.quarto, 'malha-fundo-esquerda', matFE);
-	aplicarMat(pecas.quarto, 'malha-fundo-direita', matFD);
+	const aplicarMateriaisQuarto = (salvarOriginal = false): void => {
+		aplicarMat(pecas.w, 'malha-w', matW, salvarOriginal);
+		aplicarMat(pecas.r, 'malha-r-corpo', matR, salvarOriginal);
+		aplicarMat(pecas.r, 'malha-r-solido', matR, salvarOriginal);
+		aplicarMat(pecas.r, 'malha-r-quina', matR, salvarOriginal);
+		aplicarMat(pecas.r, 'malha-r-topo-continuo', matR, salvarOriginal);
+		aplicarMat(pecas.quarto, 'malha-fundo-esquerda', matFE, salvarOriginal);
+		aplicarMat(pecas.quarto, 'malha-fundo-direita', matFD, salvarOriginal);
+	};
+	aplicarMateriaisQuarto(modoPreaquecer);
 
-	for (const matAntigo of materiaisSplashDescartar) {
-		matAntigo.dispose();
+	if (!modoPreaquecer) {
+		for (const matAntigo of materiaisSplashDescartar) {
+			matAntigo.dispose();
+		}
 	}
 
 	const matPiso = criarMaterialPisoQuarto(luz.estado);
@@ -164,9 +219,9 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	scene.add(linhas3d.grupo);
 
 	// HLR SVG opcional (criado sob demanda somente se houver svg e t < hlrFimS)
-	const svgLinhasHlr = opcoes?.svgLinhasHlr ?? null;
-	let cameraOrthoHlr: THREE.OrthographicCamera | null = null;
-	let linhasHlr: LinhasHLR | null = null;
+	let svgLinhasHlr = opcoes?.svgLinhasHlr ?? null;
+	let cameraOrthoHlr: THREE.OrthographicCamera | null = opcoes?.linhasHlrReaproveitadas?.camera ?? null;
+	let linhasHlr: LinhasHLR | null = opcoes?.linhasHlrReaproveitadas?.linhas ?? null;
 
 	const garantirHlr = (): LinhasHLR | null => {
 		if (!svgLinhasHlr) return null;
@@ -333,12 +388,12 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		},
 	};
 
-	palco.definirCena(cenaPalco, {
-		redimensionar: false,
-		politicaDpr: POLITICA_DPR_PADRAO,
-	});
-
 	const aplicarEntrada = (tSeg: number, renderizar = true): EstadoCameraQuarto => {
+		const cw = Math.max(1, Math.round(palco.canvas.clientWidth || window.innerWidth || larguraAtual));
+		const ch = Math.max(1, Math.round(palco.canvas.clientHeight || window.innerHeight || alturaAtual));
+		if (ativada && (cw !== larguraAtual || ch !== alturaAtual)) {
+			palco.redimensionarAgora();
+		}
 		tempoAtual = Math.max(0, Math.min(PARAMETROS_QUARTO.duracaoEntradaS, tSeg));
 		const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 		sincronizarCena(estado);
@@ -346,6 +401,44 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			palco.desenharAgora();
 		}
 		return estado;
+	};
+
+	const ativar = (
+		pecasTransferidas: PecasReaproveitadas,
+		opcoesAtivar?: OpcoesAtivarQuarto,
+	): void => {
+		if (destruida || ativada) return;
+		ativada = true;
+		geometriasPecas = pecasTransferidas.geometrias;
+		materiaisSplashDescartar = pecasTransferidas.materiaisSplash;
+
+		pecas.quarto.removeFromParent();
+		pecas.w.removeFromParent();
+		pecas.r.removeFromParent();
+		scene.add(pecas.quarto);
+		scene.add(pecas.w);
+		scene.add(pecas.r);
+
+		aplicarMateriaisQuarto(false);
+		for (const matAntigo of materiaisSplashDescartar) {
+			matAntigo.dispose();
+		}
+		geomQuarto.reanexar();
+
+		if (opcoesAtivar?.svgLinhasHlr !== undefined) {
+			svgLinhasHlr = opcoesAtivar.svgLinhasHlr;
+		}
+		if (opcoesAtivar?.linhasHlrReaproveitadas) {
+			cameraOrthoHlr = opcoesAtivar.linhasHlrReaproveitadas.camera;
+			linhasHlr = opcoesAtivar.linhasHlrReaproveitadas.linhas;
+		}
+
+		tempoAtual = opcoesAtivar?.iniciarNaPoseFinal === false ? 0 : PARAMETROS_QUARTO.duracaoEntradaS;
+		palco.definirCena(cenaPalco, {
+			redimensionar: false,
+			politicaDpr: POLITICA_DPR_PADRAO,
+		});
+		palco.redimensionarAgora();
 	};
 
 	const aplicarPoseFinal = (renderizar = true): EstadoCameraQuarto =>
@@ -397,21 +490,62 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		geomQuarto.destruir();
 		luz.destruir();
 
-		scene.remove(pecas.quarto);
-		scene.remove(pecas.w);
-		scene.remove(pecas.r);
+		if (pecas.quarto.parent === scene) scene.remove(pecas.quarto);
+		if (pecas.w.parent === scene) scene.remove(pecas.w);
+		if (pecas.r.parent === scene) scene.remove(pecas.r);
 		scene.remove(linhas3d.grupo);
 		scene.remove(luz.direcional);
 		scene.remove(luz.direcional.target);
 
-		for (const g of geometriasPecas) g.dispose();
+		if (ativada || !reutilizouPecas) {
+			for (const g of geometriasPecas) g.dispose();
+		}
 		for (const m of materiaisParede) m.dispose();
 		matPiso.dispose();
 	};
 
-	// Inicializa dimensões e pose (padrão: pose final parada)
-	palco.redimensionarAgora();
-	palco.desenharAgora();
+	if (modoPreaquecer) {
+		// Pré-aquece shaders, shadow map 4096 e pirâmide de momentos durante o carregamento (canvas oculto)
+		if (!palco.estaContextoPerdido()) {
+			const autoUpdAntes = renderer.shadowMap.autoUpdate;
+			for (const tAquec of [0.85, 0.25, 0]) {
+				const st = avaliar(tAquec, larguraAtual, alturaAtual, dprAtual);
+				sincronizarCena(st, 0);
+				desenharCenaAtual();
+			}
+			renderer.shadowMap.autoUpdate = autoUpdAntes;
+		}
+		for (const [mesh, matOrig] of origMateriais.entries()) {
+			mesh.material = matOrig;
+		}
+		origMateriais.clear();
+		geomQuarto.desanexarTemporario();
+		pecas.quarto.removeFromParent();
+		pecas.w.removeFromParent();
+		pecas.r.removeFromParent();
+		origParentQuarto?.add(pecas.quarto);
+		origParentW?.add(pecas.w);
+		origParentR?.add(pecas.r);
+		if (origVisibilidade) {
+			pecas.w.visible = origVisibilidade.w;
+			pecas.r.visible = origVisibilidade.r;
+			pecas.quarto.visible = origVisibilidade.quarto;
+			const ms = pecas.r.getObjectByName('malha-r-solido');
+			const mc = pecas.r.getObjectByName('malha-r-corpo');
+			const mq = pecas.r.getObjectByName('malha-r-quina');
+			if (ms && origVisibilidade.rSolido !== undefined) ms.visible = origVisibilidade.rSolido;
+			if (mc && origVisibilidade.rCorpo !== undefined) mc.visible = origVisibilidade.rCorpo;
+			if (mq && origVisibilidade.rQuina !== undefined) mq.visible = origVisibilidade.rQuina;
+		}
+	} else {
+		palco.definirCena(cenaPalco, {
+			redimensionar: false,
+			politicaDpr: POLITICA_DPR_PADRAO,
+		});
+		// Inicializa dimensões e pose (padrão: pose final parada)
+		palco.redimensionarAgora();
+		palco.desenharAgora();
+	}
 
 	return {
 		palco,
@@ -421,6 +555,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		pecas,
 		meshPiso: geomQuarto.meshPiso,
 		reutilizouPecas,
+		ativar,
 		aplicarEntrada,
 		aplicarPoseFinal,
 		definirLuz,

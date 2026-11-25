@@ -160,7 +160,7 @@ export function iniciarSplash(): void {
 	const modoQuartoParam = paramsUrl.has('quarto')
 		? (paramsUrl.get('quarto') ?? '').trim().toLowerCase()
 		: null;
-	const quartoEntrada = modoQuartoParam === 'entrada';
+	const quartoEntrada = modoQuartoParam === null || modoQuartoParam === 'entrada';
 
 	if (modoQuartoParam !== null && !quartoEntrada) {
 		overlayEl?.remove();
@@ -324,7 +324,21 @@ export function iniciarSplash(): void {
 		}
 	};
 
-	const pModuloQuarto = quartoEntrada ? import('../quarto/modo-quarto') : null;
+	type ModuloQuarto = typeof import('../quarto/modo-quarto');
+	type InstanciaQuartoPreaquecida = ReturnType<ModuloQuarto['prepararQuartoAntecipado']>;
+	let quartoPreaquecido: InstanciaQuartoPreaquecida | null = null;
+	let pModuloQuarto: Promise<ModuloQuarto> | null = null;
+
+	const descartarQuartoPreaquecido = (): void => {
+		if (quartoPreaquecido) {
+			try {
+				quartoPreaquecido.destruir();
+			} catch {
+				// ignora erro ao liberar Quarto pré-aquecido
+			}
+			quartoPreaquecido = null;
+		}
+	};
 
 	const entregarParaQuarto = (opcoesQuarto: {
 		reduzido?: boolean;
@@ -352,7 +366,11 @@ export function iniciarSplash(): void {
 		overlayEl.removeEventListener('touchmove', onTouchMove);
 		limparBloqueioClick();
 
-		const pecasTransferidas = animacao3D?.transferirPecas?.();
+		const transferencia = animacao3D?.transferirPecas?.() as
+			| (Parameters<ModuloQuarto['iniciarModoQuarto']>[0]['pecasReaproveitadas'] & {
+					linhasHlr?: Parameters<ModuloQuarto['iniciarModoQuarto']>[0]['linhasHlrReaproveitadas'];
+			  })
+			| undefined;
 		if (animacao3D) {
 			try {
 				animacao3D.destruir();
@@ -362,20 +380,26 @@ export function iniciarSplash(): void {
 			animacao3D = null;
 		}
 
+		const preaquecido = quartoPreaquecido;
+		quartoPreaquecido = null;
+
 		publicarEstado('finalizada');
 
 		const promessa = pModuloQuarto ?? import('../quarto/modo-quarto');
 		void promessa.then(({ iniciarModoQuarto }) => {
 			iniciarModoQuarto({
 				modo: 'entrada',
-				pecasReaproveitadas: pecasTransferidas as Parameters<
-					typeof iniciarModoQuarto
-				>[0]['pecasReaproveitadas'],
+				pecasReaproveitadas: transferencia,
+				linhasHlrReaproveitadas: transferencia?.linhasHlr,
+				quartoPreaquecido: transferencia ? preaquecido : null,
 				svgLinhas: linhasEl,
 				overlayEl,
 				reduzido: opcoesQuarto.reduzido,
 				pularImediato: opcoesQuarto.pularImediato,
 			});
+			if (!transferencia && preaquecido) {
+				preaquecido.destruir();
+			}
 		});
 	};
 
@@ -412,6 +436,7 @@ export function iniciarSplash(): void {
 			limparBloqueioClick();
 		}
 
+		descartarQuartoPreaquecido();
 		if (animacao3D) {
 			try {
 				animacao3D.destruir();
@@ -424,7 +449,7 @@ export function iniciarSplash(): void {
 		alvoEl.style.removeProperty('visibility');
 		canvasEl.style.opacity = '0';
 		canvasEl.style.visibility = 'hidden';
-		root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta');
+		root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta', 'quarto-ativo');
 		overlayEl.remove();
 		publicarEstado('finalizada');
 	};
@@ -805,16 +830,22 @@ export function iniciarSplash(): void {
 		barra.atualizarProgresso(marcoReal, tetoCreep);
 	};
 
-	const pFontes = aguardarFontes().then(() => registrarMarco(15));
-	const pImagens = aguardarImagensPrimeiraDobra(overlayEl).then(() => registrarMarco(15));
+	const pFontes = aguardarFontes().then(() => registrarMarco(10));
+	const pImagens = aguardarImagensPrimeiraDobra(overlayEl).then(() => registrarMarco(10));
 	const pImport3D = importarModulo3D(flags).then((criar) => {
 		modulo3DImportado = true;
-		registrarMarco(45);
+		registrarMarco(25);
 		return criar;
 	});
+	pModuloQuarto = quartoEntrada
+		? import('../quarto/modo-quarto').then((mod) => {
+				registrarMarco(15);
+				return mod;
+			})
+		: null;
 
-	void pImport3D
-		.then(async (criar) => {
+	void Promise.all([pImport3D, pModuloQuarto ?? Promise.resolve(null)])
+		.then(async ([criar, moduloQuarto]) => {
 			if (finalizada || desistiuCarregamento || pulando) return;
 
 			// Se a barra já está visível, cede 1 quadro para pintar o salto do import antes da compilação WebGL
@@ -840,10 +871,36 @@ export function iniciarSplash(): void {
 				return;
 			}
 
+			registrarMarco(20);
+
+			// Pré-aquece o Quarto (shaders, mapa de sombra e momentos) durante o carregamento
+			if (quartoEntrada && moduloQuarto && instancia.obterPecasParaAquecimento) {
+				if (barra.estaVisivel()) {
+					await aguardarProximoQuadro();
+				}
+				if (finalizada || desistiuCarregamento || pulando) {
+					try {
+						instancia.destruir();
+					} catch {
+						// ignora erro ao descartar instância tardia
+					}
+					return;
+				}
+				const pecasEmprestadas = instancia.obterPecasParaAquecimento() as Parameters<
+					ModuloQuarto['prepararQuartoAntecipado']
+				>[0]['pecasEmprestadas'];
+				quartoPreaquecido = moduloQuarto.prepararQuartoAntecipado({
+					pecasEmprestadas,
+				});
+				instancia.restaurarAposAquecimento?.();
+				registrarMarco(20);
+			}
+
 			// Aguarda também fontes e imagens visíveis da primeira dobra antes de chegar a 100%
 			await Promise.all([pFontes, pImagens]);
 
 			if (finalizada || desistiuCarregamento || pulando) {
+				descartarQuartoPreaquecido();
 				try {
 					instancia.destruir();
 				} catch {
@@ -862,6 +919,7 @@ export function iniciarSplash(): void {
 			await barra.concluir();
 
 			if (finalizada || desistiuCarregamento || pulando) {
+				descartarQuartoPreaquecido();
 				try {
 					instancia.destruir();
 				} catch {

@@ -15,6 +15,8 @@ export interface AnimacaoSplash {
 	duracao: number;
 	tocar(): Promise<void>;
 	pular(): Promise<void>;
+	obterPecasParaAquecimento?: () => unknown;
+	restaurarAposAquecimento?: () => void;
 	transferirPecas?: () => unknown;
 	destruir(): void;
 }

@@ -25,6 +25,16 @@ export interface ParametrosSombraQuarto {
 	usarMomentos: boolean;
 }
 
+export interface OpcoesSombraQuarto {
+	tamanhoMapa?: number;
+	desativarMomentos?: boolean;
+}
+
+export interface InfoSombraQuarto {
+	tamanhoMapa: number;
+	momentosAtivos: boolean;
+}
+
 export interface ControladorLuzQuarto {
 	readonly direcional: THREE.DirectionalLight;
 	readonly direcaoNormalizada: THREE.Vector3;
@@ -45,6 +55,7 @@ export interface ControladorLuzQuarto {
 	marcarSombraSuja: () => void;
 	aoRestaurarContexto: () => void;
 	obterContadorAtualizacoesSombra: () => number;
+	obterInfoSombra: () => InfoSombraQuarto;
 	destruir: () => void;
 }
 
@@ -97,7 +108,7 @@ interface MapaMomentosSombra {
 	destruir: () => void;
 }
 
-function criarMapaMomentosSombra(): MapaMomentosSombra {
+function criarMapaMomentosSombra(tamanhoMapaSombra = 4096): MapaMomentosSombra {
 	let inicializado = false;
 	let suportado = false;
 	let rtMomentos: THREE.WebGLRenderTarget | null = null;
@@ -105,13 +116,14 @@ function criarMapaMomentosSombra(): MapaMomentosSombra {
 	const geomQuad = new THREE.PlaneGeometry(2, 2);
 	const camQuad = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
+	const passoUv = 2.5 / Math.max(512, tamanhoMapaSombra);
 	const matExtrair = new THREE.ShaderMaterial({
 		vertexShader: VERTEX_QUAD,
 		fragmentShader: FRAG_EXTRAIR_MOMENTOS,
 		uniforms: {
 			tProfundidade: { value: null },
-			// Passo de 2,5 texels do mapa 4096 (pré-filtro suave σ ≈ 2,1 texels antes do mipmap hardware)
-			uPassoSombra: { value: new THREE.Vector2(2.5 / 4096, 2.5 / 4096) },
+			// Passo de 2,5 texels do mapa de sombra (pré-filtro suave σ ≈ 2,1 texels antes do mipmap hardware)
+			uPassoSombra: { value: new THREE.Vector2(passoUv, passoUv) },
 		},
 		depthTest: false,
 		depthWrite: false,
@@ -229,7 +241,12 @@ export function clonarEstadoLuz(origem: EstadoLuz): EstadoLuz {
 	};
 }
 
-export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): ControladorLuzQuarto {
+export function criarControladorLuzQuarto(
+	estadoInicial?: EstadoLuz,
+	opcoesSombra?: OpcoesSombraQuarto,
+): ControladorLuzQuarto {
+	const tamanhoMapaSombra = opcoesSombra?.tamanhoMapa ?? 4096;
+	const desativarMomentos = opcoesSombra?.desativarMomentos === true;
 	const estado = estadoInicial ? clonarEstadoLuz(estadoInicial) : criarEstadoLuzAprovado();
 	const direcaoNormalizada = estado.direcaoSol.clone().normalize();
 
@@ -245,7 +262,7 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 	const camDisparoSombra = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
 	camDisparoSombra.layers.set(2);
 
-	direcional.shadow.mapSize.set(4096, 4096);
+	direcional.shadow.mapSize.set(tamanhoMapaSombra, tamanhoMapaSombra);
 	direcional.shadow.camera.left = -0.95;
 	direcional.shadow.camera.right = 0.95;
 	direcional.shadow.camera.top = 0.95;
@@ -256,10 +273,10 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 	direcional.shadow.normalBias = 0.002;
 	direcional.shadow.camera.updateProjectionMatrix();
 
-	const mapaMomentos = criarMapaMomentosSombra();
+	const mapaMomentos = desativarMomentos ? null : criarMapaMomentosSombra(tamanhoMapaSombra);
 
 	let sombraSuja = true;
-	let momentosPendentes = true;
+	let momentosPendentes = !desativarMomentos;
 	let ultimaAssinatura = '';
 	let atualizacoesSombra = 0;
 
@@ -277,7 +294,7 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 
 	const marcarSombraSuja = (): void => {
 		sombraSuja = true;
-		momentosPendentes = true;
+		momentosPendentes = !desativarMomentos;
 		ultimaAssinatura = '';
 	};
 
@@ -285,7 +302,7 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 		// Solta a referência do shadow map perdido para que o Three.js aloque um novo no contexto
 		// restaurado sem tentar deletar handles pertencentes ao contexto antigo.
 		direcional.shadow.map = null;
-		mapaMomentos.reiniciarAposPerdaContexto();
+		mapaMomentos?.reiniciarAposPerdaContexto();
 		marcarSombraSuja();
 	};
 
@@ -341,7 +358,7 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 
 			renderer.shadowMap.needsUpdate = true;
 			sombraSuja = false;
-			momentosPendentes = true;
+			momentosPendentes = !desativarMomentos;
 			ultimaAssinatura = assinatura;
 			atualizacoesSombra++;
 		}
@@ -350,8 +367,8 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 			frustumLargura: frustum * 2,
 			alcanceProfundidade: far - near,
 			tanRaioSolar: estado.tanRaioSolar,
-			mapaMomentos: mapaMomentos.textura,
-			usarMomentos: mapaMomentos.suportado,
+			mapaMomentos: mapaMomentos?.textura ?? null,
+			usarMomentos: Boolean(mapaMomentos?.suportado),
 		};
 	};
 
@@ -360,7 +377,7 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 		scene,
 		_camera,
 	) => {
-		if (!momentosPendentes) return;
+		if (!momentosPendentes || !mapaMomentos) return;
 		momentosPendentes = false;
 
 		const alvo = mapaMomentos.garantirAlvo(renderer);
@@ -392,7 +409,7 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 	};
 
 	const destruir = (): void => {
-		mapaMomentos.destruir();
+		mapaMomentos?.destruir();
 		direcional.shadow.map?.dispose();
 		direcional.shadow.map = null;
 		direcional.dispose();
@@ -409,6 +426,10 @@ export function criarControladorLuzQuarto(estadoInicial?: EstadoLuz): Controlado
 		marcarSombraSuja,
 		aoRestaurarContexto,
 		obterContadorAtualizacoesSombra: () => atualizacoesSombra,
+		obterInfoSombra: () => ({
+			tamanhoMapa: tamanhoMapaSombra,
+			momentosAtivos: Boolean(mapaMomentos?.suportado),
+		}),
 		destruir,
 	};
 }

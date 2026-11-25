@@ -3,17 +3,40 @@ import {
 	criarQuarto,
 	PARAMETROS_QUARTO,
 	type InstanciaQuarto,
+	type LinhasHlrReaproveitadas,
+	type OpcoesSombraQuarto,
 	type PecasReaproveitadas,
 } from './index';
-import { anexarTelemetriaQuarto } from './telemetria';
 
 export interface OpcoesIniciarModoQuarto {
 	modo: 'parado' | 'entrada';
 	pecasReaproveitadas?: PecasReaproveitadas;
+	linhasHlrReaproveitadas?: LinhasHlrReaproveitadas;
+	quartoPreaquecido?: InstanciaQuarto | null;
+	opcoesSombra?: OpcoesSombraQuarto;
 	svgLinhas?: SVGSVGElement | null;
 	overlayEl?: HTMLElement | null;
 	reduzido?: boolean;
 	pularImediato?: boolean;
+}
+
+function deveCarregarTelemetria(): boolean {
+	const params = new URLSearchParams(window.location.search);
+	return params.has('quarto') || params.has('gate');
+}
+
+export function prepararQuartoAntecipado(opcoes: {
+	pecasEmprestadas: PecasReaproveitadas;
+	opcoesSombra?: OpcoesSombraQuarto;
+}): InstanciaQuarto {
+	const palco = obterPalco();
+	return criarQuarto({
+		palco,
+		pecasReaproveitadas: opcoes.pecasEmprestadas,
+		opcoesSombra: opcoes.opcoesSombra,
+		iniciarNaPoseFinal: false,
+		preaquecer: true,
+	});
 }
 
 function lerTempoInicialUrl(): number | null {
@@ -115,12 +138,24 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		(opcoes.modo === 'parado' && tempoUrl === null) ||
 		(opcoes.modo === 'entrada' && (movimentoReduzido || pularDireto));
 
-	let quartoAtual: InstanciaQuarto | null = criarQuarto({
-		palco,
-		pecasReaproveitadas: opcoes.pecasReaproveitadas,
-		svgLinhasHlr: svgHlr,
-		iniciarNaPoseFinal,
-	});
+	let quartoAtual: InstanciaQuarto | null;
+	if (opcoes.quartoPreaquecido && opcoes.pecasReaproveitadas) {
+		quartoAtual = opcoes.quartoPreaquecido;
+		quartoAtual.ativar(opcoes.pecasReaproveitadas, {
+			iniciarNaPoseFinal,
+			svgLinhasHlr: svgHlr,
+			linhasHlrReaproveitadas: opcoes.linhasHlrReaproveitadas,
+		});
+	} else {
+		quartoAtual = criarQuarto({
+			palco,
+			pecasReaproveitadas: opcoes.pecasReaproveitadas,
+			svgLinhasHlr: svgHlr,
+			linhasHlrReaproveitadas: opcoes.linhasHlrReaproveitadas,
+			opcoesSombra: opcoes.opcoesSombra,
+			iniciarNaPoseFinal,
+		});
+	}
 
 	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';
 	let cameraMoveuEmReduzido = false;
@@ -285,23 +320,28 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		rafEntrada = window.requestAnimationFrame(tickEntrada);
 	}
 
-	anexarTelemetriaQuarto({
-		obterQuarto: () => quartoAtual,
-		definirQuarto: (novo) => {
-			quartoAtual = novo;
-		},
-		obterSvgHlr: () => svgHlr,
-		obterFlagsAnimacao: () => ({
-			concluida,
-			movimentoReduzido,
-			cameraMoveuEmReduzido,
-		}),
-		cancelarAnimacao: () => {
-			removerListenersEntrada();
-			cancelarAnimacao();
-		},
-		pularAnimacao,
-	});
-
-	document.documentElement.dataset.quartoPronto = '1';
+	if (deveCarregarTelemetria()) {
+		void import('./telemetria').then(({ anexarTelemetriaQuarto }) => {
+			anexarTelemetriaQuarto({
+				obterQuarto: () => quartoAtual,
+				definirQuarto: (novo) => {
+					quartoAtual = novo;
+				},
+				obterSvgHlr: () => svgHlr,
+				obterFlagsAnimacao: () => ({
+					concluida,
+					movimentoReduzido,
+					cameraMoveuEmReduzido,
+				}),
+				cancelarAnimacao: () => {
+					removerListenersEntrada();
+					cancelarAnimacao();
+				},
+				pularAnimacao,
+			});
+			document.documentElement.dataset.quartoPronto = '1';
+		});
+	} else {
+		document.documentElement.dataset.quartoPronto = '1';
+	}
 }

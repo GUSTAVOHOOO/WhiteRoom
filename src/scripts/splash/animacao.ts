@@ -1118,6 +1118,38 @@ export function criarAnimacaoControlavel(
 			};
 		},
 
+		obterPecasParaAquecimento() {
+			pecas.w.visible = true;
+			pecas.r.visible = true;
+			pecas.quarto.visible = true;
+			pecas.w.position.copy(POSICOES_FINAIS.w);
+			pecas.r.position.copy(POSICOES_FINAIS.r);
+			pecas.quarto.position.copy(POSICOES_FINAIS.quarto);
+			pecas.w.scale.set(1, 1, 1);
+			pecas.r.scale.set(1, 1, 1);
+			pecas.quarto.scale.set(1, 1, 1);
+			if (meshRSolido) meshRSolido.visible = false;
+			if (meshRCorpo) meshRCorpo.visible = true;
+			if (meshRLamina) meshRLamina.visible = true;
+			pivoShake.position.set(0, 0, 0);
+			pivoSquash.scale.set(1, 1, 1);
+			raizCubo.position.set(0, 0, 0);
+			raizCubo.scale.set(1, 1, 1);
+			raizCubo.updateMatrixWorld(true);
+			return cena.obterPecasEmprestadas();
+		},
+
+		restaurarAposAquecimento() {
+			if (destruida) return;
+			palco.definirCena(cenaPalcoSplash, {
+				redimensionar: false,
+				politicaDpr: dprFixo !== undefined ? () => dprFixo : POLITICA_DPR_SPLASH,
+			});
+			timeline.pause(0);
+			recalcularLayout(false);
+			renderizarQuadro(false);
+		},
+
 		transferirPecas() {
 			pecasTransferidas = true;
 			pecas.w.visible = true;

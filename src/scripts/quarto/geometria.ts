@@ -83,6 +83,8 @@ export function mapearPontoFundoDireita(
 export interface ControladorGeometriaQuarto {
 	readonly meshPiso: THREE.Mesh;
 	atualizar: (opts: { t: number; expansao: number; opacidadePiso: number }) => void;
+	desanexarTemporario: () => void;
+	reanexar: () => void;
 	destruir: () => void;
 }
 
@@ -269,6 +271,39 @@ export function criarControladorGeometriaQuarto(opts: {
 		}
 	};
 
+	const desanexarTemporario = (): void => {
+		atualizarParedesFundo(0);
+		pecas.w.scale.set(1, 1, 1);
+		pecas.r.scale.set(1, 1, 1);
+		pecas.quarto.scale.set(1, 1, 1);
+		pecas.w.position.copy(POSICOES_FINAIS.w);
+		pecas.r.position.copy(POSICOES_FINAIS.r);
+		pecas.quarto.position.copy(POSICOES_FINAIS.quarto);
+		meshSeloR.visible = false;
+		meshSeloR.removeFromParent();
+	};
+
+	const reanexar = (): void => {
+		pecas.w.visible = true;
+		pecas.r.visible = true;
+		pecas.quarto.visible = true;
+		pecas.w.position.copy(POSICOES_FINAIS.w);
+		pecas.r.position.copy(POSICOES_FINAIS.r);
+		pecas.quarto.position.copy(POSICOES_FINAIS.quarto);
+		pecas.w.scale.set(1, 1, 1);
+		pecas.r.scale.set(1, 1, 1);
+		pecas.quarto.scale.set(1, 1, 1);
+		if (meshRSolido) meshRSolido.visible = false;
+		meshRCorpo.visible = true;
+		meshRLamina.visible = true;
+		meshW.castShadow = true;
+		meshRCorpo.castShadow = true;
+		meshRLamina.castShadow = true;
+		if (meshSeloR.parent !== conteudoR) {
+			conteudoR.add(meshSeloR);
+		}
+	};
+
 	const destruir = (): void => {
 		conteudoR.remove(meshSeloR);
 		scene.remove(grupoSelosTopo);
@@ -280,6 +315,8 @@ export function criarControladorGeometriaQuarto(opts: {
 	return {
 		meshPiso,
 		atualizar,
+		desanexarTemporario,
+		reanexar,
 		destruir,
 	};
 }
