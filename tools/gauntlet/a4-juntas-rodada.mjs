@@ -32,7 +32,31 @@ const OUT_DIR = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a4', 'juntas', `rodada-
 const DIR_ANTES = path.join(ROOT_DIR, 'node_modules', '.cache', 'a4-juntas-antes');
 const DIR_A3_R3 = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a3', 'rodada-3');
 const DIR_ESTUDOS_EXT = 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/estudos/tracefarm';
+const DIR_FOLHAS_EXT = `C:/Users/Windows 11/Documents/WhiteRoom/ideias/a4-juntas-r${rodada}`;
 fs.mkdirSync(OUT_DIR, { recursive: true });
+
+function lerRamLivreGB() {
+	if (process.platform === 'win32') {
+		const res = spawnSync(
+			'powershell',
+			['-NoProfile', '-Command', '(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB'],
+			{ encoding: 'utf8' },
+		);
+		const v = Number((res.stdout || '').trim().replace(',', '.'));
+		if (Number.isFinite(v) && v > 0) return v;
+	}
+	return 4.0;
+}
+
+async function garantirRamLivre(minGB = 1.5, maxMinutos = 20) {
+	for (let tentativa = 0; tentativa <= maxMinutos; tentativa++) {
+		const livre = lerRamLivreGB();
+		if (livre >= minGB) return livre;
+		console.log(`  [RAM] Livre ${livre.toFixed(2)} GB < ${minGB} GB; aguardando 60s (${tentativa + 1}/${maxMinutos})...`);
+		await new Promise((r) => setTimeout(r, 60000));
+	}
+	throw new Error(`RAM livre permaneceu abaixo de ${minGB} GB por ${maxMinutos} minutos.`);
+}
 
 const LIMITE_PASTA_BYTES = 6 * 1024 * 1024; // 6 MB
 const WATCHDOG_MS = 5 * 60 * 1000; // limite obrigatório de 5 minutos
@@ -989,6 +1013,96 @@ function renderHeatmapDe(W, Hpx, mapaDe) {
 	return out;
 }
 
+function validarFrestaCasaSemVazamento(abrigoObj, H) {
+	abrigoObj.updateMatrixWorld(true);
+	const malhas = [];
+	abrigoObj.traverse((no) => {
+		if (no.isMesh) malhas.push(no);
+	});
+	const ray = new THREE.Raycaster();
+	const ys = [0.202, 0.205, 0.209];
+	let vazando = 0;
+	for (const yf of ys) {
+		for (let i = 0; i < 21; i++) {
+			const x = (-0.118 + (0.236 * i) / 20) * H;
+			for (const [oz, dz] of [[0.25 * H, -1], [-0.25 * H, 1]]) {
+				ray.set(new THREE.Vector3(x, yf * H, oz), new THREE.Vector3(0, 0, dz));
+				if (ray.intersectObjects(malhas, false).length === 0) vazando++;
+			}
+		}
+		for (let i = 0; i < 15; i++) {
+			const z = (-0.072 + (0.144 * i) / 14) * H;
+			for (const [ox, dx] of [[0.25 * H, -1], [-0.25 * H, 1]]) {
+				ray.set(new THREE.Vector3(ox, yf * H, z), new THREE.Vector3(dx, 0, 0));
+				if (ray.intersectObjects(malhas, false).length === 0) vazando++;
+			}
+		}
+	}
+	return { ok: vazando === 0, raiosVazando: vazando };
+}
+
+function medirPedraCorteLPng(bufPng) {
+	const png = PNG.sync.read(bufPng);
+	const Ls = [];
+	for (let i = 0; i < png.data.length; i += 4) {
+		const r = png.data[i], g = png.data[i + 1], b = png.data[i + 2];
+		if (r >= 247 && g >= 247 && b >= 245) continue;
+		Ls.push(linearSrgbParaOklab(SRGB_LIN_LUT[r], SRGB_LIN_LUT[g], SRGB_LIN_LUT[b]).L);
+	}
+	Ls.sort((a, b) => a - b);
+	const p05 = Ls.length ? Ls[Math.floor((Ls.length - 1) * 0.05)] : 0;
+	const p50 = Ls.length ? Ls[Math.floor((Ls.length - 1) * 0.5)] : 0;
+	const p95 = Ls.length ? Ls[Math.floor((Ls.length - 1) * 0.95)] : 0;
+	const p99 = Ls.length ? Ls[Math.floor((Ls.length - 1) * 0.99)] : 0;
+	// Corte principal ocupa ~35–45% da área visível e é a faceta mais clara -> p85 representa bem o interior do corte
+	const p85 = Ls.length ? Ls[Math.floor((Ls.length - 1) * 0.85)] : 0;
+	return {
+		px: Ls.length,
+		p05: Number(p05.toFixed(4)),
+		p50: Number(p50.toFixed(4)),
+		corteL: Number(p85.toFixed(4)),
+		p95: Number(p95.toFixed(4)),
+		p99: Number(p99.toFixed(4)),
+	};
+}
+
+function medirCasaAreaAcesaPng(bufPng) {
+	const png = PNG.sync.read(bufPng);
+	let totalPx = 0;
+	let pxAceso = 0;
+	for (let i = 0; i < png.data.length; i += 4) {
+		const r = png.data[i], g = png.data[i + 1], b = png.data[i + 2];
+		if (r >= 247 && g >= 247 && b >= 245) continue;
+		totalPx++;
+		// Brilho quente #FFF4D2 emissivo: claro (r>=205, g>=198, b>=150) e amarelado (r - b >= 26), distinto da parede caiada neutra e do telhado
+		if (r >= 205 && g >= 198 && b >= 150 && r - b >= 26) {
+			pxAceso++;
+		}
+	}
+	const pctAcesa = totalPx > 0 ? (pxAceso / totalPx) * 100 : 0;
+	return { totalPx, pxAceso, pctAcesa: Number(pctAcesa.toFixed(3)) };
+}
+
+function medirTituloPassaporteLPng(bufPng) {
+	const png = PNG.sync.read(bufPng);
+	const W = png.width, Hpx = png.height;
+	const rs = [], gs = [], bs = [];
+	for (let y = Math.floor(Hpx * 0.24); y < Math.floor(Hpx * 0.56); y++) {
+		for (let x = Math.floor(W * 0.22); x < Math.floor(W * 0.68); x++) {
+			const i = (y * W + x) * 4;
+			const r = png.data[i], g = png.data[i + 1], b = png.data[i + 2];
+			if (r > 180 && g > 175 && b > 135 && !(r >= 248 && g >= 248 && b >= 245)) {
+				rs.push(r); gs.push(g); bs.push(b);
+			}
+		}
+	}
+	rs.sort((a, b) => a - b); gs.sort((a, b) => a - b); bs.sort((a, b) => a - b);
+	const idx = Math.floor(rs.length * 0.85);
+	const rgb = rs.length ? [rs[idx], gs[idx], bs[idx]] : [0, 0, 0];
+	const lab = linearSrgbParaOklab(SRGB_LIN_LUT[rgb[0]], SRGB_LIN_LUT[rgb[1]], SRGB_LIN_LUT[rgb[2]]);
+	return { srgb: rgb, L: Number(lab.L.toFixed(4)), px: rs.length };
+}
+
 // ======================= COMPARADORES DE IMAGEM PASSO 2 =======================
 
 function compararInstancedVs5Malhas(pngA, pngB) {
@@ -1218,6 +1332,7 @@ const fov = Number(params.get('fov') ?? 34);
 const distFixa = Number(params.get('dist') ?? 0);
 const semPass = params.get('semPassaporte') === '1';
 const angEstudo = params.get('estudo') === '1';
+const detalhePass = (params.get('detalhe') || 'completa') as 'completa' | 'simplificada';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
@@ -1299,7 +1414,7 @@ if (modo === 'vitrine') {
 	else if (peca === 'abrigo') obj = criarAbrigo({ modoCor: cor });
 	else {
 		const g = new THREE.Group();
-		const p = criarPassaporte({ modoCor: cor });
+		const p = criarPassaporte({ modoCor: cor, detalhe: detalhePass });
 		if (angEstudo) p.rotation.set(0.07, 0.06, -0.095, 'YXZ');
 		g.add(p);
 		obj = g;
@@ -1419,11 +1534,12 @@ async function rodarGateLowPoly5Pecas() {
 
 console.log(`[A4 juntas · rodada ${rodada}] Iniciando gate unificado (porta ${PORTA})...`);
 
-// 1) astro check e astro build
+// 1) astro check e astro build (verificando RAM livre >= 1,5 GB antes do build)
+await garantirRamLivre(1.5, 20);
 const checkRes = rodarComandoRaiz('npm', ['run', 'check']);
 const buildRes = checkRes.ok ? rodarComandoRaiz('npm', ['run', 'build']) : { ok: false, exitCode: 1, duracaoMs: 0 };
-console.log(`  astro check: ${checkRes.ok ? 'PASS' : 'FAIL'} (${checkRes.duracaoMs}ms)`);
-console.log(`  astro build: ${buildRes.ok ? 'PASS' : 'FAIL'} (${buildRes.duracaoMs}ms)`);
+console.log(`  astro check: ${checkRes.ok ? 'PASS' : 'FAIL'}`);
+console.log(`  astro build: ${buildRes.ok ? 'PASS' : 'FAIL'}`);
 
 // 2) Regras estáticas de código
 const codigoRes = verificarRegrasCodigo();
@@ -1543,6 +1659,14 @@ function validarCorParedeCasa(abrigoObj) {
 }
 const casaCaiadaRes = validarCorParedeCasa(vitV0.abrigo);
 const sabCasaEscuraRes = validarCorParedeCasa(a3.criarAbrigo({ modoCor: 'v0', sabotagem: 'parede-escura' }));
+const casaFrestaSemVazamento = validarFrestaCasaSemVazamento(pecasTopoLista.find((p) => p.nome === 'abrigo').obj, a3.H);
+const fontePassaporteTs = fs.readFileSync(
+	path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'pecas', 'passaporte.ts'),
+	'utf8',
+);
+const passaporteSemOnBeforeCompile = !/\bonBeforeCompile\b/.test(
+	fontePassaporteTs.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''),
+);
 
 // Alvado da colmeia (0,50–0,58% H em terra-corte escurecida, L >= 0,28, sem exceção de fresta)
 const colModDireto = await import(pathToFileURL(path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'pecas', 'colmeia.ts')).href);
@@ -1692,6 +1816,7 @@ function anexarConsole(page, ctx) {
 }
 
 const jsBundleVis = await empacotarVisualizadorIsolado();
+await garantirRamLivre(1.5, 20);
 let servidor = null;
 let erroNavegador = null;
 let web = null;
@@ -2058,16 +2183,17 @@ try {
 			limiteMaxPct: 10.0,
 		};
 
-		// 4.8) Artefatos das 5 peças isoladas: cinco-cor.png, cinco-cinza.png, 8 azimutes por peça, comparar-juntas(-r2).png (fora do git!)
+		// 4.8) Artefatos das 5 peças isoladas: cinco-cor.png, cinco-cinza.png, 8 azimutes por peça, comparar-juntas(-rN).png e folhas R3 (fora do git!)
 		const pecasSpec = [
-			{ id: 'arvore', rotulo: 'Ipê-amarelo (58% H)', q: 'peca=arvore&az=12.2&el=20', estudo: 'arvore/estudo-b.png' },
-			{ id: 'colmeia', rotulo: 'Colmeia (13% H)', q: 'peca=colmeia&az=32&el=20', estudo: 'colmeia/estudo-b.png' },
-			{ id: 'pedra', rotulo: 'Pedra R4 (8% H)', q: 'peca=pedra&az=32&el=20', estudo: 'pedra/estudo-b.png' },
-			{ id: 'abrigo', rotulo: 'Casa do Mel (26% H)', q: 'peca=abrigo&az=32&el=20', estudo: 'abrigo/estudo-a.png' },
-			{ id: 'passaporte', rotulo: 'Passaporte (34% H)', q: 'peca=passaporte&estudo=1', estudo: 'passaporte/estudo-b.png' },
+			{ id: 'arvore', folhaArq: 'folha-ipe.png', rotulo: 'Ipê-amarelo (58% H)', estudoRot: 'Estudo B (aprovado)', q: 'peca=arvore&az=12.2&el=20', estudo: 'arvore/estudo-b.png' },
+			{ id: 'colmeia', folhaArq: 'folha-colmeia.png', rotulo: 'Colmeia (13% H)', estudoRot: 'Estudo B (aprovado)', q: 'peca=colmeia&az=32&el=20', estudo: 'colmeia/estudo-b.png' },
+			{ id: 'pedra', folhaArq: 'folha-pedra.png', rotulo: `Pedra R${rodada >= 3 ? 5 : 4} (8% H)`, estudoRot: 'Estudo B (aprovado)', q: 'peca=pedra&az=32&el=20', estudo: 'pedra/estudo-b.png' },
+			{ id: 'abrigo', folhaArq: 'folha-casa-do-mel.png', rotulo: 'Casa do Mel (26% H)', estudoRot: 'Estudo A (aprovado)', q: 'peca=abrigo&az=32&el=20', estudo: 'abrigo/estudo-a.png' },
+			{ id: 'passaporte', folhaArq: 'folha-passaporte.png', rotulo: 'Passaporte de origem (34% H)', estudoRot: 'Estudo B original (bisel) — dono aprovou canto reto no código', q: 'peca=passaporte&estudo=1', estudo: 'passaporte/estudo-b.png' },
 		];
 
 		// cinco-cor.png e cinco-cinza.png (mesma luz, mesma escala entre si, ângulo do estudo, fundo #FAFAF8)
+		let bufCincoCor = null;
 		for (const cor of ['v0', 'cinza']) {
 			const tag = cor === 'v0' ? 'cor' : 'cinza';
 			await page.setViewportSize({ width: 380, height: 540 });
@@ -2084,34 +2210,44 @@ try {
 					`<text x="${idx * 380 + 190}" y="564" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="600" fill="#2A2C28">${escXml(p.rotulo)}</text>`,
 				),
 			];
+			const outCinco = path.join(OUT_DIR, `cinco-${tag}.png`);
 			await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}">${svg.join('')}</svg>`))
 				.composite(cols.map((buf, idx) => ({ input: buf, left: idx * 380, top: 0 })))
 				.png({ compressionLevel: 9, palette: cor === 'cinza', quality: 92, effort: 8 })
-				.toFile(path.join(OUT_DIR, `cinco-${tag}.png`));
+				.toFile(outCinco);
+			if (cor === 'v0') bufCincoCor = fs.readFileSync(outCinco);
 		}
 
-		// comparar-juntas.png FORA DO GIT (5 estudos em cima, 5 peças embaixo, mesmo ângulo e tamanho)
+		// Capturas 768×768 em ângulo de estudo -> medidas R3 (Pedra L do corte, Passaporte L nos 2 LODs) + folhas peça x estudo + comparar-juntas
+		const pecas768 = {};
+		let passaporteSimp768 = null;
 		{
-			await page.setViewportSize({ width: 512, height: 512 });
+			await page.setViewportSize({ width: 768, height: 768 });
+			for (const p of pecasSpec) {
+				await page.goto(`${URL_BASE}/__vis-juntas?modo=isolado&${p.q}&cor=v0&detalhe=completa`, { waitUntil: 'load' });
+				await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
+				pecas768[p.id] = await page.screenshot();
+			}
+			await page.goto(`${URL_BASE}/__vis-juntas?modo=isolado&peca=passaporte&estudo=1&cor=v0&detalhe=simplificada`, { waitUntil: 'load' });
+			await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
+			passaporteSimp768 = await page.screenshot();
+
+			// comparar-juntas-rN.png FORA DO GIT
 			const cw = 512, lh = 34, hh = 54, pad = 12;
 			const tw = pad + 5 * (cw + pad);
 			const th = hh + pad + 2 * (cw + lh + pad);
 			const comps = [];
 			const svg = [
 				`<rect width="${tw}" height="${th}" fill="#F6F4EE"/>`,
-				`<text x="${pad}" y="34" font-family="Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#1F221E">TraceFarm A4 — Cinco Estudos Aprovados (cima) vs Cinco Peças Finais (baixo)</text>`,
+				`<text x="${pad}" y="34" font-family="Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#1F221E">TraceFarm A4 R${rodada} — Cinco Estudos Aprovados (cima) vs Cinco Peças Finais (baixo)</text>`,
 			];
 			for (let idx = 0; idx < pecasSpec.length; idx++) {
 				const p = pecasSpec[idx];
 				const x = pad + idx * (cw + pad);
 				const yTop = hh + pad;
 				const yBot = hh + pad + (cw + lh + pad);
-
 				const estBuf = await sharp(path.join(DIR_ESTUDOS_EXT, p.estudo)).resize(cw, cw, { fit: 'contain', background: { r: 250, g: 250, b: 248, alpha: 1 } }).png().toBuffer();
-				await page.goto(`${URL_BASE}/__vis-juntas?modo=isolado&${p.q}&cor=v0`, { waitUntil: 'load' });
-				await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
-				const pecaBuf = await page.screenshot();
-
+				const pecaBuf = await sharp(pecas768[p.id]).resize(cw, cw).png().toBuffer();
 				comps.push({ input: estBuf, left: x, top: yTop }, { input: pecaBuf, left: x, top: yBot });
 				svg.push(
 					`<rect x="${x}" y="${yTop + cw}" width="${cw}" height="${lh}" fill="#FFF" stroke="#D8D4CA"/>`,
@@ -2125,9 +2261,61 @@ try {
 				.composite(comps)
 				.png({ compressionLevel: 9 })
 				.toFile(path.join(DIR_ESTUDOS_EXT, nomeComparar));
+
+			// Folhas peça x estudo (1584×892) + folha-cinco-juntas.png (1900×1325) em DIR_FOLHAS_EXT (fora do git!)
+			if (rodada >= 3) {
+				fs.mkdirSync(DIR_FOLHAS_EXT, { recursive: true });
+				for (const p of pecasSpec) {
+					const fw = 1584, fh = 892, padF = 16, hhF = 56, lhF = 36, cwF = 768;
+					const estFull = await sharp(path.join(DIR_ESTUDOS_EXT, p.estudo))
+						.resize(cwF, cwF, { fit: 'contain', background: { r: 250, g: 250, b: 248, alpha: 1 } })
+						.png()
+						.toBuffer();
+					const svgF = `<svg xmlns="http://www.w3.org/2000/svg" width="${fw}" height="${fh}">` +
+						`<rect width="${fw}" height="${fh}" fill="#F6F4EE"/>` +
+						`<text x="${padF}" y="36" font-family="Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#1F221E">TraceFarm A4 R${rodada} — ${escXml(p.rotulo)}</text>` +
+						`<rect x="${padF}" y="${hhF + cwF + 8}" width="${cwF}" height="${lhF}" fill="#FFF" stroke="#D8D4CA"/>` +
+						`<text x="${padF + 14}" y="${hhF + cwF + 32}" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#1F221E">${escXml(p.estudoRot)}</text>` +
+						`<rect x="${padF * 2 + cwF}" y="${hhF + cwF + 8}" width="${cwF}" height="${lhF}" fill="#FFF" stroke="#D8D4CA"/>` +
+						`<text x="${padF * 2 + cwF + 14}" y="${hhF + cwF + 32}" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#185A37">Peça Final A4 R${rodada} · ${escXml(p.rotulo)}</text>` +
+						`</svg>`;
+					await sharp(Buffer.from(svgF))
+						.composite([
+							{ input: estFull, left: padF, top: hhF },
+							{ input: pecas768[p.id], left: padF * 2 + cwF, top: hhF },
+						])
+						.png({ compressionLevel: 9 })
+						.toFile(path.join(DIR_FOLHAS_EXT, p.folhaArq));
+				}
+
+				// folha-cinco-juntas.png (1900×1325)
+				const jW = 1900, jH = 1325;
+				const vitW = 924, vitH = 578;
+				const bufAproxJ = await sharp(path.join(tmpDepDir, 'vitrine-aproximacao-cor.png')).resize(vitW, vitH).png().toBuffer();
+				const bufPertoJ = await sharp(path.join(tmpDepDir, 'vitrine-perto-cor.png')).resize(vitW, vitH).png().toBuffer();
+				const svgJ = `<svg xmlns="http://www.w3.org/2000/svg" width="${jW}" height="${jH}">` +
+					`<rect width="${jW}" height="${jH}" fill="#F6F4EE"/>` +
+					`<text x="16" y="34" font-family="Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#1F221E">TraceFarm A4 R${rodada} — As Cinco Peças Juntas (mesma escala e Vitrine a 12°)</text>` +
+					`<rect x="16" y="636" width="${jW - 32}" height="32" fill="#FFF" stroke="#D8D4CA"/>` +
+					`<text x="28" y="657" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#1F221E">Escala relativa real (mesma luz e câmera): Ipê 58% H · Colmeia 13% H · Pedra 8% H · Casa do Mel 26% H · Passaporte 34% H</text>` +
+					`<rect x="16" y="1266" width="${vitW}" height="34" fill="#FFF" stroke="#D8D4CA"/>` +
+					`<text x="28" y="1289" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#185A37">Vitrine · Aproximação (12°, 1440×900)</text>` +
+					`<rect x="${16 + vitW + 20}" y="1266" width="${vitW}" height="34" fill="#FFF" stroke="#D8D4CA"/>` +
+					`<text x="${16 + vitW + 32}" y="1289" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#185A37">Vitrine · Perto (12°, 1440×900)</text>` +
+					`</svg>`;
+				await sharp(Buffer.from(svgJ))
+					.composite([
+						{ input: bufCincoCor, left: 0, top: 52 },
+						{ input: bufAproxJ, left: 16, top: 682 },
+						{ input: bufPertoJ, left: 16 + vitW + 20, top: 682 },
+					])
+					.png({ compressionLevel: 9 })
+					.toFile(path.join(DIR_FOLHAS_EXT, 'folha-cinco-juntas.png'));
+			}
 		}
 
-		// 8 azimutes por peça na luz da Vitrine (5 folhas cor + 5 folhas argila cinza)
+		// 8 azimutes por peça na luz da Vitrine (5 folhas cor + 5 folhas argila cinza) + captura para medidas R3
+		const azBuffersCor = { pedra: {}, abrigo: {} };
 		{
 			await page.setViewportSize({ width: 320, height: 320 });
 			const azs = [0, 45, 90, 135, 180, 225, 270, 315];
@@ -2148,6 +2336,9 @@ try {
 						await page.goto(`${URL_BASE}/__vis-juntas?modo=isolado&peca=${p.id}&cor=${corAz}&az=${az}&el=20`, { waitUntil: 'load' });
 						await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
 						const buf = await page.screenshot();
+						if (corAz === 'v0' && (p.id === 'pedra' || p.id === 'abrigo')) {
+							azBuffersCor[p.id][az] = buf;
+						}
 						const x = (idx % 4) * cw;
 						const y = hh + Math.floor(idx / 4) * (cw + lh);
 						comps.push({ input: buf, left: x, top: y });
@@ -2163,6 +2354,53 @@ try {
 				}
 			}
 		}
+
+		// Medidas novas da Rodada 3 (acabamento):
+		// 1) L do corte da Pedra (0,85 a 0,87) + facetas claras no alto em 135°–225° (p95 >= 0,64)
+		const pedraCorteMed = medirPedraCorteLPng(pecas768.pedra);
+		const pedraCostasP95 = {
+			135: medirPedraCorteLPng(azBuffersCor.pedra[135]).p95,
+			180: medirPedraCorteLPng(azBuffersCor.pedra[180]).p95,
+			225: medirPedraCorteLPng(azBuffersCor.pedra[225]).p95,
+		};
+		const pedraCostasMinP95 = Number(Math.min(pedraCostasP95[135], pedraCostasP95[180], pedraCostasP95[225]).toFixed(4));
+		const pedraCorteR3 = {
+			ok:
+				pedraCorteMed.corteL >= 0.85 &&
+				pedraCorteMed.corteL <= 0.87 &&
+				pedraCorteMed.p99 >= 0.85 &&
+				pedraCorteMed.p99 <= 0.875 &&
+				pedraCostasMinP95 >= 0.70,
+			...pedraCorteMed,
+			costasP95: pedraCostasP95,
+			costasMinP95: pedraCostasMinP95,
+		};
+
+		// 3) Casa do Mel: área acesa (#FFF4D2) a 90° e 180° (<= 0,10% da silhueta) + 0 vazamento de fundo
+		const casaAcesa90 = medirCasaAreaAcesaPng(azBuffersCor.abrigo[90]);
+		const casaAcesa180 = medirCasaAreaAcesaPng(azBuffersCor.abrigo[180]);
+		const casaAcesa90e180R3 = {
+			ok: casaAcesa90.pctAcesa <= 0.1 && casaAcesa180.pctAcesa <= 0.1 && casaFrestaSemVazamento.ok,
+			az90: casaAcesa90,
+			az180: casaAcesa180,
+			raiosVazandoFundo: casaFrestaSemVazamento.raiosVazando,
+		};
+
+		// 4) Passaporte: L do título creme >= 0,92 nos dois LODs (completa e simplificada), igual entre si (<= 0,015), sem onBeforeCompile
+		const titComp = medirTituloPassaporteLPng(pecas768.passaporte);
+		const titSimp = medirTituloPassaporteLPng(passaporteSimp768);
+		const diffTitL = Number(Math.abs(titComp.L - titSimp.L).toFixed(4));
+		const passaporteTituloLodsR3 = {
+			ok:
+				titComp.L >= 0.92 &&
+				titSimp.L >= 0.92 &&
+				diffTitL <= 0.015 &&
+				passaporteSemOnBeforeCompile,
+			completa: titComp,
+			simplificada: titSimp,
+			diffL: diffTitL,
+			semOnBeforeCompile: passaporteSemOnBeforeCompile,
+		};
 
 		await ctxDesk.close();
 
@@ -2336,6 +2574,9 @@ try {
 			interrupcaoCamera,
 			regressaoA3,
 			mobileSemCorte,
+			pedraCorteR3,
+			casaAcesa90e180R3,
+			passaporteTituloLodsR3,
 		};
 	} finally {
 		await browser.close();
@@ -2385,6 +2626,21 @@ const estaloResumo = estaloMed
 	? `78d=${estaloMed['78px_desc'].p99}/${estaloMed['78px_desc'].pctGt12}% · 78s=${estaloMed['78px_sub'].p99}/${estaloMed['78px_sub'].pctGt12}% · 84=${estaloMed['84px'].p99}/${estaloMed['84px'].pctGt12}% · 90s=${estaloMed['90px_sub'].p99}/${estaloMed['90px_sub'].pctGt12}% · 90d=${estaloMed['90px_desc'].p99}/${estaloMed['90px_desc'].pctGt12}%`
 	: 'erro';
 
+// Contraste entre planos da Pedra contra as outras peças (ΔL <= 0,11 por degrau)
+const pedraPasso3 = passo3Analise.resumoPecas.find((p) => p.id === 'pedra');
+const pedraDeltaPlanosR3 = {
+	ok: Boolean(pedraPasso3 && pedraPasso3.deltaSolLado <= 0.11 && pedraPasso3.deltaLadoSombra <= 0.11),
+	deltaSolLado: pedraPasso3?.deltaSolLado ?? 1,
+	deltaLadoSombra: pedraPasso3?.deltaLadoSombra ?? 1,
+	lSol: pedraPasso3?.lSol ?? 0,
+	lLado: pedraPasso3?.lLado ?? 0,
+	lSombra: pedraPasso3?.lSombra ?? 0,
+	outrasResumo: passo3Analise.resumoPecas
+		.filter((p) => p.id !== 'pedra')
+		.map((p) => `${p.id}=${p.deltaSolLado}/${p.deltaLadoSombra}`)
+		.join(', '),
+};
+
 const tabelaGate = [
 	{ criterio: 'astro check (0 erros)', ok: checkRes.ok, medido: `exit ${checkRes.exitCode}` },
 	{ criterio: 'astro build (0 erros)', ok: buildRes.ok, medido: `exit ${buildRes.exitCode}` },
@@ -2394,6 +2650,10 @@ const tabelaGate = [
 	{ criterio: 'Continuidade da trilha (1%: Δy<=3%H, giro<=12°, Δlarg<=5%, fresta<=0,3%H)', ok: continuidadeTrilhaRes.ok, medido: `Δy=${continuidadeTrilhaRes.maxSaltoAlturaPctH}%H, giro=${continuidadeTrilhaRes.maxGiroGraus}°, Δlarg=${continuidadeTrilhaRes.maxSaltoLarguraPct}%, fresta=${continuidadeTrilhaRes.maxFrestaPctH}%H` },
 	{ criterio: 'Orçamento nas 4 vistas (<= 20k tris e <= 25 calls)', ok: orcamento4VistasOk, medido: web ? `Q66/Q37=${web.statsVistas.quarto37.triangulos}/${web.statsVistas.quarto37.chamadas} · Aprox/Perto=${web.statsVistas.aproximacao.triangulos}/${web.statsVistas.aproximacao.chamadas}` : 'erro' },
 	{ criterio: 'Casa do Mel com parede casaCaiada (#F2EEE4)', ok: casaCaiadaRes.ok, medido: `ΔE=${casaCaiadaRes.deltaEOklab} (L=${casaCaiadaRes.L})` },
+	{ criterio: 'R3-1 Pedra: L do corte 0,85–0,87 e facetas claras em 135°–225° (p95>=0,70)', ok: Boolean(web?.pedraCorteR3.ok), medido: web ? `corteL=${web.pedraCorteR3.corteL}, p99=${web.pedraCorteR3.p99}, costasP95=${web.pedraCorteR3.costasP95[135]}/${web.pedraCorteR3.costasP95[180]}/${web.pedraCorteR3.costasP95[225]}` : 'erro' },
+	{ criterio: 'R3-2 Pedra: ΔL sol→lado e lado→sombra <= 0,11 (no nível das outras)', ok: pedraDeltaPlanosR3.ok, medido: `pedra=${pedraDeltaPlanosR3.deltaSolLado}/${pedraDeltaPlanosR3.deltaLadoSombra} (L=${pedraDeltaPlanosR3.lSol}/${pedraDeltaPlanosR3.lLado}/${pedraDeltaPlanosR3.lSombra}; ${pedraDeltaPlanosR3.outrasResumo})` },
+	{ criterio: 'R3-3 Casa do Mel: área acesa (#FFF4D2) <= 0,10% a 90° e 180°, 0 vazamento', ok: Boolean(web?.casaAcesa90e180R3.ok), medido: web ? `90°=${web.casaAcesa90e180R3.az90.pctAcesa}% (${web.casaAcesa90e180R3.az90.pxAceso}px), 180°=${web.casaAcesa90e180R3.az180.pctAcesa}% (${web.casaAcesa90e180R3.az180.pxAceso}px), vazando=${web.casaAcesa90e180R3.raiosVazandoFundo}` : 'erro' },
+	{ criterio: 'R3-4 Passaporte: título creme L >= 0,92 nos 2 LODs (Δ<=0,015), sem shader injetado', ok: Boolean(web?.passaporteTituloLodsR3.ok), medido: web ? `comp=${web.passaporteTituloLodsR3.completa.L}, simp=${web.passaporteTituloLodsR3.simplificada.L}, Δ=${web.passaporteTituloLodsR3.diffL}, semShader=${web.passaporteTituloLodsR3.semOnBeforeCompile}` : 'erro' },
 	{ criterio: 'Colmeia alvado 0,50–0,58% H em terra-corte escurecida (L>=0,28), sem exceção fresta', ok: alvadoOk, medido: `${corAlvadoHex} (L=${alvadoRes.oklchL}), ${(alturaAlvadoFracH * 100).toFixed(2)}% H, excFresta=${temExcecaoFresta}` },
 	{ criterio: 'Colmeias em 1 InstancedMesh (<= 1 nível sRGB vs 5 malhas fora das bordas)', ok: instOk && Boolean(web?.instancedImagem.ok), medido: web ? `count=5, diffInterior=${web.instancedImagem.aproximacao.maxDiffInterior}/${web.instancedImagem.perto.maxDiffInterior} sRGB` : 'erro' },
 	{ criterio: 'Passaporte LOD com histerese (estalo em 78/84/90 px nos dois sentidos: p99<=12 e <1% >12 sRGB)', ok: Boolean(web?.passaporteLod.ok), medido: estaloResumo },
@@ -2432,6 +2692,8 @@ const metricas = {
 	determinismoBuffers,
 	interpZf,
 	passo3Analise,
+	pedraDeltaPlanosR3,
+	casaFrestaSemVazamento,
 	gateLowPoly5,
 	sabotagens: {
 		ok: sabotagens3Ok,
