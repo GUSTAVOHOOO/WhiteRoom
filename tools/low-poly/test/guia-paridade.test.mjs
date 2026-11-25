@@ -421,3 +421,17 @@ test('guia contém lista de conferência visual auto-contida (≤ 10 perguntas) 
   }
   assert.ok(!/todas as peças falsas.*são barradas/i.test(guia), 'guia não deve prometer que todas as peças falsas são barradas');
 });
+
+test('item 8 — resumo-dono.md tem até 8 linhas, sem jargão técnico, e está fiel à rodada 4', () => {
+  const resumoPath = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a5', 'resumo-dono.md');
+  const linhas = readFileSync(resumoPath, 'utf8')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  assert.ok(linhas.length >= 4 && linhas.length <= 8, `resumo-dono.md deve ter até 8 linhas (tem ${linhas.length})`);
+  const texto = linhas.join('\n');
+  for (const jargao of ['OKLCH', 'OKLab', 'minY', 'LOD', 'flatShading', 'MeshStandardMaterial', 'SHA-256', 'familiasCor']) {
+    assert.ok(!texto.includes(jargao), `resumo-dono.md não deve conter jargão "${jargao}"`);
+  }
+  assert.ok(texto.includes('10 perguntas'), 'resumo-dono.md deve citar as 10 perguntas da conferência visual');
+});

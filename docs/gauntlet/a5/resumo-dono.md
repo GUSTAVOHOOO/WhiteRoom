@@ -1,7 +1,8 @@
 # Guia de estilo low-poly — Resumo para o dono
-As 5 peças já aprovadas da TraceFarm não mudaram em nada; o guia agora organiza os limites por tipo de peça (natureza, estrutura, veículo ou máquina, placa com texto e peça-símbolo), com folga para as próximas fases.
-O que o conferidor automático garante: barra erros comuns de modelagem — peça pesada demais, cantos retos sem acabamento, árvore lisa demais, detalhe miúdo que some na tela, cor fora da paleta, excesso de luz, material brilhante ou sem sombra, e versão de longe que não combina com a peça de perto.
-O que ele não garante: beleza, originalidade, se o relevo forma palavras legíveis de verdade nem truques feitos de propósito para enganar números (como pontinhos de luz espalhados ou adornos fingindo letras).
-Quem confere o quê: primeiro o programa automático filtra os erros técnicos; depois o crítico responde a 9 perguntas obrigatórias olhando as imagens em cor, em cinza e em silhueta; por fim, você dá a aprovação final.
-O conjunto de prova inclui as 5 peças reais, 4 peças novas de exemplo (caminhão, placa, cerca e silo) e erros comuns: todas as boas passam e todos os erros são barrados.
-Você aprova este guia para valer na Fase 4 e nas próximas Obras?
+As 5 peças aprovadas da TraceFarm mantiveram exatamente a mesma geometria, materiais e visual aprovados (acrescentamos apenas dados de ficha para o conferidor); o guia organiza os limites por 5 tipos de peça (natureza, estrutura, veículo/máquina, placa com texto e peça-símbolo), mais peças dobradas de tecido como sacos e lonas.
+O conferidor automático barra erros técnicos comuns: peça pesada demais, cantos retos sem acabamento, árvore lisa demais, detalhe pequeno que some no celular, peça flutuando fora do chão, cor de outro objeto ou fora da paleta, excesso de luz, material brilhante ou sem sombra, e versão de longe que não combina com a de perto.
+Ele não substitui o olhar: beleza, originalidade, se o relevo forma palavras legíveis de verdade e truques feitos de propósito para enganar números continuam sob revisão visual.
+Para essa revisão, o próprio conferidor agora gera numa pasta só todas as imagens necessárias (cor, cinza, silhueta, 8 lados, celular, Vitrine e longe × perto com a linha do chão) numa folha por peça com 10 perguntas simples e exemplos de sim e não, pensadas para quem nunca viu o projeto.
+As 4 peças novas de exemplo (caminhão, placa "MEL", cerca e silo) foram refeitas e conferidas de perto e dos 8 lados, e o conjunto inteiro de prova (5 reais + 4 novas + erros comuns + versões reprovadas antigas) passa no conferidor sem exceções folgadas.
+Com a sua aprovação, este guia v1 passa a valer para a Fase 4 e para as próximas Obras.
+Você aprova este guia v1 para começar a Fase 4?
