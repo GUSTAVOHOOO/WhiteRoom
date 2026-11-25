@@ -122,6 +122,13 @@ export function criarNavegacaoQuarto(
 	let pausadoEm = 0;
 	let resV: (() => void) | null = null;
 	let pendPop: (() => void) | null = null;
+	let movSinal = false;
+
+	const setMov = (ativo: boolean): void => {
+		if (movSinal === ativo) return;
+		movSinal = ativo;
+		quarto.sinalizarMovimento(ativo);
+	};
 
 	const syncVg = (): void => {
 		st.v = curva !== null || emFade;
@@ -183,6 +190,7 @@ export function criarNavegacaoQuarto(
 			cancelAnimationFrame(raf);
 			raf = 0;
 		}
+		setMov(false);
 	};
 	const precisa = (): boolean =>
 		st.s === 'laco-nao-para' ||
@@ -193,6 +201,7 @@ export function criarNavegacaoQuarto(
 				Math.abs(aplicarLimiteMacio(pitR, LIM_PITCH) - pit) > 1e-3));
 	const agendar = (): void => {
 		if (dest || pausada || document.hidden || raf) return;
+		if (precisa()) setMov(true);
 		ultTick = performance.now();
 		raf = requestAnimationFrame(tick);
 	};
@@ -227,6 +236,7 @@ export function criarNavegacaoQuarto(
 				pendPop = null;
 				p?.();
 				if (precisa()) agendar();
+				else setMov(false);
 				return;
 			}
 			evalCurva(t, true);
@@ -262,7 +272,9 @@ export function criarNavegacaoQuarto(
 		if (st.s === 'laco-nao-para') {
 			desenhar();
 			raf = requestAnimationFrame(tick);
+			return;
 		}
+		setMov(false);
 	};
 
 	const cancelarV = (): void => {
@@ -443,6 +455,7 @@ export function criarNavegacaoQuarto(
 		},
 		() => {
 			arrast = false;
+			if (!raf && !precisa()) setMov(false);
 		},
 		(id) => {
 			if (st.h === id) return;

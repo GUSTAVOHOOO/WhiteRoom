@@ -2689,7 +2689,13 @@ async function testarR3Item3LigacaoNavegacao(browser, urlBase, consoleMensagens,
 		btnProx?.click();
 		await new Promise((r) => setTimeout(r, 50));
 		const emMovTroca = q.obterQualidade().emMovimento;
-		await new Promise((r) => setTimeout(r, 700));
+		{
+			const lim = performance.now() + 2500;
+			while (performance.now() < lim && nav.obterEstado()?.emMovimento) {
+				await new Promise((r) => requestAnimationFrame(r));
+			}
+			await new Promise((r) => setTimeout(r, 150));
+		}
 		const trocaLateral = {
 			...lerPares(),
 			emMovTroca,
@@ -2712,7 +2718,13 @@ async function testarR3Item3LigacaoNavegacao(browser, urlBase, consoleMensagens,
 		window.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 32, pointerType: 'touch', clientX: cx - 30, clientY: cy }));
 		window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 31, pointerType: 'mouse', button: 0, clientX: cx + 80, clientY: cy }));
 		window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 32, pointerType: 'touch', clientX: cx - 30, clientY: cy }));
-		await new Promise((r) => setTimeout(r, 750));
+		{
+			const lim = performance.now() + 2500;
+			while (performance.now() < lim && nav.obterEstado()?.emMovimento) {
+				await new Promise((r) => requestAnimationFrame(r));
+			}
+			await new Promise((r) => setTimeout(r, 150));
+		}
 		const arrastoPinca = {
 			...lerPares(),
 			emMovArrasto,
@@ -2727,7 +2739,7 @@ async function testarR3Item3LigacaoNavegacao(browser, urlBase, consoleMensagens,
 		nav.pausar();
 		const emMovAposPausa = q.obterQualidade().emMovimento;
 		nav.retomar();
-		await new Promise((r) => setTimeout(r, 120));
+		await new Promise((r) => setTimeout(r, 90));
 		void nav.aproximarObra('tracefarm', false);
 		await new Promise((r) => setTimeout(r, 90));
 		const emMovAntesDest = q.obterQualidade().emMovimento;
@@ -2796,11 +2808,18 @@ async function testarR3Item3LigacaoNavegacao(browser, urlBase, consoleMensagens,
 			undefined,
 			{ timeout: 15000 },
 		);
-		await page2.waitForTimeout(250);
-		const naVolta = await page2.evaluate(() => ({
-			emMovimento: window.__wrQuarto.obterQualidade().emMovimento,
-			width: document.querySelector('[data-palco]')?.width ?? 0,
-		}));
+		const naVolta = await page2.evaluate(async () => {
+			const lim = performance.now() + 2500;
+			while (performance.now() < lim && window.__wrNavegacao?.obterEstado()?.emMovimento) {
+				await new Promise((r) => requestAnimationFrame(r));
+			}
+			await new Promise((r) => setTimeout(r, 200));
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			return {
+				emMovimento: window.__wrQuarto.obterQualidade().emMovimento,
+				width: document.querySelector('[data-palco]')?.width ?? 0,
+			};
+		});
 		passagemRes = {
 			naExp,
 			naVolta,
