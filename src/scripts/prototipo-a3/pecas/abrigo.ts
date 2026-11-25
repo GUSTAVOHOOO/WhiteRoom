@@ -372,7 +372,7 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 	const tanA = Math.tan(angTelhadoX);
 
 	const hForro = h(0.0064);
-	const hCobertura = h(0.0132); // 0,56% H borda vertical constante + 0,76% H chanfro 45° nítido
+	const hCobertura = h(0.0132); // 0,74% H borda vertical constante + 0,58% H chanfro 45° unificado (0,5–0,8% H)
 	const wTelhado = ABRIGO.larguraTotal; // 32,0% H exato
 	// Profundidade compensada pela inclinação para caixa Z exata em 24,00% H
 	const dTelhado = (ABRIGO.profundidadeTotal - hCobertura * sinA) / cosA;
@@ -423,10 +423,10 @@ export function criarAbrigo(opcoes: OpcoesAbrigo): THREE.Object3D {
 	});
 	partes.push(forro);
 
-	// 5c) Folha de cobertura (#b5b1a3) com chanfro contínuo 45° e borda de espessura constante em todos os cantos
+	// 5c) Folha de cobertura (#b5b1a3) com chanfro contínuo 45° (0,58% H, mesma família de laje, colmeia e Passaporte)
 	const yCoberturaCentro = yForroBaseCentro + (hForro + folga + hCobertura * 0.5) / cosA;
 	const cobertura = pintarConstante(
-		criarPlacaBordaChanfrada(wTelhado, hCobertura, dTelhado, h(0.0082), h(0.0076)),
+		criarPlacaBordaChanfrada(wTelhado, hCobertura, dTelhado, h(0.0058), h(0.0058)),
 		cor(pedraMedio),
 	);
 	transformarGeometria(cobertura, {

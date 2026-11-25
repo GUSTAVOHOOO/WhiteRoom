@@ -1233,12 +1233,12 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 	partesCorpo.push(geoLombada);
 
 	const zNucleoMin = -meiaT + h(0.0058);
-	const zNucleoMax = zFrenteCentro - ESPESSURA_CAPA * 0.5 - h(0.0018);
+	const zNucleoMax = zFrenteCentro - ESPESSURA_CAPA * 0.5 - h(0.0007);
 	const espNucleo = zNucleoMax - zNucleoMin;
 	const zNucleoCentro = (zNucleoMin + zNucleoMax) * 0.5;
 	const geoNucleoVinco = pintarConstante(
 		criarPlacaChanfrada(
-			criarContornoRetangular(xDobradica - h(0.0018), xDobradica + FOLGA_VINCO + h(0.004), -(meiaH - h(0.0012)), meiaH - h(0.0012)),
+			criarContornoRetangular(xDobradica - h(0.0018), xDobradica + FOLGA_VINCO + h(0.0048), -(meiaH - h(0.0012)), meiaH - h(0.0012)),
 			espNucleo,
 			h(0.0012),
 		),
@@ -1249,7 +1249,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 
 	const geoContraCapa = pintarConstante(
 		criarPlacaChanfrada(criarContornoRetangular(xDobradica + FOLGA_VINCO, meiaW, -meiaH, meiaH), ESPESSURA_CAPA, CHANFRO_CAPA),
-		corBase(mataEscuro),
+		corBase(mataMedio),
 	);
 	transformarGeometria(geoContraCapa, { pos: [0, 0, zTrasCentro + zCentroOffset] });
 	partesCorpo.push(geoContraCapa);
@@ -1289,11 +1289,12 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 		const recuoFolhaX = -h(0.0022);
 		const recuoFolhaTopo = -h(0.0008);
 		const recuoFolhaBase = h(0.0014);
-		const wFolha = wPainel - recuoFolhaX;
+		const recuoVincoFolha = h(0.014); // recua a raiz da folha atrás da lombada para zero vazamento amarelo em 315°
+		const wFolha = wPainel - recuoFolhaX - recuoVincoFolha;
 		const yFolhaTopo = meiaH - recuoFolhaTopo;
 		const yFolhaBase = -meiaH + recuoFolhaBase;
 		const geoFolha = pintarConstante(
-			criarPlacaChanfrada(criarContornoRetangular(0, wFolha, yFolhaBase, yFolhaTopo), espFolha, h(0.0014)),
+			criarPlacaChanfrada(criarContornoRetangular(recuoVincoFolha, recuoVincoFolha + wFolha, yFolhaBase, yFolhaTopo), espFolha, h(0.0014)),
 			corAcento(),
 		);
 		transformarGeometria(geoFolha, {

@@ -718,7 +718,7 @@ export function criarColmeia(opcoes: OpcoesColmeia): THREE.Object3D {
 	const hFundo = hFundoTotal - folga;
 	const wFundo = COLMEIA.larguraTampa;
 	const profFundo = d + COLMEIA.avancoAlvado;
-	const fundo = criarFundoComAlvado(wFundo, hFundo, profFundo, h(0.0056), h(0.003), cor(terraMedio));
+	const fundo = criarFundoComAlvado(wFundo, hFundo, profFundo, h(0.0056), h(0.0034), cor(terraMedio));
 	transformarGeometria(fundo, { pos: [0, yFundoBase, 0] });
 	partes.push(fundo);
 
@@ -760,7 +760,7 @@ export function criarColmeia(opcoes: OpcoesColmeia): THREE.Object3D {
 	});
 	partes.push(melgueira);
 
-	// 5) Tampa plana com aba (inalterada da Rodada 1 — nunca piramidal nem inclinada!)
+	// 5) Tampa plana com aba — 1 chanfro único de 0,50% H no topo (mesma família da Casa e do Passaporte; base plana limpa)
 	const yTampaBase = hCav + hFundoTotal + hNinhoTotal + hMelgTotal + folga;
 	const hTampa = hTampaTotal - folga;
 	const inclinacaoSabotagem = opcoes.sabotagem === 'tampa-inclinada' ? h(0.016) : 0;
@@ -768,8 +768,8 @@ export function criarColmeia(opcoes: OpcoesColmeia): THREE.Object3D {
 		COLMEIA.larguraTampa,
 		hTampa,
 		COLMEIA.profundidadeTampa,
-		h(0.0028),
-		h(0.0018),
+		h(0.005),
+		0,
 		cor(melEscuro),
 		inclinacaoSabotagem,
 	);
