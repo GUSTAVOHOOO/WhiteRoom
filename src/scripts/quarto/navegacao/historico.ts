@@ -40,7 +40,13 @@ export function criarControladorHistorico(aoPop: (n: NivelQuarto, o: IdObra | nu
 	};
 
 	const onPop = (ev: PopStateEvent): void => {
-		if (paus || (location.pathname !== '/' && location.pathname !== '/index.html')) return;
+		if (
+			paus ||
+			document.documentElement.dataset.wrPassagem === '1' ||
+			(location.pathname !== '/' && location.pathname !== '/index.html')
+		) {
+			return;
+		}
 		volt = false;
 		clr();
 		const w = ler(ev.state);
