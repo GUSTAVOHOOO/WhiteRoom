@@ -1,0 +1,947 @@
+{
+  "rodada": 2,
+  "timestamp": "2026-11-25T08:47:50.307Z",
+  "porta": 4422,
+  "tudoOk": false,
+  "erroNavegador": null,
+  "tabelaGate": [
+    {
+      "criterio": "astro check (0 erros)",
+      "ok": true,
+      "medido": "exit 0"
+    },
+    {
+      "criterio": "astro build (0 erros)",
+      "ok": true,
+      "medido": "exit 0"
+    },
+    {
+      "criterio": "Regras de código (sem Math.random, Line*, texturas, transmission)",
+      "ok": true,
+      "medido": "0 violações"
+    },
+    {
+      "criterio": "Topologia das 13 peças da Vitrine (5 A4 + 8 apoio: 0 degen, 0 fendas, 0 inv, 0 não-manifold)",
+      "ok": true,
+      "medido": "13/13 ok"
+    },
+    {
+      "criterio": "Alturas oficiais da tabela (13 medidas <= 2%)",
+      "ok": true,
+      "medido": "13/13 ok (pior=0.65%)"
+    },
+    {
+      "criterio": "Continuidade da trilha (1%: Δy<=3%H, giro<=12°, Δlarg<=5%, fresta<=0,3%H)",
+      "ok": true,
+      "medido": "Δy=2.5%H, giro=5.37°, Δlarg=0.51%, fresta=0.12%H"
+    },
+    {
+      "criterio": "Orçamento nas 4 vistas (<= 20k tris e <= 25 calls)",
+      "ok": true,
+      "medido": "Q66/Q37=6960/20 · Aprox/Perto=11028/20"
+    },
+    {
+      "criterio": "Casa do Mel com parede casaCaiada (#F2EEE4)",
+      "ok": true,
+      "medido": "ΔE=0 (L=0.9495)"
+    },
+    {
+      "criterio": "Colmeia alvado 0,50–0,58% H em terra-corte escurecida (L>=0,28), sem exceção fresta",
+      "ok": true,
+      "medido": "#4a2c1d (L=0.3267), 0.54% H, excFresta=false"
+    },
+    {
+      "criterio": "Colmeias em 1 InstancedMesh (<= 1 nível sRGB vs 5 malhas fora das bordas)",
+      "ok": true,
+      "medido": "count=5, diffInterior=0/0 sRGB"
+    },
+    {
+      "criterio": "Passaporte LOD com histerese (estalo em 78/84/90 px nos dois sentidos: p99<=12 e <1% >12 sRGB)",
+      "ok": true,
+      "medido": "78d=6/0.136% · 78s=6/0.136% · 84=6/0.094% · 90s=8/0.103% · 90d=8/0.103%"
+    },
+    {
+      "criterio": "Sombra do Passaporte na copa amarela do ipê (caixa calculada, <= 10%)",
+      "ok": true,
+      "medido": "3.82% (box=417,191..716,545)"
+    },
+    {
+      "criterio": "Contraste com o chão em aproximacao (todas 5 peças ΔE >= 0,12 / separaSemContorno)",
+      "ok": true,
+      "medido": "arvore=0.2432, colmeia=0.1227, pedra=0.2384, abrigo=0.3659, passaporte=0.5949"
+    },
+    {
+      "criterio": "avaliarPecaLowPoly (gate.mjs v0) — arvore",
+      "ok": false,
+      "medido": "0 PASS · 1 FAIL · 0 AVISO [ficha-contrato: ficha.tipo inválido: \"arvore\"]"
+    },
+    {
+      "criterio": "avaliarPecaLowPoly (gate.mjs v0) — colmeia",
+      "ok": false,
+      "medido": "11 PASS · 2 FAIL · 1 AVISO [triangulos-e-desenho: 256 tris, 1 draw call(s), 0 degenerado(s); variacao-cor-face: ΔL≤0.0071, ΔH≤121.01°, 11 ilhas (unitárias: 0.0%, mediana=10)]"
+    },
+    {
+      "criterio": "avaliarPecaLowPoly (gate.mjs v0) — pedra",
+      "ok": true,
+      "medido": "13 PASS · 0 FAIL · 1 AVISO"
+    },
+    {
+      "criterio": "avaliarPecaLowPoly (gate.mjs v0) — abrigo",
+      "ok": false,
+      "medido": "11 PASS · 2 FAIL · 1 AVISO [luminosidade: L em [0.320, 0.967] (1 violação/ões); variacao-cor-face: ΔL≤0.1072, ΔH≤8.92°, 29 ilhas (unitárias: 0.0%, mediana=6)]"
+    },
+    {
+      "criterio": "avaliarPecaLowPoly (gate.mjs v0) — passaporte",
+      "ok": false,
+      "medido": "8 PASS · 4 FAIL · 2 AVISO [triangulos-e-desenho: 5260 tris, 2 draw call(s), 0 degenerado(s); angulos: 5.0% em 3°–12°; mediana 90.0° (4132 arestas); variacao-cor-face: ΔL≤0.1072, ΔH≤8.92°, 181 ilhas (unitárias: 48.1%, mediana=5); silhueta-e-detalhe: frente Quarto: 7.4% preenchida, 1 comp.; menor detalhe sub-malha=21.94% H, faceta=0.07% H]"
+    },
+    {
+      "criterio": "Vão livre Passaporte (8% H ± 2%), dentro do vidro, encaixe terreno, 0 colisões colmeias (+tronco-ipe)",
+      "ok": true,
+      "medido": "vão=8.00%H, fora=0, enc=0, col=0"
+    },
+    {
+      "criterio": "0 interpenetração nova (tri×tri + pontoDentroMalha) e 0 z-fighting (expandindo InstancedMesh)",
+      "ok": true,
+      "medido": "interpNovas=0 (conhec=1), zf=0"
+    },
+    {
+      "criterio": "Interrupção de câmera sem salto (Quarto -> clique Vitrine -> Esc)",
+      "ok": true,
+      "medido": "mov=0.184m, salto=0.0132m, retorno=0m"
+    },
+    {
+      "criterio": "Determinismo (buffers + 2 carregamentos idênticos)",
+      "ok": true,
+      "medido": "hash=25c1a2e9f2c9ec5c, diff=0px"
+    },
+    {
+      "criterio": "Cor capa Passaporte (ΔE<=0,05), base branca (L>=0,90), trilha 48 seç., acento<=10%",
+      "ok": true,
+      "medido": "capa ΔE=0.0192, base L=0.911, trilha=91.67%, acento=1.19%"
+    },
+    {
+      "criterio": "Regressão de cor vs A3 R3 fora da máscara das 5 peças (μ<=0,01, p99<=0,03)",
+      "ok": true,
+      "medido": "pior μ=0.00048, p99=0.01, cena μ=0.0094"
+    },
+    {
+      "criterio": "Mobile 390×844 sem corte lateral",
+      "ok": true,
+      "medido": "inteira na largura"
+    },
+    {
+      "criterio": "Console sem erros nem avisos",
+      "ok": true,
+      "medido": "0 erros, 0 avisos"
+    },
+    {
+      "criterio": "3 Sabotagens (colmeia sem inst., simplificado na perto, parede escura) = 3/3 FAIL",
+      "ok": true,
+      "medido": "col=FAIL, lod=FAIL, casa=FAIL"
+    },
+    {
+      "criterio": "Tamanho pasta rodada <= 6 MB",
+      "ok": true,
+      "medido": "1.04 MB"
+    }
+  ],
+  "topoPecas": [
+    {
+      "nome": "arvore",
+      "categoria": "natureza",
+      "tris": 340,
+      "calls": 1,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    },
+    {
+      "nome": "colmeia",
+      "categoria": "fabricado",
+      "tris": 256,
+      "calls": 1,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    },
+    {
+      "nome": "pedra-grande",
+      "categoria": "natureza",
+      "tris": 34,
+      "calls": 1,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    },
+    {
+      "nome": "abrigo",
+      "categoria": "fabricado",
+      "tris": 380,
+      "calls": 2,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    },
+    {
+      "nome": "passaporte",
+      "categoria": "fabricado",
+      "tris": 5260,
+      "calls": 2,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    },
+    {
+      "nome": "terreno",
+      "categoria": "natureza",
+      "tris": 360,
+      "calls": 2,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    },
+    {
+      "nome": "agua",
+      "categoria": "natureza",
+      "tris": 48,
+      "calls": 1,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    },
+    {
+      "nome": "trilha-solo",
+      "categoria": "natureza",
+      "tris": 1792,
+      "calls": 4,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    },
+    {
+      "nome": "marcos-lote",
+      "categoria": "fabricado",
+      "tris": 396,
+      "calls": 1,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    },
+    {
+      "nome": "vegetacao",
+      "categoria": "natureza",
+      "tris": 1044,
+      "calls": 1,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    },
+    {
+      "nome": "base-compacta",
+      "categoria": "fabricado",
+      "tris": 124,
+      "calls": 1,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    },
+    {
+      "nome": "vidro-arestas",
+      "categoria": "fabricado",
+      "tris": 528,
+      "calls": 1,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    },
+    {
+      "nome": "degrau",
+      "categoria": "fabricado",
+      "tris": 44,
+      "calls": 1,
+      "bordas": 0,
+      "nm": 0,
+      "inv": 0,
+      "deg": 0,
+      "grad": 0,
+      "suaveNat": 0,
+      "ok": true
+    }
+  ],
+  "alturasRes": {
+    "ok": true,
+    "toleranciaPct": 2,
+    "itens": [
+      {
+        "nome": "colmeia-regua",
+        "medidoM": 0.1365,
+        "esperadoM": 0.1365,
+        "medidoFracH": 0.13,
+        "esperadoFracH": 0.13,
+        "erroPct": 0,
+        "ok": true
+      },
+      {
+        "nome": "abrigo-casa-do-mel",
+        "medidoM": 0.273,
+        "esperadoM": 0.273,
+        "medidoFracH": 0.26,
+        "esperadoFracH": 0.26,
+        "erroPct": 0,
+        "ok": true
+      },
+      {
+        "nome": "arvore-ipe",
+        "medidoM": 0.609,
+        "esperadoM": 0.609,
+        "medidoFracH": 0.58,
+        "esperadoFracH": 0.58,
+        "erroPct": 0,
+        "ok": true
+      },
+      {
+        "nome": "pedra-grande",
+        "medidoM": 0.084,
+        "esperadoM": 0.084,
+        "medidoFracH": 0.08,
+        "esperadoFracH": 0.08,
+        "erroPct": 0,
+        "ok": true
+      },
+      {
+        "nome": "degrau",
+        "medidoM": 0.0315,
+        "esperadoM": 0.0315,
+        "medidoFracH": 0.03,
+        "esperadoFracH": 0.03,
+        "erroPct": 0,
+        "ok": true
+      },
+      {
+        "nome": "passaporte-altura",
+        "medidoM": 0.35784,
+        "esperadoM": 0.357,
+        "medidoFracH": 0.3408,
+        "esperadoFracH": 0.34,
+        "erroPct": 0.235,
+        "ok": true
+      },
+      {
+        "nome": "passaporte-largura",
+        "medidoM": 0.25318,
+        "esperadoM": 0.252,
+        "medidoFracH": 0.2411,
+        "esperadoFracH": 0.24,
+        "erroPct": 0.47,
+        "ok": true
+      },
+      {
+        "nome": "base-compacta",
+        "medidoM": 0.126,
+        "esperadoM": 0.126,
+        "medidoFracH": 0.12,
+        "esperadoFracH": 0.12,
+        "erroPct": 0,
+        "ok": true
+      },
+      {
+        "nome": "vidro-altura",
+        "medidoM": 1.05,
+        "esperadoM": 1.05,
+        "medidoFracH": 1,
+        "esperadoFracH": 1,
+        "erroPct": 0,
+        "ok": true
+      },
+      {
+        "nome": "vidro-largura",
+        "medidoM": 1.16077,
+        "esperadoM": 1.155,
+        "medidoFracH": 1.1055,
+        "esperadoFracH": 1.1,
+        "erroPct": 0.5,
+        "ok": true
+      },
+      {
+        "nome": "vidro-profundidade",
+        "medidoM": 0.89828,
+        "esperadoM": 0.8925,
+        "medidoFracH": 0.8555,
+        "esperadoFracH": 0.85,
+        "erroPct": 0.647,
+        "ok": true
+      },
+      {
+        "nome": "terreno-patamar3",
+        "medidoM": 0.399,
+        "esperadoM": 0.399,
+        "medidoFracH": 0.38,
+        "esperadoFracH": 0.38,
+        "erroPct": 0,
+        "ok": true
+      },
+      {
+        "nome": "passaporte-espessura-lombada",
+        "medidoM": 0.04725,
+        "esperadoM": 0.04725,
+        "medidoFracH": 0.045,
+        "esperadoFracH": 0.045,
+        "erroPct": 0,
+        "ok": true
+      }
+    ]
+  },
+  "continuidadeTrilhaRes": {
+    "ok": true,
+    "passos": 101,
+    "passosSemPiso": 0,
+    "maxSaltoAlturaPctH": 2.5,
+    "maxGiroGraus": 5.37,
+    "maxSaltoLarguraPct": 0.51,
+    "maxFrestaPctH": 0.12,
+    "faixaMaxFresta": "centro"
+  },
+  "alvadoRes": {
+    "corHex": "#4a2c1d",
+    "oklchL": 0.3267,
+    "alturaFracH": 0.0054,
+    "temExcecaoFresta": false,
+    "ok": true
+  },
+  "determinismoBuffers": {
+    "ok": true,
+    "hashA": "25c1a2e9f2c9ec5c",
+    "totalFloats": 96056
+  },
+  "interpZf": {
+    "pecasVerificadas": 26,
+    "interpenetracaoOk": true,
+    "violacoesNovas": [],
+    "violacoesConhecidas": [
+      {
+        "par": "arvore-ipe × vegetacao-apoio",
+        "triangulosCruzados": 24,
+        "maxSegmentoFracH": 0.0196,
+        "contido": false
+      }
+    ],
+    "zFightingOk": true,
+    "conflitosZf": []
+  },
+  "passo3Analise": {
+    "resumoPecas": [
+      {
+        "id": "arvore",
+        "nome": "Ipê-amarelo",
+        "triangulos": 340,
+        "facetasVisiveisAprox": 128,
+        "ladoGrandePx": 19,
+        "ladoMedioPx": 8.6,
+        "ladoPequenoPx": 4.2,
+        "areaProjetadaPx2": 17671,
+        "densidadeFacPorKpx2": 7.24,
+        "lSol": 0.644,
+        "lLado": 0.503,
+        "lSombra": 0.394,
+        "deltaSolLado": 0.141,
+        "deltaLadoSombra": 0.109,
+        "chanfroClareamentoDeltaL": 0.081
+      },
+      {
+        "id": "colmeia",
+        "nome": "Colmeia (x5 inst.)",
+        "triangulos": 256,
+        "facetasVisiveisAprox": 64,
+        "ladoGrandePx": 10.4,
+        "ladoMedioPx": 4.9,
+        "ladoPequenoPx": 1.1,
+        "areaProjetadaPx2": 4792,
+        "densidadeFacPorKpx2": 13.36,
+        "lSol": 0.664,
+        "lLado": 0.583,
+        "lSombra": 0.465,
+        "deltaSolLado": 0.081,
+        "deltaLadoSombra": 0.118,
+        "chanfroClareamentoDeltaL": 0.076
+      },
+      {
+        "id": "pedra",
+        "nome": "Pedra grande (R4)",
+        "triangulos": 34,
+        "facetasVisiveisAprox": 16,
+        "ladoGrandePx": 12.6,
+        "ladoMedioPx": 7.8,
+        "ladoPequenoPx": 2.6,
+        "areaProjetadaPx2": 2094,
+        "densidadeFacPorKpx2": 7.64,
+        "lSol": 0.824,
+        "lLado": 0.67,
+        "lSombra": 0.518,
+        "deltaSolLado": 0.154,
+        "deltaLadoSombra": 0.151,
+        "chanfroClareamentoDeltaL": 0.1
+      },
+      {
+        "id": "abrigo",
+        "nome": "Casa do Mel",
+        "triangulos": 380,
+        "facetasVisiveisAprox": 99,
+        "ladoGrandePx": 23.2,
+        "ladoMedioPx": 6.4,
+        "ladoPequenoPx": 2,
+        "areaProjetadaPx2": 27914,
+        "densidadeFacPorKpx2": 3.55,
+        "lSol": 0.616,
+        "lLado": 0.55,
+        "lSombra": 0.465,
+        "deltaSolLado": 0.066,
+        "deltaLadoSombra": 0.085,
+        "chanfroClareamentoDeltaL": 0.072
+      },
+      {
+        "id": "passaporte",
+        "nome": "Passaporte",
+        "triangulos": 5260,
+        "facetasVisiveisAprox": 259,
+        "ladoGrandePx": 8,
+        "ladoMedioPx": 1.2,
+        "ladoPequenoPx": 0.5,
+        "areaProjetadaPx2": 69782,
+        "densidadeFacPorKpx2": 3.71,
+        "lSol": 0.416,
+        "lLado": 0.372,
+        "lSombra": 0.312,
+        "deltaSolLado": 0.045,
+        "deltaLadoSombra": 0.06,
+        "chanfroClareamentoDeltaL": 0.038
+      }
+    ],
+    "chanfrosFabricados": [
+      {
+        "peca": "Casa do Mel (cobertura / laje / corpo)",
+        "larguraPctH": "0,58 / 0,54 / 0,52% H",
+        "dentroFaixa": true
+      },
+      {
+        "peca": "Colmeia (ninho / melgueira / tampa)",
+        "larguraPctH": "0,58 / 0,56 / 0,50% H",
+        "dentroFaixa": true
+      },
+      {
+        "peca": "Passaporte (capa / lombada)",
+        "larguraPctH": "0,50 / 0,55% H",
+        "dentroFaixa": true
+      },
+      {
+        "peca": "Marcos de lote (protótipo — não mexido)",
+        "larguraPctH": "0,30 / 0,18 / 0,16% H",
+        "dentroFaixa": false
+      }
+    ]
+  },
+  "gateLowPoly5": [
+    {
+      "peca": "arvore",
+      "veredito": "FAIL",
+      "pass": 0,
+      "fail": 1,
+      "aviso": 0,
+      "fails": [
+        "ficha-contrato: ficha.tipo inválido: \"arvore\""
+      ],
+      "avisos": []
+    },
+    {
+      "peca": "colmeia",
+      "veredito": "FAIL",
+      "pass": 11,
+      "fail": 2,
+      "aviso": 1,
+      "fails": [
+        "triangulos-e-desenho: 256 tris, 1 draw call(s), 0 degenerado(s)",
+        "variacao-cor-face: ΔL≤0.0071, ΔH≤121.01°, 11 ilhas (unitárias: 0.0%, mediana=10)"
+      ],
+      "avisos": [
+        "contraste-faces-vizinhas: claro: 78.4% ≥ 0,02 (mediana 0.068); sombra: 64.6% ≥ 0,015 (mediana 0.0779)"
+      ]
+    },
+    {
+      "peca": "pedra",
+      "veredito": "PASS",
+      "pass": 13,
+      "fail": 0,
+      "aviso": 1,
+      "fails": [],
+      "avisos": [
+        "contraste-faces-vizinhas: claro: 84.6% ≥ 0,02 (mediana 0.1068); sombra: 90% ≥ 0,015 (mediana 0.0437)"
+      ]
+    },
+    {
+      "peca": "abrigo",
+      "veredito": "FAIL",
+      "pass": 11,
+      "fail": 2,
+      "aviso": 1,
+      "fails": [
+        "luminosidade: L em [0.320, 0.967] (1 violação/ões)",
+        "variacao-cor-face: ΔL≤0.1072, ΔH≤8.92°, 29 ilhas (unitárias: 0.0%, mediana=6)"
+      ],
+      "avisos": [
+        "contraste-faces-vizinhas: claro: 94.5% ≥ 0,02 (mediana 0.0822); sombra: 66.7% ≥ 0,015 (mediana 0.128)"
+      ]
+    },
+    {
+      "peca": "passaporte",
+      "veredito": "FAIL",
+      "pass": 8,
+      "fail": 4,
+      "aviso": 2,
+      "fails": [
+        "triangulos-e-desenho: 5260 tris, 2 draw call(s), 0 degenerado(s)",
+        "angulos: 5.0% em 3°–12°; mediana 90.0° (4132 arestas)",
+        "variacao-cor-face: ΔL≤0.1072, ΔH≤8.92°, 181 ilhas (unitárias: 48.1%, mediana=5)",
+        "silhueta-e-detalhe: frente Quarto: 7.4% preenchida, 1 comp.; menor detalhe sub-malha=21.94% H, faceta=0.07% H"
+      ],
+      "avisos": [
+        "tamanhos-facetas: G/M/P 98.5/0.6/0.9%; razão 154667.06x (1584 facetas)",
+        "contraste-faces-vizinhas: claro: 84% ≥ 0,02 (mediana 0.068); sombra: 70.9% ≥ 0,015 (mediana 0.0442)"
+      ]
+    }
+  ],
+  "sabotagens": {
+    "ok": true,
+    "colmeiaForaDaInstancia": {
+      "detectouFail": true
+    },
+    "passaporteSimplificadoNaPerto": {
+      "detectouFail": true
+    },
+    "casaParedeEscuraDeVolta": {
+      "detectouFail": true,
+      "deltaEOklab": 0.04458,
+      "L": 0.9054
+    }
+  },
+  "web": {
+    "statsVistas": {
+      "quarto66": {
+        "triangulos": 6960,
+        "chamadas": 20,
+        "passaporteDetalhe": "simplificada",
+        "passaporteAlturaPx": 41.91,
+        "colmeiasInstanciadas": true
+      },
+      "quarto37": {
+        "triangulos": 6960,
+        "chamadas": 20,
+        "passaporteDetalhe": "simplificada",
+        "passaporteAlturaPx": 75.02,
+        "colmeiasInstanciadas": true
+      },
+      "aproximacao": {
+        "triangulos": 11028,
+        "chamadas": 20,
+        "passaporteDetalhe": "completa",
+        "passaporteAlturaPx": 171.72,
+        "colmeiasInstanciadas": true
+      },
+      "perto": {
+        "triangulos": 11028,
+        "chamadas": 20,
+        "passaporteDetalhe": "completa",
+        "passaporteAlturaPx": 298.35,
+        "colmeiasInstanciadas": true
+      }
+    },
+    "determinismoWeb": {
+      "ok": true,
+      "pixelsDiferentes": 0
+    },
+    "instancedImagem": {
+      "ok": true,
+      "aproximacao": {
+        "ok": true,
+        "maxDiffTodos": 0,
+        "maxDiffInterior": 0,
+        "pxGt1Interior": 0,
+        "totalInterior": 1229871
+      },
+      "perto": {
+        "ok": true,
+        "maxDiffTodos": 0,
+        "maxDiffInterior": 0,
+        "pxGt1Interior": 0,
+        "totalInterior": 1196989
+      }
+    },
+    "passaporteLod": {
+      "ok": true,
+      "histereseOk": true,
+      "estaloPassaporte": {
+        "ok": true,
+        "piorP99": 8,
+        "piorPctGt12": 0.136,
+        "piorMaxDiff": 19,
+        "alturaTrocaPx": 84,
+        "p99": 6,
+        "pctGt12": 0.094,
+        "medicoes": {
+          "78px_desc": {
+            "alvoPx": 78,
+            "origemPx": 100,
+            "estadoOrigem": "completa",
+            "estadoNoLimiar": "completa",
+            "alturaTrocaPx": 78,
+            "ok": true,
+            "pxLivro": 3670,
+            "pxGt12": 5,
+            "pctGt12": 0.136,
+            "p99": 6,
+            "maxDiff": 18
+          },
+          "78px_sub": {
+            "alvoPx": 78,
+            "origemPx": 70,
+            "estadoOrigem": "simplificada",
+            "estadoNoLimiar": "simplificada",
+            "alturaTrocaPx": 78,
+            "ok": true,
+            "pxLivro": 3670,
+            "pxGt12": 5,
+            "pctGt12": 0.136,
+            "p99": 6,
+            "maxDiff": 18
+          },
+          "84px": {
+            "alvoPx": 84,
+            "origemPx": 100,
+            "estadoOrigem": "completa",
+            "estadoNoLimiar": "completa",
+            "alturaTrocaPx": 84,
+            "ok": true,
+            "pxLivro": 4247,
+            "pxGt12": 4,
+            "pctGt12": 0.094,
+            "p99": 6,
+            "maxDiff": 18
+          },
+          "90px_sub": {
+            "alvoPx": 90,
+            "origemPx": 70,
+            "estadoOrigem": "simplificada",
+            "estadoNoLimiar": "simplificada",
+            "alturaTrocaPx": 90,
+            "ok": true,
+            "pxLivro": 4850,
+            "pxGt12": 5,
+            "pctGt12": 0.103,
+            "p99": 8,
+            "maxDiff": 19
+          },
+          "90px_desc": {
+            "alvoPx": 90,
+            "origemPx": 100,
+            "estadoOrigem": "completa",
+            "estadoNoLimiar": "completa",
+            "alturaTrocaPx": 90,
+            "ok": true,
+            "pxLivro": 4850,
+            "pxGt12": 5,
+            "pctGt12": 0.103,
+            "p99": 8,
+            "maxDiff": 19
+          }
+        }
+      },
+      "sabotagemSimplificadoPertoFail": true
+    },
+    "sombraPassaporteCopa": {
+      "ok": true,
+      "pctAmareloEscurecido": 3.82,
+      "pxAmarelo": 21876,
+      "pxEscurecido": 835,
+      "caixaCopaPx": {
+        "minX": 417,
+        "maxX": 716,
+        "minY": 191,
+        "maxY": 545
+      },
+      "limiteMaxPct": 10
+    },
+    "corCapaPassaporte": {
+      "ok": true,
+      "deltaEOklab": 0.0192,
+      "srgb": [
+        41,
+        79,
+        57
+      ]
+    },
+    "corBaseBranca": {
+      "ok": true,
+      "frenteL": 0.911,
+      "topoL": 0.9887
+    },
+    "contrasteChao": {
+      "arvore": {
+        "deltaEOklab": 0.2432,
+        "deltaL": 0.2214,
+        "pecaL": 0.762,
+        "fundoL": 0.984,
+        "separaSemContorno": true
+      },
+      "colmeia": {
+        "deltaEOklab": 0.1227,
+        "deltaL": 0.0402,
+        "pecaL": 0.785,
+        "fundoL": 0.744,
+        "separaSemContorno": true
+      },
+      "pedra": {
+        "deltaEOklab": 0.2384,
+        "deltaL": 0.2273,
+        "pecaL": 0.936,
+        "fundoL": 0.709,
+        "separaSemContorno": true
+      },
+      "abrigo": {
+        "deltaEOklab": 0.3659,
+        "deltaL": 0.3658,
+        "pecaL": 0.954,
+        "fundoL": 0.589,
+        "separaSemContorno": true
+      },
+      "passaporte": {
+        "deltaEOklab": 0.5949,
+        "deltaL": 0.5923,
+        "pecaL": 0.392,
+        "fundoL": 0.985,
+        "separaSemContorno": true
+      }
+    },
+    "visibilidadeTrilha": {
+      "ok": true,
+      "pctSecoesOk": 91.67,
+      "secoesInterrompidas": 0
+    },
+    "acentoAmarelo": {
+      "ok": true,
+      "fracaoPct": 1.19
+    },
+    "interrupcaoCamera": {
+      "ok": true,
+      "animavaNoMeio": true,
+      "distMovidaNoMeioM": 0.184,
+      "saltoPosM": 0.0132,
+      "saltoAlvoM": 0.0065,
+      "erroRetornoM": 0
+    },
+    "regressaoA3": {
+      "ok": true,
+      "piorMediaQuadro": 0.00048,
+      "piorP99Quadro": 0.01,
+      "piorMediaCena": 0.0094,
+      "vistas": [
+        {
+          "id": "aproximacao-cor",
+          "rotulo": "Aproximação · Cor",
+          "ok": true,
+          "mediaQuadro": 0.00046,
+          "p99Quadro": 0.0036,
+          "mediaCena": 0.0091,
+          "p99Cena": 0.1404,
+          "fracaoMascaradaPct": 17.8
+        },
+        {
+          "id": "aproximacao-cinza",
+          "rotulo": "Aproximação · Cinza",
+          "ok": true,
+          "mediaQuadro": 0.00048,
+          "p99Quadro": 0.006,
+          "mediaCena": 0.0094,
+          "p99Cena": 0.147,
+          "fracaoMascaradaPct": 17.8
+        },
+        {
+          "id": "perto-cor",
+          "rotulo": "Perto · Cor",
+          "ok": true,
+          "mediaQuadro": 0.00019,
+          "p99Quadro": 0.0057,
+          "mediaCena": 0.00145,
+          "p99Cena": 0.0114,
+          "fracaoMascaradaPct": 36.08
+        },
+        {
+          "id": "perto-cinza",
+          "rotulo": "Perto · Cinza",
+          "ok": true,
+          "mediaQuadro": 0.00033,
+          "p99Quadro": 0.01,
+          "mediaCena": 0.00247,
+          "p99Cena": 0.0183,
+          "fracaoMascaradaPct": 36.08
+        }
+      ]
+    },
+    "mobileSemCorte": true
+  },
+  "console": {
+    "totalErros": 0,
+    "totalAvisos": 0,
+    "erros": [],
+    "avisos": [],
+    "pageErrors": []
+  },
+  "tamanhoTotalBytes": 1087373,
+  "tamanhoTotalMB": 1.04
+}

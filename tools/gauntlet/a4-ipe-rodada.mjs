@@ -19,9 +19,15 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 
-const PORTA = 4411;
+const PORTA = Number(process.env.PORTA_GATE || 4411);
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
+
+const _watchdogIpe = setTimeout(() => {
+	console.error('[TIMEOUT] Gate A4 Ipê excedeu 5 minutos.');
+	process.exit(124);
+}, 300_000);
+_watchdogIpe.unref();
 
 const SOMENTE_NODE = process.argv.includes('--so-node');
 const PULAR_BUILD = process.argv.includes('--sem-build');
@@ -236,13 +242,10 @@ function extrairTriangulosMundo(obj) {
 	let minX = Infinity, minY = Infinity, minZ = Infinity;
 	let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
 
-	obj.traverse((no) => {
-		if (!no.visible || !no.isMesh) return;
-		const pos = no.geometry?.attributes?.position;
-		if (!pos) return;
-		const idx = no.geometry.getIndex();
+	const instMat = new THREE.Matrix4();
+	const worldMat = new THREE.Matrix4();
+	const extrairComMat = (pos, idx, mat) => {
 		const total = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
-		const mat = no.matrixWorld;
 		const inv = mat.determinant() < 0;
 
 		for (let t = 0; t < total; t++) {
@@ -277,6 +280,22 @@ function extrairTriangulosMundo(obj) {
 				maxX: tMaxX, maxY: tMaxY, maxZ: tMaxZ,
 			});
 		}
+	};
+
+	obj.traverse((no) => {
+		if (!no.visible || !no.isMesh) return;
+		const pos = no.geometry?.attributes?.position;
+		if (!pos) return;
+		const idx = no.geometry.getIndex();
+		if (no.isInstancedMesh) {
+			for (let k = 0; k < no.count; k++) {
+				no.getMatrixAt(k, instMat);
+				worldMat.multiplyMatrices(no.matrixWorld, instMat);
+				extrairComMat(pos, idx, worldMat);
+			}
+			return;
+		}
+		extrairComMat(pos, idx, no.matrixWorld);
 	});
 	return { tris, box: [minX, minY, minZ, maxX, maxY, maxZ] };
 }

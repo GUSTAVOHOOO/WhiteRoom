@@ -38,8 +38,14 @@ const sharp = require(path.join(__dirname, 'node_modules', 'sharp'));
 const { chromium } = require(path.join(__dirname, 'node_modules', 'playwright'));
 
 const RODADA = String(process.argv[2] ?? '3').trim();
-const PORTA = 4418;
+const PORTA = Number(process.env.PORTA_GATE || 4418);
 const URL_BASE = `http://127.0.0.1:${PORTA}`;
+
+const _watchdogPassaporte = setTimeout(() => {
+	console.error('[TIMEOUT] Gate A4 Passaporte excedeu 5 minutos.');
+	process.exit(124);
+}, 300_000);
+_watchdogPassaporte.unref();
 
 const PASTA_SAIDA = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a4', 'passaporte', `rodada-${RODADA}`);
 const PASTA_A3_BASE = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a3', 'rodada-3');
@@ -313,13 +319,20 @@ function verificarCantosIguais(passaporteObj, THREE, alturaH) {
 	}
 
 	// 1) Capa frontal: vértices da placa verde-mata (#27553b) no plano local da dobradiça
+	// Exclui as paredes laterais extrudadas dos relevos (também em #27553b na R2), que ficam em z > +ESPESSURA_CAPA/2
 	const cCapa = new THREE.Color('#27553b');
 	const posC = capaMesh.geometry.attributes.position;
 	const colC = capaMesh.geometry.attributes.color;
+	let zMinPlaca = Infinity;
+	for (let i = 0; i < posC.count; i++) {
+		const dr = Math.abs(colC.getX(i) - cCapa.r) + Math.abs(colC.getY(i) - cCapa.g) + Math.abs(colC.getZ(i) - cCapa.b);
+		if (dr < 0.05 && posC.getZ(i) < zMinPlaca) zMinPlaca = posC.getZ(i);
+	}
+	const zMaxPlaca = -zMinPlaca + 1e-5;
 	const ptsCapa = [];
 	for (let i = 0; i < posC.count; i++) {
 		const dr = Math.abs(colC.getX(i) - cCapa.r) + Math.abs(colC.getY(i) - cCapa.g) + Math.abs(colC.getZ(i) - cCapa.b);
-		if (dr < 0.05) ptsCapa.push([posC.getX(i), posC.getY(i)]);
+		if (dr < 0.05 && posC.getZ(i) <= zMaxPlaca) ptsCapa.push([posC.getX(i), posC.getY(i)]);
 	}
 	const resCapa = medirCantosPlacaXY(ptsCapa, alturaH);
 

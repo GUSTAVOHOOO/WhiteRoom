@@ -20,9 +20,15 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 
-const PORTA = 4416;
+const PORTA = Number(process.env.PORTA_GATE || 4416);
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
+
+const _watchdogPedra = setTimeout(() => {
+	console.error('[TIMEOUT] Gate A4 Pedra excedeu 5 minutos.');
+	process.exit(124);
+}, 300_000);
+_watchdogPedra.unref();
 
 const argRodada = process.argv[2] ?? '4';
 if (!/^\d+$/.test(argRodada)) {
@@ -795,16 +801,12 @@ function validarInterpenetracaoPedras(vitRef, H) {
 		'piso-sombra',
 	]);
 
-	const extrair = (mesh) => {
-		const pos = mesh.geometry?.attributes?.position;
-		if (!pos) return null;
-		const idx = mesh.geometry.getIndex();
+	const extrairComMat = (nome, pos, idx, mat) => {
 		const total = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
-		const mat = mesh.matrixWorld;
 		const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 		const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
 		const tris = [];
-		const box = new THREE.Box3().setFromObject(mesh);
+		const box = new THREE.Box3();
 		for (let t = 0; t < total; t++) {
 			const i0 = idx ? idx.getX(t * 3) : t * 3;
 			const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
@@ -812,6 +814,9 @@ function validarInterpenetracaoPedras(vitRef, H) {
 			v0.fromBufferAttribute(pos, i0).applyMatrix4(mat);
 			v1.fromBufferAttribute(pos, i1).applyMatrix4(mat);
 			v2.fromBufferAttribute(pos, i2).applyMatrix4(mat);
+			box.expandByPoint(v0);
+			box.expandByPoint(v1);
+			box.expandByPoint(v2);
 			e1.subVectors(v1, v0);
 			e2.subVectors(v2, v0);
 			n.crossVectors(e1, e2);
@@ -826,16 +831,33 @@ function validarInterpenetracaoPedras(vitRef, H) {
 				d: n.x * v0.x + n.y * v0.y + n.z * v0.z,
 			});
 		}
-		return { nome: mesh.name || 'sem-nome', box, tris };
+		return { nome, box, tris };
 	};
 
-	const pedrasSolidas = vitRef.pedras.map(extrair).filter(Boolean);
+	const extrair = (mesh) => {
+		const pos = mesh.geometry?.attributes?.position;
+		if (!pos) return [];
+		const idx = mesh.geometry.getIndex();
+		if (mesh.isInstancedMesh) {
+			const instMat = new THREE.Matrix4();
+			const worldMat = new THREE.Matrix4();
+			const lista = [];
+			for (let k = 0; k < mesh.count; k++) {
+				mesh.getMatrixAt(k, instMat);
+				worldMat.multiplyMatrices(mesh.matrixWorld, instMat);
+				lista.push(extrairComMat(`${mesh.name || 'inst'}#${k + 1}`, pos, idx, worldMat));
+			}
+			return lista;
+		}
+		return [extrairComMat(mesh.name || 'sem-nome', pos, idx, mesh.matrixWorld)];
+	};
+
+	const pedrasSolidas = vitRef.pedras.flatMap(extrair);
 	const outros = [];
 	vitRef.raiz.traverse((no) => {
 		if (!no.visible || !no.isMesh) return;
 		if (ignorar.has(no.name) || no.name.startsWith('pedra-')) return;
-		const ex = extrair(no);
-		if (ex) outros.push(ex);
+		outros.push(...extrair(no));
 	});
 
 	const minSeg = 0.0003 * H;

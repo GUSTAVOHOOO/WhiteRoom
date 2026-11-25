@@ -18,9 +18,15 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 
-const PORTA = 4417;
+const PORTA = Number(process.env.PORTA_GATE || 4417);
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
+
+const _watchdogCasa = setTimeout(() => {
+	console.error('[TIMEOUT] Gate A4 Casa excedeu 5 minutos.');
+	process.exit(124);
+}, 300_000);
+_watchdogCasa.unref();
 
 const argRodada = process.argv[2] ?? '1';
 if (!/^\d+$/.test(argRodada)) {
@@ -231,8 +237,9 @@ function validarCaixaDeclarada(abrigoObj, H, toleranciaPct = 0.5) {
 }
 
 /**
- * Valida a fresta ventilada contínua entre parede e telhado diretamente via raycast horizontal
- * sobre a malha 3D real da peça (detecta sabotagem de "fresta fechada").
+ * Valida a fresta recuada sob os caibros entre parede e telhado diretamente via raycast horizontal
+ * sobre a malha 3D real da peça (R2: fechada por dentro com filete quente #FFF4D2 e miolo recuado,
+ * sem vazar o fundo a 90°/270°; detecta sabotagem de parede rente fechando o recuo).
  */
 function validarFrestaVentilada(abrigoObj, H) {
 	abrigoObj.updateMatrixWorld(true);
@@ -242,51 +249,67 @@ function validarFrestaVentilada(abrigoObj, H) {
 	});
 	const ray = new THREE.Raycaster();
 
-	// Amostra uma grade de raios atravessando a casa em Z (de frente para trás) na faixa aberta da fresta:
-	// topo das paredes fica em ~19,2% H; base do forro na frente fica em ~21,6% H.
-	// Testamos 5 alturas dentro da faixa livre [19,9% H .. 21,1% H] e 41 colunas em X dentro do corpo [-11,8% H .. +11,8% H].
-	const ysFrac = [0.199, 0.202, 0.205, 0.208, 0.211];
+	// Faixa sob os caibros [20,1% H .. 21,1% H]: acima da folga de 0,05% H no topo da parede (19,9% H);
+	// filete interno luminoso/madeira recuado fica em z <= +0,082 H (caibros se destacam à frente).
+	const ysFrac = [0.201, 0.2035, 0.206, 0.2085, 0.211];
 	const nx = 41;
 	const xMin = -0.118 * H;
 	const xMax = 0.118 * H;
 
 	let totalRaios = 0;
-	let raiosLivres = 0;
+	let raiosRecuados = 0;
+	let raiosVazandoFundo = 0;
+	let raiosLuzQuente = 0;
+	let totalVolumeBranco = 0;
 	const livrePorY = [];
 
 	for (const yf of ysFrac) {
-		let livresLinha = 0;
+		let recuadosLinha = 0;
 		for (let i = 0; i < nx; i++) {
 			const x = xMin + ((xMax - xMin) * i) / (nx - 1);
 			ray.set(new THREE.Vector3(x, yf * H, 0.25 * H), new THREE.Vector3(0, 0, -1));
 			const hits = ray.intersectObjects(malhas, false);
 			totalRaios++;
+			if (x >= -0.042 * H) totalVolumeBranco++;
 			if (hits.length === 0) {
-				raiosLivres++;
-				livresLinha++;
+				raiosVazandoFundo++;
+			} else if (hits[0].point.z < 0.082 * H) {
+				raiosRecuados++;
+				recuadosLinha++;
+				if (x >= -0.042 * H && hits[0].object?.name === 'abrigo-janela-luz') raiosLuzQuente++;
 			}
 		}
-		livrePorY.push({ yFracH: yf, fracaoLivre: Number((livresLinha / nx).toFixed(3)) });
+		livrePorY.push({ yFracH: yf, fracaoLivre: Number((recuadosLinha / nx).toFixed(3)) });
 	}
 
-	// Também verifica por raios laterais (+X -> -X) que a fresta atravessa de ponta a ponta
-	let raiosLatLivres = 0;
+	// Raios laterais (+X -> -X a 90°): 0% vazamento para o fundo e plano recuado atrás da fachada lateral (x < 0,1275 H; filete=+0,126 H, fachada=+0,129 H)
+	let raiosLatRecuados = 0;
+	let raiosLatVazando = 0;
 	const nz = 21;
 	for (let i = 0; i < nz; i++) {
 		const z = (-0.075 + (0.15 * i) / (nz - 1)) * H;
 		ray.set(new THREE.Vector3(0.25 * H, 0.205 * H, z), new THREE.Vector3(-1, 0, 0));
-		if (ray.intersectObjects(malhas, false).length === 0) raiosLatLivres++;
+		const hits = ray.intersectObjects(malhas, false);
+		if (hits.length === 0) raiosLatVazando++;
+		else if (hits[0].point.x < 0.1275 * H) raiosLatRecuados++;
 	}
 
-	const fracaoLivreFrontal = raiosLivres / totalRaios;
-	const fracaoLivreLateral = raiosLatLivres / nz;
-	// Deve haver pelo menos 65% de vão aberto na frente (só os 4 apoios estreitos obstruem)
-	// e pelo menos 50% aberto na lateral (só as 2 linhas de apoios obstruem)
-	const ok = fracaoLivreFrontal >= 0.65 && fracaoLivreLateral >= 0.5;
+	const fracaoLivreFrontal = raiosRecuados / totalRaios;
+	const fracaoLivreLateral = raiosLatRecuados / nz;
+	const fracaoLuzQuente = totalVolumeBranco > 0 ? raiosLuzQuente / totalVolumeBranco : 0;
+	const ok =
+		raiosVazandoFundo === 0 &&
+		raiosLatVazando === 0 &&
+		fracaoLivreFrontal >= 0.65 &&
+		fracaoLivreLateral >= 0.5 &&
+		fracaoLuzQuente >= 0.6;
 	return {
 		ok,
 		fracaoLivreFrontal: Number(fracaoLivreFrontal.toFixed(4)),
 		fracaoLivreLateral: Number(fracaoLivreLateral.toFixed(4)),
+		fracaoLuzQuente: Number(fracaoLuzQuente.toFixed(4)),
+		raiosVazandoFundo,
+		raiosLatVazando,
 		minimoFrontal: 0.65,
 		minimoLateral: 0.5,
 		livrePorY,
@@ -451,6 +474,7 @@ const CONTATOS_PERMITIDOS = [
 	['terreno-solo', 'arvore-ipe'],
 	['terreno-solo', 'abrigo-estrutura'],
 	['terreno-solo', 'colmeia-*'],
+	['terreno-solo', 'colmeias-instanciadas*'],
 	['terreno-solo', 'pedra-*'],
 	['terreno-solo', 'vegetacao-apoio'],
 	['terreno-solo', 'marcos-lote'],
@@ -475,15 +499,8 @@ function extrairPecasSolidas(raiz) {
 	const pecas = [];
 	const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 	const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
-	raiz.traverse((no) => {
-		if (!no.visible || !no.isMesh) return;
-		const nome = no.name || 'sem-nome';
-		if (MALHAS_NAO_SOLIDAS.has(nome)) return;
-		const pos = no.geometry?.attributes?.position;
-		if (!pos) return;
-		const idx = no.geometry.getIndex();
+	const extrairComMatriz = (nomePeca, pos, idx, mat) => {
 		const totalTri = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
-		const mat = no.matrixWorld;
 		const inv = mat.determinant() < 0;
 		const tris = [];
 		let bMinX = Infinity, bMinY = Infinity, bMinZ = Infinity;
@@ -512,7 +529,26 @@ function extrairPecasSolidas(raiz) {
 				minX, minY, minZ, maxX, maxY, maxZ,
 			});
 		}
-		if (tris.length > 0) pecas.push({ nome, tris, box: [bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ] });
+		if (tris.length > 0) pecas.push({ nome: nomePeca, tris, box: [bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ] });
+	};
+	const instMat = new THREE.Matrix4();
+	const worldMat = new THREE.Matrix4();
+	raiz.traverse((no) => {
+		if (!no.visible || !no.isMesh) return;
+		const nome = no.name || 'sem-nome';
+		if (MALHAS_NAO_SOLIDAS.has(nome)) return;
+		const pos = no.geometry?.attributes?.position;
+		if (!pos) return;
+		const idx = no.geometry.getIndex();
+		if (no.isInstancedMesh) {
+			for (let k = 0; k < no.count; k++) {
+				no.getMatrixAt(k, instMat);
+				worldMat.multiplyMatrices(no.matrixWorld, instMat);
+				extrairComMatriz(`${nome}#${k + 1}`, pos, idx, worldMat);
+			}
+			return;
+		}
+		extrairComMatriz(nome, pos, idx, no.matrixWorld);
 	});
 	return pecas;
 }

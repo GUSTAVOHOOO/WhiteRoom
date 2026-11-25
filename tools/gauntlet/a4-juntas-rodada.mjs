@@ -2127,35 +2127,40 @@ try {
 				.toFile(path.join(DIR_ESTUDOS_EXT, nomeComparar));
 		}
 
-		// 8 azimutes por peça na luz da Vitrine (5 folhas)
+		// 8 azimutes por peça na luz da Vitrine (5 folhas cor + 5 folhas argila cinza)
 		{
 			await page.setViewportSize({ width: 320, height: 320 });
 			const azs = [0, 45, 90, 135, 180, 225, 270, 315];
 			for (const p of pecasSpec) {
-				const cw = 320, lh = 26, hh = 40;
-				const tw = cw * 4, th = hh + 2 * (cw + lh);
-				const comps = [];
-				const svg = [
-					`<rect width="${tw}" height="${th}" fill="#F6F4EE"/>`,
-					`<text x="14" y="27" font-family="Segoe UI, sans-serif" font-size="17" font-weight="700" fill="#1F221E">8 Azimutes (luz da Vitrine) — ${escXml(p.rotulo)}</text>`,
-				];
-				for (let idx = 0; idx < azs.length; idx++) {
-					const az = azs[idx];
-					await page.goto(`${URL_BASE}/__vis-juntas?modo=isolado&peca=${p.id}&cor=v0&az=${az}&el=20`, { waitUntil: 'load' });
-					await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
-					const buf = await page.screenshot();
-					const x = (idx % 4) * cw;
-					const y = hh + Math.floor(idx / 4) * (cw + lh);
-					comps.push({ input: buf, left: x, top: y });
-					svg.push(
-						`<rect x="${x}" y="${y + cw}" width="${cw}" height="${lh}" fill="#FFF" stroke="#D8D4CA"/>`,
-						`<text x="${x + 10}" y="${y + cw + 18}" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#1F221E">${az}°</text>`,
-					);
+				for (const [corAz, sufAz, rotAz] of [
+					['v0', '', 'cor'],
+					['cinza', '-cinza', 'argila cinza'],
+				]) {
+					const cw = 320, lh = 26, hh = 40;
+					const tw = cw * 4, th = hh + 2 * (cw + lh);
+					const comps = [];
+					const svg = [
+						`<rect width="${tw}" height="${th}" fill="#F6F4EE"/>`,
+						`<text x="14" y="27" font-family="Segoe UI, sans-serif" font-size="17" font-weight="700" fill="#1F221E">8 Azimutes (${rotAz}, luz da Vitrine) — ${escXml(p.rotulo)}</text>`,
+					];
+					for (let idx = 0; idx < azs.length; idx++) {
+						const az = azs[idx];
+						await page.goto(`${URL_BASE}/__vis-juntas?modo=isolado&peca=${p.id}&cor=${corAz}&az=${az}&el=20`, { waitUntil: 'load' });
+						await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
+						const buf = await page.screenshot();
+						const x = (idx % 4) * cw;
+						const y = hh + Math.floor(idx / 4) * (cw + lh);
+						comps.push({ input: buf, left: x, top: y });
+						svg.push(
+							`<rect x="${x}" y="${y + cw}" width="${cw}" height="${lh}" fill="#FFF" stroke="#D8D4CA"/>`,
+							`<text x="${x + 10}" y="${y + cw + 18}" font-family="Segoe UI, sans-serif" font-size="13" font-weight="600" fill="#1F221E">${az}°</text>`,
+						);
+					}
+					await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}">${svg.join('')}</svg>`))
+						.composite(comps)
+						.png({ compressionLevel: 9, palette: true, quality: 90, effort: 8 })
+						.toFile(path.join(OUT_DIR, `azimutes-8-${p.id}${sufAz}.png`));
 				}
-				await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}">${svg.join('')}</svg>`))
-					.composite(comps)
-					.png({ compressionLevel: 9, palette: true, quality: 90, effort: 8 })
-					.toFile(path.join(OUT_DIR, `azimutes-8-${p.id}.png`));
 			}
 		}
 

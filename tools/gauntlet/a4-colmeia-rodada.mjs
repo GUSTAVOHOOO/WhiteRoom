@@ -19,9 +19,15 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..', '..');
 
-const PORTA = 4415;
+const PORTA = Number(process.env.PORTA_GATE || 4415);
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
+
+const _watchdogColmeia = setTimeout(() => {
+	console.error('[TIMEOUT] Gate A4 Colmeia excedeu 5 minutos.');
+	process.exit(124);
+}, 300_000);
+_watchdogColmeia.unref();
 
 const argRodada = process.argv[2] ?? '1';
 if (!/^\d+$/.test(argRodada)) {
@@ -322,15 +328,8 @@ function extrairSolidos(raiz) {
 	const e2 = new THREE.Vector3();
 	const n = new THREE.Vector3();
 
-	raiz.traverse((no) => {
-		if (!no.visible || !no.isMesh) return;
-		const nome = no.name || 'sem-nome';
-		if (MALHAS_NAO_SOLIDAS.has(nome)) return;
-		const pos = no.geometry?.attributes?.position;
-		if (!pos) return;
-		const idx = no.geometry.getIndex();
+	const extrairComMatriz = (nomePeca, pos, idx, mat) => {
 		const totalTri = idx ? Math.floor(idx.count / 3) : Math.floor(pos.count / 3);
-		const mat = no.matrixWorld;
 		const inv = mat.determinant() < 0;
 		const tris = [];
 		let bMinX = Infinity, bMinY = Infinity, bMinZ = Infinity;
@@ -371,8 +370,28 @@ function extrairSolidos(raiz) {
 			});
 		}
 		if (tris.length > 0) {
-			pecas.push({ nome, tris, box: [bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ] });
+			pecas.push({ nome: nomePeca, tris, box: [bMinX, bMinY, bMinZ, bMaxX, bMaxY, bMaxZ] });
 		}
+	};
+	const instMat = new THREE.Matrix4();
+	const worldMat = new THREE.Matrix4();
+
+	raiz.traverse((no) => {
+		if (!no.visible || !no.isMesh) return;
+		const nome = no.name || 'sem-nome';
+		if (MALHAS_NAO_SOLIDAS.has(nome)) return;
+		const pos = no.geometry?.attributes?.position;
+		if (!pos) return;
+		const idx = no.geometry.getIndex();
+		if (no.isInstancedMesh) {
+			for (let k = 0; k < no.count; k++) {
+				no.getMatrixAt(k, instMat);
+				worldMat.multiplyMatrices(no.matrixWorld, instMat);
+				extrairComMatriz(`${nome}#${k + 1}`, pos, idx, worldMat);
+			}
+			return;
+		}
+		extrairComMatriz(nome, pos, idx, no.matrixWorld);
 	});
 	return pecas;
 }
@@ -438,12 +457,13 @@ function validarInterpenetracaoColmeias(vitRef, H) {
 		for (let j = i + 1; j < solidos.length; j++) {
 			const a = solidos[i];
 			const b = solidos[j];
-			const envolveColmeia = a.nome.startsWith('colmeia-') || b.nome.startsWith('colmeia-');
+			const ehColmeia = (nm) => nm.startsWith('colmeia-') || nm.startsWith('colmeias-instanciadas');
+			const envolveColmeia = ehColmeia(a.nome) || ehColmeia(b.nome);
 			if (!envolveColmeia) continue;
 			// Contato permitido: pés da colmeia assentados no terreno-solo
 			if (
-				(a.nome === 'terreno-solo' && b.nome.startsWith('colmeia-')) ||
-				(b.nome === 'terreno-solo' && a.nome.startsWith('colmeia-'))
+				(a.nome === 'terreno-solo' && ehColmeia(b.nome)) ||
+				(b.nome === 'terreno-solo' && ehColmeia(a.nome))
 			) continue;
 			if (!boxesSobrepoem(a.box, b.box, -1e-4)) continue;
 			let qtd = 0;
