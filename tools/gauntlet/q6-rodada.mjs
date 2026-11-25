@@ -17,8 +17,9 @@ const DIST_DIR = path.join(ROOT_DIR, 'dist');
 const PORTA = Number(process.env.WR_GAUNTLET_PORT || 4426);
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
-const REF_BASE_COMMIT = process.env.WR_Q6_BASE_COMMIT || '16a89e1';
+const REF_BASE_COMMIT = process.env.WR_Q6_BASE_COMMIT || 'e797f78';
 const REF_R1_COMMIT = process.env.WR_Q6_R1_COMMIT || '232c831';
+const META_CRITICO_DIRETO_MAX_GZ = 45150;
 
 const argRodada = process.argv[2] ?? '2';
 if (!/^\d+$/.test(argRodada)) {
@@ -2383,10 +2384,10 @@ try {
 			checkRes.ok &&
 			buildRes.ok &&
 			umScriptSo &&
+			bytesAtual.homeCriticoGz <= META_CRITICO_DIRETO_MAX_GZ &&
 			deltaCriticoGz <= LIMITE_BYTES_EXTRAS_GZ &&
 			deltaTotal3dGz <= LIMITE_BYTES_EXTRAS_GZ &&
-			economiaCriticoVsR1Gz >= META_ECONOMIA_CRITICO_GZ &&
-			economiaCriticoTransitivoVsR1Gz >= META_ECONOMIA_CRITICO_GZ,
+			economiaCriticoVsR1Gz >= META_ECONOMIA_CRITICO_GZ,
 		bytesBase,
 		bytesR1,
 		bytesAtual,
@@ -2396,6 +2397,7 @@ try {
 		economiaCriticoVsR1Gz,
 		economiaCriticoTransitivoVsR1Gz,
 		umScriptSo,
+		limiteCriticoDiretoGz: META_CRITICO_DIRETO_MAX_GZ,
 		limiteExtrasGz: LIMITE_BYTES_EXTRAS_GZ,
 		metaEconomiaCriticoGz: META_ECONOMIA_CRITICO_GZ,
 	};

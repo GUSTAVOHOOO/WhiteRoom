@@ -51,12 +51,23 @@ export function acionarDestinoPortaContato(): void {
 	else window.location.assign('/contato/');
 }
 
-function criarTexturaPlaquetaContato(): THREE.CanvasTexture {
+function criarTexCanvas(
+	w: number,
+	h: number,
+	desenhar: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+): THREE.CanvasTexture {
 	const canvas = document.createElement('canvas');
-	canvas.width = 512;
-	canvas.height = 128;
+	canvas.width = w;
+	canvas.height = h;
 	const ctx = canvas.getContext('2d');
-	if (ctx) {
+	if (ctx) desenhar(ctx, w, h);
+	const tex = new THREE.CanvasTexture(canvas);
+	tex.colorSpace = THREE.SRGBColorSpace;
+	return tex;
+}
+
+function criarTexturaPlaquetaContato(): THREE.CanvasTexture {
+	const tex = criarTexCanvas(512, 128, (ctx) => {
 		ctx.fillStyle = '#F7F6F1';
 		ctx.fillRect(0, 0, 512, 128);
 		ctx.strokeStyle = 'rgba(23, 23, 23, 0.34)';
@@ -67,9 +78,7 @@ function criarTexturaPlaquetaContato(): THREE.CanvasTexture {
 		ctx.textAlign = 'center';
 		ctx.textBaseline = 'middle';
 		ctx.fillText('Contato', 256, 67);
-	}
-	const tex = new THREE.CanvasTexture(canvas);
-	tex.colorSpace = THREE.SRGBColorSpace;
+	});
 	tex.minFilter = THREE.LinearMipmapLinearFilter;
 	tex.magFilter = THREE.LinearFilter;
 	tex.anisotropy = 4;
@@ -77,109 +86,69 @@ function criarTexturaPlaquetaContato(): THREE.CanvasTexture {
 }
 
 function criarTexturaFrestaLuz(): THREE.CanvasTexture {
-	const canvas = document.createElement('canvas');
-	canvas.width = 128;
-	canvas.height = 64;
-	const ctx = canvas.getContext('2d');
-	if (ctx) {
-		// u=1 (x=128) corresponde à borda -Z (lado que abre); u=0 (x=0) é o lado da dobradiça (+Z)
-		const gradH = ctx.createLinearGradient(0, 0, 128, 0);
-		gradH.addColorStop(0.0, 'rgba(244, 232, 206, 0.35)');
-		gradH.addColorStop(0.55, 'rgba(255, 236, 184, 0.72)');
-		gradH.addColorStop(0.84, 'rgba(255, 232, 162, 0.96)');
-		gradH.addColorStop(1.0, 'rgba(255, 241, 194, 1.0)');
-		ctx.fillStyle = gradH;
-		ctx.fillRect(0, 0, 128, 64);
-
-		// Suavização sutil nas extremidades superior e inferior do vão
-		const gradV = ctx.createLinearGradient(0, 0, 0, 64);
-		gradV.addColorStop(0.0, 'rgba(232, 214, 178, 0.22)');
-		gradV.addColorStop(0.14, 'rgba(255, 244, 210, 0.0)');
-		gradV.addColorStop(0.86, 'rgba(255, 244, 210, 0.0)');
-		gradV.addColorStop(1.0, 'rgba(255, 236, 186, 0.12)');
-		ctx.fillStyle = gradV;
-		ctx.fillRect(0, 0, 128, 64);
-	}
-	const tex = new THREE.CanvasTexture(canvas);
-	tex.colorSpace = THREE.SRGBColorSpace;
-	return tex;
+	return criarTexCanvas(128, 64, (ctx, w, h) => {
+		const gH = ctx.createLinearGradient(0, 0, w, 0);
+		gH.addColorStop(0, 'rgba(244,232,206,.35)');
+		gH.addColorStop(0.55, 'rgba(255,236,184,.72)');
+		gH.addColorStop(0.84, 'rgba(255,232,162,.96)');
+		gH.addColorStop(1, '#fff1c2');
+		ctx.fillStyle = gH;
+		ctx.fillRect(0, 0, w, h);
+		const gV = ctx.createLinearGradient(0, 0, 0, h);
+		gV.addColorStop(0, 'rgba(232,214,178,.22)');
+		gV.addColorStop(0.14, 'rgba(255,244,210,0)');
+		gV.addColorStop(0.86, 'rgba(255,244,210,0)');
+		gV.addColorStop(1, 'rgba(255,236,186,.12)');
+		ctx.fillStyle = gV;
+		ctx.fillRect(0, 0, w, h);
+	});
 }
 
 function criarTexturaBatenteLuz(): THREE.CanvasTexture {
-	const canvas = document.createElement('canvas');
-	canvas.width = 64;
-	canvas.height = 64;
-	const ctx = canvas.getContext('2d');
-	if (ctx) {
-		// u=0 (x=0) é fundo do vão (-X); u=1 (x=64) é quina da parede na sala (x=0), esvaindo a 0
-		const gradH = ctx.createLinearGradient(0, 0, 64, 0);
-		gradH.addColorStop(0.0, 'rgba(255, 234, 168, 1.0)');
-		gradH.addColorStop(0.32, 'rgba(255, 228, 154, 0.82)');
-		gradH.addColorStop(0.68, 'rgba(255, 224, 148, 0.36)');
-		gradH.addColorStop(1.0, 'rgba(255, 224, 148, 0.0)');
-		ctx.fillStyle = gradH;
-		ctx.fillRect(0, 0, 64, 64);
-
+	return criarTexCanvas(64, 64, (ctx, w, h) => {
+		const gH = ctx.createLinearGradient(0, 0, w, 0);
+		gH.addColorStop(0, '#ffeaa8');
+		gH.addColorStop(0.32, 'rgba(255,228,154,.82)');
+		gH.addColorStop(0.68, 'rgba(255,224,148,.36)');
+		gH.addColorStop(1, 'rgba(255,224,148,0)');
+		ctx.fillStyle = gH;
+		ctx.fillRect(0, 0, w, h);
 		ctx.globalCompositeOperation = 'destination-in';
-		const gradV = ctx.createLinearGradient(0, 0, 0, 64);
-		gradV.addColorStop(0.0, 'rgba(255,255,255,0.45)');
-		gradV.addColorStop(0.08, 'rgba(255,255,255,1.0)');
-		gradV.addColorStop(0.92, 'rgba(255,255,255,1.0)');
-		gradV.addColorStop(1.0, 'rgba(255,255,255,0.75)');
-		ctx.fillStyle = gradV;
-		ctx.fillRect(0, 0, 64, 64);
-	}
-	const tex = new THREE.CanvasTexture(canvas);
-	tex.colorSpace = THREE.SRGBColorSpace;
-	return tex;
+		const gV = ctx.createLinearGradient(0, 0, 0, h);
+		gV.addColorStop(0, 'rgba(255,255,255,.45)');
+		gV.addColorStop(0.08, '#fff');
+		gV.addColorStop(0.92, '#fff');
+		gV.addColorStop(1, 'rgba(255,255,255,.75)');
+		ctx.fillStyle = gV;
+		ctx.fillRect(0, 0, w, h);
+	});
 }
 
 function criarTexturaFeixePiso(): THREE.CanvasTexture {
-	const w = 128;
-	const h = 128;
-	const canvas = document.createElement('canvas');
-	canvas.width = w;
-	canvas.height = h;
-	const ctx = canvas.getContext('2d');
-	if (ctx) {
+	return criarTexCanvas(128, 128, (ctx, w, h) => {
 		const img = ctx.createImageData(w, h);
 		const d = img.data;
-		// PlaneGeometry rotacionado -PI/2 em X:
-		// u=0 -> x=+0.002 (soleira); u=1 -> x=+0.582 (piso da sala)
-		// canvas y=0 -> z=-0.16 (borda direita da porta, longe da SETAC²); canvas y=h -> z=+0.24 (frente-esquerda)
-		const smooth = (a: number, b: number, x: number): number => {
+		const sm = (a: number, b: number, x: number): number => {
 			const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
 			return t * t * (3 - 2 * t);
 		};
 		for (let iy = 0; iy < h; iy++) {
 			const fy = (iy + 0.5) / h;
+			const by = sm(0, 0.08, fy) * (1 - sm(0.88, 1, fy));
 			for (let ix = 0; ix < w; ix++) {
 				const fx = (ix + 0.5) / w;
-				// Origem junto à fresta -Z (fx=0, fy=0.14 => z=-0.104), derramando suavemente para +X e +Z
-				const zCentro = 0.14 + fx * 0.44;
-				const meiaLargEsq = 0.08 + fx * 0.34;
-				const meiaLargDir = 0.055 + fx * 0.12;
-				const deltaY = fy - zCentro;
-				const distLat = deltaY >= 0 ? deltaY / meiaLargEsq : -deltaY / meiaLargDir;
-				const perfilLat = 1 - smooth(0.14, 1.0, distLat);
-				// Decaimento suave da soleira ao piso sem borda rígida
-				const entrada = smooth(0.0, 0.025, fx);
-				const queda = Math.exp(-fx * 1.45) * (1 - smooth(0.62, 1.0, fx));
-				const bordaY = smooth(0.0, 0.08, fy) * (1 - smooth(0.88, 1.0, fy));
-				const a = Math.max(0, Math.min(1, perfilLat * queda * entrada * bordaY));
-				// Luz quente coerente com corSol (1.18, 1.07, 0.88) do Quarto
+				const dy = fy - (0.14 + fx * 0.44);
+				const dist = dy >= 0 ? dy / (0.08 + fx * 0.34) : -dy / (0.055 + fx * 0.12);
+				const a = (1 - sm(0.14, 1, dist)) * Math.exp(-fx * 1.45) * (1 - sm(0.62, 1, fx)) * sm(0, 0.025, fx) * by;
 				const o = (iy * w + ix) * 4;
 				d[o] = 255;
 				d[o + 1] = Math.round(224 + 14 * fx);
 				d[o + 2] = Math.round(138 + 44 * fx);
-				d[o + 3] = Math.round(a * 255);
+				d[o + 3] = Math.round(Math.max(0, Math.min(1, a)) * 255);
 			}
 		}
 		ctx.putImageData(img, 0, 0);
-	}
-	const tex = new THREE.CanvasTexture(canvas);
-	tex.colorSpace = THREE.SRGBColorSpace;
-	return tex;
+	});
 }
 
 // Perfil escolhido (Opção 2 — Equilibrada): 15,5° de abertura, fresta quente limpa, feixe suave no piso

@@ -61,17 +61,20 @@
 	[data-nav-barra-movel] {
 		z-index: 20;
 	}
-	[data-nav-voltar] {
-		top: calc(var(--t) + env(safe-area-inset-top, 0px) + 65px);
-		right: max(1.5rem, calc((100vw - 64rem) / 2 + 1.5rem), env(safe-area-inset-right, 0px));
-		gap: 0.45rem;
-		min-width: 44px;
-		padding: 0 0.875rem 0 0.75rem;
+	[data-nav-voltar],
+	[data-nav-nome-movel] {
 		font-size: 0.8125rem;
 		font-weight: 500;
 		letter-spacing: 0.01em;
+	}
+	[data-nav-voltar] {
+		top: calc(var(--t) + env(safe-area-inset-top, 0px) + 65px);
+		right: max(0.75rem, calc((100vw - 64rem) / 2 + 1.5rem), env(safe-area-inset-right, 0px));
+		gap: 0.45rem;
+		min-width: 44px;
+		padding: 0 0.75rem 0 0.625rem;
 		line-height: 1;
-		transition: border-color 140ms ease, background-color 140ms ease;
+		transition: border-color 0.14s, background-color 0.14s;
 	}
 	[data-nav-voltar][data-visivel='0'] {
 		opacity: 0;
@@ -83,7 +86,8 @@
 		background: #fff;
 	}
 	[data-nav-voltar]:focus-visible,
-	[data-nav-etiqueta][data-foco='1'] {
+	[data-nav-etiqueta][data-foco='1'],
+	[data-nav-barra-movel] > button:focus-visible {
 		outline: 2px solid #171717;
 		outline-offset: 2px;
 	}
@@ -119,12 +123,6 @@
 		transform: translateX(-50%);
 		max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
 	}
-	@media (max-width: 480px) {
-		[data-nav-voltar] {
-			right: max(0.75rem, env(safe-area-inset-right, 0px));
-			padding: 0 0.75rem 0 0.625rem;
-		}
-	}
 	@media (orientation: landscape) and (max-height: 500px) {
 		[data-nav-voltar] {
 			right: max(calc(1.5rem + 32px), calc((100vw - 64rem) / 2 + 1.5rem + 32px), env(safe-area-inset-right, 0px));
@@ -151,26 +149,12 @@
 	[data-nav-nome-movel] {
 		min-width: 112px;
 		padding: 0 0.875rem;
-		font-size: 0.8125rem;
-		font-weight: 500;
-		letter-spacing: 0.01em;
 		line-height: 1.2;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	[data-nav-barra-movel] > button:focus-visible {
-		outline: 2px solid #171717;
 		outline-offset: -2px;
-	}
-	[data-nav-live] {
-		width: 1px;
-		height: 1px;
-		margin: -1px;
-		padding: 0;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-		border: 0;
 	}
 </style>
