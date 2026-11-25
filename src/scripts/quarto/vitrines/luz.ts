@@ -365,7 +365,7 @@ export function criarMaterialBarrasVidro(estadoLuz: EstadoLuz): THREE.ShaderMate
 			varying vec3 vWorldPos;
 			varying vec3 vWorldNormal;
 			void main() {
-				if ( vWorldPos.y < uYPisoMundo - 0.0004 ) discard;
+				if ( vWorldPos.y <= uYPisoMundo + 0.0006 ) discard;
 				vec3 N = normalize( vWorldNormal );
 				float ndotl = max( dot( N, normalize( uDirLuz ) ), 0.0 );
 				float ceu = 0.55 + 0.45 * max( N.y, 0.0 );

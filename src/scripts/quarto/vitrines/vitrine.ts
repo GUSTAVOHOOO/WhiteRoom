@@ -278,7 +278,7 @@ export function criarMaterialVidroCompartilhado(opts: {
 			varying vec3 vWorldNormal;
 			varying float vLado;
 			void main() {
-				if ( vWorldPos.y < uYPisoMundo - 0.0004 ) discard;
+				if ( vWorldPos.y <= uYPisoMundo + 0.0006 ) discard;
 				vec3 N = normalize( vWorldNormal );
 				vec3 V = normalize( cameraPosition - vWorldPos );
 				float ndotv = abs( dot( N, V ) );
@@ -638,6 +638,10 @@ export function criarVitrine(opts: {
 			grupo.position.set(xMundo, Y_PISO_MUNDO, zMundo);
 			grupo.rotation.set(0, rotY, 0);
 			grupoCorpo.position.set(0, elevacaoBaseM, 0);
+
+			const vidroAcimaDoPiso = elevacaoBaseM + alturaCorpoSemPassaporteM > 0.004;
+			meshBarras.visible = vidroAcimaDoPiso;
+			meshVidro.visible = vidroAcimaDoPiso;
 
 			if (grupoPassaporteExterno) {
 				const escalaClamped = Math.max(0.0001, Math.min(1, escalaPassaporte));

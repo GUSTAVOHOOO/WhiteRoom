@@ -311,8 +311,9 @@ export function criarConjuntoVitrinesQuarto(
 			const [tIni, tFim] = JANELAS_SOBEM[item.obraId];
 			const pSubida =
 				opts.t <= tIni ? 0 : smootherstep((opts.t - tIni) / Math.max(1e-4, tFim - tIni));
-			const visivelNaEntrada = pSubida > 0.002;
 			const elevacaoBaseM = -(1 - pSubida) * (inst.alturaCorpoSemPassaporteM + 0.02);
+			const visivelNaEntrada =
+				pSubida > 0.002 && elevacaoBaseM + inst.alturaCorpoSemPassaporteM > 0.004;
 
 			// Passaporte pousa por último: cresce sólido acima do vidro (0→1 em 0,16 s) enquanto desce
 			// suavemente 0,34 m em 0,38 s (C² contínuo), parando em 1,62 s sem sombra solta no ar.
