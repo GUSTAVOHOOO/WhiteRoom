@@ -8,16 +8,24 @@ const ESPESSURA_CAPA = h(0.0114);
 const CHANFRO_CAPA = h(0.005); // 0,50% H (dentro de 0,5–0,8% H)
 const LARGURA_LOMBADA = h(0.0235);
 const FOLGA_VINCO = h(0.0016); // folga > (ESPESSURA_CAPA/2)*sin(13°) = 0,128% H -> zero interpenetração na dobradiça!
-const PROFUNDIDADE_ASSINATURA = h(0.0014); // relevo chapado fino (<= 0,2% H)
+const PROFUNDIDADE_ASSINATURA = h(0.00025); // relevo chapado fino (> 2,5x toleranciaSolda 1e-4, elimina estalo lateral no LOD)
 const FOLGA_Z_ASSINATURA = h(0.00055); // > tolerância de solda (1e-4) e zero z-fighting em dpr 1..3
 
 export type QualidadeAssinatura = 'completa' | 'simplificada';
 export type SabotagemPassaporte = 'titulo-deslocado' | 'folha-escondida' | 'selo-rodada-1';
 
+/** Limiares de altura projetada (px CSS) com histerese para troca sem estalo entre simplificada e completa */
+export const PASSAPORTE_LOD_LIMIARES = {
+	subirParaCompletaPx: 90,
+	descerParaSimplificadaPx: 78,
+} as const;
+
 export interface OpcoesPassaporte {
 	modoCor: ModoCor;
 	/** Qualidade da assinatura vetorial: 'completa' na aproximação (padrão) e 'simplificada' no Quarto */
 	detalhe?: QualidadeAssinatura;
+	/** Quando verdadeiro, cria ambas as capas (completa e simplificada) uma única vez para troca só por visibilidade */
+	habilitarLod?: boolean;
 	/** Uso exclusivo do gate para provar detecção de defeitos */
 	sabotagem?: SabotagemPassaporte;
 }
@@ -638,6 +646,22 @@ function extrudarShapes(
 	return out;
 }
 
+/**
+ * Plano vetorial frontal sem extrusão lateral (para LOD `simplificada` de longe:
+ * mesma silhueta frontal da assinatura com ~4x menos triângulos e zero estalo na troca).
+ */
+function planarizarShapes(
+	shapes: readonly THREE.Shape[],
+	corHex: string,
+): THREE.BufferGeometry[] {
+	const out: THREE.BufferGeometry[] = [];
+	for (const s of shapes) {
+		const geo = new THREE.ShapeGeometry(s, 1);
+		out.push(pintarConstante(geo, corHex));
+	}
+	return out;
+}
+
 function criarRetanguloShape(x0: number, y0: number, w: number, hRect: number): THREE.Shape {
 	const s = new THREE.Shape();
 	s.moveTo(x0, y0);
@@ -1026,7 +1050,7 @@ function criarSeloBotanicoFielShapes(
 	const cxPx = 286.0;
 	const cyPx = 457.1;
 	const rPx = 86.6;
-	const segsAnel = simplificado ? 24 : 48;
+	const segsAnel = simplificado ? 18 : 48;
 	const angIni = (85.2 * Math.PI) / 180;
 	const angFim = (-265.2 * Math.PI) / 180;
 	const ptsAnel: Pt2[] = [];
@@ -1034,30 +1058,30 @@ function criarSeloBotanicoFielShapes(
 		const a = angIni + (angFim - angIni) * (i / segsAnel);
 		ptsAnel.push([cxPx + Math.cos(a) * rPx, cyPx + Math.sin(a) * rPx]);
 	}
-	addFitaPx(ptsAnel, simplificado ? 1.35 : 1.05);
+	addFitaPx(ptsAnel, 1.05);
 
 	// 2) Ramos centrais subindo da abertura inferior em curva em S (formam o caule central unido às folhas!)
-	const segRamo = simplificado ? 4 : 6;
+	const segRamo = simplificado ? 3 : 6;
 	const ramoEsq = [
 		...amostrarCubicaPts([278.5, 543.5], [279.0, 514], [278.0, 491], [262, 474], segRamo),
 		...amostrarCubicaPts([262, 474], [246, 463], [231, 452], [223, 424], segRamo).slice(1),
 	];
-	addFitaPx(ramoEsq, simplificado ? 1.18 : 0.96);
+	addFitaPx(ramoEsq, 0.96);
 
 	const ramoDir = [
 		...amostrarCubicaPts([291.5, 543.5], [291.0, 514], [293.0, 491], [308, 475], segRamo),
 		...amostrarCubicaPts([308, 475], [327, 463], [346, 450], [350.5, 427], segRamo).slice(1),
 	];
-	addFitaPx(ramoDir, simplificado ? 1.18 : 0.96);
+	addFitaPx(ramoDir, 0.96);
 
 	// 3) Duas folhas grandes no alto nascendo do eixo central (10 segmentos por lado na completa!)
-	const segFolha = simplificado ? 5 : 10;
+	const segFolha = simplificado ? 4 : 10;
 
 	const supEsqTop = amostrarCubicaPts([247, 405], [257, 415], [275, 422], [284.5, 442], segFolha);
 	const supEsqBot = amostrarCubicaPts([284.5, 457], [262, 460], [246, 443], [247, 405], segFolha);
 	const shSupEsq = criarShapeContornoFechado(
 		[...supEsqTop, [284.5, 457], ...supEsqBot.slice(1, -1)].map(([x, y]) => pxParaLocal(x, y)),
-		espFino * (simplificado ? 1.2 : 0.98),
+		espFino * 0.98,
 	);
 	if (shSupEsq) shapes.push(shSupEsq);
 
@@ -1065,7 +1089,7 @@ function criarSeloBotanicoFielShapes(
 	const supDirBot = amostrarCubicaPts([332.5, 412], [332.5, 443], [314.5, 460], [287.5, 457], segFolha);
 	const shSupDir = criarShapeContornoFechado(
 		[...supDirTop, ...supDirBot.slice(1)].map(([x, y]) => pxParaLocal(x, y)),
-		espFino * (simplificado ? 1.2 : 0.98),
+		espFino * 0.98,
 	);
 	if (shSupDir) shapes.push(shSupDir);
 
@@ -1282,34 +1306,44 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 	// ------------------------------------------------------------------------
 	// B) GRUPO DA DOBRADIÇA (`dobradica-capa`): CAPA FRONTAL + ASSINATURA R2
 	// ------------------------------------------------------------------------
-	const partesCapaFrente: THREE.BufferGeometry[] = [];
-
-	const geoCapaFrente = pintarConstante(
-		criarPlacaChanfrada(criarContornoRetangular(0, wPainel, -meiaH, meiaH), ESPESSURA_CAPA, CHANFRO_CAPA),
-		corBase(mataMedio),
-	);
-	partesCapaFrente.push(geoCapaFrente);
-
 	const zAssinatura = ESPESSURA_CAPA * 0.5 + FOLGA_Z_ASSINATURA;
 	const uParaX = (u: number): number => u * wPainel;
 	const vParaY = (v: number): number => meiaH - v * H_LIVRO;
 	const dySabotagemTitulo = sabotagem === 'titulo-deslocado' ? -0.03 * H_LIVRO : 0;
-
-	const adicionarFormas = (shapes: readonly THREE.Shape[], corHex: string, prof = PROFUNDIDADE_ASSINATURA) => {
-		const geos = extrudarShapes(shapes, prof, corHex);
-		for (const g of geos) {
-			transformarGeometria(g, { pos: [0, 0, zAssinatura] });
-			partesCapaFrente.push(g);
-		}
-	};
 
 	// Texto claro em PALETA_V0.luz (#FFF4D2), fiel ao protótipo A3 aprovado e ao creme do estudo B
 	const corTextoClaro = corBase(PALETA_V0.luz);
 	const corSelo = corBase(mataClaro); // #466f49 (relevo chapado sutil legível a 1440x900)
 	const corAmarelo = corAcento(); // #FFE100
 
-	// 5) Logo superior: ícone do documento + "traceFarm" (sem condensar, 8 segs por curva)
-	if (detalhe === 'completa') {
+	const construirGeometriaCapa = (nivel: QualidadeAssinatura): THREE.BufferGeometry => {
+		const partesCapaFrente: THREE.BufferGeometry[] = [];
+
+		const geoCapaFrente = pintarConstante(
+			criarPlacaChanfrada(criarContornoRetangular(0, wPainel, -meiaH, meiaH), ESPESSURA_CAPA, CHANFRO_CAPA),
+			corBase(mataMedio),
+		);
+		partesCapaFrente.push(geoCapaFrente);
+
+		const adicionarFormas = (shapes: readonly THREE.Shape[], corHex: string, prof = PROFUNDIDADE_ASSINATURA) => {
+			if (nivel === 'simplificada') {
+				const geos = planarizarShapes(shapes, corHex);
+				for (const g of geos) {
+					transformarGeometria(g, { pos: [0, 0, zAssinatura + prof * 0.5] });
+					partesCapaFrente.push(g);
+				}
+			} else {
+				const geos = extrudarShapes(shapes, prof, corHex);
+				for (const g of geos) {
+					transformarGeometria(g, { pos: [0, 0, zAssinatura] });
+					partesCapaFrente.push(g);
+				}
+			}
+		};
+
+		const ehSimp = nivel === 'simplificada';
+
+		// 5) Logo superior: ícone do documento + "traceFarm" (mesma silhueta com menos segmentos na simplificada)
 		const shapesDoc = criarIconeDocumentoShapes(
 			uParaX(0.123),
 			vParaY(0.165),
@@ -1326,30 +1360,22 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			0.0246 * H_LIVRO,
 			(0.468 - 0.218) * wPainel,
 			6,
-			3,
-			{ r: 2, t: 2, m: 2 },
+			ehSimp ? 2 : 3,
+			ehSimp ? { r: 1, t: 1, m: 1 } : { r: 2, t: 2, m: 2 },
 		);
 		adicionarFormas(shapesMarca, corTextoClaro);
-	} else {
+
+		// 6) Linha horizontal amarela (#FFE100)
 		adicionarFormas(
-			[
-				criarRetanguloShape(uParaX(0.123), vParaY(0.165), 0.088 * wPainel, 0.067 * H_LIVRO),
-				criarRetanguloShape(uParaX(0.222), vParaY(0.156), 0.246 * wPainel, 0.025 * H_LIVRO),
-			],
-			corTextoClaro,
+			[criarRetanguloShape(uParaX(0.126), vParaY(0.221), (0.239 - 0.126) * wPainel, 0.008 * H_LIVRO)],
+			corAmarelo,
 		);
-	}
 
-	// 6) Linha horizontal amarela (#FFE100)
-	adicionarFormas(
-		[criarRetanguloShape(uParaX(0.126), vParaY(0.221), (0.239 - 0.126) * wPainel, 0.008 * H_LIVRO)],
-		corAmarelo,
-	);
-
-	// 7) Título em serifa com curvas lisas (>= 12 segmentos por bojo): "Passaporte" / "de origem"
-	if (detalhe === 'completa') {
+		// 7) Título em serifa: "Passaporte" / "de origem" (curvas 4 segs na completa; 2 segs plano na simplificada)
 		const altCapTitulo = 0.058 * H_LIVRO;
-		const segsTitulo: Record<string, number> = { r: 2, t: 2, i: 2, m: 2 };
+		const segsTitulo: Record<string, number> = ehSimp
+			? { r: 1, t: 1, i: 1, m: 1 }
+			: { r: 2, t: 2, i: 2, m: 2 };
 		const shapesTit1 = criarTextoShapes(
 			'Passaporte',
 			GLIFOS_SERIFA,
@@ -1358,7 +1384,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			altCapTitulo,
 			(0.743 - 0.123) * wPainel,
 			2,
-			4,
+			ehSimp ? 2 : 4,
 			segsTitulo,
 		);
 		adicionarFormas(shapesTit1, corTextoClaro);
@@ -1371,22 +1397,12 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			altCapTitulo,
 			(0.694 - 0.126) * wPainel,
 			2,
-			4,
+			ehSimp ? 2 : 4,
 			segsTitulo,
 		);
 		adicionarFormas(shapesTit2, corTextoClaro);
-	} else {
-		adicionarFormas(
-			[
-				criarRetanguloShape(uParaX(0.123), vParaY(0.338) + dySabotagemTitulo, (0.743 - 0.123) * wPainel, 0.056 * H_LIVRO),
-				criarRetanguloShape(uParaX(0.126), vParaY(0.43) + dySabotagemTitulo, (0.694 - 0.126) * wPainel, 0.056 * H_LIVRO),
-			],
-			corTextoClaro,
-		);
-	}
 
-	// 8) Subtítulo amarelo: "RASTREABILIDADE" / "COMPROVADA" (largura natural sem condensar, >= 8 segs por bojo)
-	if (detalhe === 'completa') {
+		// 8) Subtítulo amarelo: "RASTREABILIDADE" / "COMPROVADA"
 		const altCapSub = 0.0193 * H_LIVRO;
 		const shapesSub1 = criarTextoShapes(
 			'RASTREABILIDADE',
@@ -1396,7 +1412,7 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			altCapSub,
 			(0.525 - 0.126) * wPainel,
 			14,
-			3,
+			ehSimp ? 2 : 3,
 		);
 		adicionarFormas(shapesSub1, corAmarelo);
 
@@ -1408,32 +1424,26 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 			altCapSub,
 			(0.432 - 0.128) * wPainel,
 			14,
-			3,
+			ehSimp ? 2 : 3,
 		);
 		adicionarFormas(shapesSub2, corAmarelo);
-	} else {
-		adicionarFormas(
-			[
-				criarRetanguloShape(uParaX(0.126), vParaY(0.499), (0.525 - 0.126) * wPainel, 0.0193 * H_LIVRO),
-				criarRetanguloShape(uParaX(0.128), vParaY(0.538), (0.432 - 0.128) * wPainel, 0.0193 * H_LIVRO),
-			],
-			corAmarelo,
-		);
-	}
 
-	// 9) Hexágono vazado de TOPO PLANO (#FFE100)
-	const rHexExt = 0.0294 * H_LIVRO;
-	adicionarFormas([criarShapeHexagonoTopoPlano(uParaX(0.146), vParaY(0.883), rHexExt, rHexExt * 0.81)], corAmarelo);
+		// 9) Hexágono vazado de TOPO PLANO (#FFE100)
+		const rHexExt = 0.0294 * H_LIVRO;
+		adicionarFormas([criarShapeHexagonoTopoPlano(uParaX(0.146), vParaY(0.883), rHexExt, rHexExt * 0.81)], corAmarelo);
 
-	// 10) Selo botânico circular fiel ao zoom 8x da capa original (ou selo R1 para sabotagem do gate)
-	const shapesSelo =
-		sabotagem === 'selo-rodada-1'
-			? criarSeloRodada1SabotagemShapes(uParaX(0.732), vParaY(0.79), 0.154 * H_LIVRO)
-			: criarSeloBotanicoFielShapes(wPainel, H_LIVRO, detalhe === 'simplificada');
-	adicionarFormas(shapesSelo, corSelo, PROFUNDIDADE_ASSINATURA * 0.78);
+		// 10) Selo botânico circular fiel ao zoom 8x da capa original (ou selo R1 para sabotagem do gate)
+		const shapesSelo =
+			sabotagem === 'selo-rodada-1'
+				? criarSeloRodada1SabotagemShapes(uParaX(0.732), vParaY(0.79), 0.154 * H_LIVRO)
+				: criarSeloBotanicoFielShapes(wPainel, H_LIVRO, ehSimp);
+		adicionarFormas(shapesSelo, corSelo, PROFUNDIDADE_ASSINATURA * 0.78);
+
+		return mesclarGeometrias(partesCapaFrente);
+	};
 
 	// ------------------------------------------------------------------------
-	// C) MONTAGEM FINAL (2 CHAMADAS DE DESENHO: corpo + capa frontal na dobradiça)
+	// C) MONTAGEM FINAL (2 CHAMADAS DE DESENHO ATIVAS: corpo + 1 capa visível)
 	// ------------------------------------------------------------------------
 	const matCorpo = criarMaterialFabricado({ modoCor: opcoes.modoCor, vertexColors: true });
 	matCorpo.userData.excecaoRegra1 = 'texto-vetorial';
@@ -1444,26 +1454,63 @@ export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 	meshCorpo.castShadow = true;
 	meshCorpo.receiveShadow = true;
 
-	const meshCapaFrente = new THREE.Mesh(mesclarGeometrias(partesCapaFrente), matCapa);
-	meshCapaFrente.name = 'passaporte-capa-frontal';
-	meshCapaFrente.castShadow = true;
-	meshCapaFrente.receiveShadow = true;
-
 	const dobradicaCapa = new THREE.Group();
 	dobradicaCapa.name = 'dobradica-capa';
 	dobradicaCapa.position.set(xDobradica + FOLGA_VINCO, 0, zFrenteCentro + zCentroOffset);
 	dobradicaCapa.rotation.set(0, -PASSAPORTE.aberturaCapaRad, 0);
-	dobradicaCapa.add(meshCapaFrente);
 
 	const grupo = new THREE.Group();
 	grupo.name = 'passaporte';
 	grupo.add(meshCorpo);
 	grupo.add(dobradicaCapa);
 
+	if (opcoes.habilitarLod) {
+		const meshCapaCompleta = new THREE.Mesh(construirGeometriaCapa('completa'), matCapa);
+		meshCapaCompleta.name = 'passaporte-capa-frontal';
+		meshCapaCompleta.castShadow = true;
+		meshCapaCompleta.receiveShadow = true;
+		meshCapaCompleta.visible = detalhe === 'completa';
+
+		const meshCapaSimplificada = new THREE.Mesh(construirGeometriaCapa('simplificada'), matCapa);
+		meshCapaSimplificada.name = 'passaporte-capa-frontal-simplificada';
+		meshCapaSimplificada.castShadow = true;
+		meshCapaSimplificada.receiveShadow = true;
+		meshCapaSimplificada.visible = detalhe === 'simplificada';
+
+		dobradicaCapa.add(meshCapaCompleta);
+		dobradicaCapa.add(meshCapaSimplificada);
+		grupo.userData.capaCompleta = meshCapaCompleta;
+		grupo.userData.capaSimplificada = meshCapaSimplificada;
+		grupo.userData.lodHabilitado = true;
+	} else {
+		const meshCapaFrente = new THREE.Mesh(construirGeometriaCapa(detalhe), matCapa);
+		meshCapaFrente.name = 'passaporte-capa-frontal';
+		meshCapaFrente.castShadow = true;
+		meshCapaFrente.receiveShadow = true;
+		dobradicaCapa.add(meshCapaFrente);
+	}
+
 	grupo.userData.espessuraFechada = T_FECHADO;
 	grupo.userData.eixoDobra = dobradicaCapa;
 	grupo.userData.detalheAssinatura = detalhe;
 	return grupo;
+}
+
+/**
+ * Alterna a visibilidade das duas capas pré-criadas do Passaporte (sem refazer geometria por quadro).
+ */
+export function definirDetalhePassaporte(
+	passaporteObj: THREE.Object3D,
+	detalhe: QualidadeAssinatura,
+): boolean {
+	const capaCompleta = passaporteObj.userData.capaCompleta as THREE.Mesh | undefined;
+	const capaSimplificada = passaporteObj.userData.capaSimplificada as THREE.Mesh | undefined;
+	if (!capaCompleta || !capaSimplificada) return false;
+	const mudou = passaporteObj.userData.detalheAssinatura !== detalhe;
+	capaCompleta.visible = detalhe === 'completa';
+	capaSimplificada.visible = detalhe === 'simplificada';
+	passaporteObj.userData.detalheAssinatura = detalhe;
+	return mudou;
 }
 
 export function criarPeca(_semente: string | number = semente): THREE.Object3D {

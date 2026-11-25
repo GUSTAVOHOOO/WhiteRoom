@@ -50,6 +50,8 @@ export interface OpcoesVitrine {
 	sabotagemColmeiasSemInstancia?: boolean;
 	/** Apenas para a prova de sabotagem A4 juntas: volta parede escura (#e6dfd1) na Casa do Mel */
 	sabotagemAbrigoParedeEscura?: boolean;
+	/** Apenas para a prova de sabotagem A4 juntas: força Passaporte simplificado mesmo de perto */
+	sabotagemPassaporteSimplificado?: boolean;
 }
 
 export interface ReferenciasVitrine {
@@ -517,7 +519,11 @@ export function criarVitrine(opcoes: OpcoesVitrine): ReferenciasVitrine {
 	const passaportePivo = new THREE.Group();
 	passaportePivo.name = 'passaporte-pivo';
 
-	const passaporteObjeto = criarPassaporte({ modoCor: opcoes.modoCor });
+	const passaporteObjeto = criarPassaporte({
+		modoCor: opcoes.modoCor,
+		habilitarLod: true,
+		detalhe: opcoes.sabotagemPassaporteSimplificado ? 'simplificada' : 'completa',
+	});
 	passaporteObjeto.rotation.set(PASSAPORTE.rotX, PASSAPORTE.rotY, PASSAPORTE.rotZ, 'YXZ');
 	passaportePivo.add(passaporteObjeto);
 

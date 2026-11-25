@@ -17,6 +17,11 @@ import {
 import { criarLuzEPalco } from './luz';
 import { calcularPoseCamera, type ContextoCamera, type NomeCamera } from './camera';
 import { amostrarCentroTrilha, amostrarSecoesTrilha } from './pecas/trilha';
+import {
+	PASSAPORTE_LOD_LIMIARES,
+	definirDetalhePassaporte,
+	type QualidadeAssinatura,
+} from './pecas/passaporte';
 
 export interface EstadoA3 {
 	cam: NomeCamera;
@@ -31,6 +36,7 @@ export interface EstadoA3 {
 	sabotagemVsm: boolean;
 	sabotagemColmeiasSemInstancia: boolean;
 	sabotagemAbrigoParedeEscura: boolean;
+	forcarDetalhePassaporte: QualidadeAssinatura | null;
 }
 
 export interface ApiJanelaA3 {
@@ -39,6 +45,8 @@ export interface ApiJanelaA3 {
 	definirCor(cor: ModoCor): void;
 	definirBase(base: ModoBase): void;
 	definirGiro(giro: number): void;
+	definirDetalhePassaporteForcado(modo: QualidadeAssinatura | 'auto'): void;
+	posicionarCameraParaAlturaPassaporte(alturaAlvoPx: number): number;
 	renderizarFrame(): void;
 	obterCameraEstado(): {
 		posicao: [number, number, number];
@@ -129,6 +137,9 @@ function lerParametrosUrl(): EstadoA3 {
 	const sabotagemVsm = params.get('sombra') === 'vsm';
 	const sabotagemColmeiasSemInstancia = params.get('colmeias') === 'sem-instancia';
 	const sabotagemAbrigoParedeEscura = params.get('casa') === 'parede-escura';
+	const lodParam = params.get('passaporte');
+	const forcarDetalhePassaporte: QualidadeAssinatura | null =
+		lodParam === 'simplificada' || lodParam === 'completa' ? lodParam : null;
 
 	const mqReduzido = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 	const reduzido = mqReduzido || (params.has('reduzido') && params.get('reduzido') !== '0');
@@ -150,6 +161,7 @@ function lerParametrosUrl(): EstadoA3 {
 		sabotagemVsm,
 		sabotagemColmeiasSemInstancia,
 		sabotagemAbrigoParedeEscura,
+		forcarDetalhePassaporte,
 	};
 }
 
@@ -252,6 +264,7 @@ export function iniciarControladorA3(elementos: {
 				sabotagemVsm: estado.sabotagemVsm,
 				sabotagemColmeiasSemInstancia: estado.sabotagemColmeiasSemInstancia,
 				sabotagemAbrigoParedeEscura: estado.sabotagemAbrigoParedeEscura,
+				sabotagemPassaporteSimplificado: estado.forcarDetalhePassaporte === 'simplificada',
 			});
 			cena.add(vitrineRef.raiz);
 			vitrineRef.raiz.updateMatrixWorld(true);
@@ -404,6 +417,33 @@ export function iniciarControladorA3(elementos: {
 		renderizarFrame();
 	}
 
+	let lodInicializado = false;
+	let ultimaAlturaPassaportePx = 0;
+
+	function atualizarLodPassaporte(): void {
+		if (!vitrineRef) return;
+		if (estado.forcarDetalhePassaporte) {
+			definirDetalhePassaporte(vitrineRef.passaporteObjeto, estado.forcarDetalhePassaporte);
+			lodInicializado = true;
+			return;
+		}
+		camera.updateMatrixWorld(true);
+		const boxProj = projetarBox(caixaPassaporte);
+		ultimaAlturaPassaportePx = boxProj.altura;
+		const atual = (vitrineRef.passaporteObjeto.userData.detalheAssinatura as QualidadeAssinatura) ?? 'completa';
+		if (!lodInicializado) {
+			const meio = (PASSAPORTE_LOD_LIMIARES.subirParaCompletaPx + PASSAPORTE_LOD_LIMIARES.descerParaSimplificadaPx) * 0.5;
+			definirDetalhePassaporte(vitrineRef.passaporteObjeto, boxProj.altura >= meio ? 'completa' : 'simplificada');
+			lodInicializado = true;
+			return;
+		}
+		if (atual === 'simplificada' && boxProj.altura >= PASSAPORTE_LOD_LIMIARES.subirParaCompletaPx) {
+			definirDetalhePassaporte(vitrineRef.passaporteObjeto, 'completa');
+		} else if (atual === 'completa' && boxProj.altura <= PASSAPORTE_LOD_LIMIARES.descerParaSimplificadaPx) {
+			definirDetalhePassaporte(vitrineRef.passaporteObjeto, 'simplificada');
+		}
+	}
+
 	function renderizarFrame(): void {
 		if (vitrineRef && !estado.estatico && !estado.reduzido && !estado.soPassaporte) {
 			const fase = (tempoSeg / PASSAPORTE.flutuacaoCicloSeg) * Math.PI * 2;
@@ -412,6 +452,7 @@ export function iniciarControladorA3(elementos: {
 		} else if (vitrineRef) {
 			vitrineRef.passaportePivo.position.y = vitrineRef.yRepousoPassaporteLocal;
 		}
+		atualizarLodPassaporte();
 		renderer.render(cena, camera);
 	}
 
@@ -644,6 +685,30 @@ export function iniciarControladorA3(elementos: {
 			aplicarPoseImediata(estado.cam);
 			atualizarUi();
 			renderizarFrame();
+		},
+		definirDetalhePassaporteForcado(modo: QualidadeAssinatura | 'auto') {
+			estado.forcarDetalhePassaporte = modo === 'auto' ? null : modo;
+			if (modo === 'auto') lodInicializado = false;
+			renderizarFrame();
+		},
+		posicionarCameraParaAlturaPassaporte(alturaAlvoPx: number): number {
+			const centro = new THREE.Vector3();
+			caixaPassaporte.getCenter(centro);
+			const dir = camera.position.clone().sub(centro).normalize();
+			let lo = 0.6;
+			let hi = 36.0;
+			for (let it = 0; it < 24; it++) {
+				const mid = (lo + hi) * 0.5;
+				camera.position.copy(centro).addScaledVector(dir, mid);
+				alvoAtual.copy(centro);
+				camera.lookAt(alvoAtual);
+				camera.updateMatrixWorld(true);
+				const hAtual = projetarBox(caixaPassaporte).altura;
+				if (hAtual > alturaAlvoPx) lo = mid;
+				else hi = mid;
+			}
+			renderizarFrame();
+			return projetarBox(caixaPassaporte).altura;
 		},
 		renderizarFrame,
 		obterCameraEstado() {
@@ -890,6 +955,9 @@ export function iniciarControladorA3(elementos: {
 				vaoPassaporteFracH: vaoReal / H,
 				colmeiasInstanciadas: Boolean(vitrineRef.colmeiasInstanced),
 				colmeiasInstancedCount: vitrineRef.colmeiasInstanced?.count ?? 0,
+				passaporteDetalhe: (vitrineRef.passaporteObjeto.userData.detalheAssinatura as string) ?? 'completa',
+				passaporteAlturaPx: Number(ultimaAlturaPassaportePx.toFixed(2)),
+				passaporteLodLimiares: PASSAPORTE_LOD_LIMIARES,
 				encaixes,
 			};
 		},
