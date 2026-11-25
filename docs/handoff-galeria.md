@@ -36,7 +36,7 @@ Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id ru
 | **A4 ipê** | **Pronto e aceito**: rodada 3 (2b9c294), virado para o visitante, tronco em V; IoU 0,92 no estudo, 0,88 na aproximação e 0,85 no perto. Resíduo aceito: colar das raízes um pouco solto |
 | **A4 passaporte** | **Pronto e aceito**: rodada 3 (95f80fd), canto reto, folha amarela visível |
 | A4 Casa do Mel / colmeia | Prontas e revisadas (`1b989cf` / `7538ae6`) |
-| P3, rotas / P4, carga | Prontas (`0c333b0` / `0fc0efd`), esperando o teste nos celulares. Da P4 rodada 2 eu vi só o resultado, não o diff |
+| P3, rotas / P4, carga | **Testadas nos dois celulares** (`docs/gauntlet/celulares/resultados.md`): P3 aprovada, Q5 liberada; P4 confirma 20 mil triângulos e 25 chamadas e pede qualidade adaptativa de dpr em movimento (tarefa nova, depois da Q24) |
 
 Não mexa nas worktrees de quem está rodando até o `worker_done`.
 
