@@ -2609,6 +2609,7 @@ try {
 					const link = document.querySelector('header a');
 					const alvo = document.querySelector('[data-splash-alvo]');
 					const nome = link?.querySelector('span:last-child');
+					const canvas = document.querySelector('[data-palco]');
 					const hr = header.getBoundingClientRect();
 					const lr = link.getBoundingClientRect();
 					const ar = alvo.getBoundingClientRect();
@@ -2633,13 +2634,20 @@ try {
 					return {
 						headerPointerEvents: getComputedStyle(header).pointerEvents,
 						linkPointerEvents: getComputedStyle(link).pointerEvents,
+						canvasPointerEventsBaseAstro: canvas ? getComputedStyle(canvas).pointerEvents : '',
 						acertosVazios,
 						logoCapturaLink: Boolean(elLogo && link.contains(elLogo)),
 						nomeCapturaLink: Boolean(elNome && link.contains(elNome)),
+						coords: {
+							vazioClique: { x: Math.round(hr.width * 0.65), y: Math.round(hr.top + hr.height * 0.5) },
+							arrastoIni: { x: Math.round(hr.width * 0.45), y: Math.round(hr.top + hr.height * 0.5) },
+							arrastoFim: { x: Math.round(hr.width * 0.82), y: Math.round(hr.top + hr.height * 0.5) },
+							logoCentro: { x: Math.round(ar.left + ar.width / 2), y: Math.round(ar.top + ar.height / 2) },
+						},
 					};
 				});
 
-				// Foco de teclado (Tab até o link do header)
+				// Foco de teclado (Tab até o link do header, antes de clicar em qualquer elemento)
 				await page.keyboard.press('Tab');
 				await aguardar2Raf(page);
 				const foco = await page.evaluate(() => {
@@ -2647,6 +2655,7 @@ try {
 					const ativo = document.activeElement === link;
 					const focusVisible = link?.matches(':focus-visible') ?? false;
 					const cs = link ? getComputedStyle(link) : null;
+					if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 					return {
 						ativo,
 						focusVisible,
@@ -2656,9 +2665,156 @@ try {
 						outlineOffset: cs?.outlineOffset ?? '',
 					};
 				});
+
+				// 6f-1. Clique real e arrasto real na área vazia do header (DOM real, Base.astro intacto com canvas pointer-events: none)
+				await page.evaluate(() => {
+					const header = document.querySelector('header');
+					window.__wrGestosReal = {
+						cliques: [],
+						arrasto: [],
+						eventosNoHeader: 0,
+					};
+					const regHeader = () => {
+						window.__wrGestosReal.eventosNoHeader++;
+					};
+					const regClick = (e) => {
+						window.__wrGestosReal.cliques.push({
+							tag: e.target instanceof Element ? e.target.tagName : null,
+							capturadoPeloHeader: Boolean(header && e.target instanceof Node && header.contains(e.target)),
+							x: Math.round(e.clientX),
+							y: Math.round(e.clientY),
+						});
+					};
+					const regPtr = (e) => {
+						window.__wrGestosReal.arrasto.push({
+							tipo: e.type,
+							tag: e.target instanceof Element ? e.target.tagName : null,
+							capturadoPeloHeader: Boolean(header && e.target instanceof Node && header.contains(e.target)),
+							x: Math.round(e.clientX),
+							y: Math.round(e.clientY),
+						});
+					};
+					header?.addEventListener('pointerdown', regHeader);
+					header?.addEventListener('pointermove', regHeader);
+					header?.addEventListener('pointerup', regHeader);
+					header?.addEventListener('click', regHeader);
+					document.addEventListener('click', regClick);
+					document.addEventListener('pointerdown', regPtr);
+					document.addEventListener('pointermove', regPtr);
+					document.addEventListener('pointerup', regPtr);
+					window.__wrLimparGestosReal = () => {
+						header?.removeEventListener('pointerdown', regHeader);
+						header?.removeEventListener('pointermove', regHeader);
+						header?.removeEventListener('pointerup', regHeader);
+						header?.removeEventListener('click', regHeader);
+						document.removeEventListener('click', regClick);
+						document.removeEventListener('pointerdown', regPtr);
+						document.removeEventListener('pointermove', regPtr);
+						document.removeEventListener('pointerup', regPtr);
+					};
+				});
+				await page.mouse.click(ponteiro.coords.vazioClique.x, ponteiro.coords.vazioClique.y);
+				await page.mouse.move(ponteiro.coords.arrastoIni.x, ponteiro.coords.arrastoIni.y);
+				await page.mouse.down();
+				await page.mouse.move(ponteiro.coords.arrastoFim.x, ponteiro.coords.arrastoFim.y, { steps: 6 });
+				await page.mouse.up();
+				const gestosDomReal = await page.evaluate(() => {
+					const g = window.__wrGestosReal;
+					window.__wrLimparGestosReal?.();
+					const downs = g.arrasto.filter((e) => e.tipo === 'pointerdown');
+					const moves = g.arrasto.filter((e) => e.tipo === 'pointermove');
+					const ups = g.arrasto.filter((e) => e.tipo === 'pointerup');
+					return {
+						receptorClique: g.cliques[0]?.tag ?? null,
+						cliquesTotal: g.cliques.length,
+						downs: downs.length,
+						moves: moves.length,
+						ups: ups.length,
+						receptoresArrasto: [...new Set(g.arrasto.map((e) => e.tag))],
+						eventosNoHeader: g.eventosNoHeader,
+						algumCapturadoPeloHeader:
+							g.cliques.some((e) => e.capturadoPeloHeader) || g.arrasto.some((e) => e.capturadoPeloHeader),
+					};
+				});
+
+				// 6f-2. Confirma que, com camada subjacente interativa (canvas em z-index 0, apenas no teste sem mudar Base.astro),
+				// clique e arrasto na área vazia chegam ao <canvas>, enquanto clique na logo continua chegando em `header a`
+				await page.evaluate(() => {
+					const canvas = document.querySelector('[data-palco]');
+					const header = document.querySelector('header');
+					const link = document.querySelector('header a');
+					if (canvas instanceof HTMLElement) canvas.style.pointerEvents = 'auto';
+					window.__wrGestosCanvas = {
+						canvasCliques: 0,
+						canvasDowns: 0,
+						canvasMoves: 0,
+						canvasUps: 0,
+						headerVazioEventos: 0,
+						linkClicado: false,
+					};
+					const onCClick = () => { window.__wrGestosCanvas.canvasCliques++; };
+					const onCDown = () => { window.__wrGestosCanvas.canvasDowns++; };
+					const onCMove = () => { window.__wrGestosCanvas.canvasMoves++; };
+					const onCUp = () => { window.__wrGestosCanvas.canvasUps++; };
+					const onHeaderVazio = (e) => {
+						if (link && e.target instanceof Node && link.contains(e.target)) return;
+						window.__wrGestosCanvas.headerVazioEventos++;
+					};
+					const onLinkClick = (e) => {
+						e.preventDefault();
+						window.__wrGestosCanvas.linkClicado = true;
+					};
+					canvas?.addEventListener('click', onCClick);
+					canvas?.addEventListener('pointerdown', onCDown);
+					canvas?.addEventListener('pointermove', onCMove);
+					canvas?.addEventListener('pointerup', onCUp);
+					header?.addEventListener('pointerdown', onHeaderVazio);
+					header?.addEventListener('click', onHeaderVazio);
+					link?.addEventListener('click', onLinkClick);
+					window.__wrLimparGestosCanvas = () => {
+						canvas?.removeEventListener('click', onCClick);
+						canvas?.removeEventListener('pointerdown', onCDown);
+						canvas?.removeEventListener('pointermove', onCMove);
+						canvas?.removeEventListener('pointerup', onCUp);
+						header?.removeEventListener('pointerdown', onHeaderVazio);
+						header?.removeEventListener('click', onHeaderVazio);
+						link?.removeEventListener('click', onLinkClick);
+						if (canvas instanceof HTMLElement) canvas.style.removeProperty('pointer-events');
+						if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+					};
+				});
+				await page.mouse.click(ponteiro.coords.vazioClique.x, ponteiro.coords.vazioClique.y);
+				await page.mouse.move(ponteiro.coords.arrastoIni.x, ponteiro.coords.arrastoIni.y);
+				await page.mouse.down();
+				await page.mouse.move(ponteiro.coords.arrastoFim.x, ponteiro.coords.arrastoFim.y, { steps: 6 });
+				await page.mouse.up();
+				await page.mouse.click(ponteiro.coords.logoCentro.x, ponteiro.coords.logoCentro.y);
+				const gestosCanvasSubjacente = await page.evaluate(() => {
+					const g = window.__wrGestosCanvas;
+					window.__wrLimparGestosCanvas?.();
+					return g;
+				});
 				await ctx.close();
 
 				const vaziosLivres = ponteiro.acertosVazios.every((p) => !p.capturadoPeloHeader);
+				const gestosDomRealOk =
+					ponteiro.canvasPointerEventsBaseAstro === 'none' &&
+					gestosDomReal.receptorClique === 'BODY' &&
+					gestosDomReal.cliquesTotal >= 1 &&
+					gestosDomReal.downs >= 2 &&
+					gestosDomReal.moves >= 4 &&
+					gestosDomReal.ups >= 2 &&
+					gestosDomReal.receptoresArrasto.length === 1 &&
+					gestosDomReal.receptoresArrasto[0] === 'BODY' &&
+					gestosDomReal.eventosNoHeader === 0 &&
+					!gestosDomReal.algumCapturadoPeloHeader;
+				const gestosCanvasOk =
+					gestosCanvasSubjacente.canvasCliques >= 1 &&
+					gestosCanvasSubjacente.canvasDowns >= 2 &&
+					gestosCanvasSubjacente.canvasMoves >= 4 &&
+					gestosCanvasSubjacente.canvasUps >= 2 &&
+					gestosCanvasSubjacente.headerVazioEventos === 0 &&
+					gestosCanvasSubjacente.linkClicado === true;
 				const focoVisivelOk =
 					foco.ativo &&
 					foco.focusVisible &&
@@ -2673,8 +2829,12 @@ try {
 						vaziosLivres &&
 						ponteiro.logoCapturaLink &&
 						ponteiro.nomeCapturaLink &&
+						gestosDomRealOk &&
+						gestosCanvasOk &&
 						focoVisivelOk,
 					ponteiro,
+					gestosDomReal,
+					gestosCanvasSubjacente,
 					foco,
 				};
 			}
