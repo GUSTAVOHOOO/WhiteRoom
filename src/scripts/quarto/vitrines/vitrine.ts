@@ -68,6 +68,12 @@ export interface InstanciaVitrine {
 	aplicarFatorSombraContato: (fator: number) => void;
 	aplicarLuzPropria: (cor: THREE.Color, intensidade: number) => void;
 	definirSombraContato: (ativa: boolean) => void;
+	obterEstadoContato: () => {
+		elevacaoBaseM: number;
+		alturaOpacaAcimaPisoM: number;
+		fatorSombraContato: number;
+		sombraContatoVisivel: boolean;
+	};
 	obterCantosVidroMundo: () => THREE.Vector3[];
 	obterCantosTotalMundo: () => THREE.Vector3[];
 	obterCantosPedestalMundo: () => THREE.Vector3[];
@@ -554,6 +560,15 @@ export function criarVitrine(opts: {
 	);
 
 	let elevacaoAtualM = 0;
+	let sombraContatoPermitida = true;
+	let fatorSombraContatoAtual = 1.0;
+
+	const sincronizarSombraContato = (): void => {
+		const ativa = sombraContatoPermitida && fatorSombraContatoAtual > 0.002;
+		meshSombraContato.visible = ativa;
+		matSombraContato.uniforms.uIntensidade.value = sombraContatoPermitida ? 1.0 : 0.0;
+		matSombraContato.uniforms.uFatorContato.value = fatorSombraContatoAtual;
+	};
 
 	const instancia: InstanciaVitrine = {
 		spec,
@@ -630,7 +645,8 @@ export function criarVitrine(opts: {
 			}
 		},
 		aplicarFatorSombraContato(fator: number) {
-			matSombraContato.uniforms.uFatorContato.value = Math.max(0, Math.min(1, fator));
+			fatorSombraContatoAtual = Math.max(0, Math.min(1, fator));
+			sincronizarSombraContato();
 		},
 		aplicarLuzPropria(cor: THREE.Color, intensidade: number) {
 			for (const u of uniformesVitrine) {
@@ -639,8 +655,8 @@ export function criarVitrine(opts: {
 			}
 		},
 		definirSombraContato(ativa: boolean) {
-			meshSombraContato.visible = ativa;
-			matSombraContato.uniforms.uIntensidade.value = ativa ? 1.0 : 0.0;
+			sombraContatoPermitida = ativa;
+			sincronizarSombraContato();
 			meshPedestalEBase.castShadow = ativa;
 			miniMundo.objeto.traverse((obj) => {
 				if (obj instanceof THREE.Mesh) obj.castShadow = ativa;
@@ -648,6 +664,14 @@ export function criarVitrine(opts: {
 			miniMundo.objetoSimbolo?.traverse((obj) => {
 				if (obj instanceof THREE.Mesh) obj.castShadow = ativa;
 			});
+		},
+		obterEstadoContato() {
+			return {
+				elevacaoBaseM: elevacaoAtualM,
+				alturaOpacaAcimaPisoM: Math.max(0, elevacaoAtualM + alturaBaseTotalM),
+				fatorSombraContato: fatorSombraContatoAtual,
+				sombraContatoVisivel: meshSombraContato.visible,
+			};
 		},
 		obterCantosVidroMundo() {
 			return projetarCaixaMundo(

@@ -201,6 +201,7 @@ export function criarConjuntoVitrinesQuarto(
 			renderer.initTexture(item.inst.texturaPlaqueta);
 			item.inst.grupo.visible = true;
 			item.inst.definirSombraContato(true);
+			item.inst.aplicarFatorSombraContato(1.0);
 		}
 		renderer.compile(scene, camera);
 		aposCompilar?.();
@@ -290,7 +291,16 @@ export function criarConjuntoVitrinesQuarto(
 
 			inst.grupo.visible = visivelNaEntrada;
 			inst.definirSombraContato(visivelNaEntrada);
-			inst.aplicarFatorSombraContato(smootherstep(pSubida / 0.45));
+			// A sombra de contato só pode existir sob corpo opaco (base + pedestal) que já cruzou o piso
+			// com folga para o chanfro superior da base branca (8 mm), crescendo junto com ele.
+			const alturaOpacaAcimaPisoM = elevacaoBaseM + inst.alturaBaseTotalM;
+			const folgaChanfroM = 0.008;
+			const fracCorpoOpaco =
+				alturaOpacaAcimaPisoM <= folgaChanfroM
+					? 0
+					: (alturaOpacaAcimaPisoM - folgaChanfroM) /
+						Math.max(0.05, inst.alturaBaseTotalM - folgaChanfroM);
+			inst.aplicarFatorSombraContato(smootherstep(fracCorpoOpaco));
 			inst.atualizarPoseMundo({
 				xMundo,
 				zMundo,
