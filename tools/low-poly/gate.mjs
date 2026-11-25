@@ -1,7 +1,7 @@
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { LIMITES } from './limites.mjs';
+import { LIMITES, obterFamiliaDoTipo } from './limites.mjs';
 import { linearSrgbParaOklab, linearSrgbParaHex, deltaEOklab } from './cor.mjs';
 import { analisarGeometria } from './geometria.mjs';
 import { analisarPaletaECores } from './paleta.mjs';
@@ -125,11 +125,13 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
   const alturaH = ficha.alturaH ?? limites.unidade.alturaHPadrao;
   const objeto3d = modulo.criarPeca(semente);
 
-  const ehObjetoSimboloVetorial =
-    ficha.tipo === 'objeto-simbolo' &&
+  const familia = obterFamiliaDoTipo(ficha.tipo, limites);
+  const cfgTextoVet = familia?.textoVetorial ?? null;
+  const ehTextoVetorial =
+    Boolean(cfgTextoVet) &&
     Array.isArray(ficha.excecoesMaterial) &&
     ficha.excecoesMaterial.includes('texto-vetorial');
-  const cfgSimboloVet = limites.objetoSimboloTextoVetorial;
+  const ehObjetoSimboloVetorial = ehTextoVetorial && ficha.tipo === 'objeto-simbolo';
 
   const geom = analisarGeometria(objeto3d, { alturaH, limites });
   const pal = analisarPaletaECores(modulo.paleta, geom, {
@@ -144,18 +146,22 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     limites,
     alturaH,
     gerarPngs: opcoes.gerarPngs ?? true,
-    ehObjetoSimboloVetorial,
+    ehTextoVetorial,
+    cfgTextoVetorial: cfgTextoVet,
     malhaTipografica: ficha.malhaTipografica,
-    detalheMinimoFacetaFracaoH: ehObjetoSimboloVetorial ? cfgSimboloVet?.detalheMinimoFacetaFracaoH : undefined,
+    detalheMinimo2DFracaoH: familia?.detalheMinimo2DFracaoH,
+    detalheMinimoRaizArea3DFracaoH: familia?.detalheMinimoRaizArea3DFracaoH,
+    detalheMinimoLargura3DFracaoH: familia?.detalheMinimoLargura3DFracaoH,
+    detalheMinimoFacetaFracaoH: ehTextoVetorial ? cfgTextoVet?.detalheMinimoFacetaFracaoH : undefined,
   });
   const matCod = verificarMaterialECodigo(objeto3d, geom, ficha, codigoFonte, limites);
   const det = verificarDeterminismo(modulo.criarPeca, semente, codigoFonte);
 
-  const faixaTri = ehObjetoSimboloVetorial
-    ? { min: cfgSimboloVet.triangulosMin, max: cfgSimboloVet.triangulosMax }
+  const faixaTri = ehTextoVetorial
+    ? { min: cfgTextoVet.triangulosMin, max: cfgTextoVet.triangulosMax }
     : limites.triangulosPorTipo[ficha.tipo];
-  const maxChamadasPeca = ehObjetoSimboloVetorial
-    ? cfgSimboloVet.maxChamadasDesenhoPeca
+  const maxChamadasPeca = ehTextoVetorial
+    ? cfgTextoVet.maxChamadasDesenhoPeca
     : limites.miniMundo.maxChamadasDesenho;
   const regras = [regraContrato];
 
@@ -163,7 +169,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
   const probTri = [];
   if (geom.triangulos < faixaTri.min || geom.triangulos > faixaTri.max) {
     probTri.push(
-      `triângulos (${geom.triangulos}) fora da faixa ${faixaTri.min}–${faixaTri.max} para ${ficha.tipo}${ehObjetoSimboloVetorial ? ' (texto-vetorial)' : ''}`,
+      `triângulos (${geom.triangulos}) fora da faixa ${faixaTri.min}–${faixaTri.max} para ${ficha.tipo}${ehTextoVetorial ? ' (texto-vetorial)' : ''}`,
     );
   }
   if (geom.chamadasDesenho > maxChamadasPeca) {
@@ -176,14 +182,17 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
   let objSimpRef = null;
   let geomSimpRef = null;
   const temFuncaoSimp = typeof modulo.criarPecaSimplificada === 'function';
-  if (ehObjetoSimboloVetorial && !temFuncaoSimp) {
+  const lodObrigatoria =
+    ehTextoVetorial &&
+    (cfgTextoVet.lodObrigatoriaAcimaDe === 0 || geom.triangulos > (cfgTextoVet.lodObrigatoriaAcimaDe ?? 1200));
+  if (lodObrigatoria && !temFuncaoSimp) {
     probTri.push(
-      `objeto-simbolo com texto-vetorial deve exportar criarPecaSimplificada(semente) com ≤ ${cfgSimboloVet.triangulosSimplificadaMax} tris`,
+      `${ficha.tipo} com texto-vetorial deve exportar criarPecaSimplificada(semente) com ≤ ${cfgTextoVet.triangulosSimplificadaMax} tris`,
     );
   } else if (temFuncaoSimp) {
     objSimpRef = modulo.criarPecaSimplificada(semente);
     geomSimpRef = analisarGeometria(objSimpRef, { alturaH, limites });
-    const tetoSimp = cfgSimboloVet?.triangulosSimplificadaMax ?? 1200;
+    const tetoSimp = cfgTextoVet?.triangulosSimplificadaMax ?? 1200;
     lodSimplificadaInfo = {
       triangulos: geomSimpRef.triangulos,
       chamadasDesenho: geomSimpRef.chamadasDesenho,
@@ -208,12 +217,14 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     regra: 'Orçamento de triângulos, chamadas de desenho e degenerados (6.2)',
     status: probTri.length > 0 ? 'FAIL' : 'PASS',
     medido: `${geom.triangulos} tris, ${geom.chamadasDesenho} draw call(s), ${geom.triangulosDegenerados} degenerado(s)${lodSimplificadaInfo ? `; LOD simplificada: ${lodSimplificadaInfo.triangulos} tris` : ''}`,
-    limite: `${faixaTri.min}–${faixaTri.max} tris (${ficha.tipo}${ehObjetoSimboloVetorial ? `+texto-vetorial; LOD ≤ ${cfgSimboloVet.triangulosSimplificadaMax}` : ''}); ≤ ${maxChamadasPeca} draw calls; 0 degenerados`,
+    limite: `${faixaTri.min}–${faixaTri.max} tris (${ficha.tipo}${familia ? `/${familia.id}` : ''}${ehTextoVetorial ? `+texto-vetorial${lodObrigatoria ? `; LOD ≤ ${cfgTextoVet.triangulosSimplificadaMax}` : ''}` : ''}); ≤ ${maxChamadasPeca} draw calls; 0 degenerados`,
     detalhes: {
+      familia: familia?.id ?? null,
       triangulos: geom.triangulos,
       chamadasDesenho: geom.chamadasDesenho,
       triangulosDegenerados: geom.triangulosDegenerados,
       ehObjetoSimboloVetorial,
+      ehTextoVetorial,
       lodSimplificada: lodSimplificadaInfo,
       problemas: probTri,
     },
@@ -334,8 +345,8 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
 
   const maxPctFaixaProibida = orgValido
     ? cfgOrg.maxPorcentagemFaixaProibida
-    : ehObjetoSimboloVetorial
-      ? cfgSimboloVet.maxPorcentagemFaixaProibida
+    : ehTextoVetorial
+      ? cfgTextoVet.maxPorcentagemFaixaProibida
       : limites.angulos.maxPorcentagemFaixaProibida;
   const medNatMin = orgValido ? cfgOrg.medianaMinGraus : limites.angulos.medianaNaturezaMinGraus;
   const medNatMax = orgValido ? cfgOrg.medianaMaxGraus : limites.angulos.medianaNaturezaMaxGraus;
@@ -413,7 +424,7 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     limite:
       ficha.categoria === 'natureza'
         ? `≤ ${maxPctFaixaProibida}% em 3°–12°; mediana ${medNatMin}–${medNatMax}°${orgValido ? ' (organico-esculpido)' : ''}`
-        : `≤ ${maxPctFaixaProibida}% em 3°–12°${ehObjetoSimboloVetorial ? ' (objeto-simbolo+texto-vetorial)' : ' (mediana só para natureza)'}`,
+        : `≤ ${maxPctFaixaProibida}% em 3°–12°${ehTextoVetorial ? ` (${ficha.tipo}+texto-vetorial)` : ' (mediana só para natureza)'}`,
     detalhes: { ...geom.angulos, maxPctFaixaProibida, medNatMin, medNatMax, orgValido, problemas: probAng },
   });
 

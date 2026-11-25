@@ -597,18 +597,21 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
     );
   }
 
-  // Trava de presença e vizinhança da família de cada fenda-escura usada na peça:
-  // família declarada deve ocupar >= 5% da área da própria peça E >= 50% dos vértices únicos da fenda
-  // devem tocar faceta daquela família por aresta soldada OU proximidade 3D <= 0,2% H.
+  // Trava de presença e contorno da família de cada fenda-escura usada na peça:
+  // família declarada deve ocupar >= 5% da área da própria peça,
+  // >= 35% do perímetro do contorno da fenda deve encostar na família (aresta soldada ou <= 0,20% H)
+  // e toda a fenda deve permanecer contida a distância máxima <= 1,5% H da família.
   const alturaH = opcoes.alturaH ?? (opcoes.limites ?? LIMITES).unidade.alturaHPadrao;
   const minFracFamPeca = lim.fendaEscuraMinFracaoAreaFamiliaPeca ?? 0.05;
   const maxDist3D = (lim.fendaEscuraProximidade3DMaxFracaoH ?? 0.002) * alturaH;
-  const minFracVertsViz = lim.fendaEscuraMinFracaoVerticesVizinhos ?? 0.50;
+  const minFracContorno = lim.fendaEscuraMinFracaoContorno ?? 0.35;
+  const maxDistContencao = (lim.fendaEscuraDistMaxFracaoH ?? 0.015) * alturaH;
   const triTmp = new THREE.Triangle();
   const closestTmp = new THREE.Vector3();
   const pATmp = new THREE.Vector3();
   const pBTmp = new THREE.Vector3();
   const pCTmp = new THREE.Vector3();
+  const ptTmp = new THREE.Vector3();
   const chaveVert = (p) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)},${Math.round(p[2] * 1e4)}`;
 
   for (const [exc, fendaIndices] of fendaFacetasPorExc.entries()) {
@@ -621,7 +624,6 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
       continue;
     }
 
-    // Coleta vértices compartilhados por aresta soldada com facetas da família + triângulos 3D da família
     const vertsTopoFam = new Set();
     const trisFam = [];
     for (let fi = 0; fi < geomInfo.facetas.length; fi++) {
@@ -648,40 +650,94 @@ export function analisarPaletaECores(paleta, geomInfo, opcoes = {}) {
       }
     }
 
-    const vertsFendaMap = new Map();
-    for (const fi of fendaIndices) {
-      for (const vp of geomInfo.facetas[fi].vertices) {
-        const ch = chaveVert(vp);
-        if (!vertsFendaMap.has(ch)) vertsFendaMap.set(ch, new THREE.Vector3(vp[0], vp[1], vp[2]));
-      }
-    }
-
-    let vertsAdjacentes = 0;
-    for (const [ch, pt] of vertsFendaMap.entries()) {
-      if (vertsTopoFam.has(ch)) {
-        vertsAdjacentes++;
-        continue;
-      }
-      let perto = false;
+    const distParaFamilia = (p) => {
+      const ch = chaveVert(p);
+      if (vertsTopoFam.has(ch)) return 0;
+      ptTmp.set(p[0], p[1], p[2]);
+      let melhor = Infinity;
       for (let t = 0; t < trisFam.length; t++) {
         const [a, b, c] = trisFam[t];
         pATmp.set(a[0], a[1], a[2]);
         pBTmp.set(b[0], b[1], b[2]);
         pCTmp.set(c[0], c[1], c[2]);
         triTmp.set(pATmp, pBTmp, pCTmp);
-        triTmp.closestPointToPoint(pt, closestTmp);
-        if (pt.distanceTo(closestTmp) <= maxDist3D + 1e-7) {
-          perto = true;
-          break;
+        triTmp.closestPointToPoint(ptTmp, closestTmp);
+        const d = ptTmp.distanceTo(closestTmp);
+        if (d < melhor) melhor = d;
+      }
+      return melhor;
+    };
+
+    // Extrai arestas do contorno da fenda: borda aberta da cavidade (count === 1) ou arestas entre facetas se fechada
+    const arestasTriFenda = new Map();
+    const facetaDoTriFenda = new Map();
+    const vertsFendaMap = new Map();
+    for (const fi of fendaIndices) {
+      for (const vp of geomInfo.facetas[fi].vertices) {
+        const ch = chaveVert(vp);
+        if (!vertsFendaMap.has(ch)) vertsFendaMap.set(ch, vp);
+      }
+      for (const ti of geomInfo.facetas[fi].triangulos) {
+        facetaDoTriFenda.set(ti, fi);
+        const pts = geomInfo.triangulosMundo[ti].pontos;
+        for (let k = 0; k < 3; k++) {
+          const a = pts[k];
+          const b = pts[(k + 1) % 3];
+          const ka = chaveVert(a);
+          const kb = chaveVert(b);
+          const chAr = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+          let rec = arestasTriFenda.get(chAr);
+          if (!rec) {
+            rec = { a, b, count: 0, facetas: new Set() };
+            arestasTriFenda.set(chAr, rec);
+          }
+          rec.count++;
+          rec.facetas.add(fi);
         }
       }
-      if (perto) vertsAdjacentes++;
     }
 
-    const fracVerts = vertsFendaMap.size > 0 ? vertsAdjacentes / vertsFendaMap.size : 0;
-    if (fracVerts < minFracVertsViz - 1e-9) {
+    const arestasBordaFenda = [...arestasTriFenda.values()].filter((e) => e.count === 1);
+    const contornoFenda =
+      arestasBordaFenda.length > 0
+        ? arestasBordaFenda
+        : [...arestasTriFenda.values()].filter((e) => e.facetas.size >= 2);
+
+    const distVertCache = new Map();
+    const getDistVert = (p) => {
+      const ch = chaveVert(p);
+      if (!distVertCache.has(ch)) distVertCache.set(ch, distParaFamilia(p));
+      return distVertCache.get(ch);
+    };
+
+    let distMaxObs = 0;
+    for (const vp of vertsFendaMap.values()) {
+      const d = getDistVert(vp);
+      if (d > distMaxObs) distMaxObs = d;
+    }
+
+    let perimTotal = 0;
+    let perimEncostado = 0;
+    for (const ar of contornoFenda) {
+      const len = Math.hypot(ar.b[0] - ar.a[0], ar.b[1] - ar.a[1], ar.b[2] - ar.a[2]);
+      if (len <= 1e-9) continue;
+      perimTotal += len;
+      const dA = getDistVert(ar.a);
+      const dB = getDistVert(ar.b);
+      if (dA <= maxDist3D + 1e-7 && dB <= maxDist3D + 1e-7) {
+        perimEncostado += len;
+      }
+    }
+
+    const fracContorno = perimTotal > 1e-9 ? perimEncostado / perimTotal : 0;
+    if (fracContorno < minFracContorno - 1e-6) {
       problemasVariacao.push(
-        `"fenda-escura" (${exc.hex}, família "${exc.familia}") tem apenas ${vertsAdjacentes}/${vertsFendaMap.size} (${(fracVerts * 100).toFixed(1)}%) vértices encostados na família (mínimo ≥ ${(minFracVertsViz * 100).toFixed(0)}% por aresta soldada ou ≤ ${(lim.fendaEscuraProximidade3DMaxFracaoH * 100).toFixed(2)}% H)`,
+        `"fenda-escura" (${exc.hex}, família "${exc.familia}") tem apenas ${(fracContorno * 100).toFixed(1)}% do contorno encostado na família (mínimo ≥ ${(minFracContorno * 100).toFixed(0)}% em ≤ ${(lim.fendaEscuraProximidade3DMaxFracaoH * 100).toFixed(2)}% H)`,
+      );
+    }
+    if (distMaxObs > maxDistContencao + 1e-6) {
+      problemasVariacao.push(
+        `"fenda-escura" (${exc.hex}, família "${exc.familia}") se afasta ${((distMaxObs / alturaH) * 100).toFixed(2)}% H da família (teto ≤ ${((maxDistContencao / alturaH) * 100).toFixed(2)}% H)`,
       );
     }
   }

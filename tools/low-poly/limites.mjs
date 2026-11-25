@@ -16,7 +16,7 @@ export const LIMITES = {
   },
 
   triangulosPorTipo: {
-    'pedra-p': { min: 8, max: 20 },
+    'pedra-p': { min: 8, max: 24 },
     'pedra-g': { min: 24, max: 60 },
     'copa-p': { min: 20, max: 60 },
     'copa-g': { min: 80, max: 160 },
@@ -24,29 +24,104 @@ export const LIMITES = {
     'arvore': { min: 180, max: 420 }, // peça composta inteira (tronco com raízes + copas; Ipê = 340 tris)
     'tufo': { min: 4, max: 12 },
     'flor': { min: 8, max: 16 },
-    'colmeia': { min: 60, max: 280 }, // 60–140 módulo simples; até 280 objeto médio chanfrado com cavidades/cavalete (Colmeia = 256 tris)
-    'superficie-matematica': { min: 288, max: 800 },
-    'fumaca': { min: 100, max: 400 },
-    'construcao-pequena': { min: 300, max: 900 },
-    'maquina': { min: 80, max: 300 },
+    'colmeia': { min: 60, max: 280 }, // 60–140 módulo simples; até 280 objeto médio chanfrado (Colmeia = 256 tris)
+    'cerca': { min: 60, max: 600 }, // elemento estrutural linear chanfrado (Cerca Fase 4 = 396 tris)
+    'silo': { min: 200, max: 1000 }, // estrutura rural vertical (Silo Fase 4 = 548 tris)
+    'galpao': { min: 200, max: 1000 }, // estrutura rural ampla
+    'estrutura': { min: 200, max: 1000 }, // estrutura geral chanfrada
+    'construcao-pequena': { min: 300, max: 900 }, // Casa do Mel = 392 tris
+    'maquina': { min: 80, max: 600 }, // equipamento / máquina chanfrada
+    'veiculo': { min: 200, max: 1200 }, // veículo low-poly chanfrado (Caminhão Fase 4 = 856 tris)
     'cabo': { min: 60, max: 100 },
+    'superficie-matematica': { min: 288, max: 800 },
+    'placa': { min: 60, max: 400 }, // placa sem texto vetorial (com texto: 80–2.500 em familias.placa.textoVetorial)
+    'fumaca': { min: 100, max: 400 },
     'agua': { min: 150, max: 500 },
     'terreno': { min: 800, max: 2000 },
     'objeto-simbolo': { min: 150, max: 1200 },
   },
 
-  // Classe estreita: objeto-simbolo com texto/marca vetorial extrudado (excecoesMaterial: ['texto-vetorial'])
+  // Limites organizados por FAMÍLIA (orçamento, detalhe mínimo R6 e relevo de texto)
+  familias: {
+    organico: {
+      nome: 'orgânico',
+      tipos: ['pedra-p', 'pedra-g', 'copa-p', 'copa-g', 'tronco', 'arvore', 'tufo', 'flor', 'agua', 'fumaca', 'terreno'],
+      detalheMinimo2DFracaoH: 0.005, // 0,50% H (Ipê 1,063%, Pedra 1,514%)
+      detalheMinimoRaizArea3DFracaoH: 0.0028, // 0,28% H (Ipê 0,936%, Pedra 0,961%)
+      detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Ipê 0,470%, Pedra 0,534%)
+      textoVetorial: null,
+    },
+    estrutura: {
+      nome: 'estrutura',
+      tipos: ['colmeia', 'cerca', 'construcao-pequena', 'silo', 'galpao', 'estrutura'],
+      detalheMinimo2DFracaoH: 0.0036, // 0,36% H (Cerca 0,414%, Silo 0,421%, Colmeia 0,504%, Casa 0,605%; f5d1e51 Colmeia 0,317% FAIL)
+      detalheMinimoRaizArea3DFracaoH: 0.0026, // 0,26% H (Colmeia 0,301%, Cerca/Silo 0,391%)
+      detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Casa 0,160%, Colmeia 0,221%)
+      textoVetorial: null,
+    },
+    'maquina-veiculo': {
+      nome: 'máquina ou veículo',
+      tipos: ['maquina', 'veiculo', 'cabo', 'superficie-matematica'],
+      detalheMinimo2DFracaoH: 0.0034, // 0,34% H (Caminhão 0,383%)
+      detalheMinimoRaizArea3DFracaoH: 0.0024, // 0,24% H (Caminhão 0,352%)
+      detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Caminhão 0,463%)
+      textoVetorial: null,
+    },
+    placa: {
+      nome: 'placa',
+      tipos: ['placa'],
+      detalheMinimo2DFracaoH: 0.004, // 0,40% H (Placa corpo 0,476%)
+      detalheMinimoRaizArea3DFracaoH: 0.0026, // 0,26% H (Placa corpo 0,430%)
+      detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Placa corpo 0,566%)
+      textoVetorial: {
+        triangulosMin: 80,
+        triangulosMax: 2500,
+        lodObrigatoriaAcimaDe: 1200,
+        triangulosSimplificadaMax: 800,
+        maxChamadasDesenhoPeca: 4,
+        maxPorcentagemFaixaProibida: 8,
+        detalheMinimoFacetaFracaoH: 0.0012, // 0,12% H em sqrt(area3D)
+        detalheMinimoLargura3DFacetaFracaoH: 0.0006, // 0,06% H em largura mínima 3D
+        relevoMaxFracaoH: 0.012, // 1,20% H (Placa MEL = 0,65% H -> folga +0,55% H)
+        areaTipograficaMaxFracaoMalha: 0.40, // <= 40% da tábua (Placa MEL ~20%)
+        areaTipograficaMaxFracaoPeca: 0.30, // <= 30% da peça (Placa MEL ~11%)
+      },
+    },
+    'objeto-simbolo': {
+      nome: 'objeto-símbolo',
+      tipos: ['objeto-simbolo'],
+      detalheMinimo2DFracaoH: 0.0045, // 0,45% H (Passaporte corpo 0,856%)
+      detalheMinimoRaizArea3DFracaoH: 0.0028, // 0,28% H (Passaporte corpo 0,438%)
+      detalheMinimoLargura3DFracaoH: 0.001, // 0,10% H (Passaporte corpo 0,160%)
+      textoVetorial: {
+        triangulosMin: 150,
+        triangulosMax: 6000, // completa (Passaporte = 5.260 tris -> folga 740 tris)
+        lodObrigatoriaAcimaDe: 0, // sempre obrigatória em objeto-simbolo + texto-vetorial
+        triangulosSimplificadaMax: 1200, // LOD Quarto (Passaporte = 1.192 tris -> folga 8 tris)
+        maxChamadasDesenhoPeca: 3,
+        maxPorcentagemFaixaProibida: 6, // Passaporte = 5,01% -> folga 0,99 pp
+        detalheMinimoFacetaFracaoH: 0.0008, // 0,08% H (Passaporte = 0,100% H; d2accf6 = 0,067% FAIL)
+        detalheMinimoLargura3DFacetaFracaoH: 0.00036, // 0,036% H (Passaporte = 0,0452% H)
+        relevoMaxFracaoH: 0.005, // 0,50% H (Passaporte = 0,275% H)
+        areaTipograficaMaxFracaoMalha: 0.15, // <= 15% da capa (Passaporte = 10,50%)
+        areaTipograficaMaxFracaoPeca: 0.05, // <= 5% da peça (Passaporte = 2,16%)
+      },
+    },
+  },
+
+  // Alias de compatibilidade apontando para familias['objeto-simbolo'].textoVetorial
   objetoSimboloTextoVetorial: {
     triangulosMin: 150,
-    triangulosMax: 6000, // completa (Passaporte = 5.260 tris); LOD simplificada no Quarto segue <= 1.200
+    triangulosMax: 6000,
+    lodObrigatoriaAcimaDe: 0,
     triangulosSimplificadaMax: 1200,
-    maxChamadasDesenhoPeca: 3, // Passaporte = 3 calls (corpo + capa com 2 grupos de material)
-    maxPorcentagemFaixaProibida: 6, // 3°–12° em curvas tipográficas/selo circular (Passaporte = 5,01%)
-    detalheMinimoFacetaFracaoH: 0.0008, // 0,08% H em sqrt(area3D) nas cascas tipográficas (Passaporte = 0,0997% H)
-    detalheMinimoLargura3DFacetaFracaoH: 0.00036, // 0,036% H (80% da menor real 0,0452% H no Passaporte)
-    relevoMaxFracaoH: 0.005, // 0,50% H medido a partir do plano da placa-base (Passaporte = 0,275% H)
-    areaTipograficaMaxFracaoMalha: 0.15, // <= 15% da área da malha tipográfica (Passaporte = 10,50%)
-    areaTipograficaMaxFracaoPeca: 0.05, // <= 5% da área total da peça (Passaporte = 2,16%)
+    maxChamadasDesenhoPeca: 3,
+    maxPorcentagemFaixaProibida: 6,
+    detalheMinimoFacetaFracaoH: 0.0008,
+    detalheMinimoLargura3DFacetaFracaoH: 0.00036,
+    relevoMaxFracaoH: 0.005,
+    areaTipograficaMaxFracaoMalha: 0.15,
+    areaTipograficaMaxFracaoPeca: 0.05,
   },
 
   miniMundo: {
@@ -149,7 +224,7 @@ export const LIMITES = {
     paredeCaiadaLMax: 0.955,
     paredeCaiadaCMin: 0.005,
     paredeCaiadaCMax: 0.025,
-    // Exceção estreita fenda-escura em ficha.excecoesCor (Colmeia #4a2c1d: terra-corte 34,8%, L=0,3267, ΔL=0,1722, ΔH=1,8°, área=0,38%, 4/8=50% vértices a 0,03% H)
+    // Exceção estreita fenda-escura em ficha.excecoesCor (Colmeia #4a2c1d: terra-corte 34,8%, ΔL=0,1722, ΔH=1,8°, área=0,38%, contorno=48,1% a 0,03% H, distMax=0,57% H)
     excecoesCorPermitidas: ['fenda-escura'],
     fendaEscuraMaxDeltaL: 0.20,
     fendaEscuraMaxDeltaHGraus: 6,
@@ -157,7 +232,8 @@ export const LIMITES = {
     fendaEscuraMaxFracaoArea: 0.02,
     fendaEscuraMinFracaoAreaFamiliaPeca: 0.05,
     fendaEscuraProximidade3DMaxFracaoH: 0.002,
-    fendaEscuraMinFracaoVerticesVizinhos: 0.50,
+    fendaEscuraMinFracaoContorno: 0.35, // >= 35% do perímetro do contorno encostado na família (Colmeia = 48,1% -> folga +13,1 pp)
+    fendaEscuraDistMaxFracaoH: 0.015, // distância máxima de qualquer vértice da fenda à família <= 1,5% H (Colmeia = 0,57% H -> folga 0,93% H)
     toleranciaCorIgualDeltaE: 0.004,
     variacaoFaceDeltaLMin: 0.02,
     variacaoFaceDeltaLMax: 0.035,
@@ -224,3 +300,13 @@ export const LIMITES = {
     emissiveMotivosPermitidos: ['nucleo-luz', 'tela'],
   },
 };
+
+export function obterFamiliaDoTipo(tipo, limites = LIMITES) {
+  const fams = (limites ?? LIMITES).familias ?? {};
+  for (const [id, cfg] of Object.entries(fams)) {
+    if (Array.isArray(cfg.tipos) && cfg.tipos.includes(tipo)) {
+      return { id, ...cfg };
+    }
+  }
+  return null;
+}

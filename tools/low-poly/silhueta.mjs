@@ -493,26 +493,26 @@ export function analisarSilhueta(_objeto3d, geomInfo, opcoes = {}) {
     }
   }
 
-  // 2) Verifica facetas:
-  //    - Geral (três condições juntas por faceta): max(w,h) 2D frontal >= 0,50% H; sqrt(area3D) >= 0,28% H; larguraMin3D >= 0,10% H
-  //    - Grupo tipográfico (só cascas válidas dentro de malhaTipografica): sqrt(area3D) >= 0,08% H e larguraMin3D >= 0,036% H
+  // 2) Verifica facetas usando os pisos calibrados da FAMÍLIA da peça:
+  //    - Geral (3 condições juntas): max(w,h) 2D frontal, sqrt(area3D) e larguraMin3D
+  //    - Grupo tipográfico (só cascas válidas dentro de malhaTipografica em placa ou objeto-simbolo): sqrt(area3D) e larguraMin3D da família
   const cfgLimCompleto = opcoes.limites ?? LIMITES;
-  const cfgSimboloVet = cfgLimCompleto.objetoSimboloTextoVetorial;
-  const ehObjetoSimboloVetorial = Boolean(opcoes.ehObjetoSimboloVetorial);
-  const limiarMax2DGeral = lim.detalheMinimoAbsolutoFracaoH;
-  const limiarRaizArea3DGeral = lim.detalheMinimoRaizArea3DFracaoH ?? 0.0028;
-  const limiarLargura3DGeral = lim.detalheMinimoLargura3DFracaoH ?? 0.001;
-  const limiarRaizArea3DTipo = opcoes.detalheMinimoFacetaFracaoH ?? cfgSimboloVet?.detalheMinimoFacetaFracaoH ?? 0.0008;
-  const limiarLargura3DTipo = cfgSimboloVet?.detalheMinimoLargura3DFacetaFracaoH ?? 0.00036;
+  const cfgTextoVet = opcoes.cfgTextoVetorial ?? cfgLimCompleto.objetoSimboloTextoVetorial;
+  const ehTextoVetorial = Boolean(opcoes.ehTextoVetorial ?? opcoes.ehObjetoSimboloVetorial);
+  const limiarMax2DGeral = opcoes.detalheMinimo2DFracaoH ?? lim.detalheMinimoAbsolutoFracaoH;
+  const limiarRaizArea3DGeral = opcoes.detalheMinimoRaizArea3DFracaoH ?? lim.detalheMinimoRaizArea3DFracaoH ?? 0.0028;
+  const limiarLargura3DGeral = opcoes.detalheMinimoLargura3DFracaoH ?? lim.detalheMinimoLargura3DFracaoH ?? 0.001;
+  const limiarRaizArea3DTipo = opcoes.detalheMinimoFacetaFracaoH ?? cfgTextoVet?.detalheMinimoFacetaFracaoH ?? 0.0008;
+  const limiarLargura3DTipo = cfgTextoVet?.detalheMinimoLargura3DFacetaFracaoH ?? 0.00036;
 
   let grupoTipografico = null;
   let facetasTipograficas = new Set();
-  if (ehObjetoSimboloVetorial) {
+  if (ehTextoVetorial) {
     grupoTipografico = identificarGrupoTipografico(
       geomInfo,
       opcoes.malhaTipografica,
       alturaH,
-      cfgSimboloVet,
+      cfgTextoVet,
     );
     if (!grupoTipografico.ok) {
       violacoesDetalhe.push({
@@ -524,7 +524,7 @@ export function analisarSilhueta(_objeto3d, geomInfo, opcoes = {}) {
     }
   }
 
-  const limiarFacetaFracaoH = ehObjetoSimboloVetorial
+  const limiarFacetaFracaoH = ehTextoVetorial
     ? limiarRaizArea3DTipo
     : (opcoes.detalheMinimoFacetaFracaoH ?? limiarMax2DGeral);
 
@@ -576,7 +576,7 @@ export function analisarSilhueta(_objeto3d, geomInfo, opcoes = {}) {
     }
     if (vistaFrontal && Number.isFinite(melhorSpanFrontal)) {
       menorFacetaFrontalFracaoH = Math.min(menorFacetaFrontalFracaoH, melhorSpanFrontal);
-      if (!ehTipo && melhorSpanFrontal < (ehObjetoSimboloVetorial ? limiarMax2DGeral : limiarFacetaFracaoH)) {
+      if (!ehTipo && melhorSpanFrontal < (ehTextoVetorial ? limiarMax2DGeral : limiarFacetaFracaoH)) {
         qtdMicroFacetas2D++;
       }
     }
@@ -588,7 +588,7 @@ export function analisarSilhueta(_objeto3d, geomInfo, opcoes = {}) {
       quantidade: qtdMicroFacetas2D,
       menorSpanFracaoH: Number(menorFacetaFrontalFracaoH.toFixed(5)),
       menorSpanDesktopPx: Number((menorFacetaFrontalFracaoH * cfgAprox.alturaHPx).toFixed(2)),
-      limiarFracaoH: ehObjetoSimboloVetorial ? limiarMax2DGeral : limiarFacetaFracaoH,
+      limiarFracaoH: ehTextoVetorial ? limiarMax2DGeral : limiarFacetaFracaoH,
     });
   }
   if (qtdMicroFacetasArea3D > 0) {
@@ -626,7 +626,7 @@ export function analisarSilhueta(_objeto3d, geomInfo, opcoes = {}) {
       : 0,
     menorRaizArea3DFracaoH: Number.isFinite(menorRaizArea3DGeral) ? Number(menorRaizArea3DGeral.toFixed(5)) : 0,
     menorLargura3DFracaoH: Number.isFinite(menorLargura3DGeral) ? Number(menorLargura3DGeral.toFixed(5)) : 0,
-    ...(ehObjetoSimboloVetorial
+    ...(ehTextoVetorial
       ? {
           menorRaizArea3DTipoFracaoH: Number.isFinite(menorRaizArea3DTipo) ? Number(menorRaizArea3DTipo.toFixed(5)) : 0,
           menorLargura3DTipoFracaoH: Number.isFinite(menorLargura3DTipo) ? Number(menorLargura3DTipo.toFixed(5)) : 0,
