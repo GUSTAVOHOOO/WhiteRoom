@@ -3224,8 +3224,8 @@ async function executarSabotagens(browser) {
 			alvo: `const mascaraDireitaRAtiva = posicao.x > 0.501;`,
 			troca: `const mascaraDireitaRAtiva = t < 0.84;`,
 			extraArquivo: path.join(ROOT_DIR, 'src', 'scripts', 'quarto', 'materiais.ts'),
-			extraAlvo: `if ( uDiscardDireitaR > 0.5 && wrEstaADireitaDoRNaTela( vWrWorldPos, cameraPosition, uEscalaR, uRazaoProjYX ) ) {`,
-			extraTroca: `if ( uDiscardDireitaR > 0.5 && wrEstaADireitaDoR( vWrLocalPos, uRazaoProjYX ) ) {`,
+			extraAlvo: `if ( uDiscardDireitaR > 0.001 && wrEstaADireitaDoRNaTela( vWrWorldPos, cameraPosition, uEscalaR, uRazaoProjYX ) ) {`,
+			extraTroca: `if ( uDiscardDireitaR > 0.001 && wrEstaADireitaDoR( vWrLocalPos, uRazaoProjYX ) ) {`,
 			esperaFalhar: 'criterio5MascaraEVitrines',
 		},
 	];

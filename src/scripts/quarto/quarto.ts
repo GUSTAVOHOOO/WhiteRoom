@@ -360,9 +360,9 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		);
 
 		const uFD = matFD.userData.uniformesQuarto as UniformesMaterialParedeQuarto;
-		uFD.uDiscardDireitaR.value = estado.mascaraDireitaRAtiva ? 1.0 : 0.0;
+		uFD.uDiscardDireitaR.value = estado.pesoMascaraDireitaR;
 		const uR = matR.userData.uniformesQuarto as UniformesMaterialParedeQuarto;
-		uR.uDiscardOmbroR.value = estado.mascaraDireitaRAtiva ? 1.0 : 0.0;
+		uR.uDiscardOmbroR.value = 1.0;
 
 		uniformesPiso.uOpacidade.value = estado.opacidadePiso;
 		uniformesPiso.uTomSalaPiso.value = estado.tomSalaPiso;

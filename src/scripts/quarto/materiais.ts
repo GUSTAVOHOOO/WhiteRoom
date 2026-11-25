@@ -672,8 +672,10 @@ export function criarMaterialParedeQuarto(
 			.replace(
 				'#include <opaque_fragment>',
 				/* glsl */ `
-				if ( uDiscardDireitaR > 0.5 && wrEstaADireitaDoRNaTela( vWrWorldPos, cameraPosition, uEscalaR, uRazaoProjYX ) ) {
-					discard;
+				float wrFadeMascaraR = 0.0;
+				if ( uDiscardDireitaR > 0.001 && wrEstaADireitaDoRNaTela( vWrWorldPos, cameraPosition, uEscalaR, uRazaoProjYX ) ) {
+					if ( uDiscardDireitaR >= 0.999 ) discard;
+					wrFadeMascaraR = uDiscardDireitaR;
 				}
 
 				vec3 wrNLocal = normalize( vWrLocalNormal );
@@ -818,6 +820,9 @@ export function criarMaterialParedeQuarto(
 					}
 
 					outgoingLight = mix( wrCorQuarto, wrCorSplash, wrPesoSplashCor );
+				}
+				if ( wrFadeMascaraR > 0.001 ) {
+					outgoingLight = mix( outgoingLight, vec3( 0.95597, 0.95597, 0.93869 ), wrFadeMascaraR );
 				}
 
 				#include <opaque_fragment>

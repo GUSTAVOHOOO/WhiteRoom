@@ -49,6 +49,7 @@ export interface EstadoCameraQuarto {
 	tomSalaPiso: number;
 	misturaMateriais: number;
 	mascaraDireitaRAtiva: boolean;
+	pesoMascaraDireitaR: number;
 	direcaoSol: THREE.Vector3;
 	progressoSol: number;
 	expansaoQuarto: number;
@@ -263,6 +264,9 @@ export function avaliar(
 			(PARAMETROS_QUARTO.materiaisFimS - PARAMETROS_QUARTO.materiaisInicioS),
 	);
 	const mascaraDireitaRAtiva = posicao.x > 0.501;
+	const pesoMascaraDireitaR = mascaraDireitaRAtiva
+		? smootherstep((posicao.x - 0.501) / 0.14)
+		: 0;
 
 	const sol = avaliarDirecaoSol(t);
 
@@ -292,6 +296,7 @@ export function avaliar(
 		tomSalaPiso,
 		misturaMateriais,
 		mascaraDireitaRAtiva,
+		pesoMascaraDireitaR,
 		direcaoSol: sol.direcao,
 		progressoSol: sol.progresso,
 		expansaoQuarto,
