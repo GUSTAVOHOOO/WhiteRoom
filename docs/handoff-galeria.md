@@ -60,7 +60,7 @@ As cinco peças nasceram da branch da A3 mais a `main`, cada uma só no seu arqu
 **Na revisão das cinco juntas ("parecem da mesma mão?"):** parede da Casa de volta ao branco `casaCaiada`; alvado da colmeia com metade da altura e menos preto; colmeias em `InstancedMesh` (poupa 4 chamadas); passaporte simplificado no Quarto; `a3-rodada.mjs` precisa de nova referência de cor, porque as peças mudam de propósito. Aprovadas, vem a A5 (guia v1), com os números que cada `estado.md` propõe.
 
 ### Celulares: pronto, esperando "manda o link"
-**Túnel aberto às 23:57 de 2026-11-24** com a ordem dele ("manda o link"): site na porta 4420 (main + Q2 + P3 + P4), início em `/celular/`; desligar túnel e servidor quando ele terminar. São três coisas em cada aparelho (iPhone 13 dele, Redmi Note 9S do Caio), uns 8 minutos:
+**Teste feito e túnel desligado em 2026-11-25** (resultados em `docs/gauntlet/celulares/resultados.md`). O dono quer um link novo quando as melhorias estiverem prontas. São três coisas em cada aparelho (iPhone 13 dele, Redmi Note 9S do Caio), uns 8 minutos:
 1. `/prototipo-p3/teste/`: roteiro guiado e depois o automático;
 2. `/prototipo-p4/teste/`: "Começar" e não mexer por 2 a 3 minutos;
 3. `/?medir` e `/?medir&sombra=leve` (a chegada da Q2).
@@ -92,5 +92,5 @@ O roteiro da P3 **não percebe canvas em branco**: pergunte. O site único (main
 - Nada foi testado em celular real.
 
 ## Pendências do dono
-- "Manda o link" (teste nos dois celulares).
+- Confirmar a qualidade automática no celular.
 - Fase 6: LinkedIn do Gustavo, dados do resto do time, WhatsApp e e-mail, domínio. GitHub do Caio: `maiocacedo`.
