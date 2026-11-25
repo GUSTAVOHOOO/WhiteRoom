@@ -1,6 +1,6 @@
 # Q4: navegação guiada no Quarto
 
-Você é o construtor da navegação. Trabalhe só na sua worktree, que nasceu de `GUSTAVOHOOO/galeria-q23-home` (`c8c4283`). Nunca faça push. É produto: código limpo e tipado, em português, com os termos do `GLOSSARY.md`.
+Você é o construtor da navegação. Trabalhe só na sua worktree, que nasceu de `GUSTAVOHOOO/galeria-q23-home` (`0981091`). Nunca faça push. É produto: código limpo e tipado, em português, com os termos do `GLOSSARY.md`.
 
 ## Leia primeiro (só isto)
 1. `GLOSSARY.md`; `docs/decisoes-galeria.md`: "Quarto", "Movimento e toque", "P1 aprovada", "P2 aprovada", "Depois do teste nos celulares"
@@ -32,11 +32,11 @@ A linguagem do site: branco quente, preto, linha fina, texto pequeno e calmo, se
 ## Gate (`tools/gauntlet/q4-rodada.mjs`, porta 4423, build de produção, 1440x900, 1920x1080 dpr 1,25 e 390x844 dpr 3)
 1. Todas as viagens (Quarto para cada Obra, cada par, volta), com `?futuras` também: folga mínima, margem final, 0,0° de frente, duração, suavidade (segunda diferença), interrupção em 15, 45 e 80% sem salto.
 2. Gestos reais de ponteiro, roda (pulso único e inércia de trackpad com 40 eventos), toque, `pointercancel`, dois dedos, teclado, voltar do navegador 10 vezes seguidas, cliques rápidos em Obras diferentes (a última vence), girar o aparelho no meio da viagem, aba escondida no meio.
-3. Chegada: `t = 0` e a pose final idênticas à `c8c4283` (0,00% fora da camada HTML); pular com toque não aproxima.
+3. Chegada: `t = 0` e a pose final idênticas à `0981091` (0,00% fora da camada HTML); pular com toque não aproxima.
 4. 0 desenhos parado; 0 compilações e envios; pior quadro com CPU 4x até 50 ms; 50 viagens sem crescer geometria, textura, programa nem memória JS; bytes a mais na home até 12 KB gzip.
 5. Acessibilidade: ordem de Tab, foco visível, `aria-live`, alvos de 44 px, zoom de 200%, movimento reduzido.
 6. Sabotagens que têm de reprovar: Vitrine no caminho, roda sem trava, voltar que pula nível, laço que não para.
-7. `q1` (`&vazio`), `q2`, `q3`, `t6` continuam como estavam na `c8c4283` (rode os dois lados se algum reprovar e mostre).
+7. `q1` (`&vazio`), `q2`, `q3`, `t6` continuam como estavam na `0981091` (falhas conhecidas em `docs/gauntlet/q23/rodada-1/notas.md`) (rode os dois lados se algum reprovar e mostre).
 
 Artefatos em `docs/gauntlet/q4/rodada-1/` (até 8 MB): cada Obra aproximada nos 3 tamanhos, visão geral com destaque e com foco, uma folha de quadros por viagem (Quarto para TraceFarm, TraceFarm para PDE, volta) em paisagem e retrato, `notas.md`. **Olhe em tamanho cheio e mexa de verdade:** parece andar numa galeria ou apertar botões?
 
