@@ -1788,13 +1788,11 @@ async function main() {
 			};
 			if (id === 'perto-cor') diffPertoVis = { raw: reg.diffVis, W: reg.W, H: reg.H };
 			console.log(
-				`  regressão ${id}${cameraFixa ? '' : ' (auto-fit)'}: μ=${reg.mediaQuadro}, p99=${reg.p99Quadro}, cena μ=${reg.mediaCena} -> ${reg.ok ? 'PASS' : cameraFixa ? 'FAIL' : 'INFO'}`,
+				`  regressão ${id}${cameraFixa ? '' : ' (auto-fit)'}: μ=${reg.mediaQuadro}, p99=${reg.p99Quadro}, cena μ=${reg.mediaCena} -> ${reg.ok ? 'PASS' : 'FAIL'}`,
 			);
 		}
 		regressaoVitrine = {
-			ok: Object.values(regResultados)
-				.filter((r) => r.cameraFixa)
-				.every((r) => r.ok),
+			ok: Object.values(regResultados).every((r) => r.ok),
 			vistas: regResultados,
 		};
 

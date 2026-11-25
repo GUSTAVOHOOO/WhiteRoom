@@ -35,6 +35,18 @@ const DIR_ESTUDOS_EXT = 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/estudos/
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const LIMITE_PASTA_BYTES = 6 * 1024 * 1024; // 6 MB
+const WATCHDOG_MS = 5 * 60 * 1000; // limite obrigatório de 5 minutos
+
+let _browserAtivo = null;
+let _servidorAtivo = null;
+const _watchdog = setTimeout(async () => {
+	console.error(`\n[WATCHDOG] Limite de 5 minutos atingido em a4-juntas-rodada.mjs. Encerrando Chrome e servidor...`);
+	try { if (_browserAtivo) await _browserAtivo.close(); } catch {}
+	if (_servidorAtivo?.pid) matarArvorePorPid(_servidorAtivo.pid);
+	matarPorta(PORTA);
+	process.exit(124);
+}, WATCHDOG_MS);
+_watchdog.unref();
 
 // ======================= UTILITÁRIOS DE PROCESSO E PNG =======================
 
@@ -445,6 +457,193 @@ function areaSobreposicaoTri2D(triA, triB) {
 	return Math.abs(area2) * 0.5;
 }
 
+function pontoDentroMalha(pt, peca) {
+	const [px, py, pz] = pt;
+	if (
+		px < peca.box[0] || px > peca.box[3] ||
+		py < peca.box[1] || py > peca.box[4] ||
+		pz < peca.box[2] || pz > peca.box[5]
+	) {
+		return false;
+	}
+	const dx = 0.9961947, dy = 0.052336, dz = 0.0697565;
+	let hits = 0;
+	for (const tri of peca.tris) {
+		if (tri.maxX < px) continue;
+		const e1x = tri.b[0] - tri.a[0], e1y = tri.b[1] - tri.a[1], e1z = tri.b[2] - tri.a[2];
+		const e2x = tri.c[0] - tri.a[0], e2y = tri.c[1] - tri.a[1], e2z = tri.c[2] - tri.a[2];
+		const hx = dy * e2z - dz * e2y;
+		const hy = dz * e2x - dx * e2z;
+		const hz = dx * e2y - dy * e2x;
+		const det = e1x * hx + e1y * hy + e1z * hz;
+		if (Math.abs(det) < 1e-11) continue;
+		const invDet = 1 / det;
+		const sx = px - tri.a[0], sy = py - tri.a[1], sz = pz - tri.a[2];
+		const u = invDet * (sx * hx + sy * hy + sz * hz);
+		if (u < 0 || u > 1) continue;
+		const qx = sy * e1z - sz * e1y;
+		const qy = sz * e1x - sx * e1z;
+		const qz = sx * e1y - sy * e1x;
+		const v = invDet * (dx * qx + dy * qy + dz * qz);
+		if (v < 0 || u + v > 1) continue;
+		const t = invDet * (e2x * qx + e2y * qy + e2z * qz);
+		if (t > 1e-5) hits++;
+	}
+	return (hits & 1) === 1;
+}
+
+function validarAlturas(medidasAlvo, objetosMedidos, toleranciaPct = 2.0) {
+	const itens = [];
+	for (const item of objetosMedidos) {
+		const box = new THREE.Box3().setFromObject(item.obj);
+		const medido = item.eixo === 'x' ? box.max.x - box.min.x : item.eixo === 'z' ? box.max.z - box.min.z : box.max.y - box.min.y;
+		const esperado = item.esperado;
+		const erroPct = (Math.abs(medido - esperado) / esperado) * 100;
+		itens.push({
+			nome: item.nome,
+			medidoM: Number(medido.toFixed(5)),
+			esperadoM: Number(esperado.toFixed(5)),
+			medidoFracH: Number((medido / medidasAlvo.H).toFixed(4)),
+			esperadoFracH: Number((esperado / medidasAlvo.H).toFixed(4)),
+			erroPct: Number(erroPct.toFixed(3)),
+			ok: erroPct <= toleranciaPct,
+		});
+	}
+	return { ok: itens.every((i) => i.ok), toleranciaPct, itens };
+}
+
+function validarContinuidadeTrilha(vitRef, a3) {
+	vitRef.raiz.updateMatrixWorld(true);
+	const H = a3.H;
+	const meshFita = vitRef.trilha.getObjectByName('trilha-fita');
+	const meshEsc1 = vitRef.trilha.getObjectByName('escada-1');
+	const meshEsc2 = vitRef.trilha.getObjectByName('escada-2');
+	const alvosPiso = [meshFita, meshEsc1, meshEsc2].filter(Boolean);
+
+	const ray = new THREE.Raycaster();
+	const dirBaixo = new THREE.Vector3(0, -1, 0);
+	const yTopo = vitRef.yTopoVidro;
+
+	function alturaPisoNoPontoMundo(xLocal, zLocal) {
+		ray.set(new THREE.Vector3(xLocal, yTopo, zLocal), dirBaixo);
+		const hits = ray.intersectObjects(alvosPiso, false);
+		return hits.length > 0 ? hits[0].point.y - vitRef.yTopoBase : null;
+	}
+
+	const amostras = a3.amostrarLinhaCentralPassos(100);
+	const compTotal = amostras[amostras.length - 1].s;
+	const alturasReais = [];
+	const largurasReais = [];
+	let passosSemPiso = 0;
+
+	for (let i = 0; i < amostras.length; i++) {
+		const sEval = i === 0 ? 0.001 * H : i === amostras.length - 1 ? compTotal - 0.001 * H : amostras[i].s;
+		let a = a3.avaliarLinhaCentralEmS(sEval);
+		let yCentro = alturaPisoNoPontoMundo(a.x, a.z);
+		if (yCentro === null) {
+			for (const ds of [-0.0012 * H, 0.0012 * H]) {
+				const alt = a3.avaliarLinhaCentralEmS(sEval + ds);
+				const yAlt = alturaPisoNoPontoMundo(alt.x, alt.z);
+				if (yAlt !== null) {
+					a = alt;
+					yCentro = yAlt;
+					break;
+				}
+			}
+		}
+		if (yCentro === null) {
+			passosSemPiso++;
+			alturasReais.push(null);
+			largurasReais.push(0);
+			continue;
+		}
+		alturasReais.push(yCentro);
+
+		const medirRaio = (sinal) => {
+			let lo = 0;
+			let hi = a.largura * 0.9;
+			for (let it = 0; it < 14; it++) {
+				const mid = (lo + hi) * 0.5;
+				const yTest = alturaPisoNoPontoMundo(a.x + sinal * a.nx * mid, a.z + sinal * a.nz * mid);
+				if (yTest !== null && Math.abs(yTest - yCentro) < 0.015 * H) lo = mid;
+				else hi = mid;
+			}
+			return lo;
+		};
+		largurasReais.push(medirRaio(-1) + medirRaio(1));
+	}
+
+	let maxSaltoAltura = 0;
+	for (let i = 1; i < alturasReais.length; i++) {
+		if (alturasReais[i] === null || alturasReais[i - 1] === null) continue;
+		const dy = Math.abs(alturasReais[i] - alturasReais[i - 1]);
+		if (dy > maxSaltoAltura) maxSaltoAltura = dy;
+	}
+
+	let maxGiroGraus = 0;
+	for (let i = 1; i < amostras.length - 1; i++) {
+		const ax = amostras[i].x - amostras[i - 1].x, az = amostras[i].z - amostras[i - 1].z;
+		const al = Math.hypot(ax, az) || 1;
+		const bx = amostras[i + 1].x - amostras[i].x, bz = amostras[i + 1].z - amostras[i].z;
+		const bl = Math.hypot(bx, bz) || 1;
+		const dot = Math.max(-1, Math.min(1, (ax * bx + az * bz) / (al * bl)));
+		const ang = (Math.acos(dot) * 180) / Math.PI;
+		if (ang > maxGiroGraus) maxGiroGraus = ang;
+	}
+
+	let maxSaltoLargPct = 0;
+	for (let i = 1; i < largurasReais.length; i++) {
+		if (largurasReais[i - 1] <= 1e-5 || largurasReais[i] <= 1e-5) continue;
+		const p = (Math.abs(largurasReais[i] - largurasReais[i - 1]) / largurasReais[i - 1]) * 100;
+		if (p > maxSaltoLargPct) maxSaltoLargPct = p;
+	}
+
+	const passoFino = 0.0004 * H;
+	const nFino = Math.max(200, Math.ceil((compTotal - 0.002 * H) / passoFino));
+	let maxFresta = 0;
+	let faixaMaxFresta = '';
+	for (const [nomeFaixa, fracLat] of [['centro', 0], ['esquerda', -0.38], ['direita', 0.38]]) {
+		let runMiss = 0;
+		for (let k = 0; k <= nFino; k++) {
+			const s = 0.001 * H + ((compTotal - 0.002 * H) * k) / nFino;
+			const a = a3.avaliarLinhaCentralEmS(s);
+			const off = a.largura * fracLat;
+			const hit = alturaPisoNoPontoMundo(a.x + a.nx * off, a.z + a.nz * off);
+			if (hit === null) {
+				runMiss++;
+			} else if (runMiss > 0) {
+				const fresta = runMiss * passoFino;
+				if (fresta > maxFresta) { maxFresta = fresta; faixaMaxFresta = nomeFaixa; }
+				runMiss = 0;
+			}
+		}
+		if (runMiss > 0) {
+			const fresta = runMiss * passoFino;
+			if (fresta > maxFresta) { maxFresta = fresta; faixaMaxFresta = nomeFaixa; }
+		}
+	}
+
+	const maxSaltoAlturaPctH = (maxSaltoAltura / H) * 100;
+	const maxFrestaPctH = (maxFresta / H) * 100;
+	const ok =
+		passosSemPiso === 0 &&
+		maxSaltoAlturaPctH <= 3.01 &&
+		maxGiroGraus <= 12.0 &&
+		maxSaltoLargPct <= 5.0 &&
+		maxFrestaPctH <= 0.3;
+
+	return {
+		ok,
+		passos: amostras.length,
+		passosSemPiso,
+		maxSaltoAlturaPctH: Number(maxSaltoAlturaPctH.toFixed(3)),
+		maxGiroGraus: Number(maxGiroGraus.toFixed(2)),
+		maxSaltoLarguraPct: Number(maxSaltoLargPct.toFixed(2)),
+		maxFrestaPctH: Number(maxFrestaPctH.toFixed(3)),
+		faixaMaxFresta,
+	};
+}
+
 function validarInterpenetracaoEZFighting(vitRef, H) {
 	const pecas = extrairPecasSolidas(vitRef.raiz);
 	const violacoesInterp = [];
@@ -504,11 +703,25 @@ function validarInterpenetracaoEZFighting(vitRef, H) {
 				}
 			}
 
-			if (qtdCruz > 0) {
+			// Checa contenção completa (caso um sólido fique todo engolido dentro do outro — restaurado de a3-rodada.mjs)
+			let contido = false;
+			if (!permitido && qtdCruz === 0 && candA.length > 0 && candB.length > 0) {
+				const t0 = candA[0];
+				const cenA = [(t0.a[0] + t0.b[0] + t0.c[0]) / 3, (t0.a[1] + t0.b[1] + t0.c[1]) / 3, (t0.a[2] + t0.b[2] + t0.c[2]) / 3];
+				if (pontoDentroMalha(cenA, pB)) contido = true;
+				if (!contido) {
+					const t1 = candB[0];
+					const cenB = [(t1.a[0] + t1.b[0] + t1.c[0]) / 3, (t1.a[1] + t1.b[1] + t1.c[1]) / 3, (t1.a[2] + t1.b[2] + t1.c[2]) / 3];
+					if (pontoDentroMalha(cenB, pA)) contido = true;
+				}
+			}
+
+			if (qtdCruz > 0 || contido) {
 				violacoesInterp.push({
 					par: `${pA.nome} × ${pB.nome}`,
 					triangulosCruzados: qtdCruz,
 					maxSegmentoFracH: Number((maxCruz / H).toFixed(4)),
+					contido,
 				});
 			}
 			if (paresZf > 0) {
@@ -897,7 +1110,7 @@ function calcularMetricasPasso3(vit, a3) {
 	const pecas = [
 		{ id: 'arvore', nome: 'Ipê-amarelo', obj: vit.arvore },
 		{ id: 'colmeia', nome: 'Colmeia (x5 inst.)', obj: vit.colmeias[0] },
-		{ id: 'pedra', nome: 'Pedra grande (R3)', obj: vit.pedras[0] },
+		{ id: 'pedra', nome: 'Pedra grande (R4)', obj: vit.pedras[0] },
 		{ id: 'abrigo', nome: 'Casa do Mel', obj: vit.abrigo },
 		{ id: 'passaporte', nome: 'Passaporte', obj: vit.passaportePivo },
 	];
@@ -1044,6 +1257,39 @@ if (modo === 'vitrine') {
 	camera.position.copy(pose.posicao);
 	camera.lookAt(pose.alvo);
 	camera.updateProjectionMatrix();
+	camera.updateMatrixWorld(true);
+
+	// Calcula a caixa 2D real da copa amarela do ipê projetada na câmera atual (sem caixa fixa!)
+	const boxArv = new THREE.Box3().setFromObject(vit.arvore);
+	const yBaseArv = boxArv.min.y;
+	let cMinX = Infinity, cMinY = Infinity, cMaxX = -Infinity, cMaxY = -Infinity;
+	const vTmp = new THREE.Vector3();
+	vit.arvore.traverse((no) => {
+		if (!no.isMesh) return;
+		const pos = no.geometry?.attributes?.position;
+		if (!pos) return;
+		const col = no.geometry?.attributes?.color;
+		for (let i = 0; i < pos.count; i++) {
+			vTmp.fromBufferAttribute(pos, i).applyMatrix4(no.matrixWorld);
+			const yRel = vTmp.y - yBaseArv;
+			const ehAmarelo = col ? (col.getX(i) > 0.35 && col.getY(i) > 0.25 && col.getX(i) - col.getZ(i) > 0.15) : false;
+			if (!ehAmarelo && yRel < 0.32 * H) continue;
+			vTmp.project(camera);
+			const px = (vTmp.x * 0.5 + 0.5) * window.innerWidth;
+			const py = (-vTmp.y * 0.5 + 0.5) * window.innerHeight;
+			if (px < cMinX) cMinX = px;
+			if (px > cMaxX) cMaxX = px;
+			if (py < cMinY) cMinY = py;
+			if (py > cMaxY) cMaxY = py;
+		}
+	});
+	(window as unknown as Record<string, unknown>).__VIS_BOX_COPA = {
+		minX: Math.max(0, Math.floor(cMinX) - 4),
+		maxX: Math.min(window.innerWidth - 1, Math.ceil(cMaxX) + 4),
+		minY: Math.max(0, Math.floor(cMinY) - 4),
+		maxY: Math.min(window.innerHeight - 1, Math.ceil(cMaxY) + 4),
+	};
+
 	renderer.render(cena, camera);
 } else {
 	let obj: THREE.Object3D;
@@ -1195,19 +1441,87 @@ const determinismoBuffers = {
 	totalFloats: hashA.totalFloats,
 };
 
-// Validação de topologia nas 5 peças finais
-const topoPecas = [
-	{ nome: 'arvore', obj: a3.criarArvore({ modoCor: 'v0' }) },
-	{ nome: 'colmeia', obj: a3.criarColmeia({ modoCor: 'v0' }) },
-	{ nome: 'pedra-grande', obj: a3.criarPedra({ modoCor: 'v0', escala: 1.0 }) },
-	{ nome: 'abrigo', obj: a3.criarAbrigo({ modoCor: 'v0' }) },
-	{ nome: 'passaporte', obj: a3.criarPassaporte({ modoCor: 'v0', detalhe: 'completa' }) },
-].map(({ nome, obj }) => {
+// Validação de topologia nas 5 peças finais + malhas da Vitrine (restaurado de a3-rodada.mjs)
+const trilhaCanon = a3.criarTrilha({ modoCor: 'v0' });
+const meshDegrauCanon = new THREE.Mesh(
+	a3.criarGeometriaDegrau(a3.PALETA_V0.pedraAbrigo[0]),
+	a3.criarMaterialFabricado({ modoCor: 'v0', vertexColors: true }),
+);
+const pecasTopoLista = [
+	{ nome: 'arvore', categoria: 'natureza', obj: a3.criarArvore({ modoCor: 'v0' }) },
+	{ nome: 'colmeia', categoria: 'fabricado', obj: a3.criarColmeia({ modoCor: 'v0' }) },
+	{ nome: 'pedra-grande', categoria: 'natureza', obj: a3.criarPedra({ modoCor: 'v0', escala: 1.0 }) },
+	{ nome: 'abrigo', categoria: 'fabricado', obj: a3.criarAbrigo({ modoCor: 'v0' }) },
+	{ nome: 'passaporte', categoria: 'fabricado', obj: a3.criarPassaporte({ modoCor: 'v0', detalhe: 'completa' }) },
+	{ nome: 'terreno', categoria: 'natureza', obj: a3.criarTerreno({ modoCor: 'v0' }) },
+	{ nome: 'agua', categoria: 'natureza', obj: a3.criarAgua({ modoCor: 'v0' }) },
+	{ nome: 'trilha-solo', categoria: 'natureza', obj: trilhaCanon.getObjectByName('trilha') },
+	{ nome: 'marcos-lote', categoria: 'fabricado', obj: trilhaCanon.getObjectByName('marcos-lote') },
+	{ nome: 'vegetacao', categoria: 'natureza', obj: a3.criarVegetacao({ modoCor: 'v0' }) },
+	{ nome: 'base-compacta', categoria: 'fabricado', obj: vitV0.base },
+	{ nome: 'vidro-arestas', categoria: 'fabricado', obj: vitV0.vidro.getObjectByName('vidro-arestas') },
+	{ nome: 'degrau', categoria: 'fabricado', obj: meshDegrauCanon },
+];
+const topoPecas = pecasTopoLista.map(({ nome, categoria, obj }) => {
 	const g = analisarGeometria(obj, { alturaH: a3.H });
-	const ok = g.triangulosDegenerados === 0 && g.arestasBorda === 0 && g.arestasNaoManifold === 0 && g.arestasWindingInconsistente === 0 && g.cascasInvertidas === 0;
-	return { nome, tris: g.triangulos, calls: g.chamadasDesenho, bordas: g.arestasBorda, nm: g.arestasNaoManifold, inv: g.cascasInvertidas, deg: g.triangulosDegenerados, ok };
+	const ok =
+		g.triangulosDegenerados === 0 &&
+		g.arestasBorda === 0 &&
+		g.arestasNaoManifold === 0 &&
+		g.arestasWindingInconsistente === 0 &&
+		g.cascasInvertidas === 0 &&
+		g.triangulosComGradiente === 0 &&
+		(categoria !== 'natureza' || g.triangulosComNormalSuave === 0);
+	return {
+		nome,
+		categoria,
+		tris: g.triangulos,
+		calls: g.chamadasDesenho,
+		bordas: g.arestasBorda,
+		nm: g.arestasNaoManifold,
+		inv: g.cascasInvertidas,
+		deg: g.triangulosDegenerados,
+		grad: g.triangulosComGradiente,
+		suaveNat: categoria === 'natureza' ? g.triangulosComNormalSuave : 0,
+		ok,
+	};
 });
 const topologiaOk = topoPecas.every((p) => p.ok);
+
+// Alturas oficiais da tabela (restaurado de a3-rodada.mjs, erro <= 2%)
+const passCanonAlt = pecasTopoLista.find((p) => p.nome === 'passaporte').obj;
+const espPassFechada = passCanonAlt.userData.espessuraFechada ?? a3.PASSAPORTE.espessura;
+const objVidroArestas = vitV0.vidro.getObjectByName('vidro-arestas');
+const alturasRes = validarAlturas(
+	{ H: a3.H },
+	[
+		{ nome: 'colmeia-regua', obj: pecasTopoLista.find((p) => p.nome === 'colmeia').obj, esperado: a3.ALTURAS_TABELA.colmeia },
+		{ nome: 'abrigo-casa-do-mel', obj: pecasTopoLista.find((p) => p.nome === 'abrigo').obj, esperado: a3.ALTURAS_TABELA.abrigo },
+		{ nome: 'arvore-ipe', obj: pecasTopoLista.find((p) => p.nome === 'arvore').obj, esperado: a3.ALTURAS_TABELA.arvore },
+		{ nome: 'pedra-grande', obj: pecasTopoLista.find((p) => p.nome === 'pedra-grande').obj, esperado: a3.ALTURAS_TABELA.pedraGrande },
+		{ nome: 'degrau', obj: meshDegrauCanon, esperado: a3.ALTURAS_TABELA.degrau },
+		{ nome: 'passaporte-altura', obj: passCanonAlt, esperado: a3.PASSAPORTE.altura, eixo: 'y' },
+		{ nome: 'passaporte-largura', obj: passCanonAlt, esperado: a3.PASSAPORTE.largura, eixo: 'x' },
+		{ nome: 'base-compacta', obj: vitV0.base, esperado: a3.ALTURAS_TABELA.base },
+		{ nome: 'vidro-altura', obj: objVidroArestas, esperado: a3.VITRINE.alturaVidro, eixo: 'y' },
+		{ nome: 'vidro-largura', obj: objVidroArestas, esperado: a3.VITRINE.larguraVidro, eixo: 'x' },
+		{ nome: 'vidro-profundidade', obj: objVidroArestas, esperado: a3.VITRINE.profundidadeVidro, eixo: 'z' },
+		{ nome: 'terreno-patamar3', obj: vitV0.terreno, esperado: a3.ALTURAS_TABELA.patamar3 },
+	],
+	2.0,
+);
+alturasRes.itens.push({
+	nome: 'passaporte-espessura-lombada',
+	medidoM: Number(espPassFechada.toFixed(5)),
+	esperadoM: Number(a3.PASSAPORTE.espessura.toFixed(5)),
+	medidoFracH: Number((espPassFechada / a3.H).toFixed(4)),
+	esperadoFracH: Number((a3.PASSAPORTE.espessura / a3.H).toFixed(4)),
+	erroPct: Number(((Math.abs(espPassFechada - a3.PASSAPORTE.espessura) / a3.PASSAPORTE.espessura) * 100).toFixed(3)),
+	ok: (Math.abs(espPassFechada - a3.PASSAPORTE.espessura) / a3.PASSAPORTE.espessura) * 100 <= 2.0,
+});
+alturasRes.ok = alturasRes.itens.every((i) => i.ok);
+
+const continuidadeTrilhaRes = validarContinuidadeTrilha(vitV0, a3);
 
 // InstancedMesh das 5 colmeias + Sabotagem 1 (colmeia fora da instância)
 const instOk = Boolean(vitV0.colmeiasInstanced?.isInstancedMesh && vitV0.colmeiasInstanced.count === 5);
@@ -1230,22 +1544,47 @@ function validarCorParedeCasa(abrigoObj) {
 const casaCaiadaRes = validarCorParedeCasa(vitV0.abrigo);
 const sabCasaEscuraRes = validarCorParedeCasa(a3.criarAbrigo({ modoCor: 'v0', sabotagem: 'parede-escura' }));
 
-// Alvado da colmeia (0,34% H e terra-corte escurecida com exceção fresta)
-const alvadoRes = {
-	corHex: a3.COR_FRESTA_ALVADO,
-	ok:
-		a3.COR_FRESTA_ALVADO !== '#201510' &&
-		Array.isArray(a3.ficha?.excecoesDetalhe ?? []) &&
-		a3.colmeia?.excecoesDetalhe !== null,
-};
-// Lê diretamente da ficha exportada de colmeia.ts
+// Alvado da colmeia (0,50–0,58% H em terra-corte escurecida, L >= 0,28, sem exceção de fresta)
 const colModDireto = await import(pathToFileURL(path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'pecas', 'colmeia.ts')).href);
-const excDet = colModDireto.ficha?.excecoesDetalhe?.[0];
+const corAlvadoHex = colModDireto.COR_FRESTA_ALVADO;
+const labAlvado = hexParaOklab(corAlvadoHex);
+const cAlvadoLin = new THREE.Color(corAlvadoHex);
+const colCanonGeom = pecasTopoLista.find((p) => p.nome === 'colmeia').obj;
+let alvMinY = Infinity, alvMaxY = -Infinity;
+colCanonGeom.traverse((no) => {
+	if (!no.isMesh) return;
+	const pos = no.geometry?.attributes?.position;
+	const col = no.geometry?.attributes?.color;
+	if (!pos || !col) return;
+	for (let i = 0; i < pos.count; i++) {
+		if (
+			Math.abs(col.getX(i) - cAlvadoLin.r) < 0.01 &&
+			Math.abs(col.getY(i) - cAlvadoLin.g) < 0.01 &&
+			Math.abs(col.getZ(i) - cAlvadoLin.b) < 0.01
+		) {
+			const y = pos.getY(i);
+			if (y < alvMinY) alvMinY = y;
+			if (y > alvMaxY) alvMaxY = y;
+		}
+	}
+});
+const alturaAlvadoFracH = Number.isFinite(alvMinY) ? (alvMaxY - alvMinY) / a3.H : 0;
+const temExcecaoFresta = Array.isArray(colModDireto.ficha?.excecoesDetalhe) &&
+	colModDireto.ficha.excecoesDetalhe.some((e) => e?.motivo === 'fresta');
 const alvadoOk = Boolean(
-	colModDireto.COR_FRESTA_ALVADO !== '#201510' &&
-	excDet?.motivo === 'fresta' &&
-	Math.abs((excDet?.alturaFracH ?? 0) - 0.0034) <= 0.0002,
+	corAlvadoHex !== '#201510' &&
+	labAlvado.L >= 0.28 &&
+	alturaAlvadoFracH >= 0.0050 &&
+	alturaAlvadoFracH <= 0.0058 &&
+	!temExcecaoFresta,
 );
+const alvadoRes = {
+	corHex: corAlvadoHex,
+	oklchL: Number(labAlvado.L.toFixed(4)),
+	alturaFracH: Number(alturaAlvadoFracH.toFixed(5)),
+	temExcecaoFresta,
+	ok: alvadoOk,
+};
 
 // Vão livre Passaporte, limites vidro, encaixe terreno, colisões colmeias, interpenetração, z-fighting
 vitV0.raiz.updateMatrixWorld(true);
@@ -1309,7 +1648,15 @@ function boxMundoPorVertices(obj) {
 }
 const colisoesColmeias = [];
 const caixasCol = vitV0.colmeias.map((c) => ({ nome: c.name, box: boxMundoPorVertices(c) }));
+const xArvC = vitV0.arvore.position.x;
+const zArvC = vitV0.arvore.position.z;
+const yArvC = vitV0.yTopoBase + vitV0.arvore.position.y;
+const boxTroncoIpe = new THREE.Box3(
+	new THREE.Vector3(xArvC - 0.05 * a3.H, yArvC, zArvC - 0.05 * a3.H),
+	new THREE.Vector3(xArvC + 0.08 * a3.H, yArvC + 0.30 * a3.H, zArvC + 0.05 * a3.H),
+);
 const outrosCol = [
+	{ nome: 'tronco-ipe', box: boxTroncoIpe },
 	{ nome: 'abrigo', box: boxMundoPorVertices(vitV0.abrigo) },
 	{ nome: 'agua', box: boxMundoPorVertices(vitV0.agua) },
 	...vitV0.pedras.map((p) => ({ nome: p.name, box: boxMundoPorVertices(p) })),
@@ -1355,6 +1702,7 @@ try {
 		shell: true,
 		stdio: ['ignore', 'pipe', 'pipe'],
 	});
+	_servidorAtivo = servidor;
 	const pronto = await aguardarServidor(`${URL_BASE}/prototipo-a3`, 35000);
 	if (!pronto) throw new Error(`Servidor Astro na porta ${PORTA} não respondeu em 35s.`);
 
@@ -1363,6 +1711,7 @@ try {
 		headless: true,
 		args: ['--use-angle=d3d11', '--enable-webgl', '--ignore-gpu-blocklist'],
 	});
+	_browserAtivo = browser;
 
 	try {
 		const ctxDesk = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -1424,19 +1773,56 @@ try {
 		}
 		const instancedImagemOk = instCmp.aproximacao.ok && instCmp.perto.ok;
 
-		// 4.4) Passaporte LOD: troca na altura 84px (histerese 78-90px), sabotagem 2 (simplificado na perto)
+		// 4.4) Passaporte LOD: estalo medido em 78 e 90 px nos dois sentidos + 84 px (p99 <= 12, < 1% > 12 sRGB) + histerese real + sabotagem 2
 		await irVitrine('cam=aproximacao&base=baixa&cor=v0&giro=12');
-		const hTrocaReal = await page.evaluate(() => window.__A3.posicionarCameraParaAlturaPassaporte(84));
-		const boxPassTroca = await page.evaluate(() => window.__A3.obterCaixaVitrineProjetada().passaportePx);
-		await page.evaluate(() => window.__A3.definirDetalhePassaporteForcado('completa'));
-		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-		const pngPassC = PNG.sync.read(await page.screenshot());
-		await page.evaluate(() => window.__A3.definirDetalhePassaporteForcado('simplificada'));
-		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-		const pngPassS = PNG.sync.read(await page.screenshot());
-		const estaloPassaporte = { alturaTrocaPx: Number(hTrocaReal.toFixed(1)), ...medirEstaloPassaporte(pngPassC, pngPassS, boxPassTroca) };
+		const medirEstaloNaAltura = async (alvoPx, origemPx) => {
+			await page.evaluate(() => window.__A3.definirDetalhePassaporteForcado('auto'));
+			await page.evaluate((hOrig) => window.__A3.posicionarCameraParaAlturaPassaporte(hOrig), origemPx);
+			const estadoOrigem = await page.evaluate(() => window.__A3.obterEstatisticas().passaporteDetalhe);
+			const hReal = await page.evaluate((hAlvo) => window.__A3.posicionarCameraParaAlturaPassaporte(hAlvo), alvoPx);
+			const estadoNoLimiar = await page.evaluate(() => window.__A3.obterEstatisticas().passaporteDetalhe);
+			const boxPassPx = await page.evaluate(() => window.__A3.obterCaixaVitrineProjetada().passaportePx);
+			await page.evaluate(() => window.__A3.definirDetalhePassaporteForcado('completa'));
+			await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+			const pngC = PNG.sync.read(await page.screenshot());
+			await page.evaluate(() => window.__A3.definirDetalhePassaporteForcado('simplificada'));
+			await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+			const pngS = PNG.sync.read(await page.screenshot());
+			return {
+				alvoPx,
+				origemPx,
+				estadoOrigem,
+				estadoNoLimiar,
+				alturaTrocaPx: Number(hReal.toFixed(1)),
+				...medirEstaloPassaporte(pngC, pngS, boxPassPx),
+			};
+		};
 
-		// Verifica histerese real: sobe acima de 90px -> completa; desce para 84px -> continua completa; desce abaixo de 78px -> simplificada; sobe para 84px -> continua simplificada
+		const estalo78Desc = await medirEstaloNaAltura(78, 100);
+		const estalo78Sub = await medirEstaloNaAltura(78, 70);
+		const estalo84 = await medirEstaloNaAltura(84, 100);
+		const estalo90Sub = await medirEstaloNaAltura(90, 70);
+		const estalo90Desc = await medirEstaloNaAltura(90, 100);
+		const estalosTodos = {
+			'78px_desc': estalo78Desc,
+			'78px_sub': estalo78Sub,
+			'84px': estalo84,
+			'90px_sub': estalo90Sub,
+			'90px_desc': estalo90Desc,
+		};
+		const estaloLista = Object.values(estalosTodos);
+		const estaloPassaporte = {
+			ok: estaloLista.every((e) => e.ok),
+			piorP99: Math.max(...estaloLista.map((e) => e.p99)),
+			piorPctGt12: Math.max(...estaloLista.map((e) => e.pctGt12)),
+			piorMaxDiff: Math.max(...estaloLista.map((e) => e.maxDiff)),
+			alturaTrocaPx: estalo84.alturaTrocaPx,
+			p99: estalo84.p99,
+			pctGt12: estalo84.pctGt12,
+			medicoes: estalosTodos,
+		};
+
+		// Verifica histerese real: sobe acima de 90px -> completa; desce para 84px -> continua completa; desce abaixo de 78px -> simplificada; sobe para 84px -> continua simplificada; sobe acima de 90px -> completa
 		await page.evaluate(() => window.__A3.definirDetalhePassaporteForcado('auto'));
 		await page.evaluate(() => window.__A3.posicionarCameraParaAlturaPassaporte(100));
 		const h100 = await page.evaluate(() => window.__A3.obterEstatisticas().passaporteDetalhe);
@@ -1446,7 +1832,14 @@ try {
 		const h70 = await page.evaluate(() => window.__A3.obterEstatisticas().passaporteDetalhe);
 		await page.evaluate(() => window.__A3.posicionarCameraParaAlturaPassaporte(84));
 		const h84Sub = await page.evaluate(() => window.__A3.obterEstatisticas().passaporteDetalhe);
-		const histereseOk = h100 === 'completa' && h84Desc === 'completa' && h70 === 'simplificada' && h84Sub === 'simplificada';
+		await page.evaluate(() => window.__A3.posicionarCameraParaAlturaPassaporte(96));
+		const h96Sub = await page.evaluate(() => window.__A3.obterEstatisticas().passaporteDetalhe);
+		const histereseOk =
+			h100 === 'completa' &&
+			h84Desc === 'completa' &&
+			h70 === 'simplificada' &&
+			h84Sub === 'simplificada' &&
+			h96Sub === 'completa';
 
 		// Sabotagem 2: Passaporte forçado para simplificada na câmera perto (deve dar FAIL!)
 		await irVitrine('cam=perto&base=baixa&cor=v0&giro=12&passaporte=simplificada');
@@ -1527,6 +1920,40 @@ try {
 		const visibilidadeTrilha = { ok: pctSec80 >= 90 && secInterr === 0, pctSecoesOk: Number(pctSec80.toFixed(2)), secoesInterrompidas: secInterr };
 		const acentoAmarelo = { ok: fracaoAcentoPct >= 0.8 && fracaoAcentoPct <= 10.0, fracaoPct: Number(fracaoAcentoPct.toFixed(2)) };
 
+		// 4.5b) Interrupção de câmera sem salto (Quarto 3,7m -> clique Vitrine -> Esc no meio, restaurado de a3-rodada.mjs)
+		await page.goto(`${URL_BASE}/prototipo-a3?cam=quarto37&base=baixa&cor=v0`, { waitUntil: 'load' });
+		await page.waitForFunction(() => document.documentElement.dataset.a3Pronto === '1', undefined, { timeout: 20000 });
+		await page.addStyleTag({ content: 'astro-dev-toolbar { display: none !important; visibility: hidden !important; }' });
+		await page.evaluate(() => {
+			document.querySelectorAll('astro-dev-toolbar').forEach((el) => el.remove());
+			return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		});
+		const poseInicial = await page.evaluate(() => window.__A3.obterCameraEstado());
+		const projQuarto = await page.evaluate(() => window.__A3.obterCaixaVitrineProjetada());
+		const cliqueX = (projQuarto.vitrinePx.minX + projQuarto.vitrinePx.maxX) * 0.5;
+		const cliqueY = (projQuarto.vitrinePx.minY + projQuarto.vitrinePx.maxY) * 0.5;
+		await page.mouse.click(cliqueX, cliqueY);
+		await page.waitForTimeout(320);
+		const poseMeio = await page.evaluate(() => window.__A3.obterCameraEstado());
+		await page.keyboard.press('Escape');
+		await page.waitForTimeout(25);
+		const poseAposEsc = await page.evaluate(() => window.__A3.obterCameraEstado());
+		await page.waitForTimeout(1050);
+		const poseFinal = await page.evaluate(() => window.__A3.obterCameraEstado());
+		const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+		const saltoPos = dist3(poseMeio.posicao, poseAposEsc.posicao);
+		const saltoAlvo = dist3(poseMeio.alvo, poseAposEsc.alvo);
+		const distMovidaNoMeio = dist3(poseInicial.posicao, poseMeio.posicao);
+		const erroRetorno = dist3(poseInicial.posicao, poseFinal.posicao);
+		const interrupcaoCamera = {
+			ok: poseMeio.animando && distMovidaNoMeio > 0.15 && saltoPos < 0.25 && saltoAlvo < 0.15 && erroRetorno < 0.05,
+			animavaNoMeio: poseMeio.animando,
+			distMovidaNoMeioM: Number(distMovidaNoMeio.toFixed(4)),
+			saltoPosM: Number(saltoPos.toFixed(4)),
+			saltoAlvoM: Number(saltoAlvo.toFixed(4)),
+			erroRetornoM: Number(erroRetorno.toFixed(4)),
+		};
+
 		// 4.6) Regressão de cor vs A3 Rodada 3 (máscara das 5 peças trocadas + suas sombras)
 		const mascarasA4 = {
 			aproximacao: construirMascara5PecasA4(vitV0, posesCam.aproximacao, 1440, 900, a3.DIRECAO_SOL, a3.H),
@@ -1603,13 +2030,14 @@ try {
 
 		await page.goto(`${URL_BASE}/__vis-juntas?modo=vitrine&cam=perto&cor=v0&semPassaporte=0`, { waitUntil: 'load' });
 		await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
+		const boxCopaCalc = await page.evaluate(() => window.__VIS_BOX_COPA);
 		const pComPass = PNG.sync.read(await page.screenshot());
 		await page.goto(`${URL_BASE}/__vis-juntas?modo=vitrine&cam=perto&cor=v0&semPassaporte=1`, { waitUntil: 'load' });
 		await page.waitForFunction(() => document.documentElement.dataset.visPronto === '1');
 		const pSemPass = PNG.sync.read(await page.screenshot());
 		let pxAm = 0, pxSomb = 0;
-		for (let y = 150; y <= 460; y++) {
-			for (let x = 360; x <= 750; x++) {
+		for (let y = boxCopaCalc.minY; y <= boxCopaCalc.maxY; y++) {
+			for (let x = boxCopaCalc.minX; x <= boxCopaCalc.maxX; x++) {
 				const i = (y * 1440 + x) * 4;
 				const rS = pSemPass.data[i], gS = pSemPass.data[i + 1], bS = pSemPass.data[i + 2];
 				if (rS > 170 && gS > 130 && rS - bS > 70) {
@@ -1626,14 +2054,15 @@ try {
 			pctAmareloEscurecido: Number(sombraCopaPct.toFixed(2)),
 			pxAmarelo: pxAm,
 			pxEscurecido: pxSomb,
+			caixaCopaPx: boxCopaCalc,
 			limiteMaxPct: 10.0,
 		};
 
-		// 4.8) Artefatos das 5 peças isoladas: cinco-cor.png, cinco-cinza.png, 8 azimutes por peça, comparar-juntas.png (fora do git!)
+		// 4.8) Artefatos das 5 peças isoladas: cinco-cor.png, cinco-cinza.png, 8 azimutes por peça, comparar-juntas(-r2).png (fora do git!)
 		const pecasSpec = [
 			{ id: 'arvore', rotulo: 'Ipê-amarelo (58% H)', q: 'peca=arvore&az=12.2&el=20', estudo: 'arvore/estudo-b.png' },
 			{ id: 'colmeia', rotulo: 'Colmeia (13% H)', q: 'peca=colmeia&az=32&el=20', estudo: 'colmeia/estudo-b.png' },
-			{ id: 'pedra', rotulo: 'Pedra R3 (8% H)', q: 'peca=pedra&az=32&el=20', estudo: 'pedra/estudo-b.png' },
+			{ id: 'pedra', rotulo: 'Pedra R4 (8% H)', q: 'peca=pedra&az=32&el=20', estudo: 'pedra/estudo-b.png' },
 			{ id: 'abrigo', rotulo: 'Casa do Mel (26% H)', q: 'peca=abrigo&az=32&el=20', estudo: 'abrigo/estudo-a.png' },
 			{ id: 'passaporte', rotulo: 'Passaporte (34% H)', q: 'peca=passaporte&estudo=1', estudo: 'passaporte/estudo-b.png' },
 		];
@@ -1691,10 +2120,11 @@ try {
 					`<text x="${x + 12}" y="${yBot + cw + 22}" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="#185A37">Peça A4 · ${escXml(p.rotulo)}</text>`,
 				);
 			}
+			const nomeComparar = rodada > 1 ? `comparar-juntas-r${rodada}.png` : 'comparar-juntas.png';
 			await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}">${svg.join('')}</svg>`))
 				.composite(comps)
 				.png({ compressionLevel: 9 })
-				.toFile(path.join(DIR_ESTUDOS_EXT, 'comparar-juntas.png'));
+				.toFile(path.join(DIR_ESTUDOS_EXT, nomeComparar));
 		}
 
 		// 8 azimutes por peça na luz da Vitrine (5 folhas)
@@ -1802,9 +2232,9 @@ try {
 		{
 			const cw = 320, ch = 460, lh = 26, pad = 10, hh = 42;
 			const colsSpec = [
-				['Aprox · Cor (Antes)', path.join(DIR_ANTES, 'mobile-aproximacao-cor.png')],
+				['Aprox · Cor (Antes)', fs.existsSync(path.join(DIR_ANTES, 'mobile-aproximacao-cor.png')) ? path.join(DIR_ANTES, 'mobile-aproximacao-cor.png') : path.join(tmpDepDir, 'mobile-aproximacao-cor.png')],
 				['Aprox · Cor (Depois)', path.join(tmpDepDir, 'mobile-aproximacao-cor.png')],
-				['Perto · Cor (Antes)', path.join(DIR_ANTES, 'mobile-perto-cor.png')],
+				['Perto · Cor (Antes)', fs.existsSync(path.join(DIR_ANTES, 'mobile-perto-cor.png')) ? path.join(DIR_ANTES, 'mobile-perto-cor.png') : path.join(tmpDepDir, 'mobile-perto-cor.png')],
 				['Perto · Cor (Depois)', path.join(tmpDepDir, 'mobile-perto-cor.png')],
 				['Aprox · Cinza (Depois)', path.join(tmpDepDir, 'mobile-aproximacao-cinza.png')],
 			];
@@ -1898,17 +2328,20 @@ try {
 			contrasteChao,
 			visibilidadeTrilha,
 			acentoAmarelo,
+			interrupcaoCamera,
 			regressaoA3,
 			mobileSemCorte,
 		};
 	} finally {
 		await browser.close();
+		_browserAtivo = null;
 	}
 } catch (err) {
 	erroNavegador = err instanceof Error ? err.message : String(err);
 	console.error(`  ERRO navegador: ${erroNavegador}`);
 } finally {
 	if (servidor?.pid) matarArvorePorPid(servidor.pid);
+	_servidorAtivo = null;
 	matarPorta(PORTA);
 }
 
@@ -1924,27 +2357,51 @@ const orcamento4VistasOk = Boolean(
 	),
 );
 
+// Contraste com o chão nas 5 peças (>= 0,12 ou separaSemContorno)
+const contrasteChaoOk = Boolean(
+	web && Object.values(web.contrasteChao).every((c) => c.separaSemContorno && c.deltaEOklab >= 0.12),
+);
+const contrasteChaoResumo = web
+	? Object.entries(web.contrasteChao)
+			.map(([k, v]) => `${k}=${v.deltaEOklab}`)
+			.join(', ')
+	: 'erro';
+
 // 3 Sabotagens obrigatórias (colmeia fora da instância, simplificado na perto, parede escura de volta)
 const sabotagens3Ok = sabColDetectouFail && Boolean(web?.passaporteLod.sabotagemSimplificadoPertoFail) && !sabCasaEscuraRes.ok;
 
-// Tamanho da pasta rodada-1 (<= 6 MB)
+// Tamanho da pasta da rodada (<= 6 MB)
 const totalBytes = tamanhoPastaBytes(OUT_DIR);
 const totalMB = Number((totalBytes / (1024 * 1024)).toFixed(2));
 const tamanhoOk = totalBytes <= LIMITE_PASTA_BYTES;
+
+const estaloMed = web?.passaporteLod.estaloPassaporte.medicoes;
+const estaloResumo = estaloMed
+	? `78d=${estaloMed['78px_desc'].p99}/${estaloMed['78px_desc'].pctGt12}% · 78s=${estaloMed['78px_sub'].p99}/${estaloMed['78px_sub'].pctGt12}% · 84=${estaloMed['84px'].p99}/${estaloMed['84px'].pctGt12}% · 90s=${estaloMed['90px_sub'].p99}/${estaloMed['90px_sub'].pctGt12}% · 90d=${estaloMed['90px_desc'].p99}/${estaloMed['90px_desc'].pctGt12}%`
+	: 'erro';
 
 const tabelaGate = [
 	{ criterio: 'astro check (0 erros)', ok: checkRes.ok, medido: `exit ${checkRes.exitCode}` },
 	{ criterio: 'astro build (0 erros)', ok: buildRes.ok, medido: `exit ${buildRes.exitCode}` },
 	{ criterio: 'Regras de código (sem Math.random, Line*, texturas, transmission)', ok: codigoRes.ok, medido: `${codigoRes.violacoes.length} violações` },
-	{ criterio: 'Topologia das 5 peças finais (0 degen, 0 fendas, 0 inv, 0 não-manifold)', ok: topologiaOk, medido: `${topoPecas.filter((p) => p.ok).length}/5 ok` },
+	{ criterio: 'Topologia das 13 peças da Vitrine (5 A4 + 8 apoio: 0 degen, 0 fendas, 0 inv, 0 não-manifold)', ok: topologiaOk, medido: `${topoPecas.filter((p) => p.ok).length}/${topoPecas.length} ok` },
+	{ criterio: 'Alturas oficiais da tabela (13 medidas <= 2%)', ok: alturasRes.ok, medido: `${alturasRes.itens.filter((i) => i.ok).length}/${alturasRes.itens.length} ok (pior=${Math.max(...alturasRes.itens.map((i) => i.erroPct)).toFixed(2)}%)` },
+	{ criterio: 'Continuidade da trilha (1%: Δy<=3%H, giro<=12°, Δlarg<=5%, fresta<=0,3%H)', ok: continuidadeTrilhaRes.ok, medido: `Δy=${continuidadeTrilhaRes.maxSaltoAlturaPctH}%H, giro=${continuidadeTrilhaRes.maxGiroGraus}°, Δlarg=${continuidadeTrilhaRes.maxSaltoLarguraPct}%, fresta=${continuidadeTrilhaRes.maxFrestaPctH}%H` },
 	{ criterio: 'Orçamento nas 4 vistas (<= 20k tris e <= 25 calls)', ok: orcamento4VistasOk, medido: web ? `Q66/Q37=${web.statsVistas.quarto37.triangulos}/${web.statsVistas.quarto37.chamadas} · Aprox/Perto=${web.statsVistas.aproximacao.triangulos}/${web.statsVistas.aproximacao.chamadas}` : 'erro' },
 	{ criterio: 'Casa do Mel com parede casaCaiada (#F2EEE4)', ok: casaCaiadaRes.ok, medido: `ΔE=${casaCaiadaRes.deltaEOklab} (L=${casaCaiadaRes.L})` },
-	{ criterio: 'Colmeia alvado 0,34% H em terra-corte escurecida + exceção fresta', ok: alvadoOk, medido: `${colModDireto.COR_FRESTA_ALVADO}, ${((excDet?.alturaFracH ?? 0) * 100).toFixed(2)}% H` },
+	{ criterio: 'Colmeia alvado 0,50–0,58% H em terra-corte escurecida (L>=0,28), sem exceção fresta', ok: alvadoOk, medido: `${corAlvadoHex} (L=${alvadoRes.oklchL}), ${(alturaAlvadoFracH * 100).toFixed(2)}% H, excFresta=${temExcecaoFresta}` },
 	{ criterio: 'Colmeias em 1 InstancedMesh (<= 1 nível sRGB vs 5 malhas fora das bordas)', ok: instOk && Boolean(web?.instancedImagem.ok), medido: web ? `count=5, diffInterior=${web.instancedImagem.aproximacao.maxDiffInterior}/${web.instancedImagem.perto.maxDiffInterior} sRGB` : 'erro' },
-	{ criterio: 'Passaporte LOD com histerese (sem estalo: p99<=12 e <1% >12 sRGB)', ok: Boolean(web?.passaporteLod.ok), medido: web ? `h=${web.passaporteLod.estaloPassaporte.alturaTrocaPx}px: p99=${web.passaporteLod.estaloPassaporte.p99}, >12=${web.passaporteLod.estaloPassaporte.pctGt12}%` : 'erro' },
-	{ criterio: 'Sombra do Passaporte na copa amarela do ipê (<= 10%)', ok: Boolean(web?.sombraPassaporteCopa.ok), medido: `${web?.sombraPassaporteCopa.pctAmareloEscurecido ?? -1}%` },
-	{ criterio: 'Vão livre Passaporte (8% H ± 2%), dentro do vidro, encaixe terreno, 0 colisões colmeias', ok: vaoOk && limitesVidroOk && encaixeOk && colisoesColmeiasOk, medido: `vão=${(vaoReal / a3.H * 100).toFixed(2)}%H, fora=${dentroVidroProblemas.length}, enc=${encaixeProblemas.length}, col=${colisoesColmeias.length}` },
-	{ criterio: '0 interpenetração nova e 0 z-fighting (expandindo InstancedMesh)', ok: interpZf.interpenetracaoOk && interpZf.zFightingOk, medido: `interpNovas=${interpZf.violacoesNovas.length} (conhec=${interpZf.violacoesConhecidas.length}), zf=${interpZf.conflitosZf.length}` },
+	{ criterio: 'Passaporte LOD com histerese (estalo em 78/84/90 px nos dois sentidos: p99<=12 e <1% >12 sRGB)', ok: Boolean(web?.passaporteLod.ok), medido: estaloResumo },
+	{ criterio: 'Sombra do Passaporte na copa amarela do ipê (caixa calculada, <= 10%)', ok: Boolean(web?.sombraPassaporteCopa.ok), medido: web ? `${web.sombraPassaporteCopa.pctAmareloEscurecido}% (box=${web.sombraPassaporteCopa.caixaCopaPx.minX},${web.sombraPassaporteCopa.caixaCopaPx.minY}..${web.sombraPassaporteCopa.caixaCopaPx.maxX},${web.sombraPassaporteCopa.caixaCopaPx.maxY})` : 'erro' },
+	{ criterio: 'Contraste com o chão em aproximacao (todas 5 peças ΔE >= 0,12 / separaSemContorno)', ok: contrasteChaoOk, medido: contrasteChaoResumo },
+	...gateLowPoly5.map((g) => ({
+		criterio: `avaliarPecaLowPoly (gate.mjs v0) — ${g.peca}`,
+		ok: g.fail === 0,
+		medido: `${g.pass} PASS · ${g.fail} FAIL · ${g.aviso} AVISO${g.fails.length ? ` [${g.fails.join('; ')}]` : ''}`,
+	})),
+	{ criterio: 'Vão livre Passaporte (8% H ± 2%), dentro do vidro, encaixe terreno, 0 colisões colmeias (+tronco-ipe)', ok: vaoOk && limitesVidroOk && encaixeOk && colisoesColmeiasOk, medido: `vão=${(vaoReal / a3.H * 100).toFixed(2)}%H, fora=${dentroVidroProblemas.length}, enc=${encaixeProblemas.length}, col=${colisoesColmeias.length}` },
+	{ criterio: '0 interpenetração nova (tri×tri + pontoDentroMalha) e 0 z-fighting (expandindo InstancedMesh)', ok: interpZf.interpenetracaoOk && interpZf.zFightingOk, medido: `interpNovas=${interpZf.violacoesNovas.length} (conhec=${interpZf.violacoesConhecidas.length}), zf=${interpZf.conflitosZf.length}` },
+	{ criterio: 'Interrupção de câmera sem salto (Quarto -> clique Vitrine -> Esc)', ok: Boolean(web?.interrupcaoCamera.ok), medido: web ? `mov=${web.interrupcaoCamera.distMovidaNoMeioM}m, salto=${web.interrupcaoCamera.saltoPosM}m, retorno=${web.interrupcaoCamera.erroRetornoM}m` : 'erro' },
 	{ criterio: 'Determinismo (buffers + 2 carregamentos idênticos)', ok: determinismoBuffers.ok && Boolean(web?.determinismoWeb.ok), medido: `hash=${determinismoBuffers.hashA}, diff=${web?.determinismoWeb.pixelsDiferentes ?? -1}px` },
 	{ criterio: 'Cor capa Passaporte (ΔE<=0,05), base branca (L>=0,90), trilha 48 seç., acento<=10%', ok: Boolean(web?.corCapaPassaporte.ok && web?.corBaseBranca.ok && web?.visibilidadeTrilha.ok && web?.acentoAmarelo.ok), medido: `capa ΔE=${web?.corCapaPassaporte.deltaEOklab}, base L=${web?.corBaseBranca.frenteL}, trilha=${web?.visibilidadeTrilha.pctSecoesOk}%, acento=${web?.acentoAmarelo.fracaoPct}%` },
 	{ criterio: 'Regressão de cor vs A3 R3 fora da máscara das 5 peças (μ<=0,01, p99<=0,03)', ok: Boolean(web?.regressaoA3.ok), medido: `pior μ=${web?.regressaoA3.piorMediaQuadro ?? -1}, p99=${web?.regressaoA3.piorP99Quadro ?? -1}, cena μ=${web?.regressaoA3.piorMediaCena ?? -1}` },
@@ -1964,6 +2421,9 @@ const metricas = {
 	erroNavegador,
 	tabelaGate,
 	topoPecas,
+	alturasRes,
+	continuidadeTrilhaRes,
+	alvadoRes,
 	determinismoBuffers,
 	interpZf,
 	passo3Analise,
@@ -1987,4 +2447,5 @@ for (const r of tabelaGate) {
 	console.log(`  [${r.ok ? 'PASS' : 'FAIL'}] ${r.criterio} -> ${r.medido}`);
 }
 console.log(`VEREDITO FINAL: ${tudoOk ? 'PASS' : 'FAIL'} (${tabelaGate.filter((r) => r.ok).length}/${tabelaGate.length}) · ${totalMB} MB`);
+clearTimeout(_watchdog);
 if (!tudoOk) process.exitCode = 1;
