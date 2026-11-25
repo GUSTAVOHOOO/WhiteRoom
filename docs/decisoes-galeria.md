@@ -161,3 +161,10 @@ O dono explicou: "é que quando o R encosta no W, quando eles estão começando 
 ## Respostas do dono (2026-11-25, madrugada)
 - **Qualidade automática no celular autorizada** ("sobre a qualidade automatica pode ligar"): confirma a proposta de "Depois do teste nos celulares (2026-11-25)". Em movimento, dpr até 2, descendo a 1,5 se os quadros passarem de 20 ms; parado, um quadro em dpr cheio; sombra leve (`2048` sem momentos) só como último degrau. Desktop não muda.
 - **Folha do debug W|R confirmada** ("as imagens mostram os defeitos perfeitamente"): valida a folha do encontro do R em cima do W usada como referência visual para os consertos e o aceite da Q24 antes do merge.
+
+## TraceFarm: respostas do dono (2026-11-25)
+- **Exposição como showroom do site (substitui o foco de "projeto + hackathon" e o papel do hackathon em `docs/tracefarm/conversa.md`):** a Exposição da TraceFarm passa a mostrar o **site institucional da TraceFarm** feito pela WhiteRoom; o *Hackathon Fruit Cultura 2025* fica apenas como citação de passagem, nunca como assunto principal.
+- **Frase de abertura atualizada (substitui o rascunho *"Todo lote tem um endereço. E uma história."* como abertura da Exposição):** passa a abrir com a grafia oficial usada no site (`src/content/landing.ts`), **`"Do produtor local ao produto global."`**.
+- **Logo, assets, design e ficha técnica liberados:** o dono autorizou usar logotipo, paleta, fontes (**Bitter** e **Archivo**, SIL OFL 1.1) e assets criados para o site na Exposição, além de publicar a ficha técnica conferida no repositório (mantendo fora dados privados: sem segredos, código, contatos, nomes de pessoas ou de cooperativa; citar apenas o oeste do Paraná).
+- **Demonstração 3D liberada (atualiza a restrição prévia a apenas 2D):** Demonstração em 3D passa a ser permitida na Exposição, prevalecendo a opção que melhor contar a história dentro dos tetos de peso e fps no celular (Redmi Note 9S e iPhone 13).
+- **Aprovações prévias confirmadas:** mantidos os aceites do guia low-poly, das 5 peças da Vitrine e da Passagem com o Passaporte de canto reto.
