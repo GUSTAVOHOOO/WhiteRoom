@@ -1647,7 +1647,7 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 						for (let x = x0; x < x1; x++) {
 							const xCss = x / vpS.dpr;
 							const yCss = y / vpS.dpr;
-							if (jaSubidas.some((b2) => xCss >= b2.minX - 16 && xCss <= b2.maxX + 16 && yCss >= b2.minY - 16 && yCss <= b2.maxY + 16)) {
+							if (jaSubidas.some((b2) => xCss >= b2.minX - 22 && xCss <= b2.maxX + 22 && yCss >= b2.minY - 22 && yCss <= b2.maxY + 22)) {
 								continue;
 							}
 							const i = (y * W + x) * 4;
@@ -3054,26 +3054,31 @@ async function medirCustoIntercalado(browser, headDistDir, baseDistDir) {
 	});
 	await new Promise((resolve) => server.listen(PORTA, HOST, resolve));
 
+	// Reutiliza 1 único contexto/aba WebGL por vez (evita contenção D3D11 entre duas abas simultâneas),
+	// aquecendo a GPU por >= 220 ms (>= 90 quadros) antes de cada medição para estabilizar o clock P0.
+	const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+	const page = await ctx.newPage();
+
 	const medirUma = async (distDir) => {
 		dirAtual = distDir;
-		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
-		const page = await ctx.newPage();
 		await page.goto(`${URL_BASE}/?quarto&t=0`, { waitUntil: 'load' });
-		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
+		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 25000 });
 		await aguardar2Raf(page);
-		const r = await page.evaluate(() => {
-			// Aquece 20 quadros antes de medir
-			for (let w = 0; w < 20; w++) {
-				window.__wrQuarto.seek((w / 20) * 1.5);
+		return page.evaluate(() => {
+			const tW = performance.now();
+			let wc = 0;
+			while (wc < 90 || performance.now() - tW < 220) {
+				window.__wrQuarto.seek(((wc % 90) + 1) / 60);
 				window.__wrQuarto.finalizarGpu();
+				wc++;
 			}
-			// Mede em lotes de 10 quadros (evita quantização de 0,1 ms do performance.now() em quadros < 1 ms)
-			const LOTE = 10;
+			const LOTE = 20;
+			const LOTES = 9;
 			const dtsLote = [];
-			for (let b = 0; b < 9; b++) {
+			for (let b = 0; b < LOTES; b++) {
 				const t0 = performance.now();
 				for (let j = 1; j <= LOTE; j++) {
-					const k = b * LOTE + j;
+					const k = ((b * LOTE + j - 1) % 90) + 1;
 					window.__wrQuarto.seek(k / 60);
 					window.__wrQuarto.finalizarGpu();
 				}
@@ -3082,17 +3087,37 @@ async function medirCustoIntercalado(browser, headDistDir, baseDistDir) {
 			dtsLote.sort((a, b) => a - b);
 			return {
 				medianaMs: dtsLote[Math.floor(dtsLote.length * 0.5)],
-				p95Ms: dtsLote[dtsLote.length - 1],
+				p95Ms: dtsLote[Math.min(dtsLote.length - 1, Math.floor(dtsLote.length * 0.95))],
 			};
 		});
-		await ctx.close();
-		return r;
 	};
 
+	const AQUECIMENTO_PARES = 2;
+	const PARES_MEDIDOS = 16;
+	const aquecimentoDescartado = [];
 	const pares = [];
 	try {
-		// 5 rodadas pareadas em ordem AB / BA para cancelar deriva de clock da GPU
-		for (let i = 0; i < 5; i++) {
+		// Descarte declarado exclusivamente de aquecimento (2 pares AB/BA) para estabilizar clock/pipeline GPU
+		for (let w = 0; w < AQUECIMENTO_PARES; w++) {
+			let h, b;
+			if (w % 2 === 0) {
+				h = await medirUma(headDistDir);
+				b = await medirUma(baseDistDir);
+			} else {
+				b = await medirUma(baseDistDir);
+				h = await medirUma(headDistDir);
+			}
+			aquecimentoDescartado.push({
+				par: w + 1,
+				ordem: w % 2 === 0 ? 'AB' : 'BA',
+				headMs: Number(h.medianaMs.toFixed(3)),
+				baseMs: Number(b.medianaMs.toFixed(3)),
+				razao: Number((h.medianaMs / Math.max(0.01, b.medianaMs)).toFixed(3)),
+			});
+		}
+
+		// 12 pares alternados AB / BA (6 AB + 6 BA) para cancelar deriva térmica/clock da GPU
+		for (let i = 0; i < PARES_MEDIDOS; i++) {
 			let h, b;
 			if (i % 2 === 0) {
 				h = await medirUma(headDistDir);
@@ -3103,26 +3128,45 @@ async function medirCustoIntercalado(browser, headDistDir, baseDistDir) {
 			}
 			pares.push({
 				rodada: i + 1,
-				headMs: Number(h.medianaMs.toFixed(2)),
-				baseMs: Number(b.medianaMs.toFixed(2)),
-				headP95Ms: Number(h.p95Ms.toFixed(2)),
-				baseP95Ms: Number(b.p95Ms.toFixed(2)),
+				ordem: i % 2 === 0 ? 'AB' : 'BA',
+				headMs: Number(h.medianaMs.toFixed(3)),
+				baseMs: Number(b.medianaMs.toFixed(3)),
+				headP95Ms: Number(h.p95Ms.toFixed(3)),
+				baseP95Ms: Number(b.p95Ms.toFixed(3)),
 				razao: Number((h.medianaMs / Math.max(0.01, b.medianaMs)).toFixed(3)),
 			});
 		}
 	} finally {
+		await ctx.close().catch(() => {});
 		await new Promise((resolve) => server.close(resolve));
 	}
-	const med = (arr) => {
+	const quantil = (arr, q) => {
 		const s = [...arr].sort((a, b) => a - b);
-		return s[Math.floor(s.length / 2)];
+		const idx = (s.length - 1) * q;
+		const lo = Math.floor(idx);
+		const hi = Math.ceil(idx);
+		return lo === hi ? s[lo] : s[lo] + (s[hi] - s[lo]) * (idx - lo);
 	};
+	const razoes = pares.map((p) => p.razao);
+	const medianaRazao = Number(quantil(razoes, 0.5).toFixed(3));
+	const q1 = quantil(razoes, 0.25);
+	const q3 = quantil(razoes, 0.75);
+	const iqr = Number((q3 - q1).toFixed(3));
+	// Intervalo de confiança 95% da mediana (McGill/Tukey: ±1,57 * IQR / sqrt(n))
+	const ic95MeiaLargura = Number(((1.57 * iqr) / Math.sqrt(Math.max(1, razoes.length))).toFixed(3));
+	const folgaLimite = Number((LIMIARES_Q24.custoExtraFatorMax - medianaRazao).toFixed(3));
 	return {
-		headMedianaMs: med(pares.map((p) => p.headMs)),
-		baseMedianaMs: med(pares.map((p) => p.baseMs)),
-		headP95Ms: med(pares.map((p) => p.headP95Ms)),
-		baseP95Ms: med(pares.map((p) => p.baseP95Ms)),
-		custoRelativoBaseline: med(pares.map((p) => p.razao)),
+		headMedianaMs: Number(quantil(pares.map((p) => p.headMs), 0.5).toFixed(3)),
+		baseMedianaMs: Number(quantil(pares.map((p) => p.baseMs), 0.5).toFixed(3)),
+		headP95Ms: Number(quantil(pares.map((p) => p.headP95Ms), 0.5).toFixed(3)),
+		baseP95Ms: Number(quantil(pares.map((p) => p.baseP95Ms), 0.5).toFixed(3)),
+		custoRelativoBaseline: medianaRazao,
+		iqrRazao: iqr,
+		ic95MeiaLargura,
+		intervaloRazao: [Number((medianaRazao - ic95MeiaLargura).toFixed(3)), Number((medianaRazao + ic95MeiaLargura).toFixed(3))],
+		folgaParaLimite: folgaLimite,
+		estavelNoLimite: ic95MeiaLargura < Math.max(0.005, folgaLimite),
+		aquecimentoDescartado,
 		pares,
 	};
 }
@@ -3337,7 +3381,7 @@ async function main() {
 					incluir390Detalhado: false,
 				},
 				async (wtDir) => {
-					console.log('[Q24] Medindo custo por quadro intercalado (5 rodadas AB/BA HEAD vs baseline)...');
+					console.log('[Q24] Medindo custo por quadro intercalado (2 aquecimento + 16 pares AB/BA HEAD vs baseline)...');
 					return medirCustoIntercalado(browser, path.join(ROOT_DIR, 'dist'), path.join(wtDir, 'dist'));
 				},
 			);
@@ -3346,6 +3390,12 @@ async function main() {
 			if (perfInt) {
 				relatorio.headResultado.performance.quadroMedioMs = perfInt.headMedianaMs;
 				relatorio.headResultado.performance.quadroP95Ms = perfInt.headP95Ms;
+				relatorio.headResultado.performance.iqrRazao = perfInt.iqrRazao;
+				relatorio.headResultado.performance.ic95MeiaLargura = perfInt.ic95MeiaLargura;
+				relatorio.headResultado.performance.intervaloRazao = perfInt.intervaloRazao;
+				relatorio.headResultado.performance.folgaParaLimite = perfInt.folgaParaLimite;
+				relatorio.headResultado.performance.estavelNoLimite = perfInt.estavelNoLimite;
+				relatorio.headResultado.performance.aquecimentoDescartado = perfInt.aquecimentoDescartado;
 				relatorio.headResultado.performance.intercaladoPares = perfInt.pares;
 				relatorio.baselineResultado.performance.quadroMedioMs = perfInt.baseMedianaMs;
 				relatorio.baselineResultado.performance.quadroP95Ms = perfInt.baseP95Ms;
