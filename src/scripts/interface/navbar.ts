@@ -71,9 +71,7 @@ function obterFocaveisVisiveis(container: HTMLElement): HTMLElement[] {
 function iniciarFraseInicial(): void {
 	const root = document.documentElement;
 	let dispensada = root.dataset.fraseDispensada === '1';
-	let prontaDesdeMs = 0;
 	let obsNav: MutationObserver | null = null;
-	let obsRoot: MutationObserver | null = null;
 
 	const dispensarPermanente = (): void => {
 		if (dispensada) return;
@@ -83,9 +81,9 @@ function iniciarFraseInicial(): void {
 		window.removeEventListener('wheel', aoGesto, true);
 		window.removeEventListener('keydown', aoTecla, true);
 		window.removeEventListener('wr:navegacao-menu-obras', dispensarPermanente);
-		window.removeEventListener('wr:navegacao-fim', aoNavFim);
+		window.removeEventListener('wr:rota-dom', dispensarPermanente);
+		window.removeEventListener('wr:navegacao-fim', dispensarPermanente);
 		obsNav?.disconnect();
-		obsRoot?.disconnect();
 	};
 
 	const dispensar = (): void => {
@@ -95,7 +93,6 @@ function iniciarFraseInicial(): void {
 			return;
 		}
 		if (root.dataset.headerLogoPronta !== '1') return;
-		if (performance.now() - prontaDesdeMs < 180) return;
 
 		dispensarPermanente();
 	};
@@ -109,10 +106,6 @@ function iniciarFraseInicial(): void {
 		dispensar();
 	};
 
-	const aoNavFim = (): void => {
-		dispensarPermanente();
-	};
-
 	// Link direto fora do Quarto ou volta de uma Obra (inclui modo carga sem splash): nunca reexibe na visita
 	const navEl = document.querySelector<HTMLElement>('[data-quarto-nav]');
 	if (
@@ -122,30 +115,6 @@ function iniciarFraseInicial(): void {
 	) {
 		dispensarPermanente();
 		return;
-	}
-
-	const verificarPronta = (): void => {
-		if (
-			prontaDesdeMs === 0 &&
-			root.dataset.headerLogoPronta === '1' &&
-			root.classList.contains('quarto-ativo') &&
-			!root.classList.contains('splash-ativa') &&
-			!root.classList.contains('quarto-entrada-header')
-		) {
-			prontaDesdeMs = performance.now();
-		}
-	};
-
-	verificarPronta();
-	if (prontaDesdeMs === 0) {
-		obsRoot = new MutationObserver(() => {
-			verificarPronta();
-			if (prontaDesdeMs > 0) obsRoot?.disconnect();
-		});
-		obsRoot.observe(root, {
-			attributes: true,
-			attributeFilter: ['class', 'data-header-logo-pronta'],
-		});
 	}
 
 	if (navEl) {
@@ -161,7 +130,8 @@ function iniciarFraseInicial(): void {
 	window.addEventListener('wheel', aoGesto, { capture: true, passive: true });
 	window.addEventListener('keydown', aoTecla, { capture: true });
 	window.addEventListener('wr:navegacao-menu-obras', dispensarPermanente);
-	window.addEventListener('wr:navegacao-fim', aoNavFim);
+	window.addEventListener('wr:rota-dom', dispensarPermanente);
+	window.addEventListener('wr:navegacao-fim', dispensarPermanente);
 }
 
 export function iniciarNavbar(): void {
@@ -347,9 +317,11 @@ export function iniciarNavbar(): void {
 		});
 	}
 
-	window.addEventListener('wr:navegacao-fim', (ev) => {
+	const sincronizarRota = (ev: Event): void => {
 		fecharMenu(false);
 		const destino = (ev as CustomEvent<{ destino?: string }>).detail?.destino ?? window.location.pathname;
 		atualizarEstadoRotaAtual(headerEl, destino);
-	});
+	};
+	window.addEventListener('wr:rota-dom', sincronizarRota);
+	window.addEventListener('wr:navegacao-fim', sincronizarRota);
 }

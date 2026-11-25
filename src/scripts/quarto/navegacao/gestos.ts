@@ -98,6 +98,8 @@ export function criarControladorGestos(
 		if (!arrTouch) {
 			cap(e.pointerId, true);
 			if (st.n === 'quarto') sup.style.cursor = 'grabbing';
+		} else if (st.n === 'quarto' && !st.v && hitDe(e) === 'porta') {
+			hov('porta');
 		}
 	};
 
@@ -142,6 +144,7 @@ export function criarControladorGestos(
 		sol();
 		if (cancelado || eraPinca || ativos.size) {
 			moveu = false;
+			if (e.pointerType === 'touch') hov(null);
 			return cursor();
 		}
 		const dx = e.clientX - ix;

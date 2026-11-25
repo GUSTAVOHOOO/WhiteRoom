@@ -539,6 +539,7 @@ export function criarRoteador(): Roteador {
 		if (statusResposta === 404) clonado.dataset.wrPagina = '404';
 		if (mainDom) mainDom.replaceWith(clonado);
 		else document.body.append(clonado);
+		window.dispatchEvent(new CustomEvent('wr:rota-dom', { detail: { destino: destinoCaminho } }));
 
 		if (!indoParaQuarto) {
 			delete document.documentElement.dataset.wrPassagem;
@@ -927,11 +928,31 @@ export function criarRoteador(): Roteador {
 		}
 	});
 
+	document.addEventListener(
+		'click',
+		(ev) => {
+			if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+			const a = (ev.target as Element | null)?.closest<HTMLAnchorElement>('[data-menu-obras] a[href]');
+			if (!a) return;
+			if (a.dataset.origemNavegacao) document.documentElement.dataset.wrOrigemNavegacao = a.dataset.origemNavegacao;
+			const m = a.closest<HTMLDetailsElement>('[data-menu-obras]');
+			if (m) m.open = false;
+		},
+		true,
+	);
+
 	window.addEventListener('keydown', (evento) => {
 		if (evento.key !== 'Escape' || evento.ctrlKey || evento.metaKey || evento.altKey || evento.shiftKey) return;
 		if (evento.defaultPrevented) return;
 		const alvo = evento.target as HTMLElement | null;
 		if (alvo && (/^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName) || alvo.isContentEditable)) return;
+		const menu = document.querySelector<HTMLDetailsElement>('[data-menu-obras][open]');
+		if (menu) {
+			evento.preventDefault();
+			menu.open = false;
+			menu.querySelector<HTMLElement>('[data-menu-obras-gatilho]')?.focus({ preventScroll: true });
+			return;
+		}
 		if (navegacaoEmCurso || travaPassagem !== null || document.documentElement.dataset.wrPassagem === '1') {
 			evento.preventDefault();
 			return;

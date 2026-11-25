@@ -52,9 +52,9 @@ const VIEWPORTS_6 = [
 const TEMPOS_DESCIDA_CONTRASTE = [1.14, 1.28, 1.5, 1.74];
 const OBRAS_ESPERADAS = [
 	{ id: 'tracefarm', nome: 'TraceFarm', url: '/obras/tracefarm/' },
+	{ id: 'clipes', nome: 'Clipes', url: '/obras/clipes/' },
 	{ id: 'pde', nome: 'PDE Solver Studio', url: '/obras/pde/' },
 	{ id: 'setac2', nome: 'SETAC² 2026', url: '/obras/setac2/' },
-	{ id: 'clipes', nome: 'Clipes', url: '/obras/clipes/' },
 ];
 
 const META_CONTRASTE_MIN = 7.0;
@@ -1595,7 +1595,7 @@ try {
 			tab2.focusVis &&
 			aposArrowDownGatilho.ariaExpanded === 'true' &&
 			aposArrowDownGatilho.focoId === 'tracefarm' &&
-			aposSetasNoMenu.focoId === 'clipes' &&
+			aposSetasNoMenu.focoId === 'setac2' &&
 			aposEnterGatilho.aberto &&
 			aposEnterGatilho.focoId === 'tracefarm' &&
 			!aposEscQuarto.aberto &&
@@ -1948,6 +1948,49 @@ try {
 		const deltaMobFoco = medirDeltaRegiaoSrgb(rawMobRep, rawMobFoco, rectMobPorta, 3);
 		await pPortaMob.evaluate(() => document.querySelector('[data-porta-contato-link]')?.blur());
 		await pPortaMob.waitForTimeout(420);
+
+		// Toque na porta em 390×844: acende no pointerdown e apaga suavemente no pointercancel sem navegar
+		const toquePortaMob = await pPortaMob.evaluate(
+			({ cx, cy }) =>
+				new Promise((resolve) => {
+					const sup = document.querySelector('[data-nav-superficie]');
+					if (!sup) return resolve({ ativou: false, desativou: false, path: window.location.pathname });
+					sup.dispatchEvent(
+						new PointerEvent('pointerdown', {
+							pointerId: 77,
+							pointerType: 'touch',
+							clientX: cx,
+							clientY: cy,
+							bubbles: true,
+							isPrimary: true,
+						}),
+					);
+					setTimeout(() => {
+						const stAtivo = window.__wrPorta?.obterEstado();
+						window.dispatchEvent(
+							new PointerEvent('pointercancel', {
+								pointerId: 77,
+								pointerType: 'touch',
+								clientX: cx,
+								clientY: cy,
+								bubbles: true,
+							}),
+						);
+						setTimeout(() => {
+							const stFim = window.__wrPorta?.obterEstado();
+							resolve({
+								ativou: Boolean(stAtivo?.ativa && (stAtivo?.progresso ?? 0) > 0.5),
+								desativou: Boolean(stFim && !stFim.ativa && stFim.progresso < 0.05),
+								path: window.location.pathname,
+							});
+						}, 420);
+					}, 320);
+				}),
+			{
+				cx: Math.max(8, (alvosMob?.porta?.minX ?? 0) + 18),
+				cy: alvosMob?.porta?.centroY ?? 360,
+			},
+		);
 		await ctxPortaMob.close();
 
 		const portaUnificadaOk =
@@ -1970,7 +2013,11 @@ try {
 			deltaFeixePiso.maxDelta >= 5.0 &&
 			deltaFeixePiso.pixelsAlterados >= 40 &&
 			deltaFeixePiso.quentePixelsAlterados > 0;
-		const portaMobOk = deltaMobFoco.maxDelta >= 14.0;
+		const portaMobOk =
+			deltaMobFoco.maxDelta >= 14.0 &&
+			toquePortaMob.ativou &&
+			toquePortaMob.desativou &&
+			toquePortaMob.path === '/';
 
 		const portaOk =
 			Boolean(geomPorta?.ok) &&
@@ -2013,6 +2060,7 @@ try {
 			deltaFoco,
 			deltaFocoFresta,
 			deltaMobFoco,
+			toquePortaMob,
 			janela: { cursor: cursorJanela.cursor, diffPixels: diffJanela },
 			paredeW: { cursor: cursorW.cursor, diffPixels: diffW },
 			paredeR: { cursor: cursorR.cursor, diffPixels: diffR },
