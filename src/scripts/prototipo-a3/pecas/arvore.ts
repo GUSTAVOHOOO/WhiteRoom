@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ARVORE, H, h } from '../medidas';
 import { CORES_ID, PALETA_V0, criarMaterialNatureza, type ModoCor } from '../paleta';
-import { DIRECAO_SOL, mesclarGeometrias, pintarConstante, transformarGeometria } from '../geometria-utils';
+import { mesclarGeometrias, transformarGeometria } from '../geometria-utils';
 
 export interface OpcoesArvore {
 	modoCor: ModoCor;
@@ -46,9 +46,9 @@ export const ficha: FichaPeca = {
 	categoria: 'natureza',
 	fechada: true,
 	alturaH: H,
-	fraseMinima: 'ipê = tronco inclinado que bifurca + 3 blocos largos de copa em guarda-chuva com toque amarelo',
+	fraseMinima: 'ipê = tronco esguio torcido em V aberto com 5 raízes dobradas + 3 lascas assimétricas de copa em papel dobrado',
 	decisaoManual:
-		'Esculpir 4 raízes largas em leque assentadas em y=0 que sobem em cristas torcidas pelo fuste octogonal estrangulado antes da bifurcação, afundar os 3 galhos pontudos dentro das copas e dobrar 3 massas largas em guarda-chuva com cumeeira diagonal de papel dobrado e faixas quebradas de mel, oliva e verde-mata.',
+		'Esculpir vértice a vértice a partir do estudo-b.png na câmera de três quartos (32°, 20°): copa principal como lasca inclinada (~2,4× mais larga que alta) com 3 polígonos não alinhados (crista, mel/oliva com língua de mel e barriga recortada de altura variável), copa esquerda recuada atrás dela com degrau frontal, terceira copa pequena atrás em oliva, e tronco esguio (~1/9 da copa) com 5 raízes em dois segmentos e bifurcação em V aberto com vão de céu.',
 };
 
 export const fichaTronco: FichaPeca = {
@@ -58,9 +58,9 @@ export const fichaTronco: FichaPeca = {
 	categoria: 'natureza',
 	fechada: true,
 	alturaH: H,
-	fraseMinima: 'tronco = 4 raízes em leque assentadas + fuste torcido estrangulado que bifurca em 3 galhos afundados',
+	fraseMinima: 'tronco = 5 raízes de 2 segmentos assentadas + fuste esguio torcido + V aberto de 3 galhos com vão de céu',
 	decisaoManual:
-		'Base plana em estrela de 8 vértices (4 raízes largas em leque + 4 vales) continuando em fuste torcido com cristas claras e escuras, estrangulado antes do nó da bifurcação e abrindo em 3 ramos cheios que afinam até pontas fechadas no miolo das copas.',
+		'Base plana em y=0 com 5 raízes que sobem, dobram no joelho e pousam; fuste pentagonal esguio (~1/9 da largura da copa) com planos longos claros e escuros lado a lado, cintura no meio e bifurcação em V aberto em 3 galhos afundados dentro das 3 copas.',
 };
 
 export const fichaCopaG: FichaPeca = {
@@ -70,9 +70,9 @@ export const fichaCopaG: FichaPeca = {
 	categoria: 'natureza',
 	fechada: true,
 	alturaH: H,
-	fraseMinima: 'copa principal = guarda-chuva largo à direita em cortes de papel dobrado com bico esquerdo e cumeeira diagonal',
+	fraseMinima: 'copa principal = lasca larga (~2,4:1) inclinada subindo da esquerda baixa para o pico a 3/4 com bico à direita',
 	decisaoManual:
-		'Guarda-chuva largo (~1,9:1) de 14 vértices assimétricos com barriga plana limpa em verde-mata, saia inferior homotética, parede recortada em oliva com bico esquerdo avançado e cobertura em cumeeira diagonal formando planos largos em mel com poucas facetas em #FFE100.',
+		'Três polígonos não alinhados escritos à mão (crista de 4 vértices, linha mel/oliva de 8 com língua de mel na frente, borda oliva recortada com entalhe fundo à esquerda, saliência no meio e dente à direita, e barriga verde-mata de altura variável fechada por trás).',
 };
 
 export const fichaCopaPB: FichaPeca = {
@@ -82,9 +82,9 @@ export const fichaCopaPB: FichaPeca = {
 	categoria: 'natureza',
 	fechada: true,
 	alturaH: H,
-	fraseMinima: 'copa esquerda = guarda-chuva largo mais baixo à frente-esquerda encaixado sob o bico da copa principal',
+	fraseMinima: 'copa esquerda = lasca menor e mais baixa recuada atrás da principal com degrau na frente',
 	decisaoManual:
-		'Guarda-chuva largo de 9 vértices assimétricos com bico esquerdo projetado, barriga plana escura e cobertura dobrada inclinada para a frente, apoiado no galho esquerdo sem cruzar a copa principal.',
+		'Polígonos não alinhados em papel dobrado com bico esquerdo, degrau frontal marcando o corte oliva/mata e recuo em profundidade para encaixar atrás da copa principal sem interpenetração.',
 };
 
 export const fichaCopaPC: FichaPeca = {
@@ -94,330 +94,190 @@ export const fichaCopaPC: FichaPeca = {
 	categoria: 'natureza',
 	fechada: true,
 	alturaH: H,
-	fraseMinima: 'copa traseira = guarda-chuva recuado que fecha o volume entre os galhos, nas costas e no topo',
+	fraseMinima: 'copa traseira = massa pequena recuada entre os galhos quase só em oliva',
 	decisaoManual:
-		'Guarda-chuva de 9 vértices dobrado atrás da bifurcação, visível em oliva entre os ramos na frente/três-quartos e fechando a silhueta em perfil, costas e topo sem atravessar as outras massas.',
+		'Lasca pequena em planos largos de oliva e barriga escura recuada entre a copa esquerda e a principal, apoiada no galho fino do meio e fechando o volume em 360°.',
 };
 
 type Vec3 = [number, number, number];
 
-interface PerfilTronco8 {
-	readonly centro: Vec3;
-	readonly rx: number;
-	readonly rz: number;
-	readonly giroRad: number;
-	/** Fatores radiais alternados [vale, crista, ...] para continuidade das 4 raízes pelo tronco */
-	readonly fatorCrista: number;
-	readonly fatorVale: number;
-}
+type CorChave =
+	| 'acento'
+	| 'melC'
+	| 'melM'
+	| 'melE'
+	| 'olivaC'
+	| 'olivaM'
+	| 'olivaE'
+	| 'mataC'
+	| 'mataM'
+	| 'mataE'
+	| 'terraC'
+	| 'terraM'
+	| 'terraE';
 
-interface PerfilCopa {
-	readonly y: number;
-	readonly rx: number;
-	readonly rz: number;
-	readonly deslocX?: number;
-	readonly deslocZ?: number;
-	readonly giroRad?: number;
-	readonly raios?: readonly number[];
-	readonly deltasY?: readonly number[];
-}
+const MAPA_CORES_HEX: Record<CorChave, string> = {
+	acento: PALETA_V0.acento,
+	melC: PALETA_V0.melMadeira[0],
+	melM: PALETA_V0.melMadeira[1],
+	melE: PALETA_V0.melMadeira[2],
+	olivaC: PALETA_V0.folhagemOliva[0],
+	olivaM: PALETA_V0.folhagemOliva[1],
+	olivaE: PALETA_V0.folhagemOliva[2],
+	mataC: PALETA_V0.passaporteMata[0],
+	mataM: PALETA_V0.passaporteMata[1],
+	mataE: PALETA_V0.passaporteMata[2],
+	terraC: PALETA_V0.terraCorte[0],
+	terraM: PALETA_V0.terraCorte[1],
+	terraE: PALETA_V0.terraCorte[2],
+};
 
-interface ConfigCopaPapel {
-	readonly angulosGraus: readonly number[];
-	readonly aneis: readonly PerfilCopa[];
-	readonly cristaA: Vec3;
-	readonly cristaB: Vec3;
-	readonly corteCristaIni: number;
-	readonly corteCristaFim: number;
-	readonly diagonaisInvertidas?: ReadonlySet<string>;
-}
-
+// Base ortonormal da câmera oficial do estudo (codex-peca: az = 32°, el = 20°, fov = 34°)
 const DEG = Math.PI / 180;
+const AZ_EST = 32 * DEG;
+const EL_EST = 20 * DEG;
+const DIR_CAM: Vec3 = [
+	Math.sin(AZ_EST) * Math.cos(EL_EST),
+	Math.sin(EL_EST),
+	Math.cos(AZ_EST) * Math.cos(EL_EST),
+];
+const EIXO_R: Vec3 = [Math.cos(AZ_EST), 0, -Math.sin(AZ_EST)];
+const EIXO_U: Vec3 = [
+	-Math.sin(AZ_EST) * Math.sin(EL_EST),
+	Math.cos(EL_EST),
+	-Math.cos(AZ_EST) * Math.sin(EL_EST),
+];
 
-function normalTri(verts: readonly number[], i0: number, i1: number, i2: number): Vec3 {
-	const ax = verts[i0 * 3], ay = verts[i0 * 3 + 1], az = verts[i0 * 3 + 2];
-	const bx = verts[i1 * 3] - ax, by = verts[i1 * 3 + 1] - ay, bz = verts[i1 * 3 + 2] - az;
-	const cx = verts[i2 * 3] - ax, cy = verts[i2 * 3 + 1] - ay, cz = verts[i2 * 3 + 2] - az;
-	const nx = by * cz - bz * cy;
-	const ny = bz * cx - bx * cz;
-	const nz = bx * cy - by * cx;
-	const len = Math.hypot(nx, ny, nz) || 1;
-	return [nx / len, ny / len, nz / len];
+// Escala do espaço de escultura do estudo (razão W/H exata do estudo-b.png = 0,8414, ajustada p/ largura <= 48% H)
+// Ancorado no CENTRO da árvore (u0=0,50, v0=0,50) — exatamente o alvo da câmera codex-peca!
+const H_EST = h(0.565);
+const W_EST = H_EST * 0.835;
+const U0_EST = 0.50;
+const V0_EST = 0.50;
+const V_CHAO_ANCORA = 0.022;
+const DIST_CAM_EST = h(1.48);
+const TAN_EL_EST = Math.tan(EL_EST);
+const SY_CHAO_ANCORA = (V_CHAO_ANCORA - V0_EST) * H_EST;
+const DBASE_CHAO_ANCORA = (SY_CHAO_ANCORA * TAN_EL_EST) / (1 + (SY_CHAO_ANCORA * TAN_EL_EST) / DIST_CAM_EST);
+const F_CHAO_ANCORA = (DIST_CAM_EST - DBASE_CHAO_ANCORA) / DIST_CAM_EST;
+// Y_CENTRO_EST exato para que ptEstudo(u, V_CHAO_ANCORA, 0) === ptChao(u, V_CHAO_ANCORA) (zero desvio entre raízes e tronco!)
+const Y_CENTRO_EST = -(SY_CHAO_ANCORA * F_CHAO_ANCORA * EIXO_U[1] + DBASE_CHAO_ANCORA * DIR_CAM[1]);
+
+/**
+ * Converte coordenadas lidas diretamente da imagem estudo-b.png (u em [0..1], v em [0..1])
+ * mais profundidade relativa dRelFrac (em fração de H, relativa ao plano VERTICAL do tronco:
+ * positivo = mais perto da câmera 32°/20°, negativo = atrás).
+ *
+ * Ancorado no centro vertical da peça (mesmo alvo de codex-peca), garantindo erro de paralaxe
+ * < 1 px em qualquer profundidade e projeção exata em (u, v) na câmera oficial (32°, 20°, fov 34°).
+ */
+function ptEstudo(u: number, v: number, dRelFrac: number): Vec3 {
+	const sx = (u - U0_EST) * W_EST;
+	const sy = (v - V0_EST) * H_EST;
+	const dBase = (sy * TAN_EL_EST) / (1 + (sy * TAN_EL_EST) / DIST_CAM_EST);
+	const d = dBase + h(dRelFrac);
+	const f = (DIST_CAM_EST - d) / DIST_CAM_EST;
+	return [
+		sx * f * EIXO_R[0] + sy * f * EIXO_U[0] + d * DIR_CAM[0],
+		Y_CENTRO_EST + sx * f * EIXO_R[1] + sy * f * EIXO_U[1] + d * DIR_CAM[1],
+		sx * f * EIXO_R[2] + sy * f * EIXO_U[2] + d * DIR_CAM[2],
+	];
 }
 
-function adicionarQuadOrigami(
-	verts: readonly number[],
-	idx: number[],
-	a0: number,
-	a1: number,
-	c1: number,
-	c0: number,
-	preferirInvertida = false,
-): void {
-	const angDiedro = (i0: number, i1: number, i2: number, j0: number, j1: number, j2: number): number => {
-		const nA = normalTri(verts, i0, i1, i2);
-		const nB = normalTri(verts, j0, j1, j2);
-		const dot = Math.max(-1, Math.min(1, nA[0] * nB[0] + nA[1] * nB[1] + nA[2] * nB[2]));
-		return (Math.acos(dot) * 180) / Math.PI;
+/**
+ * Converte um ponto (u, v) da imagem estudo-b.png que pousa EXATAMENTE no plano y = 0
+ * (interseção analítica do raio da câmera 32°/20° com y = 0).
+ */
+function ptChao(u: number, v: number): Vec3 {
+	const sx = (u - U0_EST) * W_EST;
+	const sy = (v - V0_EST) * H_EST;
+	const d = -(Y_CENTRO_EST + sy * EIXO_U[1]) / (DIR_CAM[1] - (sy * EIXO_U[1]) / DIST_CAM_EST);
+	const f = (DIST_CAM_EST - d) / DIST_CAM_EST;
+	return [
+		sx * f * EIXO_R[0] + sy * f * EIXO_U[0] + d * DIR_CAM[0],
+		0,
+		sx * f * EIXO_R[2] + sy * f * EIXO_U[2] + d * DIR_CAM[2],
+	];
+}
+
+/** Ponto auxiliar no espaço do estudo com altura y explícita (útil para joelhos de raízes). */
+function ptComAltura(u: number, v: number, yFrac: number): Vec3 {
+	const sx = (u - U0_EST) * W_EST;
+	const sy = (v - V0_EST) * H_EST;
+	const yAlvo = h(yFrac);
+	const d = (yAlvo - Y_CENTRO_EST - sy * EIXO_U[1]) / (DIR_CAM[1] - (sy * EIXO_U[1]) / DIST_CAM_EST);
+	const f = (DIST_CAM_EST - d) / DIST_CAM_EST;
+	return [
+		sx * f * EIXO_R[0] + sy * f * EIXO_U[0] + d * DIR_CAM[0],
+		yAlvo,
+		sx * f * EIXO_R[2] + sy * f * EIXO_U[2] + d * DIR_CAM[2],
+	];
+}
+
+interface FaceColorida {
+	readonly tri: readonly [number, number, number];
+	readonly cor: CorChave;
+}
+
+/**
+ * Constrói uma BufferGeometry não-indexada fechada com cor chapada exata por plano.
+ * Cada face recebe diretamente seu tom da paleta v0 (ou CORES_ID no modo 'id').
+ */
+function criarMalhaPorPlanos(
+	verts: readonly Vec3[],
+	faces: readonly FaceColorida[],
+	corId: boolean,
+	sabotagemAcento = false,
+): THREE.BufferGeometry {
+	const totalVerts = faces.length * 3;
+	const posArr = new Float32Array(totalVerts * 3);
+	const colArr = new Float32Array(totalVerts * 3);
+
+	const cacheCor = new Map<string, THREE.Color>();
+	const obterCor = (chave: CorChave): THREE.Color => {
+		const chaveEfetiva: CorChave =
+			sabotagemAcento && (chave === 'melC' || chave === 'melM' || chave === 'melE' || chave === 'olivaC')
+				? 'acento'
+				: chave;
+		const hex = corId
+			? chaveEfetiva === 'acento'
+				? CORES_ID.acento
+				: CORES_ID.miniMundo
+			: MAPA_CORES_HEX[chaveEfetiva];
+		let c = cacheCor.get(hex);
+		if (!c) {
+			c = new THREE.Color(hex);
+			cacheCor.set(hex, c);
+		}
+		return c;
 	};
 
-	const ang0 = angDiedro(a0, a1, c1, a0, c1, c0);
-	const ang1 = angDiedro(a0, a1, c0, a1, c1, c0);
-	const ruim = (a: number) => a >= 2.6 && a <= 12.8;
-
-	let usarInv = preferirInvertida;
-	if (!usarInv && ruim(ang0) && !ruim(ang1)) {
-		usarInv = true;
-	} else if (usarInv && ruim(ang1) && !ruim(ang0)) {
-		usarInv = false;
-	} else if (ruim(ang0) && ruim(ang1)) {
-		usarInv = ang1 > ang0;
-	}
-
-	if (usarInv) {
-		idx.push(a0, a1, c0, a1, c1, c0);
-	} else {
-		idx.push(a0, a1, c1, a0, c1, c0);
-	}
-}
-
-/**
- * Constrói o tronco principal com 4 raízes largas em leque (8 vértices alternando vale e ponta)
- * subindo em fuste octogonal torcido (dobras ~25°–45°, zero 3°–12°) até a ponta dentro da Copa A.
- */
-function criarTronco4Raizes(
-	raizes: readonly { angGraus: number; raioPonta: number; raioVale: number }[],
-	perfis: readonly PerfilTronco8[],
-	pontaTopo: Vec3,
-): THREE.BufferGeometry {
-	const numRaizes = raizes.length; // 4
-	const lados = numRaizes * 2; // 8
-	const verts: number[] = [];
-	const idx: number[] = [];
-
-	// Ângulos base dos 8 vértices (alternando vale par e crista de raiz ímpar)
-	const angs8: number[] = [];
-	for (let i = 0; i < numRaizes; i++) {
-		const aPonta = raizes[i].angGraus * DEG;
-		const aPrev = raizes[(i - 1 + numRaizes) % numRaizes].angGraus * DEG;
-		let diff = aPonta - aPrev;
-		if (diff <= 0) diff += Math.PI * 2;
-		const aVale = aPrev + diff * 0.5;
-		angs8.push(aVale, aPonta);
-	}
-
-	// Anel 0 (y = 0): base plana com as 4 raízes largas em leque
-	for (let i = 0; i < numRaizes; i++) {
-		const aVale = angs8[2 * i];
-		const aPonta = angs8[2 * i + 1];
-		verts.push(Math.cos(aVale) * raizes[i].raioVale, 0, -Math.sin(aVale) * raizes[i].raioVale);
-		verts.push(Math.cos(aPonta) * raizes[i].raioPonta, 0, -Math.sin(aPonta) * raizes[i].raioPonta);
-	}
-
-	// Tampa inferior plana em y = 0 (normal -Y): 4 orelhas de raiz + 2 triângulos centrais dos vales
-	for (let i = 0; i < numRaizes; i++) {
-		const vEsq = 2 * i;
-		const ponta = 2 * i + 1;
-		const vDir = 2 * ((i + 1) % numRaizes);
-		idx.push(vEsq, vDir, ponta);
-	}
-	idx.push(0, 4, 2);
-	idx.push(0, 6, 4);
-
-	// Perfis superiores do fuste octogonal (mantendo nervuras sutis das raízes subindo em torção)
-	const basePerfis: number[] = [];
-	for (let p = 0; p < perfis.length; p++) {
-		const cfg = perfis[p];
-		basePerfis.push(verts.length / 3);
-		for (let i = 0; i < lados; i++) {
-			const ang = angs8[i] + cfg.giroRad;
-			const fator = i % 2 === 1 ? cfg.fatorCrista : cfg.fatorVale;
-			const x = cfg.centro[0] + Math.cos(ang) * cfg.rx * fator;
-			const z = cfg.centro[2] - Math.sin(ang) * cfg.rz * fator;
-			verts.push(x, cfg.centro[1], z);
+	for (let f = 0; f < faces.length; f++) {
+		const [i0, i1, i2] = faces[f].tri;
+		const cor = obterCor(faces[f].cor);
+		const triVerts = [verts[i0], verts[i1], verts[i2]];
+		for (let k = 0; k < 3; k++) {
+			const off = (f * 3 + k) * 3;
+			posArr[off] = triVerts[k][0];
+			posArr[off + 1] = triVerts[k][1];
+			posArr[off + 2] = triVerts[k][2];
+			colArr[off] = cor.r;
+			colArr[off + 1] = cor.g;
+			colArr[off + 2] = cor.b;
 		}
-	}
-
-	const idxPontaTopo = verts.length / 3;
-	verts.push(pontaTopo[0], pontaTopo[1], pontaTopo[2]);
-
-	// Bandas: Anel 0 -> perfis[0] -> ... -> perfis[last]
-	const todosBase = [0, ...basePerfis];
-	for (let p = 0; p < todosBase.length - 1; p++) {
-		const bA = todosBase[p];
-		const bB = todosBase[p + 1];
-		for (let i = 0; i < lados; i++) {
-			const j = (i + 1) % lados;
-			adicionarQuadOrigami(verts, idx, bA + i, bA + j, bB + j, bB + i, false);
-		}
-	}
-
-	// Ponta afilada dentro da Copa A
-	const topo = basePerfis[perfis.length - 1];
-	for (let i = 0; i < lados; i++) {
-		const j = (i + 1) % lados;
-		idx.push(topo + i, topo + j, idxPontaTopo);
 	}
 
 	const geo = new THREE.BufferGeometry();
-	geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-	geo.setIndex(idx);
-	const out = geo.toNonIndexed();
-	out.computeVertexNormals();
-	return out;
+	geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+	geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+	geo.computeVertexNormals();
+	unificarCoresCoplanares(geo);
+	return geo;
 }
 
 /**
- * Cria um galho facetado com base cheia enterrada dentro do nó da bifurcação
- * e afinamento lógico até ponta fechada dentro da copa.
- */
-function criarGalhoFacetado(
-	secoes: readonly { centro: Vec3; raio: number; giroRad: number }[],
-	pontaApex: Vec3,
-	lados = 6,
-): THREE.BufferGeometry {
-	const k = secoes.length;
-	const verts: number[] = [];
-	const idx: number[] = [];
-
-	const vetores = secoes.map((s) => new THREE.Vector3(...s.centro));
-	const pFim = new THREE.Vector3(...pontaApex);
-
-	const tang0 = new THREE.Vector3().subVectors(k > 1 ? vetores[1] : pFim, vetores[0]).normalize();
-	const refInit = Math.abs(tang0.x) < 0.85 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
-	let eZ = new THREE.Vector3().crossVectors(refInit, tang0).normalize();
-	let eX = new THREE.Vector3().crossVectors(tang0, eZ).normalize();
-	eZ = new THREE.Vector3().crossVectors(eX, tang0).normalize();
-
-	for (let s = 0; s < k; s++) {
-		const prev = s === 0 ? vetores[0] : vetores[s - 1];
-		const prox = s === k - 1 ? pFim : vetores[s + 1];
-		const tang = new THREE.Vector3().subVectors(prox, prev).normalize();
-
-		eX = eX.clone().addScaledVector(tang, -eX.dot(tang)).normalize();
-		eZ = new THREE.Vector3().crossVectors(eX, tang).normalize();
-
-		const r = secoes[s].raio;
-		const giro = secoes[s].giroRad;
-		for (let i = 0; i < lados; i++) {
-			const ang = (i / lados) * Math.PI * 2 + giro;
-			const cx = Math.cos(ang) * r;
-			const cz = -Math.sin(ang) * r;
-			verts.push(
-				vetores[s].x + eX.x * cx + eZ.x * cz,
-				vetores[s].y + eX.y * cx + eZ.y * cz,
-				vetores[s].z + eX.z * cx + eZ.z * cz,
-			);
-		}
-	}
-
-	const idxPonta = verts.length / 3;
-	verts.push(pontaApex[0], pontaApex[1], pontaApex[2]);
-
-	for (let i = 1; i < lados - 1; i++) {
-		idx.push(0, i + 1, i);
-	}
-
-	for (let s = 0; s < k - 1; s++) {
-		const bA = s * lados;
-		const bB = (s + 1) * lados;
-		for (let i = 0; i < lados; i++) {
-			const j = (i + 1) % lados;
-			adicionarQuadOrigami(verts, idx, bA + i, bA + j, bB + j, bB + i, false);
-		}
-	}
-
-	const bTop = (k - 1) * lados;
-	for (let i = 0; i < lados; i++) {
-		const j = (i + 1) % lados;
-		idx.push(bTop + i, bTop + j, idxPonta);
-	}
-
-	const geo = new THREE.BufferGeometry();
-	geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-	geo.setIndex(idx);
-	const out = geo.toNonIndexed();
-	out.computeVertexNormals();
-	return out;
-}
-
-/**
- * Constrói uma massa de copa em "cortes de papel dobrado" com saia inferior homotética
- * (0° interno nos trapézios da saia -> zero faixa 3°–12°) e cobertura em cumeeira diagonal.
- */
-function criarCopaPapelDobrado(cfg: ConfigCopaPapel): THREE.BufferGeometry {
-	const n = cfg.angulosGraus.length;
-	const k = cfg.aneis.length;
-	const verts: number[] = [];
-
-	for (let a = 0; a < k; a++) {
-		const anel = cfg.aneis[a];
-		const dx = anel.deslocX ?? 0;
-		const dz = anel.deslocZ ?? 0;
-		const giro = anel.giroRad ?? 0;
-		for (let i = 0; i < n; i++) {
-			const ang = cfg.angulosGraus[i] * DEG + giro;
-			const mult = anel.raios ? anel.raios[i] : 1;
-			const dy = a === 0 ? 0 : (anel.deltasY ? anel.deltasY[i] : 0);
-			const x = dx + Math.cos(ang) * anel.rx * mult;
-			const z = dz - Math.sin(ang) * anel.rz * mult;
-			const y = anel.y + dy;
-			verts.push(x, y, z);
-		}
-	}
-
-	const idxCA = verts.length / 3;
-	verts.push(cfg.cristaA[0], cfg.cristaA[1], cfg.cristaA[2]);
-	const idxCB = verts.length / 3;
-	verts.push(cfg.cristaB[0], cfg.cristaB[1], cfg.cristaB[2]);
-
-	const idx: number[] = [];
-
-	for (let i = 1; i < n - 1; i++) {
-		idx.push(0, i + 1, i);
-	}
-
-	for (let a = 0; a < k - 1; a++) {
-		const bA = a * n;
-		const bB = (a + 1) * n;
-		for (let i = 0; i < n; i++) {
-			const j = (i + 1) % n;
-			const inv = cfg.diagonaisInvertidas?.has(`${a}:${i}`) ?? false;
-			adicionarQuadOrigami(verts, idx, bA + i, bA + j, bB + j, bB + i, inv);
-		}
-	}
-
-	const bTop = (k - 1) * n;
-	const iA = ((cfg.corteCristaIni % n) + n) % n;
-	const iB = ((cfg.corteCristaFim % n) + n) % n;
-
-	let cur = iA;
-	while (cur !== iB) {
-		const prox = (cur + 1) % n;
-		idx.push(bTop + cur, bTop + prox, idxCA);
-		cur = prox;
-	}
-	idx.push(bTop + iB, idxCB, idxCA);
-
-	cur = iB;
-	while (cur !== iA) {
-		const prox = (cur + 1) % n;
-		idx.push(bTop + cur, bTop + prox, idxCB);
-		cur = prox;
-	}
-	idx.push(bTop + iA, idxCA, idxCB);
-
-	const geo = new THREE.BufferGeometry();
-	geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-	geo.setIndex(idx);
-	const out = geo.toNonIndexed();
-	out.computeVertexNormals();
-	return out;
-}
-
-/**
- * Unifica a cor por componente conexo coplanar (BFS com mesmo limiar < 3° do gate),
- * garantindo 0 facetas coplanares com cor dividida (Regra 9).
+ * Unifica a cor de triângulos vizinhos quase coplanares (< 3,2°), impedindo divisão de cor
+ * dentro de uma mesma faceta (Regra 9 do guia low-poly).
  */
 function unificarCoresCoplanares(geo: THREE.BufferGeometry): void {
 	const pos = geo.attributes.position;
@@ -433,13 +293,10 @@ function unificarCoresCoplanares(geo: THREE.BufferGeometry): void {
 	const e2 = new THREE.Vector3();
 	const nr = new THREE.Vector3();
 
-	// Constrói adjacência por aresta soldada (tolerância 1e-4)
 	const mapaVerts = new Map<string, number>();
 	let proxV = 0;
-	const keyV = (x: number, y: number, z: number) =>
-		`${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
 	const getV = (x: number, y: number, z: number) => {
-		const k = keyV(x, y, z);
+		const k = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
 		let id = mapaVerts.get(k);
 		if (id === undefined) {
 			id = proxV++;
@@ -469,7 +326,6 @@ function unificarCoresCoplanares(geo: THREE.BufferGeometry): void {
 		nr.crossVectors(e1, e2).normalize();
 		normais.push([nr.x, nr.y, nr.z]);
 		centros.push([(v0.x + v1.x + v2.x) / 3, (v0.y + v1.y + v2.y) / 3, (v0.z + v1.z + v2.z) / 3]);
-
 		const a = getV(v0.x, v0.y, v0.z);
 		const b = getV(v1.x, v1.y, v1.z);
 		const c = getV(v2.x, v2.y, v2.z);
@@ -488,10 +344,9 @@ function unificarCoresCoplanares(geo: THREE.BufferGeometry): void {
 		}
 	}
 
-	const cosLim = Math.cos(3.2 * DEG);
-	const tolDist = 1.2e-3 * H;
+	const cosLim = Math.cos(3.8 * DEG);
+	const tolDist = 2.5e-3 * H;
 	const visitado = new Uint8Array(total);
-
 	for (let s = 0; s < total; s++) {
 		if (visitado[s]) continue;
 		visitado[s] = 1;
@@ -501,7 +356,6 @@ function unificarCoresCoplanares(geo: THREE.BufferGeometry): void {
 		const b = col.getZ(s * 3);
 		const nS = normais[s];
 		const cS = centros[s];
-
 		while (fila.length > 0) {
 			const cur = fila.shift()!;
 			const nC = normais[cur];
@@ -526,181 +380,546 @@ function unificarCoresCoplanares(geo: THREE.BufferGeometry): void {
 }
 
 /**
- * Pinta o tronco e os galhos em planos longos claros (#c39965), médios (#ab7649) e escuros (#8d5639).
+ * Constrói um galho fechado (4 ou 5 lados) com base cheia enterrada dentro do nó da bifurcação,
+ * afinando em planos longos até ponta fechada dentro da copa.
  */
-function pintarTroncoEscultural(geoInput: THREE.BufferGeometry, corId: boolean): THREE.BufferGeometry {
-	if (corId) return pintarConstante(geoInput, CORES_ID.miniMundo);
-	const geo = geoInput.index ? geoInput.toNonIndexed() : geoInput.clone();
-	geo.deleteAttribute('uv');
-	geo.computeVertexNormals();
-	const pos = geo.attributes.position;
-	const cores = new Float32Array(pos.count * 3);
+function criarGalhoEsculpido(
+	secoes: readonly { centro: Vec3; raio: number; giroRad: number }[],
+	ponta: Vec3,
+	lados: number,
+	corId: boolean,
+): THREE.BufferGeometry {
+	const k = secoes.length;
+	const verts: Vec3[] = [];
+	const vetores = secoes.map((s) => new THREE.Vector3(...s.centro));
+	const pFim = new THREE.Vector3(...ponta);
 
-	const cClaro = new THREE.Color(PALETA_V0.terraCorte[0]);
-	const cMedio = new THREE.Color(PALETA_V0.terraCorte[1]);
-	const cEscuro = new THREE.Color(PALETA_V0.terraCorte[2]);
+	const tang0 = new THREE.Vector3().subVectors(k > 1 ? vetores[1] : pFim, vetores[0]).normalize();
+	const refInit = Math.abs(tang0.x) < 0.85 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+	let eZ = new THREE.Vector3().crossVectors(refInit, tang0).normalize();
+	let eX = new THREE.Vector3().crossVectors(tang0, eZ).normalize();
+	eZ = new THREE.Vector3().crossVectors(eX, tang0).normalize();
 
-	const dirLeitura = new THREE.Vector3(-0.46, 0.3, 0.84).normalize();
-	const v0 = new THREE.Vector3();
-	const v1 = new THREE.Vector3();
-	const v2 = new THREE.Vector3();
-	const e1 = new THREE.Vector3();
-	const e2 = new THREE.Vector3();
-	const normal = new THREE.Vector3();
+	for (let s = 0; s < k; s++) {
+		const prev = s === 0 ? vetores[0] : vetores[s - 1];
+		const prox = s === k - 1 ? pFim : vetores[s + 1];
+		const tang = new THREE.Vector3().subVectors(prox, prev).normalize();
+		eX = eX.clone().addScaledVector(tang, -eX.dot(tang)).normalize();
+		eZ = new THREE.Vector3().crossVectors(eX, tang).normalize();
 
-	const totalTri = Math.floor(pos.count / 3);
-	for (let t = 0; t < totalTri; t++) {
-		const i0 = t * 3;
-		v0.fromBufferAttribute(pos, i0);
-		v1.fromBufferAttribute(pos, i0 + 1);
-		v2.fromBufferAttribute(pos, i0 + 2);
-		e1.subVectors(v1, v0);
-		e2.subVectors(v2, v0);
-		normal.crossVectors(e1, e2).normalize();
-
-		const cy = (v0.y + v1.y + v2.y) / 3;
-		const dotLuz = normal.dot(DIRECAO_SOL);
-		const dotFrente = normal.dot(dirLeitura);
-		const peso = dotFrente * 0.65 + dotLuz * 0.35;
-
-		let cor: THREE.Color;
-		if (cy > h(0.26)) {
-			cor = peso >= 0.42 ? cMedio : cEscuro;
-		} else if (peso >= 0.3 || (cy < h(0.05) && normal.y > 0.2 && dotFrente > 0.02)) {
-			cor = cClaro;
-		} else if (peso >= -0.06) {
-			cor = cMedio;
-		} else {
-			cor = cEscuro;
-		}
-
-		for (let k = 0; k < 3; k++) {
-			const off = (i0 + k) * 3;
-			cores[off] = cor.r;
-			cores[off + 1] = cor.g;
-			cores[off + 2] = cor.b;
+		const r = secoes[s].raio;
+		const giro = secoes[s].giroRad;
+		for (let i = 0; i < lados; i++) {
+			const ang = (i / lados) * Math.PI * 2 + giro;
+			const cx = Math.cos(ang) * r;
+			const cz = -Math.sin(ang) * r;
+			verts.push([
+				vetores[s].x + eX.x * cx + eZ.x * cz,
+				vetores[s].y + eX.y * cx + eZ.y * cz,
+				vetores[s].z + eX.z * cx + eZ.z * cz,
+			]);
 		}
 	}
 
-	geo.setAttribute('color', new THREE.BufferAttribute(cores, 3));
-	unificarCoresCoplanares(geo);
-	return geo;
+	const idxPonta = verts.length;
+	verts.push(ponta);
+
+	const faces: FaceColorida[] = [];
+	const corPorNormal = (a: number, b: number, c: number): CorChave => {
+		const va = verts[a], vb = verts[b], vc = verts[c];
+		const e1x = vb[0] - va[0], e1y = vb[1] - va[1], e1z = vb[2] - va[2];
+		const e2x = vc[0] - va[0], e2y = vc[1] - va[1], e2z = vc[2] - va[2];
+		const nx = e1y * e2z - e1z * e2y;
+		const ny = e1z * e2x - e1x * e2z;
+		const nz = e1x * e2y - e1y * e2x;
+		const len = Math.hypot(nx, ny, nz) || 1;
+		// Lado esquerdo-frente (voltado para -R + D) fica médio/claro; lado direito (+R) escuro!
+		const dotR = (nx * EIXO_R[0] + ny * EIXO_R[1] + nz * EIXO_R[2]) / len;
+		const dotD = (nx * DIR_CAM[0] + ny * DIR_CAM[1] + nz * DIR_CAM[2]) / len;
+		if (dotR < -0.18 && dotD > 0.05) return 'terraM';
+		return 'terraE';
+	};
+
+	// Tampa da base enterrada no nó
+	for (let i = 1; i < lados - 1; i++) {
+		faces.push({ tri: [0, i + 1, i], cor: 'terraE' });
+	}
+
+	// Paredes em planos longos
+	for (let s = 0; s < k - 1; s++) {
+		const bA = s * lados;
+		const bB = (s + 1) * lados;
+		for (let i = 0; i < lados; i++) {
+			const j = (i + 1) % lados;
+			const cor = corPorNormal(bA + i, bA + j, bB + j);
+			faces.push({ tri: [bA + i, bA + j, bB + j], cor });
+			faces.push({ tri: [bA + i, bB + j, bB + i], cor });
+		}
+	}
+
+	// Ponta fechada dentro da copa
+	const bTop = (k - 1) * lados;
+	for (let i = 0; i < lados; i++) {
+		const j = (i + 1) % lados;
+		faces.push({ tri: [bTop + i, bTop + j, idxPonta], cor: 'terraE' });
+	}
+
+	return criarMalhaPorPlanos(verts, faces, corId);
 }
 
 /**
- * Pinta cada massa de copa nas 3 faixas quebradas do estudo aprovado:
- * - Topo/alto diagonal: mel (#eecb4e, #dca833, #c1842b) + poucas facetas #FFE100 (<= 8% da árvore)
- * - Meio: folhagem-oliva (#bcbe63, #8fa255, #658649)
- * - Baixo: verde-mata (#466f49, #27553b, #0b3c2d)
+ * 1) TRONCO ESGUIO + 5 RAÍZES DE DOIS SEGMENTOS + 3 GALHOS EM V ABERTO COM VÃO DE CÉU
+ * Lido ponto a ponto de estudo-b.png:
+ * - 5 raízes que sobem do chão, dobram no joelho (2 segmentos) e pousam planas em y = 0
+ * - Fuste pentagonal esguio (~1/9 da largura da copa no meio) com planos longos claro × escuro lado a lado
+ * - Cintura no meio (v ≈ 0,28) e bifurcação em V aberto nítido (v ≈ 0,38) com vão de céu
+ * - Galho direito (continuação do fuste) entrando na Copa A, galho esquerdo reto e longo entrando na Copa B,
+ *   e terceiro galho fino no meio entrando na Copa C.
  */
-function pintarCopaOrigami(
-	geoInput: THREE.BufferGeometry,
-	opcoes: {
-		corId: boolean;
-		centroLocal: Vec3;
-		yMinCopa: number;
-		yMaxCopa: number;
-		inclinacaoFaixaX: number;
-		inclinacaoFaixaZ: number;
-		limiarMelFrac: number;
-		limiarMataFrac: number;
-		permiteAcento: boolean;
-		limiarAcentoFrac?: number;
-		sabotagemAcento?: boolean;
-	},
-): THREE.BufferGeometry {
-	const geo = geoInput.index ? geoInput.toNonIndexed() : geoInput.clone();
-	geo.deleteAttribute('uv');
-	geo.computeVertexNormals();
-	const pos = geo.attributes.position;
-	const cores = new Float32Array(pos.count * 3);
+function construirTronco(corId: boolean): THREE.BufferGeometry {
+	// === ANEL 0 (y = 0): 10 vértices alternando 5 pontas de raiz (T0..T4) e 5 vales (V0..V4) em CCW visto de cima ===
+	// Raízes abertas em 2 segmentos como no estudo-b, encaixadas nos corredores livres da Vitrine (0 colisão!)
+	const L0: Vec3[] = [
+		ptChao(0.268, 0.030), // 0: T0 ponta raiz esquerda (no corredor livre entre arbusto-10 e mata-3!)
+		ptChao(0.326, 0.028), // 1: V0 vale esq / frente-esq
+		ptChao(0.366, 0.000), // 2: T1 ponta raiz frente-esquerda (toca a base!)
+		ptChao(0.472, 0.024), // 3: V1 vale frente-esq / frente-dir
+		ptChao(0.542, 0.012), // 4: T2 ponta raiz frente-direita (corredor livre entre pedra-3 e arbusto-8!)
+		ptChao(0.474, 0.028), // 5: V2 vale frente-dir / trás-dir
+		ptChao(0.456, 0.036), // 6: T3 ponta raiz trás-direita (compacta p/ 0 colisão com arbusto-8)
+		ptChao(0.412, 0.036), // 7: V3 vale trás-dir / trás-esq
+		ptChao(0.352, 0.038), // 8: T4 ponta raiz trás-esquerda (compacta p/ 0 colisão com mata)
+		ptChao(0.328, 0.034), // 9: V4 vale trás-esq / esquerda
+	];
 
-	const cAcento = new THREE.Color(opcoes.corId ? CORES_ID.acento : PALETA_V0.acento);
-	const cMelC = new THREE.Color(opcoes.corId ? CORES_ID.miniMundo : PALETA_V0.melMadeira[0]);
-	const cMelM = new THREE.Color(opcoes.corId ? CORES_ID.miniMundo : PALETA_V0.melMadeira[1]);
-	const cMelE = new THREE.Color(opcoes.corId ? CORES_ID.miniMundo : PALETA_V0.melMadeira[2]);
-	const cOlivaC = new THREE.Color(opcoes.corId ? CORES_ID.miniMundo : PALETA_V0.folhagemOliva[0]);
-	const cOlivaM = new THREE.Color(opcoes.corId ? CORES_ID.miniMundo : PALETA_V0.folhagemOliva[1]);
-	const cOlivaE = new THREE.Color(opcoes.corId ? CORES_ID.miniMundo : PALETA_V0.folhagemOliva[2]);
-	const cMataC = new THREE.Color(opcoes.corId ? CORES_ID.miniMundo : PALETA_V0.passaporteMata[0]);
-	const cMataM = new THREE.Color(opcoes.corId ? CORES_ID.miniMundo : PALETA_V0.passaporteMata[1]);
-	const cMataE = new THREE.Color(opcoes.corId ? CORES_ID.miniMundo : PALETA_V0.passaporteMata[2]);
+	// === ANEL 1 (JOELHOS DAS 5 RAÍZES — 2º segmento!): cada raiz sobe, dobra nítido no joelho e entra no fuste ===
+	const L1: Vec3[] = [
+		ptComAltura(0.288, 0.052, 0.020), // 10: K0 joelho raiz esquerda (dobra marcada!)
+		ptComAltura(0.346, 0.058, 0.032), // 11: W0 vale elevado
+		ptComAltura(0.376, 0.044, 0.026), // 12: K1 joelho raiz frente-esquerda
+		ptComAltura(0.464, 0.062, 0.036), // 13: W1 vale frente-centro
+		ptComAltura(0.526, 0.046, 0.020), // 14: K2 joelho raiz frente-direita (dobra marcada!)
+		ptComAltura(0.472, 0.064, 0.034), // 15: W2 vale direita-trás
+		ptComAltura(0.458, 0.064, 0.024), // 16: K3 joelho raiz trás-direita
+		ptComAltura(0.415, 0.064, 0.030), // 17: W3 vale trás
+		ptComAltura(0.365, 0.062, 0.024), // 18: K4 joelho raiz trás-esquerda
+		ptComAltura(0.342, 0.062, 0.032), // 19: W4 vale esquerda-trás
+	];
 
-	const v0 = new THREE.Vector3();
-	const v1 = new THREE.Vector3();
-	const v2 = new THREE.Vector3();
-	const e1 = new THREE.Vector3();
-	const e2 = new THREE.Vector3();
-	const normal = new THREE.Vector3();
+	// === ANÉIS 2..6 (FUSTE PENTAGONAL ESGUIO TORCIDO + GALHO DIREITO PRINCIPAL ATÉ DENTRO DA COPA A) ===
+	const L2: Vec3[] = [
+		ptEstudo(0.340, 0.112, 0.004), // 20
+		ptEstudo(0.416, 0.110, 0.032), // 21 (crista frontal contínua!)
+		ptEstudo(0.486, 0.115, 0.008), // 22
+		ptEstudo(0.454, 0.122, -0.032), // 23
+		ptEstudo(0.366, 0.120, -0.028), // 24
+	];
+	const L3: Vec3[] = [
+		ptEstudo(0.364, 0.208, 0.002), // 25
+		ptEstudo(0.424, 0.198, 0.030), // 26 (crista torce!)
+		ptEstudo(0.484, 0.212, 0.004), // 27
+		ptEstudo(0.452, 0.220, -0.030), // 28
+		ptEstudo(0.388, 0.218, -0.026), // 29
+	];
+	const L4: Vec3[] = [
+		// CINTURA ESGUIA NO MEIO (v ≈ 0.305, largura ~0,104 = ~1/9 da copa!)
+		ptEstudo(0.410, 0.308, 0.002), // 30
+		ptEstudo(0.450, 0.300, 0.028), // 31 (crista torcida p/ direita!)
+		ptEstudo(0.514, 0.308, 0.002), // 32
+		ptEstudo(0.482, 0.314, -0.028), // 33
+		ptEstudo(0.428, 0.314, -0.026), // 34
+	];
+	const L5: Vec3[] = [
+		// NÓ DA BIFURCAÇÃO EM V ABERTO (v ≈ 0.395)
+		ptEstudo(0.450, 0.395, 0.004), // 35
+		ptEstudo(0.482, 0.385, 0.028), // 36
+		ptEstudo(0.545, 0.400, 0.004), // 37
+		ptEstudo(0.512, 0.406, -0.028), // 38
+		ptEstudo(0.464, 0.406, -0.026), // 39
+	];
+	const L6: Vec3[] = [
+		// Galho direito subindo reto e entrando fundo na Copa A
+		ptEstudo(0.625, 0.662, 0.042), // 40
+		ptEstudo(0.655, 0.658, 0.064), // 41
+		ptEstudo(0.690, 0.662, 0.044), // 42
+		ptEstudo(0.668, 0.670, 0.014), // 43
+		ptEstudo(0.635, 0.670, 0.018), // 44
+	];
+	const P_TOPO: Vec3 = ptEstudo(0.665, 0.728, 0.036); // 45: ponta fechada bem dentro da Copa A!
 
-	const altCopa = Math.max(1e-5, opcoes.yMaxCopa - opcoes.yMinCopa);
-	const totalTri = Math.floor(pos.count / 3);
+	const verts: Vec3[] = [...L0, ...L1, ...L2, ...L3, ...L4, ...L5, ...L6, P_TOPO];
+	const faces: FaceColorida[] = [];
 
-	for (let t = 0; t < totalTri; t++) {
-		const i0 = t * 3;
-		v0.fromBufferAttribute(pos, i0);
-		v1.fromBufferAttribute(pos, i0 + 1);
-		v2.fromBufferAttribute(pos, i0 + 2);
-		e1.subVectors(v1, v0);
-		e2.subVectors(v2, v0);
-		normal.crossVectors(e1, e2).normalize();
+	// 1) Tampa inferior plana em y = 0 (normal -Y): 5 orelhas das raízes + 3 triângulos centrais dos vales
+	for (let r = 0; r < 5; r++) {
+		const vPrev = (r * 2 + 9) % 10;
+		const pontaR = r * 2;
+		const vProx = r * 2 + 1;
+		faces.push({ tri: [vPrev, vProx, pontaR], cor: 'terraE' });
+	}
+	faces.push({ tri: [1, 5, 3], cor: 'terraE' });
+	faces.push({ tri: [1, 7, 5], cor: 'terraE' });
+	faces.push({ tri: [1, 9, 7], cor: 'terraE' });
 
-		const cx = (v0.x + v1.x + v2.x) / 3;
-		const cy = (v0.y + v1.y + v2.y) / 3;
-		const cz = (v0.z + v1.z + v2.z) / 3;
+	// 2) Segmento 1 das 5 raízes (chão L0 -> joelhos L1): divisão limpa claro à esquerda × escuro à direita (sem retalhos!)
+	const coresSeg1: readonly CorChave[] = [
+		'terraM', 'terraM', // raiz 0 (esq)
+		'terraC', 'terraC', // raiz 1 (frente-esq: clara contínua até a crista central!)
+		'terraE', 'terraM', // raiz 2 (frente-dir: sombra no lado interno, médio no lombo externo!)
+		'terraE', 'terraE', // raiz 3 (trás-dir)
+		'terraE', 'terraM', // raiz 4 (trás-esq)
+	];
+	for (let i = 0; i < 10; i++) {
+		const j = (i + 1) % 10;
+		const cor = coresSeg1[i];
+		faces.push({ tri: [i, j, 10 + j], cor });
+		faces.push({ tri: [i, 10 + j, 10 + i], cor });
+	}
 
-		const rx = cx - opcoes.centroLocal[0];
-		const rz = cz - opcoes.centroLocal[2];
-		const ang = Math.atan2(-rz, rx);
+	// 3) Segmento 2 das 5 raízes (10 vértices L1 -> 5 vértices L2): continuação limpa claro × escuro
+	const coresRaizEsq: readonly CorChave[] = ['terraM', 'terraC', 'terraM', 'terraE', 'terraE'];
+	const coresRaizDir: readonly CorChave[] = ['terraC', 'terraE', 'terraE', 'terraE', 'terraM'];
+	const coresValeTopo: readonly CorChave[] = ['terraC', 'terraC', 'terraE', 'terraE', 'terraM'];
+	for (let r = 0; r < 5; r++) {
+		const kCur = 10 + r * 2;
+		const wCur = 10 + r * 2 + 1;
+		const kNext = 10 + ((r + 1) % 5) * 2;
+		const sCur = 20 + r;
+		const sNext = 20 + ((r + 1) % 5);
+		faces.push({ tri: [kCur, wCur, sCur], cor: coresRaizEsq[r] });
+		faces.push({ tri: [wCur, sNext, sCur], cor: coresValeTopo[r] });
+		faces.push({ tri: [wCur, kNext, sNext], cor: coresRaizDir[r] });
+	}
 
-		const ondaQuebra = 0.095 * Math.sin(ang * 2 + 1.05) + 0.045 * Math.cos(ang * 3 - 0.45);
-		const yNorm =
-			(cy - opcoes.yMinCopa) / altCopa +
-			(rx / h(0.2)) * opcoes.inclinacaoFaixaX +
-			(rz / h(0.2)) * opcoes.inclinacaoFaixaZ +
-			ondaQuebra;
-
-		const dotSol = normal.dot(DIRECAO_SOL);
-		const pesoLuz = dotSol * 0.68 + normal.y * 0.32;
-
-		let cor: THREE.Color;
-
-		if ((normal.y < -0.28 && yNorm < 0.45) || yNorm < opcoes.limiarMataFrac) {
-			cor = normal.y < -0.82 ? cMataE : pesoLuz > 0.06 ? cMataC : cMataM;
-		} else if (yNorm >= opcoes.limiarMelFrac && normal.y > 0.12) {
-			const limAcento = opcoes.limiarAcentoFrac ?? 0.78;
-			if (opcoes.sabotagemAcento) {
-				cor = cAcento;
-			} else if (opcoes.permiteAcento && yNorm >= limAcento && normal.y > 0.46 && dotSol > 0.56) {
-				cor = cAcento;
-			} else if (dotSol > 0.36 || normal.y > 0.74) {
-				cor = cMelC;
-			} else if (dotSol > -0.08 || normal.y > 0.36) {
-				cor = cMelM;
-			} else {
-				cor = cMelE;
-			}
-		} else {
-			if (pesoLuz >= 0.42) {
-				cor = cOlivaC;
-			} else if (pesoLuz >= -0.06) {
-				cor = cOlivaM;
-			} else {
-				cor = cOlivaE;
-			}
-		}
-
-		for (let k = 0; k < 3; k++) {
-			const off = (i0 + k) * 3;
-			cores[off] = cor.r;
-			cores[off + 1] = cor.g;
-			cores[off + 2] = cor.b;
+	// 4) Planos longos do fuste torcido (L2 -> L3 -> L4 -> L5 -> L6):
+	// Face 0 (esq -> crista frontal): claro (#c39965) contínuo em todo o fuste!
+	// Face 1 (crista frontal -> dir): escuro (#8d5639) lado a lado com o claro!
+	const basesFuste = [20, 25, 30, 35, 40];
+	const coresFustePorBanda: readonly (readonly CorChave[])[] = [
+		['terraC', 'terraM', 'terraE', 'terraE', 'terraM'], // L2->L3 (base limpa: claro à esq, médio/escuro à dir)
+		['terraC', 'terraE', 'terraE', 'terraE', 'terraM'], // L3->L4 (torção: plano claro esq × escuro dir lado a lado!)
+		['terraC', 'terraE', 'terraE', 'terraE', 'terraM'], // L4->L5 (cintura até nó do V!)
+		['terraM', 'terraE', 'terraE', 'terraE', 'terraE'], // L5->L6 (galho principal entrando na Copa A!)
+	];
+	for (let b = 0; b < basesFuste.length - 1; b++) {
+		const bA = basesFuste[b];
+		const bB = basesFuste[b + 1];
+		for (let i = 0; i < 5; i++) {
+			const j = (i + 1) % 5;
+			const cor = coresFustePorBanda[b][i];
+			faces.push({ tri: [bA + i, bA + j, bB + j], cor });
+			faces.push({ tri: [bA + i, bB + j, bB + i], cor });
 		}
 	}
 
-	geo.setAttribute('color', new THREE.BufferAttribute(cores, 3));
-	unificarCoresCoplanares(geo);
-	return geo;
+	// 5) Ponta fechada do galho principal dentro da Copa A
+	for (let i = 0; i < 5; i++) {
+		const j = (i + 1) % 5;
+		faces.push({ tri: [40 + i, 40 + j, 45], cor: 'terraE' });
+	}
+
+	const geoPrincipal = criarMalhaPorPlanos(verts, faces, corId);
+
+	// === GALHO ESQUERDO (base bem embutida no miolo da bifurcação, reto e longo, 4 lados = 14 tris) ===
+	const geoGalhoEsq = criarGalhoEsculpido(
+		[
+			{ centro: ptEstudo(0.452, 0.346, -0.008), raio: h(0.018), giroRad: 0.42 },
+			{ centro: ptEstudo(0.268, 0.585, -0.045), raio: h(0.015), giroRad: 0.42 },
+		],
+		ptEstudo(0.242, 0.648, -0.052),
+		4,
+		corId,
+	);
+
+	// === GALHO DO MEIO (fino, subindo no vão entre esq e dir até dentro da Copa C, 4 lados = 14 tris) ===
+	const geoGalhoMeio = criarGalhoEsculpido(
+		[
+			{ centro: ptEstudo(0.484, 0.402, -0.018), raio: h(0.015), giroRad: 0.25 },
+			{ centro: ptEstudo(0.518, 0.602, -0.095), raio: h(0.012), giroRad: 0.25 },
+		],
+		ptEstudo(0.525, 0.652, -0.118),
+		4,
+		corId,
+	);
+
+	return mesclarGeometrias([geoPrincipal, geoGalhoEsq, geoGalhoMeio]);
+}
+
+/**
+ * 2) COPA PRINCIPAL (Copa A — direita, alta):
+ * Lasca larga (~2,4× mais larga que alta) e inclinada subindo da esquerda baixa (u=0,264)
+ * até o pico em 3/4 da largura (u=0,802, v=1,000) com bico pontudo à direita (u=1,000, v=0,735).
+ * Construída em 3 polígonos não alinhados escritos à mão:
+ * - Crista (4 vértices)
+ * - Linha mel/oliva (8 vértices, com língua de mel descendo na frente em u=0,648)
+ * - Borda oliva recortada (8 vértices: entalhe fundo à esquerda, saliência no meio, dente à direita)
+ * - Barriga verde-mata (7 vértices: altura varia > 4×, afina até sumir nas pontas e afunda no entalhe)
+ */
+function construirCopaA(corId: boolean, sabotagemAcento = false): THREE.BufferGeometry {
+	// Índices nomeados para leitura e manutenção exatas:
+	// Crista (0..3)
+	const C0 = 0, C1 = 1, C2 = 2, C3 = 3;
+	// Linha mel/oliva (4..11) — CCW visto de cima
+	const M0 = 4, M1 = 5, M2 = 6, M3 = 7, M4 = 8, M5 = 9, M6 = 10, M7 = 11;
+	// Borda oliva/mata (12..18) + dobra lateral direita O5a (19) — compartilha M0 na proa esquerda!
+	const O1 = 12, O2 = 13, O3 = 14, O4 = 15, O5 = 16, O6 = 17, O7 = 18, O5a = 19;
+	// Barriga verde-mata (20..26) — compartilha M0 e O5 nas extremidades (espessura varia > 5×!)
+	const B1 = 20, B2 = 21, B3 = 22, B4 = 23, B5 = 24, B6 = 25, B7 = 26;
+
+	// Profundidades escolhidas para formar uma lasca plana larga (~2,25–2,35× mais larga que alta em 3D)
+	// e volume limpo em perfil/costas (sem bico traseiro saliente: M6/M7/O6/O7 fecham atrás da crista C2!)
+	const verts: Vec3[] = [
+		// Crista (4 vértices)
+		ptEstudo(0.338, 0.916, -0.075), // 0: C0 ombro alto esquerdo (encontro do ocre com amarelo)
+		ptEstudo(0.548, 0.985, -0.115), // 1: C1 crista centro-esquerda
+		ptEstudo(0.802, 1.000, -0.125), // 2: C2 PICO MAIS ALTO a 3/4 da largura!
+		ptEstudo(0.625, 0.935, -0.145), // 3: C3 crista traseira (fecha a cobertura atrás sem ponta de faca!)
+
+		// Linha mel/oliva (8 vértices, não alinhados com a crista nem com a barriga)
+		ptEstudo(0.264, 0.787, 0.048), // 4: M0 proa esquerda (sobrepõe pela frente a Copa B!)
+		ptEstudo(0.334, 0.838, 0.072), // 5: M1 joelho esquerdo da faixa oliva
+		ptEstudo(0.512, 0.838, 0.095), // 6: M2 ombro centro-esquerdo (aresta longa horizontal)
+		ptEstudo(0.648, 0.786, 0.112), // 7: M3 PONTA DE MEL descendo na frente e cortando o oliva!
+		ptEstudo(0.855, 0.876, 0.005), // 8: M4 crista frontal direita (abaixo de C2 em y!)
+		ptEstudo(0.980, 0.888, -0.032), // 9: M5 quina superior direita (abaixo de C2 em y!)
+		ptEstudo(0.815, 0.848, -0.135), // 10: M6 ombro traseiro direito (sustenta o volume atrás de C2!)
+		ptEstudo(0.475, 0.830, -0.132), // 11: M7 ombro traseiro esquerdo
+
+		// Borda inferior do oliva (7 vértices + quina O5a na borda direita)
+		ptEstudo(0.432, 0.778, 0.092), // 12: O1 patamar alto antes do entalhe esquerdo (barriga grossa abaixo!)
+		ptEstudo(0.486, 0.708, 0.108), // 13: O2 ENTALHE FUNDO À ESQUERDA!
+		ptEstudo(0.732, 0.684, 0.112), // 14: O3 SALIÊNCIA LARGA NO MEIO!
+		ptEstudo(0.922, 0.750, 0.056), // 15: O4 DENTE / SUBIDA À DIREITA!
+		ptEstudo(1.000, 0.735, 0.014), // 16: O5 BICO PONTUDO À DIREITA!
+		ptEstudo(0.790, 0.792, -0.108), // 17: O6 borda oliva traseira direita
+		ptEstudo(0.465, 0.788, -0.105), // 18: O7 borda oliva traseira esquerda
+		ptEstudo(0.962, 0.822, 0.012), // 19: O5a recorte na silhueta direita acima do bico
+
+		// Barriga verde-mata (7 vértices: altura varia > 3,5× no miolo! Grossa no entalhe B1–B2, afina sob O4–O5!)
+		ptEstudo(0.362, 0.722, 0.068), // 20: B1 queda funda sob O1
+		ptEstudo(0.495, 0.654, 0.088), // 21: B2 FUNDO DO ENTALHE (faixa escura grossa!)
+		ptEstudo(0.640, 0.642, 0.092), // 22: B3 fundo central (onde entra o galho principal)
+		ptEstudo(0.788, 0.654, 0.084), // 23: B4 quina inferior direita da barriga
+		ptEstudo(0.846, 0.704, 0.068), // 24: B5 sobe rente ao dente O4 (faixa escura afina forte aqui!)
+		ptEstudo(0.680, 0.768, -0.068), // 25: B6 barriga traseira direita (mantém lasca fina ~2,3:1!)
+		ptEstudo(0.470, 0.772, -0.068), // 26: B7 barriga traseira esquerda
+	];
+
+	const faces: FaceColorida[] = [
+		// --- TOPO (6 planos grandes em diagonal atravessando a massa inteira!) ---
+		{ tri: [M0, M1, C0], cor: 'melE' }, // flanco esquerdo escuro em mel queimado (#c1842b)
+		{ tri: [M1, C1, C0], cor: 'melM' }, // faixa alta esquerda em mel médio (#dca833)
+		{ tri: [M1, C2, C1], cor: 'acento' }, // plano longo diagonal solar no alto esquerdo (#FFE100 — contrasta com o mel!)
+		{ tri: [M1, M2, C2], cor: 'melC' }, // grande plano frontal em mel claro (#eecb4e)
+		{ tri: [M2, M3, C2], cor: 'melC' }, // língua de mel descendo até M3 (#eecb4e)
+		{ tri: [M3, M4, C2], cor: 'acento' }, // plano grande solar em #FFE100 (sobe da língua até o pico!)
+		{ tri: [M4, M5, C2], cor: 'melC' }, // dobra lateral direita em mel claro (#eecb4e, mantém #FFE100 <= 14%)
+		// Costas da cobertura (para giro ±25°, perfil, costas e topo)
+		{ tri: [M5, M6, C2], cor: 'melC' },
+		{ tri: [M6, C3, C2], cor: 'melM' },
+		{ tri: [M6, M7, C3], cor: 'melM' },
+		{ tri: [M7, C0, C3], cor: 'melE' },
+		{ tri: [M7, M0, C0], cor: 'melE' },
+		{ tri: [C0, C1, C3], cor: 'melC' },
+		{ tri: [C1, C2, C3], cor: 'melC' },
+
+		// --- PAREDE OLIVA (5 planos grandes de tons quentes como estudo-b, borda de baixo recortada!) ---
+		{ tri: [M0, O1, M2], cor: 'olivaC' }, // plano superior esquerdo iluminado (#bcbe63)
+		{ tri: [M0, M2, M1], cor: 'olivaC' },
+		{ tri: [O1, O2, M2], cor: 'olivaM' }, // dobra caindo no entalhe esquerdo (#8fa255)
+		{ tri: [M2, O2, M3], cor: 'olivaC' }, // cunha clara sob o ombro esquerdo (#bcbe63)
+		{ tri: [O2, O3, M3], cor: 'olivaC' }, // plano largo central sob a língua de mel (#bcbe63)
+		{ tri: [M3, O3, M4], cor: 'olivaC' },
+		{ tri: [O3, O4, M4], cor: 'olivaM' }, // plano à direita em oliva médio (#8fa255)
+		{ tri: [M4, O4, O5a], cor: 'olivaM' }, // face lateral direita até o recorte
+		{ tri: [M4, O5a, M5], cor: 'olivaM' },
+		{ tri: [O4, O5, O5a], cor: 'olivaC' }, // bico direito iluminado em oliva claro
+		// Costas da parede oliva
+		{ tri: [O5, O6, O5a], cor: 'olivaE' },
+		{ tri: [O5a, O6, M5], cor: 'olivaE' },
+		{ tri: [M5, O6, M6], cor: 'olivaM' },
+		{ tri: [O6, O7, M6], cor: 'olivaM' },
+		{ tri: [M6, O7, M7], cor: 'olivaM' },
+		{ tri: [O7, M0, M7], cor: 'olivaE' },
+
+		// --- BARRIGA VERDE-MATA (não é anel: altura variável > 4×, some nas pontas, afunda no entalhe!) ---
+		{ tri: [M0, B1, O1], cor: 'mataM' }, // afina até zero na proa esquerda M0
+		{ tri: [O1, B1, B2], cor: 'mataE' }, // afunda grosso no entalhe esquerdo
+		{ tri: [O1, B2, O2], cor: 'mataE' },
+		{ tri: [O2, B2, B3], cor: 'mataE' }, // barriga funda central
+		{ tri: [O2, B3, O3], cor: 'mataE' },
+		{ tri: [O3, B3, B4], cor: 'mataE' },
+		{ tri: [O3, B4, B5], cor: 'mataM' }, // sobe sob o dente direito
+		{ tri: [O3, B5, O4], cor: 'mataM' },
+		{ tri: [O4, B5, O5], cor: 'mataE' }, // afina até zero no bico direito O5!
+		// Costas da barriga
+		{ tri: [O5, B5, B6], cor: 'mataE' },
+		{ tri: [O5, B6, O6], cor: 'mataE' },
+		{ tri: [O6, B6, B7], cor: 'mataE' },
+		{ tri: [O6, B7, O7], cor: 'mataE' },
+		{ tri: [O7, B7, B1], cor: 'mataE' },
+		{ tri: [O7, B1, M0], cor: 'mataE' },
+		// Tampa inferior fechada (normal -Y)
+		{ tri: [B1, B7, B2], cor: 'mataE' },
+		{ tri: [B2, B7, B3], cor: 'mataE' },
+		{ tri: [B3, B7, B6], cor: 'mataE' },
+		{ tri: [B3, B6, B4], cor: 'mataE' },
+		{ tri: [B4, B6, B5], cor: 'mataE' },
+	];
+
+	return criarMalhaPorPlanos(verts, faces, corId, sabotagemAcento);
+}
+
+/**
+ * 3) COPA DA ESQUERDA (Copa B):
+ * Mesma linguagem da principal, menor, um pouco mais baixa, encostada POR TRÁS da Copa A
+ * (d negativo na sobreposição direita para 0 interpenetração!) e com DEGRAU NA FRENTE.
+ */
+function construirCopaB(corId: boolean, deltaYFrac = 0, sabotagemAcento = false): THREE.BufferGeometry {
+	const BC0 = 0, BC1 = 1, BC2 = 2; // Crista (3 vértices)
+	const BM0 = 3, BM1 = 4, BM2 = 5, BM3 = 6, BM4 = 7, BM5 = 8; // Linha mel/oliva (6 vértices)
+	const BO1 = 9, BO2 = 10, BO3 = 11, BO4 = 12, BO5 = 13; // Borda oliva com DEGRAU frontal (compartilha BM0 e BM4!)
+	const BB1 = 14, BB2 = 15, BB3 = 16, BB4 = 17, BB5 = 18; // Barriga verde-mata
+
+	const dv = deltaYFrac / (H_EST / H);
+	const p = (u: number, v: number, d: number): Vec3 => ptEstudo(u, v + dv, d);
+
+	const verts: Vec3[] = [
+		// Crista (3 vértices não alinhados com o contorno)
+		p(0.052, 0.768, -0.048), // 0: BC0 ombro alto esquerdo
+		p(0.194, 0.831, -0.072), // 1: BC1 PICO da Copa B
+		p(0.305, 0.818, -0.105), // 2: BC2 crista traseira-direita (recuada atrás de Copa A!)
+
+		// Linha mel/oliva (6 vértices em CCW visto de cima)
+		p(0.000, 0.656, -0.015), // 3: BM0 ponta esquerda extrema (u = 0!)
+		p(0.132, 0.738, 0.024), // 4: BM1 ombro frontal esquerdo
+		p(0.296, 0.675, 0.012), // 5: BM2 mergulho do mel no centro-frente
+		p(0.440, 0.684, -0.045), // 6: BM3 ombro direito sob a Copa A (recuado em d!)
+		p(0.486, 0.638, -0.068), // 7: BM4 bico direito da Copa B
+		p(0.165, 0.708, -0.155), // 8: BM5 ombro traseiro
+
+		// Borda inferior do oliva com DEGRAU na frente (compartilha BM0 à esquerda e BM4 à direita)
+		p(0.112, 0.655, 0.022), // 9: BO1 patamar horizontal do degrau
+		p(0.146, 0.608, 0.028), // 10: BO2 QUEDA DO DEGRAU NA FRENTE!
+		p(0.222, 0.618, 0.022), // 11: BO3 quina frontal inferior do oliva
+		p(0.370, 0.630, -0.032), // 12: BO4 transição para o bico direito
+		p(0.180, 0.636, -0.145), // 13: BO5 borda oliva traseira
+
+		// Barriga verde-mata (5 vértices, espessa no degrau, afina nas pontas BM0 e BM4)
+		p(0.098, 0.616, -0.012), // 14: BB1 quina esquerda da barriga
+		p(0.146, 0.573, -0.012), // 15: BB2 fundo do degrau!
+		p(0.312, 0.560, -0.036), // 16: BB3 ponto mais baixo (onde entra o galho esquerdo)
+		p(0.415, 0.598, -0.062), // 17: BB4 subida para o bico direito
+		p(0.215, 0.592, -0.125), // 18: BB5 barriga traseira
+	];
+
+	const faces: FaceColorida[] = [
+		// --- TOPO (mel + toque solar #FFE100 + ocre na quina esquerda) ---
+		{ tri: [BM0, BM1, BC0], cor: 'melE' }, // flanco esquerdo em mel escuro (#c1842b)
+		{ tri: [BM1, BC1, BC0], cor: 'melC' }, // plano alto esquerdo em mel claro (#eecb4e)
+		{ tri: [BM1, BM2, BC1], cor: 'melC' }, // plano frontal em mel claro descendo ao centro
+		{ tri: [BM2, BM3, BC1], cor: 'melC' },
+		{ tri: [BC1, BM3, BC2], cor: 'acento' }, // crista solar em #FFE100!
+		{ tri: [BM3, BM4, BC2], cor: 'melM' }, // lateral direita recuada sob Copa A
+		// Costas do topo
+		{ tri: [BM4, BM5, BC2], cor: 'melM' },
+		{ tri: [BC2, BM5, BC1], cor: 'melC' },
+		{ tri: [BC1, BM5, BC0], cor: 'melM' },
+		{ tri: [BC0, BM5, BM0], cor: 'melE' },
+
+		// --- PAREDE OLIVA COM DEGRAU NA FRENTE ---
+		{ tri: [BM0, BO1, BM1], cor: 'olivaM' }, // lateral esquerda em oliva médio
+		{ tri: [BM1, BO1, BO2], cor: 'olivaM' }, // degrau frontal esquerdo
+		{ tri: [BM1, BO2, BO3], cor: 'olivaC' }, // plano central-esquerdo oliva claro (#bcbe63)
+		{ tri: [BM1, BO3, BM2], cor: 'olivaC' }, // plano claro frontal (#bcbe63)
+		{ tri: [BM2, BO3, BO4], cor: 'olivaC' }, // plano centro-direito iluminado
+		{ tri: [BM2, BO4, BM3], cor: 'olivaM' },
+		{ tri: [BM3, BO4, BM4], cor: 'olivaM' }, // bico direito em oliva médio
+		// Costas do oliva
+		{ tri: [BM4, BO5, BM5], cor: 'olivaE' },
+		{ tri: [BM5, BO5, BM0], cor: 'olivaE' },
+
+		// --- BARRIGA VERDE-MATA (afina em BM0 e BM4, grossa no degrau BB1-BB2-BB3) ---
+		{ tri: [BM0, BB1, BO1], cor: 'mataM' },
+		{ tri: [BO1, BB1, BB2], cor: 'mataE' },
+		{ tri: [BO1, BB2, BO2], cor: 'mataE' },
+		{ tri: [BO2, BB2, BB3], cor: 'mataE' },
+		{ tri: [BO2, BB3, BO3], cor: 'mataE' },
+		{ tri: [BO3, BB3, BO4], cor: 'mataM' },
+		{ tri: [BO4, BB3, BB4], cor: 'mataE' },
+		{ tri: [BO4, BB4, BM4], cor: 'mataE' },
+		// Costas da barriga
+		{ tri: [BM4, BB4, BB5], cor: 'mataE' },
+		{ tri: [BM4, BB5, BO5], cor: 'mataE' },
+		{ tri: [BO5, BB5, BB1], cor: 'mataE' },
+		{ tri: [BO5, BB1, BM0], cor: 'mataE' },
+		// Tampa inferior fechada (normal -Y)
+		{ tri: [BB1, BB5, BB2], cor: 'mataE' },
+		{ tri: [BB2, BB5, BB3], cor: 'mataE' },
+		{ tri: [BB3, BB5, BB4], cor: 'mataE' },
+	];
+
+	return criarMalhaPorPlanos(verts, faces, corId, sabotagemAcento);
+}
+
+/**
+ * 4) TERCEIRA COPA (Copa C — pequena, atrás e entre A e B, quase só oliva):
+ * Recuada em profundidade (d ≈ -0,13..-0,23) para 0 colisão com Copa A e Copa B,
+ * aparecendo em oliva + verde-mata no vão entre o galho esquerdo e o direito.
+ */
+function construirCopaC(corId: boolean): THREE.BufferGeometry {
+	const verts: Vec3[] = [
+		// Topo recuado (mais aninhado sob A e B para boa leitura em perfil/costas!)
+		ptEstudo(0.410, 0.675, -0.115), // 0: TC0
+		ptEstudo(0.545, 0.665, -0.105), // 1: TC1
+		ptEstudo(0.480, 0.658, -0.165), // 2: TC2
+
+		// Cintura oliva (6 vértices em CCW visto de cima — face frontal oliva mais baixa e limpa, como estudo-b!)
+		ptEstudo(0.315, 0.566, -0.105), // 3: MC0 esq
+		ptEstudo(0.425, 0.556, -0.078), // 4: MC1 frente-centro (estende oliva até perto da borda!)
+		ptEstudo(0.584, 0.592, -0.095), // 5: MC2 bico direito (aparece à direita do galho fino!)
+		ptEstudo(0.568, 0.648, -0.110), // 6: MC3 ombro alto direito
+		ptEstudo(0.495, 0.618, -0.175), // 7: MC4 costas-dir
+		ptEstudo(0.365, 0.612, -0.165), // 8: MC5 costas-esq
+
+		// Barriga verde-mata (4 vértices)
+		ptEstudo(0.335, 0.550, -0.110), // 9: BC0
+		ptEstudo(0.435, 0.525, -0.098), // 10: BC1 fundo visível entre galhos!
+		ptEstudo(0.545, 0.566, -0.110), // 11: BC2
+		ptEstudo(0.450, 0.560, -0.160), // 12: BC3 costas-baixo
+	];
+
+	const faces: FaceColorida[] = [
+		// Topo (quase só oliva claro/médio, como no estudo-b!)
+		{ tri: [0, 1, 2], cor: 'olivaC' },
+		{ tri: [3, 4, 0], cor: 'olivaC' },
+		{ tri: [4, 5, 1], cor: 'olivaC' },
+		{ tri: [4, 1, 0], cor: 'olivaC' },
+		{ tri: [5, 6, 1], cor: 'olivaM' },
+		{ tri: [6, 7, 1], cor: 'olivaM' },
+		{ tri: [1, 7, 2], cor: 'olivaM' },
+		{ tri: [7, 8, 2], cor: 'olivaE' },
+		{ tri: [8, 0, 2], cor: 'olivaE' },
+		{ tri: [8, 3, 0], cor: 'olivaE' },
+
+		// Barriga verde-mata
+		{ tri: [3, 9, 4], cor: 'mataM' },
+		{ tri: [4, 9, 10], cor: 'mataE' },
+		{ tri: [4, 10, 5], cor: 'mataE' },
+		{ tri: [5, 10, 11], cor: 'mataE' },
+		{ tri: [5, 11, 6], cor: 'mataM' },
+		{ tri: [6, 11, 7], cor: 'mataE' },
+		{ tri: [7, 11, 12], cor: 'mataE' },
+		{ tri: [7, 12, 8], cor: 'mataE' },
+		{ tri: [8, 12, 9], cor: 'mataE' },
+		{ tri: [8, 9, 3], cor: 'mataE' },
+
+		// Tampa inferior (normal -Y)
+		{ tri: [9, 12, 10], cor: 'mataE' },
+		{ tri: [10, 12, 11], cor: 'mataE' },
+	];
+
+	return criarMalhaPorPlanos(verts, faces, corId);
 }
 
 interface GeometriasIpeBrutas {
@@ -718,219 +937,15 @@ export interface OpcoesConstrucaoInterna {
 
 function construirPartesNormalizadas(opcoes: OpcoesConstrucaoInterna): GeometriasIpeBrutas {
 	const corId = opcoes.modoCor === 'id';
+	const deltaSabB = opcoes.sabotagemCopaFlutuando ? 0.14 : 0;
 
-	// 1) TRONCO OCTOGONAL TORCIDO + 4 RAÍZES LARGAS EM LEQUE + 2 GALHOS AFUNDADOS (118 tris <= 120)
-	// Estrangulamento e nós decididos + pontas cônicas curtas dentro das copas -> 0 FAIL em ângulos!
-	const troncoPrincipal = criarTronco4Raizes(
-		[
-			{ angGraus: 14, raioPonta: h(0.078), raioVale: h(0.036) },
-			{ angGraus: 112, raioPonta: h(0.056), raioVale: h(0.032) },
-			{ angGraus: 204, raioPonta: h(0.082), raioVale: h(0.038) },
-			{ angGraus: 288, raioPonta: h(0.084), raioVale: h(0.038) },
-		],
-		[
-			// Base cheia do fuste acima das 4 raízes baixas e largas
-			{ centro: [-h(0.008), h(0.046), h(0.004)], rx: h(0.044), rz: h(0.038), giroRad: 0.36, fatorCrista: 1.04, fatorVale: 0.96 },
-			// Estrangulamento decidido antes da bifurcação (sem quina excessiva)
-			{ centro: [h(0.005), h(0.146), -h(0.004)], rx: h(0.0205), rz: h(0.0185), giroRad: 0.78, fatorCrista: 1.0, fatorVale: 1.0 },
-			// Nó da bifurcação natural (suavizado para não criar cotovelo à direita)
-			{ centro: [h(0.042), h(0.224), -h(0.002)], rx: h(0.039), rz: h(0.031), giroRad: 1.2, fatorCrista: 1.05, fatorVale: 0.95 },
-			// Galho direito subindo inclinado e entrando na Copa A
-			{ centro: [h(0.114), h(0.428), h(0.002)], rx: h(0.016), rz: h(0.014), giroRad: 1.62, fatorCrista: 1.0, fatorVale: 1.0 },
-		],
-		[h(0.124), h(0.456), h(0.004)],
-	);
+	const geoTronco = construirTronco(corId);
+	const geoCopaA = construirCopaA(corId, opcoes.sabotagemAcentoMetade);
+	const geoCopaB = construirCopaB(corId, deltaSabB, opcoes.sabotagemAcentoMetade);
+	const geoCopaC = construirCopaC(corId);
 
-	// Galho esquerdo (6 lados, 22 tris; base cheia enterrada dentro do nó, ponta cônica firme dentro da Copa B)
-	const galhoEsquerdo = criarGalhoFacetado(
-		[
-			{ centro: [h(0.026), h(0.212), 0], raio: h(0.021), giroRad: 0.14 },
-			{ centro: [-h(0.044), h(0.354), h(0.084)], raio: h(0.013), giroRad: 0.14 },
-		],
-		[-h(0.052), h(0.376), h(0.094)],
-		6,
-	);
-
-	// Galho traseiro (5 lados, 18 tris; base cheia enterrada no nó, ponta cônica firme dentro da Copa C)
-	const galhoTraseiro = criarGalhoFacetado(
-		[
-			{ centro: [h(0.03), h(0.216), -h(0.006)], raio: h(0.017), giroRad: 0.25 },
-			{ centro: [-h(0.03), h(0.354), -h(0.114)], raio: h(0.011), giroRad: 0.25 },
-		],
-		[-h(0.038), h(0.374), -h(0.128)],
-		5,
-	);
-
-	const geoTronco = pintarTroncoEscultural(
-		mesclarGeometrias([troncoPrincipal, galhoEsquerdo, galhoTraseiro]),
-		corId,
-	);
-
-	// 2) COPA A (PRINCIPAL, copa-g, 88 tris): guarda-chuva largo e achatado (sem corcova alta!)
-	// Ombro superior largo (rx=0.132) + cumeeira baixa e ampla -> planos largos em mel como estudo-b e 0 FAIL!
-	const raiosA0 = [1.08, 0.9, 1.06, 0.88, 1.06, 1.16, 0.86, 1.04, 0.9, 1.12, 0.92];
-	const copaABruta = criarCopaPapelDobrado({
-		angulosGraus: [0, 32, 66, 98, 132, 166, 198, 232, 264, 298, 330],
-		aneis: [
-			{
-				y: 0,
-				rx: h(0.112),
-				rz: h(0.083),
-				giroRad: 0.08,
-				raios: raiosA0,
-			},
-			{
-				y: h(0.036),
-				rx: h(0.178),
-				rz: h(0.132),
-				giroRad: 0.08,
-				raios: raiosA0,
-			},
-			{
-				y: h(0.094),
-				rx: h(0.162),
-				rz: h(0.12),
-				deslocX: h(0.008),
-				giroRad: -0.22,
-				raios: [1.06, 0.92, 1.04, 0.88, 1.04, 1.14, 0.86, 1.04, 0.92, 1.1, 0.92],
-				deltasY: [h(0.016), h(0.018), h(0.01), -h(0.004), -h(0.014), -h(0.02), -h(0.014), -h(0.006), h(0.004), h(0.012), h(0.016)],
-			},
-			{
-				y: h(0.138),
-				rx: h(0.112),
-				rz: h(0.081),
-				deslocX: h(0.018),
-				deslocZ: -h(0.006),
-				giroRad: 0.14,
-				raios: [1.06, 0.92, 1.04, 0.9, 1.04, 1.1, 0.88, 1.04, 0.92, 1.08, 0.92],
-				deltasY: [h(0.012), h(0.014), h(0.008), -h(0.004), -h(0.012), -h(0.014), -h(0.01), -h(0.004), h(0.002), h(0.008), h(0.012)],
-			},
-		],
-		cristaA: [-h(0.036), h(0.171), h(0.006)],
-		cristaB: [h(0.056), h(0.188), -h(0.016)],
-		corteCristaIni: 5,
-		corteCristaFim: 10,
-		diagonaisInvertidas: new Set(['1:5', '1:9', '2:1', '2:7']),
-	});
-	const posCopaA: Vec3 = [h(0.124), h(0.404), h(0.002)];
-	transformarGeometria(copaABruta, { pos: posCopaA });
-	const geoCopaA = pintarCopaOrigami(copaABruta, {
-		corId,
-		centroLocal: posCopaA,
-		yMinCopa: posCopaA[1],
-		yMaxCopa: posCopaA[1] + h(0.188),
-		inclinacaoFaixaX: -0.26,
-		inclinacaoFaixaZ: 0.22,
-		limiarMelFrac: 0.5,
-		limiarMataFrac: 0.16,
-		permiteAcento: true,
-		limiarAcentoFrac: 0.72,
-		sabotagemAcento: opcoes.sabotagemAcentoMetade,
-	});
-
-	// 3) COPA B (MENOR ESQUERDA, copa-p, 54 tris): faixa oliva bem presente no meio + mel no topo!
-	const raiosB0 = [0.84, 0.86, 0.9, 1.02, 1.14, 0.88, 1.08, 0.94, 0.92];
-	const copaBBruta = criarCopaPapelDobrado({
-		angulosGraus: [4, 42, 86, 128, 166, 198, 236, 278, 322],
-		aneis: [
-			{
-				y: 0,
-				rx: h(0.082),
-				rz: h(0.0618),
-				giroRad: 0.14,
-				raios: raiosB0,
-			},
-			{
-				y: h(0.036),
-				rx: h(0.13),
-				rz: h(0.098),
-				giroRad: 0.14,
-				raios: raiosB0,
-			},
-			{
-				y: h(0.096),
-				rx: h(0.094),
-				rz: h(0.072),
-				deslocX: -h(0.006),
-				giroRad: -0.22,
-				raios: [0.84, 0.88, 0.92, 0.98, 1.12, 0.88, 1.04, 0.94, 0.9],
-				deltasY: [h(0.012), h(0.006), -h(0.006), -h(0.014), -h(0.016), -h(0.012), h(0.006), h(0.012), h(0.014)],
-			},
-		],
-		cristaA: [-h(0.038), h(0.128), h(0.008)],
-		cristaB: [h(0.022), h(0.144), -h(0.006)],
-		corteCristaIni: 4,
-		corteCristaFim: 8,
-		diagonaisInvertidas: new Set(['1:2', '1:6']),
-	});
-	const deltaSabB = opcoes.sabotagemCopaFlutuando ? h(0.115) : 0;
-	const posCopaB: Vec3 = [-h(0.052), h(0.312) + deltaSabB, h(0.106)];
-	transformarGeometria(copaBBruta, { pos: posCopaB });
-	const geoCopaB = pintarCopaOrigami(copaBBruta, {
-		corId,
-		centroLocal: posCopaB,
-		yMinCopa: posCopaB[1],
-		yMaxCopa: posCopaB[1] + h(0.144),
-		inclinacaoFaixaX: 0.14,
-		inclinacaoFaixaZ: 0.18,
-		limiarMelFrac: 0.58,
-		limiarMataFrac: 0.18,
-		permiteAcento: true,
-		limiarAcentoFrac: 0.84,
-		sabotagemAcento: opcoes.sabotagemAcentoMetade,
-	});
-
-	// 4) COPA C (MENOR TRASEIRA, copa-p, 54 tris): aparece em oliva entre os galhos em 3/4, como no estudo-b!
-	const raiosC0 = [0.86, 0.9, 0.94, 1.04, 1.12, 0.9, 1.06, 0.94, 0.92];
-	const copaCBruta = criarCopaPapelDobrado({
-		angulosGraus: [4, 42, 86, 128, 166, 198, 236, 278, 322],
-		aneis: [
-			{
-				y: 0,
-				rx: h(0.072),
-				rz: h(0.0566),
-				giroRad: 0.14,
-				raios: raiosC0,
-			},
-			{
-				y: h(0.036),
-				rx: h(0.112),
-				rz: h(0.088),
-				giroRad: 0.14,
-				raios: raiosC0,
-			},
-			{
-				y: h(0.094),
-				rx: h(0.082),
-				rz: h(0.064),
-				deslocZ: -h(0.006),
-				giroRad: -0.22,
-				raios: [0.86, 0.92, 0.96, 1.0, 1.1, 0.9, 1.02, 0.94, 0.92],
-				deltasY: [h(0.012), h(0.006), -h(0.006), -h(0.014), -h(0.016), -h(0.012), h(0.006), h(0.012), h(0.014)],
-			},
-		],
-		cristaA: [-h(0.032), h(0.124), -h(0.01)],
-		cristaB: [h(0.022), h(0.138), -h(0.004)],
-		corteCristaIni: 4,
-		corteCristaFim: 8,
-		diagonaisInvertidas: new Set(['1:2', '1:6']),
-	});
-	const posCopaC: Vec3 = [-h(0.04), h(0.312), -h(0.148)];
-	transformarGeometria(copaCBruta, { pos: posCopaC });
-	const geoCopaC = pintarCopaOrigami(copaCBruta, {
-		corId,
-		centroLocal: posCopaC,
-		yMinCopa: posCopaC[1],
-		yMaxCopa: posCopaC[1] + h(0.134),
-		inclinacaoFaixaX: -0.1,
-		inclinacaoFaixaZ: -0.14,
-		limiarMelFrac: 0.62,
-		limiarMataFrac: 0.22,
-		permiteAcento: false,
-		sabotagemAcento: opcoes.sabotagemAcentoMetade,
-	});
-
-	// Normalização exata do conjunto inteiro: base em y = 0, altura = 58% H, largura = 44% H
+	// Normalização UNIFORME (preserva 100% a proporção e silhueta do estudo-b!):
+	// Base em y = 0, altura exata = 58% H, deslocamento leve +X para manter folga >= 2% H do vidro esquerdo.
 	const boxConj = new THREE.Box3();
 	const vTmp = new THREE.Vector3();
 	const incluirNaBox = (g: THREE.BufferGeometry) => {
@@ -946,16 +961,24 @@ function construirPartesNormalizadas(opcoes: OpcoesConstrucaoInterna): Geometria
 	incluirNaBox(geoCopaC);
 
 	const altAtual = boxConj.max.y - boxConj.min.y;
-	const largAtual = boxConj.max.x - boxConj.min.x;
-	const escalaY = ARVORE.alturaTotal / altAtual;
-	const escalaX = ARVORE.larguraCopa / largAtual;
-	const deslocY = -boxConj.min.y * escalaY;
+	const escala = ARVORE.alturaTotal / altAtual;
+	const deslocY = -boxConj.min.y * escala;
 
-	const normalizar = (g: THREE.BufferGeometry) =>
+	// Mantém o tronco centrado no bolsão livre da Vitrine (x=-0,34 H, z=-0,13 H),
+	// preservando folga >= 2% H do vidro esquerdo (-0,55 H) e fundo (-0,425 H) e 0 colisão com arbustos/pedras
+	const minXEscalado = boxConj.min.x * escala;
+	const minZEscalado = boxConj.min.z * escala;
+	const deslocX = minXEscalado < -h(0.168) ? -h(0.168) - minXEscalado : 0;
+	const deslocZ = minZEscalado < -h(0.258) ? -h(0.258) - minZEscalado : 0;
+
+	const normalizar = (g: THREE.BufferGeometry) => {
 		transformarGeometria(g, {
-			pos: [0, deslocY, 0],
-			escala: [escalaX, escalaY, escalaX],
+			pos: [deslocX, deslocY, deslocZ],
+			escala: [escala, escala, escala],
 		});
+		unificarCoresCoplanares(g);
+		return g;
+	};
 
 	return {
 		tronco: normalizar(geoTronco),
@@ -978,12 +1001,12 @@ function criarMeshNatureza(geo: THREE.BufferGeometry, modoCor: ModoCor, nome: st
 }
 
 /**
- * Ipê-amarelo final (A4 — estudo B aprovado + correções do briefing):
- * - 4 raízes largas em leque assentadas em y = 0 sem degrau
- * - Tronco octogonal torcido estrangulado antes da bifurcação, com 3 galhos afundados nas copas
- * - 3 massas largas de copa em cortes de papel dobrado (bicos, reentrâncias, cumeeira diagonal)
- * - Três faixas quebradas (mel + acento #FFE100 <= 8% em cima, oliva no meio, verde-mata embaixo)
- * Altura = 58% H; largura = 44% H; 1 chamada de desenho; <= 350 triângulos.
+ * Ipê-amarelo final (A4 rodada 2 — esculpido vértice a vértice a partir do estudo-b.png):
+ * - 5 raízes de 2 segmentos assentadas em y = 0 + tronco esguio (~1/9 da copa) torcido com planos claro × escuro
+ * - Bifurcação em V aberto com vão de céu e 3 galhos afundados nas 3 copas
+ * - Copa principal em lasca inclinada (~2,4× mais larga que alta) com 3 polígonos não alinhados e barriga variável
+ * - Copa esquerda menor recuada atrás da principal com degrau frontal + 3ª copa pequena em oliva atrás
+ * Altura = 58% H; largura <= 48% H; 1 chamada de desenho; <= 420 triângulos.
  */
 export function criarArvore(opcoes: OpcoesArvore): THREE.Object3D {
 	const partes = construirPartesNormalizadas({ modoCor: opcoes.modoCor });

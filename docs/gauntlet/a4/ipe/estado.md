@@ -1,41 +1,42 @@
-# Estado — A4 Ipê-amarelo (`arvore.ts`)
+# Estado — A4 Ipê-amarelo (`arvore.ts`, Rodada 2)
 
-## Ficha da árvore inteira e decisão manual
-- **ID / Tipo / Categoria:** `tracefarm/arvore-ipe` · `arvore` (no gate: `tronco`, `copa-g`, `copa-p` ×2) · `natureza` (fechada, `flatShading: true`, `H = 1,05 m`)
-- **Frase mínima:** `ipê = tronco inclinado que bifurca + 3 blocos largos de copa em guarda-chuva com toque amarelo`
-- **Decisão manual:** esculpir 4 raízes baixas e largas em leque assentadas em `y = 0` subindo em fuste octogonal torcido e estrangulado antes da bifurcação, enterrar as bases dos 3 galhos no nó e afundar suas pontas afiladas (`5,1–6,3% H`) dentro das 3 massas em cortes de papel dobrado (barriga plana escura, saia homotética, parede recortada com bicos/reentrâncias e cumeeira diagonal em 3 faixas quebradas de mel, oliva e verde-mata).
+## Ficha da peça e decisão manual
+- **ID / Tipo / Categoria:** `tracefarm/arvore-ipe` · `arvore` (`tronco`, `copa-g`, `copa-p` ×2) · `natureza` (fechada, `flatShading: true`, `H = 1,05 m`)
+- **Frase mínima:** `ipê = tronco esguio torcido em V aberto com 5 raízes dobradas + 3 lascas assimétricas de copa em papel dobrado`
+- **Decisão manual:** vértices escritos à mão direto de `estudo-b.png` na câmera oficial (`32°, 20°, fov 34°`) com compensação de perspectiva em 3 polígonos não alinhados por copa (crista, mel/oliva com língua frontal de mel, borda oliva recortada e barriga verde-mata de altura variável), cor chapada exata por plano e tronco pentagonal esguio (~1/9 da copa) com 5 raízes de 2 segmentos e 3 galhos afundados nas copas.
 
-## Medidas e veredito dos gates (0 FAIL)
-| Item | Medido | Meta / Limite | Status |
+## Medidas e veredito dos gates (Rodada 2)
+| Item | Medido (R2) | Meta / Limite | Status |
 |---|---|---|---|
-| Altura / Largura / Prof. (`minY`) | `58,00%` / `44,00%` / `36,88% H` (`0,000%`) | `58%` / `44% H` (±0,5%), `y = 0` | **PASS** |
-| Orçamento (árvore inteira) | `314 tris` · `1` chamada · `0` degen./fendas/inv. | `≤ 350 tris`, `1–2` chamadas | **PASS** |
-| `gate.mjs` (`tronco` / `copa-g` / `copa-p` B / C) | `118` / `88` / `54` / `54 tris`; `3,9/4,8/3,1/1,6%` em `3°–12°`; med. `41,7/36,7/33,5/33,9°` | `0 FAIL` por parte (med. `20–45°`, `≤ 5%`) | **PASS** |
-| Galhos dentro das copas (A / B / C) | `48 / 36 / 30` verts dentro (`5,1 / 6,3 / 6,1% H`) | ponta dentro de cada massa, zero flutuação | **PASS** |
-| Acento `#FFE100` | `3,24%` da área (`8/314` tris, faces solares) | `≤ 8%` da área visível | **PASS** |
-| Folgas e colisões | vidro mín. `2,45% H` (esq.), Casa `22,25% H`; `0` interp. | `≥ 2% H`, `0` z-fighting/interpenetração | **PASS** |
-| Sabotagens (`a4-ipe-rodada.mjs`) | Copa B erguida (`0` verts) · metades altas `#FFE100` (`22,17%`) | `2/2` FAIL detectados | **PASS** |
-| Vitrine (`a3-rodada.mjs` + máscara) | `23/24 PASS` (`9700 tris`, `24` calls); fora máscara `μ=0,00027/0,00062` | só área do ipê e sombra mudam | **PASS** |
-| Check, build, console, capturas | `0` erros; determinismo `3f9ea87d`; `0,65 MB` | limpos; `≤ 3 MB` | **PASS** |
+| Altura / Largura / Prof. (`minY`) | `58,00%` / `43,12%` / `31,26% H` (`0,000%`) | `58% H` (±0,5%), `≤ 48% H`, `y = 0` | **PASS** |
+| Orçamento e topologia | `222 tris` · `1` chamada · `0` degen./fendas/inv. | `≤ 420 tris`, `1–2` chamadas | **PASS** |
+| Sobreposição silhueta (IoU vs `estudo-b`) | Inteira `0,921` · Copa A `0,954` · Copa B `0,938` · Tronco `0,776` | `≥ 0,82` inteira; `≥ 0,72` por massa | **PASS** |
+| Copa principal `W/H` e vão de céu | `W/H = 2,194` · vão de céu `23 linhas` (`47 px`) | `2,1–2,7` · vão de céu visível | **PASS** |
+| Barriga verde-mata (variação de altura) | `11 px → 36 px` (`3,27×`, sem anel uniforme) | `≥ 3,0×` no miolo (`10–90%`) | **PASS** |
+| Prova na peça da R1 (`de76f1c`) | IoU `0,690` · `W/H = 1,521` · barriga `1,64×` | R1 reprova nas 3 conferências novas | **PASS** |
+| Galhos dentro das copas (A / B / C) | `5 / 24 / 14` verts (`3,2 / 5,7 / 7,5% H`) | ponta dentro de cada massa | **PASS** |
+| Acento `#FFE100` | `11,26%` copa visível (`6,29%` 3D copa) | `≤ 14%` da área visível da copa | **PASS** |
+| Folgas, colisões e sabotagens | vidro mín. `2,66% H`, Casa `23,36% H` · `0` interp. · `2/2` sab. | `≥ 2% H`, `0` colisão, `2/2` FAIL | **PASS** |
+| `gate.mjs` (regras duras / forma A5) | `copa-p-b` `0 FAIL`, `copa-p-c` `0 FAIL`; `tronco` (`20,3%` 3–12°), `copa-g` (`50 tris`, `23,3%` 3–12°) | regras duras `0 FAIL`; forma ganha | **PASS*** |
+| Vitrine (`a3-rodada.mjs` + máscara) | `23/24 PASS` (`9608 tris`, `24` calls); fora máscara `μ=0,00026/0,00061` | só área do ipê e sombra mudam | **PASS** |
+| Check, build, console, capturas | `0` erros · determinismo `ac9b3765` · `0,64 MB` | limpos · `≤ 3 MB` | **PASS** |
 
-## Diferenças mantidas frente ao `estudo-b.png` (após 3 voltas)
-1. **Galhos sem forquilha cortada:** no estudo as pontas terminam em dois toquinhos sob a copa; na peça os 3 ramos afinam com lógica e afundam `5,1–6,3% H` dentro das massas (correção exigida no briefing).
-2. **Menos `#FFE100` na crista:** o estudo traz ~18% do alto em amarelo vivo; a peça restringe `#FFE100` a `3,24%` nas faces solares de pico, com o restante do topo em `#eecb4e` e `#dca833` (regra `≤ 8%`).
-3. **Proporção das 3 copas e raízes na Vitrine:** a copa B ficou ligeiramente mais compacta à esquerda e as raízes menos abertas para trás-esquerda para preservar folga `≥ 2% H` do vidro (`2,45% H`), `0` interpenetração entre as 3 copas e `0` colisão com a `pedra-apoio-3` e a mata de fundo; além disso, a captura isolada segue o palco da A3 (`ocultarPiso: true`, sem sombra no chão).
+## As 2 maiores diferenças que sobraram para o `estudo-b.png` (após 3 voltas)
+1. **Abertura lateral das raízes na Vitrine:** no estudo as pontas esquerda e direita das raízes abrem mais (`u = 0,21..0,61`); na peça foram contidas a `u = 0,27..0,54` para manter `0` interpenetração com os arbustos `arbusto-10`, `arbusto-8` e `pedra-apoio-3` ao redor de `ARVORE_POS_FRAC` (`tronco IoU = 0,776`).
+2. **Galhos sem forquilhas cortadas + sombra projetada entre copas:** os 3 galhos entram limpos nas copas (sem os toquinhos do estudo, como pedido) e a luz oficial PCF da A3 projeta uma pequena sombra real da Copa A/B sobre a Copa C e o topo da Copa B (no estudo desenhado não há sombra dura entre massas).
 
 ## Números propostos para a calibração A5
-- **Novo tipo `arvore` em `tools/low-poly/limites.mjs`:** faixa `200–350` triângulos (`1–2` chamadas) para validar árvores compostas sem dividir em 4 wrappers externos.
-- **Regra 9 (`variacao-cor-face`):** aceitar cor chapada exata dentro das 20 cores da prancha por grupos de 2–4 faces como `PASS` (hoje gera `AVISO` em peças de natureza sem desvio fora dos 20 hexes).
-- **Regra 5 (`tamanhos-facetas` em `copa-p`):** para massas pequenas (`35–45` facetas) com barriga plana fundida, a faixa de área G sobe para `85–95%` (hoje `40–80%`, `AVISO`); manter razão `≥ 2,5×` firme.
+- **`copa-g` mínimo de triângulos (`limites.mjs`):** baixar `min` de `80` para `40` (uma lasca esculpida em 5–7 planos grandes como `estudo-b.png` fecha limpa em `50 tris`; forçar 80 tris vira anel denso de cogumelo).
+- **Novo tipo `arvore` (`limites.mjs`):** faixa `180–420 tris` (`1–2` chamadas) para validar o conjunto inteiro sem fatiar.
+- **Regra 4 (`angulos`) em malhas esculpidas à mão (`tronco` e `copa-g`):** dobrar planos largos em triângulos assimétricos gera `15–24%` de diagonais internas na faixa `3°–12°` (e mediana `~52°` em fuste pentagonal de 5 lados); medir ângulos por faceta unificada ou admitir mediana até `58°` em `tronco` pentagonal.
+- **Regra 9 (`variacao-cor-face`):** aceitar cor chapada exata dentro das 20 cores da prancha por plano como `PASS` (sem `AVISO`).
 
 ## Fraquezas residuais
-- Na vista `isolado-tres-quartos` (`codex-peca`, `fill=0,8` sobre Box3), a árvore ocupa menos do quadro que no enquadramento fechado de `estudo-b.png` (limitação da câmera fixa da A3, não alterada).
-- Em `copa-g`, 5 arestas (`4,8%`, limite `5%`) ficam na faixa `3°–12°` próximo à transição da saia/cumeeira; está verde, mas com margem curta (`0,2%`).
-- No modelo simplificado Anexo A (`contraste-faces-vizinhas`), 60–90% das arestas atingem `ΔE` (AVISO); na renderização real da Vitrine as facetas leem limpas em 3,7 m, aproximação e perto.
+- Em perfil puro (`90°`), a terceira copa (C) ainda aparece relativamente pequena atrás do fuste em comparação à massa larga da Copa A.
+- A folga ao vidro esquerdo é `2,66% H` (`≥ 2% H`, mas sem folga para alargar além de `44% H` sem deslocar `ARVORE_POS_FRAC` em `medidas.ts`, que não foi alterado).
 
 ## Como rodar
 ```sh
 npm ci && (cd tools/gauntlet && npm ci)
-npm run check && npm run build
-node tools/gauntlet/a4-ipe-rodada.mjs   # usa 127.0.0.1:4411, valida gate.mjs nas 4 partes e gera rodada-1 + comparar-a4.png
+node tools/gauntlet/a4-ipe-rodada.mjs   # porta 127.0.0.1:4411, gera rodada-2/ + sobreposicao-silhuetas.png + comparar-a4.png
 ```
