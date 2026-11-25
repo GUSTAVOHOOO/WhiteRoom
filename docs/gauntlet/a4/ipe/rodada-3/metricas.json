@@ -1,0 +1,659 @@
+{
+  "veredito": "PASS",
+  "check": {
+    "ok": true,
+    "duracaoMs": 18914
+  },
+  "build": {
+    "ok": true,
+    "duracaoMs": 27572
+  },
+  "gateDuroOk": true,
+  "gatePartes": [
+    {
+      "chave": "tronco",
+      "veredito": "FAIL",
+      "resumo": {
+        "PASS": 10,
+        "FAIL": 2,
+        "AVISO": 2,
+        "HUMANO": 1
+      },
+      "regras": [
+        {
+          "id": "ficha-contrato",
+          "status": "PASS",
+          "medido": "tronco (natureza)"
+        },
+        {
+          "id": "triangulos-e-desenho",
+          "status": "FAIL",
+          "medido": "226 tris, 1 draw call(s), 0 degenerado(s)"
+        },
+        {
+          "id": "topologia-fechamento",
+          "status": "PASS",
+          "medido": "0 borda(s), 0 não-manifold, 0 winding inconsistente, 0 casca(s) invertida(s), 166 facetas"
+        },
+        {
+          "id": "sombreamento-natureza",
+          "status": "PASS",
+          "medido": "todas as malhas com flatShading ou normais iguais à normal da face"
+        },
+        {
+          "id": "angulos",
+          "status": "FAIL",
+          "medido": "19.0% em 3°–12°; mediana 40.6° (279 arestas)"
+        },
+        {
+          "id": "tamanhos-facetas",
+          "status": "PASS",
+          "medido": "G/M/P 66.8/26.8/6.4%; razão 114.49x (166 facetas)"
+        },
+        {
+          "id": "paleta-contagem",
+          "status": "PASS",
+          "medido": "20 cores-base, 6 famílias"
+        },
+        {
+          "id": "paleta-degraus",
+          "status": "PASS",
+          "medido": "12 pares dentro da faixa"
+        },
+        {
+          "id": "luminosidade",
+          "status": "PASS",
+          "medido": "L em [0.320, 0.907] (0 violação/ões)"
+        },
+        {
+          "id": "variacao-cor-face",
+          "status": "AVISO",
+          "medido": "sem variação por face (cor sólida de paleta)"
+        },
+        {
+          "id": "contraste-faces-vizinhas",
+          "status": "AVISO",
+          "medido": "claro: 64% ≥ 0,02 (mediana 0.0335); sombra: 57% ≥ 0,015 (mediana 0.0225)"
+        },
+        {
+          "id": "silhueta-e-detalhe",
+          "status": "PASS",
+          "medido": "frente Quarto: 3.3% preenchida, 1 comp.; menor detalhe sub-malha=24.14% H, faceta=1.07% H"
+        },
+        {
+          "id": "silhueta-reconhecimento",
+          "status": "HUMANO",
+          "medido": "12 vistas geradas (Quarto e Aproximação, desktop e celular)"
+        },
+        {
+          "id": "material-e-codigo",
+          "status": "PASS",
+          "medido": "0 violações"
+        },
+        {
+          "id": "determinismo",
+          "status": "PASS",
+          "medido": "buffers idênticos em 2 execuções e independentes da ordem"
+        }
+      ]
+    },
+    {
+      "chave": "copa-g",
+      "veredito": "FAIL",
+      "resumo": {
+        "PASS": 10,
+        "FAIL": 2,
+        "AVISO": 2,
+        "HUMANO": 1
+      },
+      "regras": [
+        {
+          "id": "ficha-contrato",
+          "status": "PASS",
+          "medido": "copa-g (natureza)"
+        },
+        {
+          "id": "triangulos-e-desenho",
+          "status": "FAIL",
+          "medido": "58 tris, 1 draw call(s), 0 degenerado(s)"
+        },
+        {
+          "id": "topologia-fechamento",
+          "status": "PASS",
+          "medido": "0 borda(s), 0 não-manifold, 0 winding inconsistente, 0 casca(s) invertida(s), 51 facetas"
+        },
+        {
+          "id": "sombreamento-natureza",
+          "status": "PASS",
+          "medido": "todas as malhas com flatShading ou normais iguais à normal da face"
+        },
+        {
+          "id": "angulos",
+          "status": "FAIL",
+          "medido": "15.0% em 3°–12°; mediana 32.6° (80 arestas)"
+        },
+        {
+          "id": "tamanhos-facetas",
+          "status": "PASS",
+          "medido": "G/M/P 70.0/24.8/5.2%; razão 31.30x (51 facetas)"
+        },
+        {
+          "id": "paleta-contagem",
+          "status": "PASS",
+          "medido": "20 cores-base, 6 famílias"
+        },
+        {
+          "id": "paleta-degraus",
+          "status": "PASS",
+          "medido": "12 pares dentro da faixa"
+        },
+        {
+          "id": "luminosidade",
+          "status": "PASS",
+          "medido": "L em [0.320, 0.907] (0 violação/ões)"
+        },
+        {
+          "id": "variacao-cor-face",
+          "status": "AVISO",
+          "medido": "sem variação por face (cor sólida de paleta)"
+        },
+        {
+          "id": "contraste-faces-vizinhas",
+          "status": "AVISO",
+          "medido": "claro: 90% ≥ 0,02 (mediana 0.1004); sombra: 57.7% ≥ 0,015 (mediana 0.0216)"
+        },
+        {
+          "id": "silhueta-e-detalhe",
+          "status": "PASS",
+          "medido": "frente Quarto: 4.5% preenchida, 1 comp.; menor detalhe sub-malha=20.86% H, faceta=4.40% H"
+        },
+        {
+          "id": "silhueta-reconhecimento",
+          "status": "HUMANO",
+          "medido": "12 vistas geradas (Quarto e Aproximação, desktop e celular)"
+        },
+        {
+          "id": "material-e-codigo",
+          "status": "PASS",
+          "medido": "0 violações"
+        },
+        {
+          "id": "determinismo",
+          "status": "PASS",
+          "medido": "buffers idênticos em 2 execuções e independentes da ordem"
+        }
+      ]
+    },
+    {
+      "chave": "copa-p-b",
+      "veredito": "FAIL",
+      "resumo": {
+        "PASS": 11,
+        "FAIL": 1,
+        "AVISO": 2,
+        "HUMANO": 1
+      },
+      "regras": [
+        {
+          "id": "ficha-contrato",
+          "status": "PASS",
+          "medido": "copa-p (natureza)"
+        },
+        {
+          "id": "triangulos-e-desenho",
+          "status": "PASS",
+          "medido": "34 tris, 1 draw call(s), 0 degenerado(s)"
+        },
+        {
+          "id": "topologia-fechamento",
+          "status": "PASS",
+          "medido": "0 borda(s), 0 não-manifold, 0 winding inconsistente, 0 casca(s) invertida(s), 32 facetas"
+        },
+        {
+          "id": "sombreamento-natureza",
+          "status": "PASS",
+          "medido": "todas as malhas com flatShading ou normais iguais à normal da face"
+        },
+        {
+          "id": "angulos",
+          "status": "FAIL",
+          "medido": "16.3% em 3°–12°; mediana 34.1° (49 arestas)"
+        },
+        {
+          "id": "tamanhos-facetas",
+          "status": "PASS",
+          "medido": "G/M/P 77.1/20.5/2.4%; razão 15.18x (32 facetas)"
+        },
+        {
+          "id": "paleta-contagem",
+          "status": "PASS",
+          "medido": "20 cores-base, 6 famílias"
+        },
+        {
+          "id": "paleta-degraus",
+          "status": "PASS",
+          "medido": "12 pares dentro da faixa"
+        },
+        {
+          "id": "luminosidade",
+          "status": "PASS",
+          "medido": "L em [0.320, 0.907] (0 violação/ões)"
+        },
+        {
+          "id": "variacao-cor-face",
+          "status": "AVISO",
+          "medido": "sem variação por face (cor sólida de paleta)"
+        },
+        {
+          "id": "contraste-faces-vizinhas",
+          "status": "AVISO",
+          "medido": "claro: 83.3% ≥ 0,02 (mediana 0.0991); sombra: 68.4% ≥ 0,015 (mediana 0.0385)"
+        },
+        {
+          "id": "silhueta-e-detalhe",
+          "status": "PASS",
+          "medido": "frente Quarto: 2.1% preenchida, 1 comp.; menor detalhe sub-malha=16.32% H, faceta=4.21% H"
+        },
+        {
+          "id": "silhueta-reconhecimento",
+          "status": "HUMANO",
+          "medido": "12 vistas geradas (Quarto e Aproximação, desktop e celular)"
+        },
+        {
+          "id": "material-e-codigo",
+          "status": "PASS",
+          "medido": "0 violações"
+        },
+        {
+          "id": "determinismo",
+          "status": "PASS",
+          "medido": "buffers idênticos em 2 execuções e independentes da ordem"
+        }
+      ]
+    },
+    {
+      "chave": "copa-p-c",
+      "veredito": "FAIL",
+      "resumo": {
+        "PASS": 10,
+        "FAIL": 1,
+        "AVISO": 3,
+        "HUMANO": 1
+      },
+      "regras": [
+        {
+          "id": "ficha-contrato",
+          "status": "PASS",
+          "medido": "copa-p (natureza)"
+        },
+        {
+          "id": "triangulos-e-desenho",
+          "status": "PASS",
+          "medido": "22 tris, 1 draw call(s), 0 degenerado(s)"
+        },
+        {
+          "id": "topologia-fechamento",
+          "status": "PASS",
+          "medido": "0 borda(s), 0 não-manifold, 0 winding inconsistente, 0 casca(s) invertida(s), 22 facetas"
+        },
+        {
+          "id": "sombreamento-natureza",
+          "status": "PASS",
+          "medido": "todas as malhas com flatShading ou normais iguais à normal da face"
+        },
+        {
+          "id": "angulos",
+          "status": "FAIL",
+          "medido": "15.2% em 3°–12°; mediana 40.3° (33 arestas)"
+        },
+        {
+          "id": "tamanhos-facetas",
+          "status": "AVISO",
+          "medido": "G/M/P 84.4/14.7/0.8%; razão 9.63x (22 facetas)"
+        },
+        {
+          "id": "paleta-contagem",
+          "status": "PASS",
+          "medido": "20 cores-base, 6 famílias"
+        },
+        {
+          "id": "paleta-degraus",
+          "status": "PASS",
+          "medido": "12 pares dentro da faixa"
+        },
+        {
+          "id": "luminosidade",
+          "status": "PASS",
+          "medido": "L em [0.320, 0.907] (0 violação/ões)"
+        },
+        {
+          "id": "variacao-cor-face",
+          "status": "AVISO",
+          "medido": "sem variação por face (cor sólida de paleta)"
+        },
+        {
+          "id": "contraste-faces-vizinhas",
+          "status": "AVISO",
+          "medido": "claro: 57.1% ≥ 0,02 (mediana 0.0221); sombra: 83.3% ≥ 0,015 (mediana 0.0337)"
+        },
+        {
+          "id": "silhueta-e-detalhe",
+          "status": "PASS",
+          "medido": "frente Quarto: 0.7% preenchida, 1 comp.; menor detalhe sub-malha=8.89% H, faceta=2.10% H"
+        },
+        {
+          "id": "silhueta-reconhecimento",
+          "status": "HUMANO",
+          "medido": "12 vistas geradas (Quarto e Aproximação, desktop e celular)"
+        },
+        {
+          "id": "material-e-codigo",
+          "status": "PASS",
+          "medido": "0 violações"
+        },
+        {
+          "id": "determinismo",
+          "status": "PASS",
+          "medido": "buffers idênticos em 2 execuções e independentes da ordem"
+        }
+      ]
+    }
+  ],
+  "fonteTs": {
+    "materialECodigo": {
+      "status": "PASS",
+      "violacoes": []
+    },
+    "determinismo": {
+      "status": "PASS",
+      "identicoDuasVezes": true,
+      "independenteOrdem": true,
+      "violacoes": []
+    },
+    "hashA": "0c1750ed",
+    "hashB": "0c1750ed",
+    "identico": true
+  },
+  "arvoreInteira": {
+    "triangulos": 340,
+    "chamadasDesenho": 1,
+    "facetas": 271,
+    "alturaFracH": 0.58,
+    "larguraFracH": 0.4658,
+    "profundidadeFracH": 0.2734,
+    "erroAltPct": 0,
+    "minYFracH": 0,
+    "medidasOk": true,
+    "orcamentoOk": true,
+    "topologiaOk": true,
+    "angulos": {
+      "medianaGraus": 37.34,
+      "pctFaixaProibida": 17.69
+    },
+    "tamanhos": {
+      "G": 59.9,
+      "M": 29.1,
+      "P": 11,
+      "razaoMaiorMenor": 149.1
+    }
+  },
+  "conferenciaEstudo": {
+    "ok": true,
+    "azEstudo": 12.2,
+    "iou": {
+      "ok": true,
+      "inteira": 0.92,
+      "copaA": 0.925,
+      "copaB": 0.9038,
+      "tronco": 0.836
+    },
+    "copaAProporcao": {
+      "ok": true,
+      "largSobreAlt3D": 2.183,
+      "faixa": [
+        2.1,
+        2.7
+      ]
+    },
+    "vaoCeu": {
+      "ok": true,
+      "linhasComVao": 23,
+      "maxLargVaoPx": 52
+    },
+    "barriga": {
+      "ok": true,
+      "finoPx": 4,
+      "grossoPx": 38,
+      "razao": 9.5,
+      "minRazao": 3
+    }
+  },
+  "conferencia1Vitrine": {
+    "ok": true,
+    "contatoRefPx": 141,
+    "aproximacao": {
+      "ok": true,
+      "iouInteira": 0.8814,
+      "iouCopaA": 0.9097,
+      "iouCopaB": 0.8672,
+      "iouTronco": 0.7514,
+      "whCopaA": 2.188,
+      "contatoABPx": 151,
+      "minContatoExigido": 63
+    },
+    "perto": {
+      "ok": true,
+      "iouInteira": 0.8516,
+      "iouCopaA": 0.8634,
+      "iouCopaB": 0.8706,
+      "iouTronco": 0.6746,
+      "whCopaA": 2.195,
+      "contatoABPx": 138,
+      "minContatoExigido": 63
+    }
+  },
+  "conferencia2SombraPassaporte": {
+    "ok": true,
+    "geometrico": {
+      "ok": true,
+      "aproximacao": {
+        "ok": true,
+        "pctAmareloSombraPassaporte": 8.17,
+        "amostrasAmarelo": 4465,
+        "amostrasSombra": 365,
+        "limiteMaxPct": 10
+      },
+      "perto": {
+        "ok": true,
+        "pctAmareloSombraPassaporte": 8.29,
+        "amostrasAmarelo": 4148,
+        "amostrasSombra": 344,
+        "limiteMaxPct": 10
+      }
+    },
+    "renderWebGL": {
+      "ok": true,
+      "pctAmareloEscurecidoPeloPassaporte": 5.41,
+      "pxAmareloCopa": 17027,
+      "pxSombraPassaporte": 922,
+      "limiteMaxPct": 10
+    }
+  },
+  "conferencia3BarrigaLuminancia": {
+    "ok": true,
+    "fisico": {
+      "ok": true,
+      "lumPeca": 0.2489,
+      "lumEstudo": 0.2712,
+      "diferencaPct": 8.25,
+      "hexMediano": "#274832",
+      "limiteMaxPct": 15
+    },
+    "renderWebGL": {
+      "ok": true,
+      "lumWebGL": 0.2478,
+      "lumEstudo": 0.2712,
+      "diferencaPct": 8.65,
+      "hexMediano": "#274835",
+      "pixelsAmostrados": 37446
+    }
+  },
+  "conferencia4TroncoEGalhos": {
+    "ok": true,
+    "forquilhaMalhaUnica": true,
+    "numComponentesTronco": 2,
+    "terceiroGalhoLimpo": true,
+    "pontosExpostosTerceiroGalho": 0,
+    "angulosViolados": []
+  },
+  "conferencia5CostasCopaA": {
+    "ok": true,
+    "planosTraseirosDistintos": 13,
+    "minExigido": 3
+  },
+  "provaR2": {
+    "ok": true,
+    "commit": "8e7157f",
+    "conf1Reprovou": true,
+    "conf3Reprovou": true,
+    "conf4Reprovou": true,
+    "aproximacaoIoU": 0.7423,
+    "pertoIoU": 0.7375,
+    "barrigaLumDiffPct": 48.9,
+    "barrigaHex": "#062c22",
+    "troncoIoU": 0.7764,
+    "forquilhaMalhaUnica": false,
+    "terceiroGalhoPontosExpostos": 60
+  },
+  "galhosDentroCopas": {
+    "ok": true,
+    "detalhes": [
+      {
+        "nome": "copa-a",
+        "vertsDentro": 4,
+        "penetracaoFracH": 0.0299,
+        "ok": true
+      },
+      {
+        "nome": "copa-b",
+        "vertsDentro": 19,
+        "penetracaoFracH": 0.0561,
+        "ok": true
+      },
+      {
+        "nome": "copa-c",
+        "vertsDentro": 24,
+        "penetracaoFracH": 0.0608,
+        "ok": true
+      }
+    ]
+  },
+  "acento": {
+    "ok": true,
+    "pctVisivelCopa": 11.58,
+    "pctAreaCopa3D": 5.19,
+    "trisAcento": 3,
+    "trisCopa": 114,
+    "limiteMaxPct": 14
+  },
+  "folgas": {
+    "ok": true,
+    "minVidroPctH": 2.5,
+    "folgaVidroEsqPctH": 2.5,
+    "folgaVidroFundoPctH": 12.68,
+    "folgaVidroFrentePctH": 41.35,
+    "folgaVidroTopoPctH": 16,
+    "folgaCasaXPctH": 20.38,
+    "limiteMinPctH": 2
+  },
+  "interpenetracao": {
+    "ok": true,
+    "maxPenArbustoPctH": 0.81,
+    "limiteArbustoPctH": 3,
+    "violacoes": []
+  },
+  "sabotagens": {
+    "ok": true,
+    "copaFlutuando": {
+      "detectouFail": true,
+      "detalhes": [
+        {
+          "nome": "copa-a",
+          "vertsDentro": 4,
+          "penetracaoFracH": 0.0299,
+          "ok": true
+        },
+        {
+          "nome": "copa-b",
+          "vertsDentro": 0,
+          "penetracaoFracH": 0,
+          "ok": false
+        },
+        {
+          "nome": "copa-c",
+          "vertsDentro": 24,
+          "penetracaoFracH": 0.0608,
+          "ok": true
+        }
+      ]
+    },
+    "acentoMetade": {
+      "detectouFail": true,
+      "pctAreaCopa3D": 48.36
+    }
+  },
+  "consoleErros": [],
+  "regressaoVitrine": {
+    "ok": true,
+    "aproximacao": {
+      "ok": true,
+      "media": 0.00026,
+      "p99": 0.0076,
+      "fracaoMascaradaPct": 9.47
+    },
+    "perto": {
+      "ok": true,
+      "media": 0.00061,
+      "p99": 0.0115,
+      "fracaoMascaradaPct": 20.59
+    }
+  },
+  "capturas": {
+    "totalBytes": 735759,
+    "totalMB": 0.7,
+    "limiteMB": 3,
+    "okTamanho": true,
+    "arquivos": [
+      "isolado-costas-cor.png",
+      "isolado-frente-cinza.png",
+      "isolado-frente-cor.png",
+      "isolado-perfil-cinza.png",
+      "isolado-perfil-cor.png",
+      "isolado-topo-cinza.png",
+      "isolado-topo-cor.png",
+      "isolado-tres-quartos-cinza.png",
+      "isolado-tres-quartos-cor.png",
+      "metricas.json",
+      "regressao-vitrine.png",
+      "silhuetas-3-angulos.png",
+      "sobreposicao-silhuetas.png",
+      "sobreposicao-vitrine.png",
+      "vitrine-antes-depois.png",
+      "vitrine-aproximacao-cor.png",
+      "vitrine-mobile-390x844.png",
+      "vitrine-perto-cor.png",
+      "vitrine-quarto37-cor.png"
+    ],
+    "isolados": [
+      "isolado-tres-quartos-cinza.png",
+      "isolado-tres-quartos-cor.png",
+      "isolado-frente-cinza.png",
+      "isolado-frente-cor.png",
+      "isolado-perfil-cinza.png",
+      "isolado-perfil-cor.png",
+      "isolado-topo-cinza.png",
+      "isolado-topo-cor.png",
+      "isolado-costas-cor.png"
+    ]
+  }
+}

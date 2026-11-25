@@ -26,11 +26,11 @@ const URL_BASE = `http://${HOST}:${PORTA}`;
 const SOMENTE_NODE = process.argv.includes('--so-node');
 const PULAR_BUILD = process.argv.includes('--sem-build');
 
-const OUT_DIR = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a4', 'ipe', 'rodada-2');
+const OUT_DIR = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a4', 'ipe', 'rodada-3');
 const A3_REF_DIR = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a3', 'rodada-3');
 const ESTUDO_DIR = 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/estudos/tracefarm/arvore';
 const ARQ_ARVORE_TS = path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'pecas', 'arvore.ts');
-const COMMIT_R1 = 'de76f1c';
+const COMMIT_R2 = '8e7157f';
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
@@ -126,14 +126,15 @@ async function carregarModulosNode() {
 	const base = path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3');
 	const imp = (rel) => import(pathToFileURL(path.join(base, rel)).href);
 
-	const [medidas, paleta, utils, vitrine, arvore] = await Promise.all([
+	const [medidas, paleta, utils, vitrine, cameraMod, arvore] = await Promise.all([
 		imp('medidas.ts'),
 		imp('paleta.ts'),
 		imp('geometria-utils.ts'),
 		imp('vitrine.ts'),
+		imp('camera.ts'),
 		imp('pecas/arvore.ts'),
 	]);
-	return { medidas, paleta, utils, vitrine, arvore };
+	return { medidas, paleta, utils, vitrine, cameraMod, arvore };
 }
 
 /** Empacota arvore.ts com o bundler do Vite (rolldown, three externo) e roda tools/low-poly/gate.mjs nas 4 partes. */
@@ -185,9 +186,9 @@ async function rodarGateLowPolyPartes() {
 	}
 }
 
-/** Carrega a peça da Rodada 1 (commit de76f1c) em pasta temporária para provar que ela reprova nas 3 conferências novas. */
-async function carregarModuloR1() {
-	const gitRes = spawnSync('git', ['show', `${COMMIT_R1}:src/scripts/prototipo-a3/pecas/arvore.ts`], {
+/** Carrega a peça de um commit anterior (ex.: R2 8e7157f) para provar que ela reprova nas conferências novas. */
+async function carregarModuloCommit(commitHash) {
+	const gitRes = spawnSync('git', ['show', `${commitHash}:src/scripts/prototipo-a3/pecas/arvore.ts`], {
 		cwd: ROOT_DIR,
 		encoding: 'utf8',
 		maxBuffer: 5 * 1024 * 1024,
@@ -199,7 +200,7 @@ async function carregarModuloR1() {
 	const { rolldown } = await import(pathToFileURL(rolldownPath).href);
 	const cacheBase = path.join(ROOT_DIR, 'node_modules', '.cache');
 	fs.mkdirSync(cacheBase, { recursive: true });
-	const tmpDir = fs.mkdtempSync(path.join(cacheBase, 'a4-ipe-r1-'));
+	const tmpDir = fs.mkdtempSync(path.join(cacheBase, `a4-ipe-${commitHash}-`));
 
 	try {
 		const pecasDir = path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3');
@@ -207,8 +208,8 @@ async function carregarModuloR1() {
 			.replace(/from '\.\.\/medidas'/g, `from ${JSON.stringify(path.join(pecasDir, 'medidas.ts'))}`)
 			.replace(/from '\.\.\/paleta'/g, `from ${JSON.stringify(path.join(pecasDir, 'paleta.ts'))}`)
 			.replace(/from '\.\.\/geometria-utils'/g, `from ${JSON.stringify(path.join(pecasDir, 'geometria-utils.ts'))}`);
-		const inPath = path.join(tmpDir, 'arvore-r1.ts');
-		const outPath = path.join(tmpDir, 'arvore-r1.mjs');
+		const inPath = path.join(tmpDir, 'arvore-hist.ts');
+		const outPath = path.join(tmpDir, 'arvore-hist.mjs');
 		fs.writeFileSync(inPath, srcAjustado, 'utf8');
 
 		const build = await rolldown({ input: inPath, external: ['three'] });
@@ -223,7 +224,6 @@ async function carregarModuloR1() {
 	}
 }
 
-/** Verifica se um ponto está estritamente dentro de uma malha fechada (raycast determinístico). */
 function extrairTriangulosMundo(obj) {
 	obj.updateMatrixWorld(true);
 	const tris = [];
@@ -358,10 +358,7 @@ function validarGalhosDentroDasCopas(partes, H) {
 	};
 }
 
-/**
- * Mede fração de #FFE100 sobre a área visível da copa (briefing-r2: até 14% da área visível da copa).
- * Mede tanto área geométrica das 3 copas quanto pixels visíveis na câmera do estudo!
- */
+/** Mede fração de #FFE100 sobre a área visível da copa (<= 14%) e 3D da copa (<= 14%). */
 function validarFracaoAcentoCopa(partes, acentoHex, renderEstudo = null) {
 	const cAlvo = new THREE.Color(acentoHex);
 	const labAlvo = linearSrgbParaOklab(cAlvo.r, cAlvo.g, cAlvo.b);
@@ -415,7 +412,7 @@ function validarFracaoAcentoCopa(partes, acentoHex, renderEstudo = null) {
 	};
 }
 
-// ==================== CONFERÊNCIAS NOVAS DA RODADA 2 (estudo-b.png) ====================
+// ==================== REFERÊNCIA DO ESTUDO + RASTERIZADOR UNIVERSAL ====================
 
 function pontoNoPoligono2D(u, v, poly) {
 	let inside = false;
@@ -429,12 +426,13 @@ function pontoNoPoligono2D(u, v, poly) {
 	return inside;
 }
 
-/** Extrai as máscaras de referência de estudo-b.png (árvore inteira, copa A, copa B, tronco+galhos) numa grade canônica. */
+/** Extrai as máscaras e luminância da barriga de referência de estudo-b.png numa grade canônica. */
 function carregarReferenciaEstudo(estudoPath, gridH = 512) {
 	const p = PNG.sync.read(fs.readFileSync(estudoPath));
 	const W = p.width, Hpx = p.height;
 	let minX = W, maxX = 0, minY = Hpx, maxY = 0;
 	const rawTree = new Uint8Array(W * Hpx);
+	const lumsBarriga = [];
 	for (let y = 0; y < Hpx; y++) {
 		for (let x = 0; x < W; x++) {
 			const i = (y * W + x) * 4;
@@ -445,9 +443,16 @@ function carregarReferenciaEstudo(estudoPath, gridH = 512) {
 				rawTree[y * W + x] = 1;
 				if (x < minX) minX = x; if (x > maxX) maxX = x;
 				if (y < minY) minY = y; if (y > maxY) maxY = y;
+				// Verde-mata da barriga no estudo (g dominante escuro, longe do oliva)
+				if (g > r + 10 && g > b + 5 && g < 110 && r < 80 && b < 75) {
+					lumsBarriga.push(0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255));
+				}
 			}
 		}
 	}
+	lumsBarriga.sort((a, b) => a - b);
+	const lumBarrigaEstudo = lumsBarriga.length > 0 ? lumsBarriga[Math.floor(lumsBarriga.length * 0.5)] : 0.271;
+
 	const tw = maxX - minX;
 	const th = maxY - minY;
 
@@ -463,7 +468,6 @@ function carregarReferenciaEstudo(estudoPath, gridH = 512) {
 		[0.145, 0.573], [0.098, 0.618],
 	];
 
-	// Grade canônica quadrada gridH × gridH com altura da árvore ocupando 86% (margem 7% topo e base)
 	const S = gridH;
 	const alvoH = Math.round(S * 0.86);
 	const scale = alvoH / th;
@@ -497,67 +501,28 @@ function carregarReferenciaEstudo(estudoPath, gridH = 512) {
 		}
 	}
 
-	return { S, alvoH, baseY, centroX, ratioWH: tw / th, maskTree, maskA, maskB, maskT };
+	return { S, alvoH, baseY, centroX, ratioWH: tw / th, lumBarrigaEstudo, maskTree, maskA, maskB, maskT };
 }
 
 /**
- * Software-rasteriza com z-buffer as 4 partes da árvore na câmera OFICIAL do estudo (codex-peca: 32°, 20°, fov 34°),
- * alinhando exatamente escala vertical e base com a grade canônica de estudo-b.png!
+ * Software-rasteriza com z-buffer as 4 partes da árvore em QUALQUER câmera (estudo isolado ou aproximação/perto da Vitrine),
+ * alinhando escala vertical e base com a grade canônica de estudo-b.png (sem vizinhos)!
  */
-function rasterizarArvoreNaCameraEstudo(partes, ref, paletaV0) {
+function rasterizarArvoreNaCamera(partes, cam, ref, paletaV0) {
 	const S = ref.S;
-	const DEG = Math.PI / 180;
-	const az = 32 * DEG, el = 20 * DEG, fov = 34;
-	const dir = new THREE.Vector3(
-		Math.sin(az) * Math.cos(el),
-		Math.sin(el),
-		Math.cos(az) * Math.cos(el),
-	).normalize();
+	const asp = cam.aspect;
 
-	// Caixa inteira da árvore
-	const caixa = new THREE.Box3();
-	for (const m of [partes.tronco, partes.copaA, partes.copaB, partes.copaC]) {
-		m.updateMatrixWorld(true);
-		caixa.expandByObject(m);
-	}
-	const centro = new THREE.Vector3();
-	caixa.getCenter(centro);
-
-	const up = new THREE.Vector3(0, 1, 0);
-	const eixoX = new THREE.Vector3().crossVectors(up, dir).normalize();
-	const eixoY = new THREE.Vector3().crossVectors(dir, eixoX).normalize();
-	const tanV = Math.tan(fov * 0.5 * DEG);
-	let dist = 0.5;
-	const rel = new THREE.Vector3();
-	for (const x of [caixa.min.x, caixa.max.x]) {
-		for (const y of [caixa.min.y, caixa.max.y]) {
-			for (const z of [caixa.min.z, caixa.max.z]) {
-				rel.set(x - centro.x, y - centro.y, z - centro.z);
-				const px = Math.abs(rel.dot(eixoX));
-				const py = Math.abs(rel.dot(eixoY));
-				const pz = rel.dot(dir);
-				dist = Math.max(dist, pz + px / (tanV * 0.8), pz + py / (tanV * 0.8));
-			}
-		}
-	}
-
-	const cam = new THREE.PerspectiveCamera(fov, 1, 0.02, 20);
-	cam.position.copy(centro).addScaledVector(dir, dist);
-	cam.lookAt(centro);
-	cam.updateMatrixWorld(true);
-	cam.updateProjectionMatrix();
-
-	const labAcento = linearSrgbParaOklab(...Object.values(new THREE.Color(paletaV0.acento)).slice(0, 3));
+	const cAcento = new THREE.Color(paletaV0.acento);
+	const labAc = linearSrgbParaOklab(cAcento.r, cAcento.g, cAcento.b);
 	const labsMata = paletaV0.passaporteMata.map((hx) => {
 		const c = new THREE.Color(hx);
 		return linearSrgbParaOklab(c.r, c.g, c.b);
 	});
+	const labsAmarelo = [paletaV0.acento, paletaV0.melMadeira[0], paletaV0.melMadeira[1]].map((hx) => {
+		const c = new THREE.Color(hx);
+		return linearSrgbParaOklab(c.r, c.g, c.b);
+	});
 
-	const cAcento = new THREE.Color(paletaV0.acento);
-	const labAc = linearSrgbParaOklab(cAcento.r, cAcento.g, cAcento.b);
-
-	// Extrai todos os triângulos projetados em NDC primeiro para alinhar escala + base com estudo-b.png!
-	// IDs: 1 = tronco, 2 = copaA, 3 = copaB, 4 = copaC
 	const entradas = [
 		{ id: 1, mesh: partes.tronco },
 		{ id: 2, mesh: partes.copaA },
@@ -566,62 +531,89 @@ function rasterizarArvoreNaCameraEstudo(partes, ref, paletaV0) {
 	];
 
 	const trisProj = [];
-	let minNdcX = Infinity, maxNdcX = -Infinity, minNdcY = Infinity, maxNdcY = -Infinity;
+	let minIsoX = Infinity, maxIsoX = -Infinity, minIsoY = Infinity, maxIsoY = -Infinity;
 	const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+	const w0v = new THREE.Vector3(), w1v = new THREE.Vector3(), w2v = new THREE.Vector3();
+	const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nW = new THREE.Vector3();
 
 	for (const ent of entradas) {
+		ent.mesh.updateMatrixWorld(true);
 		const pos = ent.mesh.geometry.attributes.position;
 		const col = ent.mesh.geometry.attributes.color;
 		const mat = ent.mesh.matrixWorld;
 		const total = Math.floor(pos.count / 3);
 		for (let t = 0; t < total; t++) {
 			const i0 = t * 3;
-			v0.fromBufferAttribute(pos, i0).applyMatrix4(mat).project(cam);
-			v1.fromBufferAttribute(pos, i0 + 1).applyMatrix4(mat).project(cam);
-			v2.fromBufferAttribute(pos, i0 + 2).applyMatrix4(mat).project(cam);
-			for (const p of [v0, v1, v2]) {
-				if (p.x < minNdcX) minNdcX = p.x;
-				if (p.x > maxNdcX) maxNdcX = p.x;
-				if (p.y < minNdcY) minNdcY = p.y;
-				if (p.y > maxNdcY) maxNdcY = p.y;
+			w0v.fromBufferAttribute(pos, i0).applyMatrix4(mat);
+			w1v.fromBufferAttribute(pos, i0 + 1).applyMatrix4(mat);
+			w2v.fromBufferAttribute(pos, i0 + 2).applyMatrix4(mat);
+			e1.subVectors(w1v, w0v);
+			e2.subVectors(w2v, w0v);
+			nW.crossVectors(e1, e2).normalize();
+
+			v0.copy(w0v).project(cam);
+			v1.copy(w1v).project(cam);
+			v2.copy(w2v).project(cam);
+
+			const p0 = [v0.x * asp, v0.y, v0.z];
+			const p1 = [v1.x * asp, v1.y, v1.z];
+			const p2 = [v2.x * asp, v2.y, v2.z];
+			for (const p of [p0, p1, p2]) {
+				if (p[0] < minIsoX) minIsoX = p[0];
+				if (p[0] > maxIsoX) maxIsoX = p[0];
+				if (p[1] < minIsoY) minIsoY = p[1];
+				if (p[1] > maxIsoY) maxIsoY = p[1];
 			}
+
 			let ehAcento = 0;
 			let ehMata = 0;
+			let ehAmarelo = 0;
+			let corLin = [0.5, 0.5, 0.5];
 			if (col) {
-				const lab = linearSrgbParaOklab(col.getX(i0), col.getY(i0), col.getZ(i0));
+				corLin = [col.getX(i0), col.getY(i0), col.getZ(i0)];
+				const lab = linearSrgbParaOklab(corLin[0], corLin[1], corLin[2]);
 				if (deltaEOklab(lab, labAc) <= 0.02) ehAcento = 1;
 				for (const lm of labsMata) {
 					if (deltaEOklab(lab, lm) <= 0.03) { ehMata = 1; break; }
+				}
+				for (const la of labsAmarelo) {
+					if (deltaEOklab(lab, la) <= 0.025) { ehAmarelo = 1; break; }
 				}
 			}
 			trisProj.push({
 				id: ent.id,
 				ehAcento,
 				ehMata,
-				p0: [v0.x, v0.y, v0.z],
-				p1: [v1.x, v1.y, v1.z],
-				p2: [v2.x, v2.y, v2.z],
+				ehAmarelo,
+				corLin,
+				normalW: [nW.x, nW.y, nW.z],
+				w0: [w0v.x, w0v.y, w0v.z],
+				w1: [w1v.x, w1v.y, w1v.z],
+				w2: [w2v.x, w2v.y, w2v.z],
+				p0, p1, p2,
 			});
 		}
 	}
-	void labAcento;
 
-	// Mapeamento exato: escala uniforme para bater a altura alvoH e base em ref.baseY + centro horizontal alinhado!
-	const ndcH = maxNdcY - minNdcY;
-	const ndcMidX = (minNdcX + maxNdcX) * 0.5;
-	const sc = ref.alvoH / ndcH;
+	const isoH = maxIsoY - minIsoY;
+	const isoMidX = (minIsoX + maxIsoX) * 0.5;
+	const sc = ref.alvoH / isoH;
 	const toGrid = (p) => [
-		ref.centroX + (p[0] - ndcMidX) * sc,
-		ref.baseY - (p[1] - minNdcY) * sc,
+		ref.centroX + (p[0] - isoMidX) * sc,
+		ref.baseY - (p[1] - minIsoY) * sc,
 		p[2],
 	];
 
 	const zBuf = new Float32Array(S * S).fill(Infinity);
 	const idBuf = new Uint8Array(S * S);
+	const triIdxBuf = new Int32Array(S * S).fill(-1);
 	const acBuf = new Uint8Array(S * S);
 	const mataBuf = new Uint8Array(S * S);
+	const amBuf = new Uint8Array(S * S);
+	const worldPosBuf = new Float32Array(S * S * 3);
 
-	for (const tr of trisProj) {
+	for (let ti = 0; ti < trisProj.length; ti++) {
+		const tr = trisProj[ti];
 		const a = toGrid(tr.p0), b = toGrid(tr.p1), c = toGrid(tr.p2);
 		const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 		if (Math.abs(area) < 1e-4) continue;
@@ -635,17 +627,23 @@ function rasterizarArvoreNaCameraEstudo(partes, ref, paletaV0) {
 			const row = y * S;
 			for (let x = minX; x <= maxX; x++) {
 				const px = x + 0.5;
-				const w0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) * inv;
-				const w1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) * inv;
-				const w2 = 1 - w0 - w1;
-				if (w0 >= -1e-4 && w1 >= -1e-4 && w2 >= -1e-4) {
-					const z = w0 * a[2] + w1 * b[2] + w2 * c[2];
+				const bw0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) * inv;
+				const bw1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) * inv;
+				const bw2 = 1 - bw0 - bw1;
+				if (bw0 >= -1e-4 && bw1 >= -1e-4 && bw2 >= -1e-4) {
+					const z = bw0 * a[2] + bw1 * b[2] + bw2 * c[2];
 					const idx = row + x;
 					if (z < zBuf[idx]) {
 						zBuf[idx] = z;
 						idBuf[idx] = tr.id;
+						triIdxBuf[idx] = ti;
 						acBuf[idx] = tr.ehAcento;
 						mataBuf[idx] = tr.ehMata;
+						amBuf[idx] = tr.ehAmarelo;
+						const off = idx * 3;
+						worldPosBuf[off] = bw0 * tr.w0[0] + bw1 * tr.w1[0] + bw2 * tr.w2[0];
+						worldPosBuf[off + 1] = bw0 * tr.w0[1] + bw1 * tr.w1[1] + bw2 * tr.w2[1];
+						worldPosBuf[off + 2] = bw0 * tr.w0[2] + bw1 * tr.w1[2] + bw2 * tr.w2[2];
 					}
 				}
 			}
@@ -671,7 +669,73 @@ function rasterizarArvoreNaCameraEstudo(partes, ref, paletaV0) {
 		}
 	}
 
-	return { S, maskTree, maskA, maskB, maskT, idBuf, mataBuf, pxCopa, pxAcento, ratioWH: (maxNdcX - minNdcX) / ndcH };
+	return {
+		S, maskTree, maskA, maskB, maskT, idBuf, triIdxBuf, mataBuf, amBuf, worldPosBuf, trisProj,
+		pxCopa, pxAcento, ratioWH: (maxIsoX - minIsoX) / isoH,
+	};
+}
+
+function criarCameraIsolada(partes, azGraus, elGraus = 20, fov = 34) {
+	const DEG = Math.PI / 180;
+	const az = azGraus * DEG, el = elGraus * DEG;
+	const dir = new THREE.Vector3(
+		Math.sin(az) * Math.cos(el),
+		Math.sin(el),
+		Math.cos(az) * Math.cos(el),
+	).normalize();
+
+	const caixa = new THREE.Box3();
+	for (const m of [partes.tronco, partes.copaA, partes.copaB, partes.copaC]) {
+		m.updateMatrixWorld(true);
+		caixa.expandByObject(m);
+	}
+	const centro = caixa.getCenter(new THREE.Vector3());
+
+	const up = new THREE.Vector3(0, 1, 0);
+	const eixoX = new THREE.Vector3().crossVectors(up, dir).normalize();
+	const eixoY = new THREE.Vector3().crossVectors(dir, eixoX).normalize();
+	const tanV = Math.tan(fov * 0.5 * DEG);
+	let dist = 0.5;
+	const rel = new THREE.Vector3();
+	for (const x of [caixa.min.x, caixa.max.x]) {
+		for (const y of [caixa.min.y, caixa.max.y]) {
+			for (const z of [caixa.min.z, caixa.max.z]) {
+				rel.set(x - centro.x, y - centro.y, z - centro.z);
+				const px = Math.abs(rel.dot(eixoX));
+				const py = Math.abs(rel.dot(eixoY));
+				const pz = rel.dot(dir);
+				dist = Math.max(dist, pz + px / (tanV * 0.8), pz + py / (tanV * 0.8));
+			}
+		}
+	}
+
+	const cam = new THREE.PerspectiveCamera(fov, 1, 0.02, 20);
+	cam.position.copy(centro).addScaledVector(dir, dist);
+	cam.lookAt(centro);
+	cam.updateMatrixWorld(true);
+	cam.updateProjectionMatrix();
+	return cam;
+}
+
+function criarCameraVitrine(vitRef, cameraMod, nomeCam, w = 1440, hPx = 900) {
+	vitRef.raiz.updateMatrixWorld(true);
+	const boxVitPass = new THREE.Box3().setFromObject(vitRef.raiz);
+	const boxPass = new THREE.Box3().setFromObject(vitRef.passaportePivo);
+	const pose = cameraMod.calcularPoseCamera(nomeCam, {
+		larguraPx: w,
+		alturaPx: hPx,
+		yTopoBase: vitRef.yTopoBase,
+		yTopoVidro: vitRef.yTopoVidro,
+		caixaVitrineComPassaporte: boxVitPass,
+		caixaPassaporte: boxPass,
+		giroGraus: 12,
+	});
+	const cam = new THREE.PerspectiveCamera(pose.fov, w / hPx, 0.05, 45);
+	cam.position.copy(pose.posicao);
+	cam.lookAt(pose.alvo);
+	cam.updateMatrixWorld(true);
+	cam.updateProjectionMatrix();
+	return cam;
 }
 
 function calcularIoU(mA, mB) {
@@ -692,56 +756,81 @@ function renderSobreposicaoRGBA(S, mRef, mPeca) {
 		const r = mRef[i] ? 1 : 0;
 		const p = mPeca[i] ? 1 : 0;
 		if (r && p) {
-			out[o] = 46; out[o + 1] = 158; out[o + 2] = 88; // verde = interseção
+			out[o] = 46; out[o + 1] = 158; out[o + 2] = 88;
 		} else if (r) {
-			out[o] = 56; out[o + 1] = 124; out[o + 2] = 212; // azul = só estudo
+			out[o] = 56; out[o + 1] = 124; out[o + 2] = 212;
 		} else if (p) {
-			out[o] = 224; out[o + 1] = 74; out[o + 2] = 68; // vermelho = só peça
+			out[o] = 224; out[o + 1] = 74; out[o + 2] = 68;
 		} else {
-			out[o] = 250; out[o + 1] = 250; out[o + 2] = 248; // fundo
+			out[o] = 250; out[o + 1] = 250; out[o + 2] = 248;
 		}
 		out[o + 3] = 255;
 	}
 	return out;
 }
 
+/** Mede se Copas A e B se encostam na projeção 2D (pixels de fronteira direta entre maskA e maskB). */
+function medirContatoAB(S, maskA, maskB) {
+	let contatoPx = 0;
+	for (let y = 1; y < S - 1; y++) {
+		const row = y * S;
+		for (let x = 1; x < S - 1; x++) {
+			if (!maskA[row + x]) continue;
+			if (
+				maskB[row + x - 1] || maskB[row + x + 1] ||
+				maskB[row - S + x] || maskB[row + S + x] ||
+				maskB[row - S + x - 1] || maskB[row - S + x + 1] ||
+				maskB[row + S + x - 1] || maskB[row + S + x + 1]
+			) {
+				contatoPx++;
+			}
+		}
+	}
+	return contatoPx;
+}
+
+/** Mede razão W/H 3D da Copa A perpendicular à direção de visualização da câmera. */
+function medirRazaoCopaA3D(copaA, cam) {
+	copaA.updateMatrixWorld(true);
+	const box = new THREE.Box3().setFromObject(copaA);
+	const cen = box.getCenter(new THREE.Vector3());
+	const dir = cam.position.clone().sub(cen);
+	dir.y = 0;
+	dir.normalize();
+	const rx = dir.z, rz = -dir.x; // vetor horizontal à direita da câmera
+	const pos = copaA.geometry.attributes.position;
+	const vTmp = new THREE.Vector3();
+	let minR = Infinity, maxR = -Infinity, minY = Infinity, maxY = -Infinity;
+	for (let i = 0; i < pos.count; i++) {
+		vTmp.fromBufferAttribute(pos, i).applyMatrix4(copaA.matrixWorld);
+		const pr = vTmp.x * rx + vTmp.z * rz;
+		if (pr < minR) minR = pr; if (pr > maxR) maxR = pr;
+		if (vTmp.y < minY) minY = vTmp.y; if (vTmp.y > maxY) maxY = vTmp.y;
+	}
+	return Number(((maxR - minR) / (maxY - minY)).toFixed(3));
+}
+
 /**
- * Avalia todas as 3 conferências novas do briefing-r2 em um conjunto de partes:
- * 1) IoU inteira (>= 0,82) + por massa (>= 0,72)
- * 2) Copa principal W/H entre 2,1 e 2,7 + vão de céu visível entre os galhos
- * 3) Barriga verde-mata da copa principal com variação de altura >= 3× entre o ponto mais fino e o mais grosso
+ * Avalia vista do estudo (R3 exige não perder R2 + subir tronco):
+ * - IoU inteira >= 0,90; Copa A >= 0,90; Copa B >= 0,90; Tronco >= 0,82
+ * - Copa A W/H em [2,1..2,7]; vão de céu; variação da barriga >= 3,0×
  */
-function avaliarConferenciaR2(partes, ref, paletaV0) {
-	const rend = rasterizarArvoreNaCameraEstudo(partes, ref, paletaV0);
+function avaliarConferenciaEstudo(partes, ref, paletaV0, azEstudo) {
+	const cam = criarCameraIsolada(partes, azEstudo, 20, 34);
+	const rend = rasterizarArvoreNaCamera(partes, cam, ref, paletaV0);
 
 	const iouInteira = Number(calcularIoU(ref.maskTree, rend.maskTree).toFixed(4));
 	const iouCopaA = Number(calcularIoU(ref.maskA, rend.maskA).toFixed(4));
 	const iouCopaB = Number(calcularIoU(ref.maskB, rend.maskB).toFixed(4));
 	const iouTronco = Number(calcularIoU(ref.maskT, rend.maskT).toFixed(4));
-	const iouOk = iouInteira >= 0.82 && iouCopaA >= 0.72 && iouCopaB >= 0.72 && iouTronco >= 0.72;
+	const iouOk = iouInteira >= 0.90 && iouCopaA >= 0.90 && iouCopaB >= 0.90 && iouTronco >= 0.82;
 
-	// 2a) Largura sobre altura da copa principal (3D: projeção horizontal na direção da câmera do estudo / altura Y)
-	partes.copaA.updateMatrixWorld(true);
-	const posA = partes.copaA.geometry.attributes.position;
-	const vTmp = new THREE.Vector3();
-	const az = 32 * Math.PI / 180;
-	const rx = Math.cos(az), rz = -Math.sin(az);
-	let minR = Infinity, maxR = -Infinity, minY = Infinity, maxY = -Infinity, minX = Infinity, maxX = -Infinity;
-	for (let i = 0; i < posA.count; i++) {
-		vTmp.fromBufferAttribute(posA, i).applyMatrix4(partes.copaA.matrixWorld);
-		const pr = vTmp.x * rx + vTmp.z * rz;
-		if (pr < minR) minR = pr; if (pr > maxR) maxR = pr;
-		if (vTmp.x < minX) minX = vTmp.x; if (vTmp.x > maxX) maxX = vTmp.x;
-		if (vTmp.y < minY) minY = vTmp.y; if (vTmp.y > maxY) maxY = vTmp.y;
-	}
-	const razaoCopaA = Number(((maxR - minR) / (maxY - minY)).toFixed(3));
-	const razaoCopaABoxX = Number(((maxX - minX) / (maxY - minY)).toFixed(3));
+	const razaoCopaA = medirRazaoCopaA3D(partes.copaA, cam);
 	const razaoCopaAOk = razaoCopaA >= 2.1 && razaoCopaA <= 2.7;
 
-	// 2b) Vão de céu visível entre os galhos (na faixa vertical v ∈ [0.41, 0.56] onde abre o V dos galhos!)
+	// Vão de céu entre os galhos
 	const S = rend.S;
-	let linhasComVao = 0;
-	let maxLargVaoPx = 0;
+	let linhasComVao = 0, maxLargVaoPx = 0;
 	for (let v = 0.42; v <= 0.55; v += 0.005) {
 		const y = Math.round(ref.baseY - v * ref.alvoH);
 		if (y < 0 || y >= S) continue;
@@ -753,7 +842,6 @@ function avaliarConferenciaR2(partes, ref, paletaV0) {
 			}
 		}
 		if (maxTx - minTx < 15) continue;
-		// Maior trecho contínuo de fundo vazio (sem tronco nem copa) entre o galho esquerdo e o direito
 		let curGap = 0, bestGap = 0;
 		for (let x = minTx + 1; x < maxTx; x++) {
 			if (!rend.maskTree[y * S + x]) {
@@ -768,8 +856,7 @@ function avaliarConferenciaR2(partes, ref, paletaV0) {
 	}
 	const vaoCeuOk = linhasComVao >= 8 && maxLargVaoPx >= 18;
 
-	// 3) Barriga verde-mata da copa principal: altura da faixa escura varia >= 3× dentro do miolo (10%–90% da largura,
-	// fora das pontas laterais onde qualquer anel afina geometricamente)!
+	// Variação da barriga verde-mata no miolo (10–90%)
 	let minAx = S, maxAx = -1;
 	for (let y = 0; y < S; y++) {
 		for (let x = 0; x < S; x++) {
@@ -784,8 +871,7 @@ function avaliarConferenciaR2(partes, ref, paletaV0) {
 	const xIni = Math.round(minAx + largAx * 0.10);
 	const xFim = Math.round(maxAx - largAx * 0.10);
 	for (let x = xIni; x <= xFim; x += 2) {
-		let hMata = 0;
-		let temA = false;
+		let hMata = 0, temA = false;
 		for (let y = 0; y < S; y++) {
 			const idx = y * S + x;
 			if (rend.idBuf[idx] === 2) {
@@ -798,39 +884,379 @@ function avaliarConferenciaR2(partes, ref, paletaV0) {
 	const ord = [...alturasBarriga].sort((a, b) => a - b);
 	const pFino = ord.length > 0 ? Math.max(1, ord[Math.floor(ord.length * 0.08)]) : 1;
 	const pGrosso = ord.length > 0 ? ord[Math.floor(ord.length * 0.95)] : 0;
-	const temTrechoSumindo = alturasBarriga.some((v) => v <= 2);
 	const razaoBarriga = Number((pGrosso / pFino).toFixed(2));
 	const barrigaOk = razaoBarriga >= 3.0 && pGrosso >= 12;
 
 	return {
 		ok: iouOk && razaoCopaAOk && vaoCeuOk && barrigaOk,
-		iou: {
-			ok: iouOk,
-			inteira: iouInteira,
-			copaA: iouCopaA,
-			copaB: iouCopaB,
-			tronco: iouTronco,
-		},
-		copaAProporcao: {
-			ok: razaoCopaAOk,
-			largSobreAlt3D: razaoCopaA,
-			largSobreAltBoxX: razaoCopaABoxX,
-			faixa: [2.1, 2.7],
-		},
-		vaoCeu: {
-			ok: vaoCeuOk,
-			linhasComVao,
-			maxLargVaoPx,
-		},
-		barriga: {
-			ok: barrigaOk,
-			finoPx: pFino,
-			grossoPx: pGrosso,
-			razao: razaoBarriga,
-			temTrechoSumindo,
-			minRazao: 3.0,
-		},
+		azEstudo,
+		iou: { ok: iouOk, inteira: iouInteira, copaA: iouCopaA, copaB: iouCopaB, tronco: iouTronco },
+		copaAProporcao: { ok: razaoCopaAOk, largSobreAlt3D: razaoCopaA, faixa: [2.1, 2.7] },
+		vaoCeu: { ok: vaoCeuOk, linhasComVao, maxLargVaoPx },
+		barriga: { ok: barrigaOk, finoPx: pFino, grossoPx: pGrosso, razao: razaoBarriga, minRazao: 3.0 },
 		rend,
+	};
+}
+
+/**
+ * CONFERÊNCIA 1 (R3): na aproximação e no perto da Vitrine (máscara só da árvore, sem vizinhos):
+ * - IoU inteira >= 0,85 contra estudo-b.png
+ * - Copa principal W/H entre 2,0 e 2,7
+ * - Copas A e B encostando como no estudo
+ */
+function avaliarConferenciaVitrine(partesOriginais, vitRef, cameraMod, ref, paletaV0) {
+	// Clona partes e posiciona EXATAMENTE como a Vitrine posiciona a árvore (ARVORE_POS_FRAC)
+	vitRef.raiz.updateMatrixWorld(true);
+	const posMundo = vitRef.arvore.getWorldPosition(new THREE.Vector3());
+	const rotY = vitRef.arvore.rotation.y;
+
+	const clonarEmVitrine = () => {
+		const grp = new THREE.Group();
+		grp.position.copy(posMundo);
+		grp.rotation.y = rotY;
+		const p = {
+			tronco: partesOriginais.tronco.clone(),
+			copaA: partesOriginais.copaA.clone(),
+			copaB: partesOriginais.copaB.clone(),
+			copaC: partesOriginais.copaC.clone(),
+		};
+		grp.add(p.tronco, p.copaA, p.copaB, p.copaC);
+		grp.updateMatrixWorld(true);
+		return p;
+	};
+
+	const partesVit = clonarEmVitrine();
+	const contatoRef = medirContatoAB(ref.S, ref.maskA, ref.maskB);
+	const minContatoExigido = Math.max(20, Math.round(contatoRef * 0.45));
+
+	const avaliarUma = (nomeCam) => {
+		const cam = criarCameraVitrine(vitRef, cameraMod, nomeCam, 1440, 900);
+		const rend = rasterizarArvoreNaCamera(partesVit, cam, ref, paletaV0);
+		const iouInteira = Number(calcularIoU(ref.maskTree, rend.maskTree).toFixed(4));
+		const iouCopaA = Number(calcularIoU(ref.maskA, rend.maskA).toFixed(4));
+		const iouCopaB = Number(calcularIoU(ref.maskB, rend.maskB).toFixed(4));
+		const iouTronco = Number(calcularIoU(ref.maskT, rend.maskT).toFixed(4));
+		const whCopaA = medirRazaoCopaA3D(partesVit.copaA, cam);
+		const contatoABPx = medirContatoAB(rend.S, rend.maskA, rend.maskB);
+		const ok = iouInteira >= 0.85 && whCopaA >= 2.0 && whCopaA <= 2.7 && contatoABPx >= minContatoExigido;
+		return {
+			ok,
+			iouInteira,
+			iouCopaA,
+			iouCopaB,
+			iouTronco,
+			whCopaA,
+			contatoABPx,
+			minContatoExigido,
+			rend,
+		};
+	};
+
+	const aproximacao = avaliarUma('aproximacao');
+	const perto = avaliarUma('perto');
+	return {
+		ok: aproximacao.ok && perto.ok,
+		contatoRefPx: contatoRef,
+		aproximacao,
+		perto,
+		partesVit,
+	};
+}
+
+/**
+ * CONFERÊNCIA 2 (R3): fração da área amarela visível da copa que recebe sombra do Passaporte.
+ * Meta: <= 10%.
+ */
+function avaliarSombraPassaporteGeometrica(rendVitrine, vitRef, dirSol) {
+	vitRef.raiz.updateMatrixWorld(true);
+	const raycaster = new THREE.Raycaster();
+	const S = rendVitrine.S;
+	let pxAmarelo = 0;
+	let pxSombraPass = 0;
+	const orig = new THREE.Vector3();
+	const dirN = dirSol.clone().normalize();
+
+	// Amostra passo 2×2 na grade 512×512 (precisão < 0,2%)
+	for (let y = 0; y < S; y += 2) {
+		for (let x = 0; x < S; x += 2) {
+			const idx = y * S + x;
+			if (rendVitrine.idBuf[idx] < 2) continue;
+			if (!rendVitrine.amBuf[idx]) continue;
+			pxAmarelo++;
+			const off = idx * 3;
+			orig.set(
+				rendVitrine.worldPosBuf[off] + dirN.x * 0.001,
+				rendVitrine.worldPosBuf[off + 1] + dirN.y * 0.001,
+				rendVitrine.worldPosBuf[off + 2] + dirN.z * 0.001,
+			);
+			raycaster.set(orig, dirN);
+			if (raycaster.intersectObject(vitRef.passaportePivo, true).length > 0) {
+				pxSombraPass++;
+			}
+		}
+	}
+	const pctSombra = pxAmarelo > 0 ? (pxSombraPass / pxAmarelo) * 100 : 0;
+	return {
+		ok: pctSombra <= 10.0,
+		pctAmareloSombraPassaporte: Number(pctSombra.toFixed(2)),
+		amostrasAmarelo: pxAmarelo,
+		amostrasSombra: pxSombraPass,
+		limiteMaxPct: 10.0,
+	};
+}
+
+/**
+ * CONFERÊNCIA 3 (R3): luminância do verde da barriga sob a luz oficial da Vitrine
+ * comparada à do estudo-b.png (meta: diferença relativa <= 15%).
+ */
+function avaliarLuminanciaBarrigaFisica(rend, ref, dirSol) {
+	const sky = new THREE.Color('#ffffff');
+	const gnd = new THREE.Color('#afc4dc');
+	const sun = new THREE.Color('#fffaf2');
+	const linToSrgb = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(Math.min(1, Math.max(0, c)), 1 / 2.4) - 0.055);
+
+	const S = rend.S;
+	const lums = [];
+	const rs = [], gs = [], bs = [];
+	for (let i = 0; i < S * S; i += 2) {
+		if (rend.idBuf[i] < 2 || !rend.mataBuf[i]) continue;
+		const ti = rend.triIdxBuf[i];
+		if (ti < 0) continue;
+		const tr = rend.trisProj[ti];
+		const [nx, ny, nz] = tr.normalW;
+		const ndl = Math.max(0, nx * dirSol.x + ny * dirSol.y + nz * dirSol.z);
+		const hMix = 0.5 * ny + 0.5;
+		const irrR = (2.15 * ndl * sun.r + 1.85 * (gnd.r + (sky.r - gnd.r) * hMix)) / Math.PI;
+		const irrG = (2.15 * ndl * sun.g + 1.85 * (gnd.g + (sky.g - gnd.g) * hMix)) / Math.PI;
+		const irrB = (2.15 * ndl * sun.b + 1.85 * (gnd.b + (sky.b - gnd.b) * hMix)) / Math.PI;
+		const r = linToSrgb(tr.corLin[0] * irrR);
+		const g = linToSrgb(tr.corLin[1] * irrG);
+		const b = linToSrgb(tr.corLin[2] * irrB);
+		lums.push(0.2126 * r + 0.7152 * g + 0.0722 * b);
+		rs.push(Math.round(r * 255));
+		gs.push(Math.round(g * 255));
+		bs.push(Math.round(b * 255));
+	}
+	lums.sort((a, b) => a - b);
+	rs.sort((a, b) => a - b);
+	gs.sort((a, b) => a - b);
+	bs.sort((a, b) => a - b);
+	const med = (a) => (a.length ? a[Math.floor(a.length * 0.5)] : 0);
+	const lumPeca = med(lums);
+	const errPct = Math.abs(lumPeca - ref.lumBarrigaEstudo) / ref.lumBarrigaEstudo * 100;
+	const hexMed = `#${med(rs).toString(16).padStart(2, '0')}${med(gs).toString(16).padStart(2, '0')}${med(bs).toString(16).padStart(2, '0')}`;
+	return {
+		ok: errPct <= 15.0,
+		lumPeca: Number(lumPeca.toFixed(4)),
+		lumEstudo: Number(ref.lumBarrigaEstudo.toFixed(4)),
+		diferencaPct: Number(errPct.toFixed(2)),
+		hexMediano: hexMed,
+		limiteMaxPct: 15.0,
+	};
+}
+
+/**
+ * CONFERÊNCIA 4 (R3):
+ * - Forquilha modelada em malha única (mesma componente conexa liga a base y=0 às pontas dentro de Copa A e Copa B!)
+ * - 3º galho entra por baixo da Copa C sem ponta visível na frente nem vazando do outro lado de -30° a +50°!
+ */
+function avaliarTroncoForquilhaETerceiroGalho(partes, H) {
+	// 1) Componentes conexas do tronco (por vértices soldados a 1e-4)
+	partes.tronco.updateMatrixWorld(true);
+	const pos = partes.tronco.geometry.attributes.position;
+	const totalTris = Math.floor(pos.count / 3);
+	const mapaV = new Map();
+	let nextV = 0;
+	const vCoords = [];
+	const getV = (x, y, z) => {
+		const k = `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+		let id = mapaV.get(k);
+		if (id === undefined) {
+			id = nextV++;
+			mapaV.set(k, id);
+			vCoords.push([x, y, z]);
+		}
+		return id;
+	};
+	const adj = new Map();
+	const addAdj = (a, b) => {
+		if (!adj.has(a)) adj.set(a, []);
+		adj.get(a).push(b);
+	};
+	const vTmp = new THREE.Vector3();
+	const triVertIds = [];
+	for (let t = 0; t < totalTris; t++) {
+		const ids = [];
+		for (let k = 0; k < 3; k++) {
+			vTmp.fromBufferAttribute(pos, t * 3 + k).applyMatrix4(partes.tronco.matrixWorld);
+			ids.push(getV(vTmp.x, vTmp.y, vTmp.z));
+		}
+		triVertIds.push(ids);
+		addAdj(ids[0], ids[1]); addAdj(ids[1], ids[0]);
+		addAdj(ids[1], ids[2]); addAdj(ids[2], ids[1]);
+		addAdj(ids[2], ids[0]); addAdj(ids[0], ids[2]);
+	}
+
+	const compDeV = new Int32Array(nextV).fill(-1);
+	const comps = [];
+	for (let i = 0; i < nextV; i++) {
+		if (compDeV[i] !== -1) continue;
+		const cid = comps.length;
+		const lista = [];
+		const fila = [i];
+		compDeV[i] = cid;
+		while (fila.length) {
+			const cur = fila.shift();
+			lista.push(cur);
+			for (const nb of adj.get(cur) ?? []) {
+				if (compDeV[nb] === -1) {
+					compDeV[nb] = cid;
+					fila.push(nb);
+				}
+			}
+		}
+		comps.push(lista);
+	}
+
+	const mA = extrairTriangulosMundo(partes.copaA);
+	const mB = extrairTriangulosMundo(partes.copaB);
+	const mC = extrairTriangulosMundo(partes.copaC);
+
+	let forquilhaMalhaUnica = false;
+	let compGalhoC = -1;
+	for (let c = 0; c < comps.length; c++) {
+		let temBase = false, temA = false, temB = false, temC = false;
+		for (const vid of comps[c]) {
+			const pt = vCoords[vid];
+			if (pt[1] <= 0.01 * H) temBase = true;
+			if (pontoDentroMalha(pt, mA)) temA = true;
+			if (pontoDentroMalha(pt, mB)) temB = true;
+			if (pontoDentroMalha(pt, mC)) temC = true;
+		}
+		if (temBase && temA && temB) forquilhaMalhaUnica = true;
+		if (!temBase && temC) compGalhoC = c;
+	}
+
+	// 2) Verifica 3º galho em todos os azimutes de -30° a +50° (passo 5°, el = 18°):
+	// O topo do 3º galho (acima da base da Copa C) NÃO pode aparecer na frente nem sair da Copa C!
+	const yMinC = mC.box[1];
+	const yMaxC = mC.box[4];
+	const yEntradaMax = yMinC + (yMaxC - yMinC) * 0.42; // acima disso o galho já tem de estar coberto pela Copa C!
+	const trisGalhoC = [];
+	const boxC = new THREE.Box3(
+		new THREE.Vector3(mC.box[0], mC.box[1], mC.box[2]),
+		new THREE.Vector3(mC.box[3], mC.box[4], mC.box[5]),
+	);
+
+	for (let t = 0; t < totalTris; t++) {
+		const [a, b, c] = triVertIds[t];
+		const pa = vCoords[a], pb = vCoords[b], pc = vCoords[c];
+		const pertence = compGalhoC >= 0 ? compDeV[a] === compGalhoC : true;
+		if (!pertence) continue;
+		const cy = (pa[1] + pb[1] + pc[1]) / 3;
+		if (cy < yEntradaMax) continue;
+		// Para malhas sem separação, filtra pela proximidade XZ da Copa C
+		const cx = (pa[0] + pb[0] + pc[0]) / 3;
+		const cz = (pa[2] + pb[2] + pc[2]) / 3;
+		if (
+			cx >= boxC.min.x - 0.04 * H && cx <= boxC.max.x + 0.04 * H &&
+			cz >= boxC.min.z - 0.04 * H && cz <= boxC.max.z + 0.04 * H
+		) {
+			trisGalhoC.push([pa, pb, pc]);
+		}
+	}
+
+	// Checa tanto 3D (nenhum vértice do topo do 3º galho fora da Copa C acima da linha de entrada)
+	// quanto projeção z-buffer de -30° a +50° (nenhum pixel do topo do 3º galho na frente da Copa C!)
+	let pontaVisivelNaFrente = 0;
+	const angulosViolados = [];
+	const raycaster = new THREE.Raycaster();
+	for (let az = -30; az <= 50; az += 5) {
+		const cam = criarCameraIsolada(partes, az, 18, 34);
+		let violAz = 0;
+		for (const [pa, pb, pc] of trisGalhoC) {
+			const samples = [
+				[(pa[0] + pb[0] + pc[0]) / 3, (pa[1] + pb[1] + pc[1]) / 3, (pa[2] + pb[2] + pc[2]) / 3],
+				pa, pb, pc,
+			];
+			for (const s of samples) {
+				if (s[1] <= yEntradaMax) continue;
+				const ptV = new THREE.Vector3(s[0], s[1], s[2]);
+				const dirToPt = ptV.clone().sub(cam.position);
+				const distPt = dirToPt.length();
+				dirToPt.divideScalar(distPt);
+				raycaster.set(cam.position, dirToPt);
+				const hitsC = raycaster.intersectObject(partes.copaC, false);
+				// Se o raio da câmera até o ponto do galho NÃO bate na Copa C antes de chegar ao galho,
+				// o galho está aparecendo na frente ou vazando fora da Copa C!
+				const cobertoPorC = hitsC.length > 0 && hitsC[0].distance < distPt - 0.001;
+				if (!cobertoPorC) {
+					// Verifica se ao menos está coberto pela Copa A ou Copa B
+					const hitsAB = raycaster.intersectObjects([partes.copaA, partes.copaB], false);
+					const cobertoPorAB = hitsAB.length > 0 && hitsAB[0].distance < distPt - 0.001;
+					if (!cobertoPorAB) {
+						violAz++;
+					}
+				}
+			}
+		}
+		if (violAz > 0) {
+			pontaVisivelNaFrente += violAz;
+			angulosViolados.push({ az, pontosExpostos: violAz });
+		}
+	}
+
+	return {
+		ok: forquilhaMalhaUnica && pontaVisivelNaFrente === 0,
+		forquilhaMalhaUnica,
+		numComponentesTronco: comps.length,
+		terceiroGalhoLimpo: pontaVisivelNaFrente === 0,
+		pontosExpostosTerceiroGalho: pontaVisivelNaFrente,
+		angulosViolados: angulosViolados.slice(0, 6),
+	};
+}
+
+/**
+ * CONFERÊNCIA 5 (R3): costas da Copa A quebradas em >= 3 planos desencontrados (não uma tampa reta).
+ */
+function avaliarCostasCopaA(copaA, azEstudo) {
+	copaA.updateMatrixWorld(true);
+	const DEG = Math.PI / 180;
+	const az = azEstudo * DEG;
+	const dirTras = new THREE.Vector3(-Math.sin(az), 0, -Math.cos(az));
+	const pos = copaA.geometry.attributes.position;
+	const total = Math.floor(pos.count / 3);
+	const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+	const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
+
+	const grupos = [];
+	const cosLim = Math.cos(7.5 * DEG);
+	for (let t = 0; t < total; t++) {
+		v0.fromBufferAttribute(pos, t * 3).applyMatrix4(copaA.matrixWorld);
+		v1.fromBufferAttribute(pos, t * 3 + 1).applyMatrix4(copaA.matrixWorld);
+		v2.fromBufferAttribute(pos, t * 3 + 2).applyMatrix4(copaA.matrixWorld);
+		e1.subVectors(v1, v0);
+		e2.subVectors(v2, v0);
+		n.crossVectors(e1, e2);
+		const area = 0.5 * n.length();
+		if (area <= 1e-9) continue;
+		n.normalize();
+		if (n.dot(dirTras) < 0.25) continue;
+		let achou = false;
+		for (const g of grupos) {
+			if (g.n.dot(n) >= cosLim) {
+				g.area += area;
+				achou = true;
+				break;
+			}
+		}
+		if (!achou) grupos.push({ n: n.clone(), area });
+	}
+	const significativos = grupos.filter((g) => g.area >= 0.0005);
+	return {
+		ok: significativos.length >= 3,
+		planosTraseirosDistintos: significativos.length,
+		minExigido: 3,
 	};
 }
 
@@ -886,10 +1312,16 @@ function boxesSobrepoem(a, b, pad = 0) {
 	);
 }
 
+/**
+ * Valida colisões da árvore na Vitrine:
+ * - ZERO interpenetração com pedras, colmeias, abrigo, trilha, marcos, água e entre copas A/B/C!
+ * - Interpenetração das raízes sob vegetacao-apoio (arbusto) liberada até 3,0% H (briefing-r3 item 4).
+ */
 function validarSemInterpenetracaoArvore(vitRef, partes, H) {
 	vitRef.raiz.updateMatrixWorld(true);
 	const mArvore = extrairTriangulosMundo(vitRef.arvore);
 	const violacoes = [];
+	let maxPenArbustoPctH = 0;
 
 	const ignorar = new Set([
 		'arvore-ipe', 'terreno-solo', 'vidro-tras', 'vidro-esq', 'vidro-dir',
@@ -900,6 +1332,64 @@ function validarSemInterpenetracaoArvore(vitRef, partes, H) {
 		if (ignorar.has(no.name)) return;
 		const mOutra = extrairTriangulosMundo(no);
 		if (!boxesSobrepoem(mArvore.box, mOutra.box, -1e-4)) return;
+
+		if (no.name === 'vegetacao-apoio') {
+			// Mede profundidade máxima de entrada dos vértices da árvore dentro dos arbustos (liberado até 3% H)
+			// Usa distância exata até as faces triangulares (DoubleSide — raycast FrontSide falha de dentro da malha!)
+			const pos = vitRef.arvore.geometry.attributes.position;
+			const vTmp = new THREE.Vector3();
+			const dirs = [
+				[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0],
+			];
+			const rayDistTri = (orig, dir, tri) => {
+				const e1x = tri.b[0] - tri.a[0], e1y = tri.b[1] - tri.a[1], e1z = tri.b[2] - tri.a[2];
+				const e2x = tri.c[0] - tri.a[0], e2y = tri.c[1] - tri.a[1], e2z = tri.c[2] - tri.a[2];
+				const hx = dir[1] * e2z - dir[2] * e2y;
+				const hy = dir[2] * e2x - dir[0] * e2z;
+				const hz = dir[0] * e2y - dir[1] * e2x;
+				const det = e1x * hx + e1y * hy + e1z * hz;
+				if (Math.abs(det) < 1e-11) return Infinity;
+				const inv = 1 / det;
+				const sx = orig[0] - tri.a[0], sy = orig[1] - tri.a[1], sz = orig[2] - tri.a[2];
+				const u = inv * (sx * hx + sy * hy + sz * hz);
+				if (u < -1e-6 || u > 1 + 1e-6) return Infinity;
+				const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+				const v = inv * (dir[0] * qx + dir[1] * qy + dir[2] * qz);
+				if (v < -1e-6 || u + v > 1 + 1e-6) return Infinity;
+				const t = inv * (e2x * qx + e2y * qy + e2z * qz);
+				return t > 1e-6 ? t : Infinity;
+			};
+			const vistos = new Set();
+			for (let i = 0; i < pos.count; i++) {
+				vTmp.fromBufferAttribute(pos, i).applyMatrix4(vitRef.arvore.matrixWorld);
+				const k = `${Math.round(vTmp.x * 1e4)},${Math.round(vTmp.y * 1e4)},${Math.round(vTmp.z * 1e4)}`;
+				if (vistos.has(k)) continue;
+				vistos.add(k);
+				const pt = [vTmp.x, vTmp.y, vTmp.z];
+				if (pontoDentroMalha(pt, mOutra)) {
+					let minSaida = Infinity;
+					for (const d of dirs) {
+						for (const tri of mOutra.tris) {
+							const t = rayDistTri(pt, d, tri);
+							if (t < minSaida) minSaida = t;
+						}
+					}
+					if (Number.isFinite(minSaida)) {
+						const pct = (minSaida / H) * 100;
+						if (pct > maxPenArbustoPctH) maxPenArbustoPctH = pct;
+					}
+				}
+			}
+			if (maxPenArbustoPctH > 3.0) {
+				violacoes.push({
+					par: `arvore-ipe × vegetacao-apoio`,
+					penetracaoMaxPctH: Number(maxPenArbustoPctH.toFixed(2)),
+					limitePctH: 3.0,
+				});
+			}
+			return;
+		}
+
 		let cruz = 0;
 		for (const ta of mArvore.tris) {
 			if (ta.minX > mOutra.box[3] || ta.maxX < mOutra.box[0] || ta.minY > mOutra.box[4] || ta.maxY < mOutra.box[1] || ta.minZ > mOutra.box[5] || ta.maxZ < mOutra.box[2]) continue;
@@ -935,7 +1425,12 @@ function validarSemInterpenetracaoArvore(vitRef, partes, H) {
 		}
 	}
 
-	return { ok: violacoes.length === 0, violacoes };
+	return {
+		ok: violacoes.length === 0,
+		maxPenArbustoPctH: Number(maxPenArbustoPctH.toFixed(2)),
+		limiteArbustoPctH: 3.0,
+		violacoes,
+	};
 }
 
 /** Verifica folgas mínimas de 2% H entre a árvore e o vidro + Casa do Mel. */
@@ -1052,7 +1547,6 @@ function rasterizarTris(W, Hpx, tris, raioDilate) {
 	return dilatarMascara(buf, W, Hpx, raioDilate);
 }
 
-/** Projeta a caixa da árvore + sua sombra projetada pelo DIRECAO_SOL no terreno/piso para máscara de regressão. */
 function projetarMascaraArvoreESombra(vitRef, camera, W, Hpx, dirSol, H) {
 	vitRef.raiz.updateMatrixWorld(true);
 	camera.updateMatrixWorld(true);
@@ -1201,10 +1695,6 @@ function renderHeatmap(W, Hpx, mapaDe) {
 	return out;
 }
 
-/**
- * Recorta a árvore de um PNG e enquadra num quadrado `lado × lado` com EXATA altura `fillH`
- * e linha de base alinhada (para comparar-a4.png no mesmo ângulo e tamanho do estudo!).
- */
 async function enquadrarMesmoTamanho(arquivoPng, lado = 768, fillH = 0.82, baseFrac = 0.91) {
 	const p = PNG.sync.read(fs.readFileSync(arquivoPng));
 	const W = p.width, Hpx = p.height;
@@ -1236,6 +1726,51 @@ async function enquadrarMesmoTamanho(arquivoPng, lado = 768, fillH = 0.82, baseF
 
 	const posX = Math.round((lado - resized.info.width) * 0.5);
 	const posY = Math.max(8, Math.round(lado * baseFrac - resized.info.height));
+
+	return sharp({
+		create: { width: lado, height: lado, channels: 4, background: { r: 250, g: 250, b: 248, alpha: 1 } },
+	})
+		.composite([{ input: resized.data, left: posX, top: posY }])
+		.png({ compressionLevel: 9 })
+		.toBuffer();
+}
+
+/** Recorta a árvore na imagem da Vitrine usando a projeção exata dos vértices da árvore para enquadrar no mesmo tamanho! */
+async function enquadrarArvoreDaVitrine(arquivoPng, vitRef, cam, lado = 768, fillH = 0.82, baseFrac = 0.91) {
+	const p = PNG.sync.read(fs.readFileSync(arquivoPng));
+	const W = p.width, Hpx = p.height;
+	vitRef.raiz.updateMatrixWorld(true);
+	cam.updateMatrixWorld(true);
+	const pos = vitRef.arvore.geometry.attributes.position;
+	const v = new THREE.Vector3();
+	let minX = W, maxX = 0, minY = Hpx, maxY = 0;
+	for (let i = 0; i < pos.count; i++) {
+		v.fromBufferAttribute(pos, i).applyMatrix4(vitRef.arvore.matrixWorld).project(cam);
+		const sx = (v.x * 0.5 + 0.5) * W;
+		const sy = (-v.y * 0.5 + 0.5) * Hpx;
+		if (sx < minX) minX = sx; if (sx > maxX) maxX = sx;
+		if (sy < minY) minY = sy; if (sy > maxY) maxY = sy;
+	}
+	const padX = Math.round((maxX - minX) * 0.08);
+	const padY = Math.round((maxY - minY) * 0.04);
+	const left = Math.max(0, Math.floor(minX) - padX);
+	const top = Math.max(0, Math.floor(minY) - padY);
+	const cropW = Math.min(W - left, Math.ceil(maxX - minX) + padX * 2);
+	const cropH = Math.min(Hpx - top, Math.ceil(maxY - minY) + padY * 2);
+
+	const treeH = maxY - minY;
+	const alvoTreeH = lado * fillH;
+	const scale = alvoTreeH / treeH;
+	const dstW = Math.min(lado - 12, Math.round(cropW * scale));
+	const dstH = Math.min(lado - 12, Math.round(cropH * scale));
+	const resized = await sharp(arquivoPng)
+		.extract({ left, top, width: cropW, height: cropH })
+		.resize(dstW, dstH, { fit: 'inside' })
+		.toBuffer({ resolveWithObject: true });
+
+	const posX = Math.round((lado - resized.info.width) * 0.5);
+	const baseOffsetPx = Math.round(((top + cropH) - maxY) * (resized.info.height / cropH));
+	const posY = Math.max(4, Math.min(lado - resized.info.height, Math.round(lado * baseFrac - resized.info.height + baseOffsetPx)));
 
 	return sharp({
 		create: { width: lado, height: lado, channels: 4, background: { r: 250, g: 250, b: 248, alpha: 1 } },
@@ -1320,7 +1855,7 @@ async function montarPrancha(destino, titulo, celulas, cols, cellW, cellH) {
 
 // ==================== EXECUÇÃO PRINCIPAL ====================
 
-console.log('[A4 ipê R2] Iniciando gate completo...');
+console.log('[A4 ipê R3] Iniciando gate completo...');
 
 // 1) Check e Build
 const checkRes = PULAR_BUILD ? { ok: true, duracaoMs: 0, pulado: true } : rodarComandoRaiz('npm', ['run', 'check']);
@@ -1334,7 +1869,6 @@ console.log(`  astro build: ${buildRes.ok ? 'PASS' : 'FAIL'} (${buildRes.duracao
 
 // 2) Gate low-poly (rolldown + gate.mjs nas 4 partes)
 const gatePartes = await rodarGateLowPolyPartes();
-// Regras duras que NUNCA podem falhar (fendas, invertidas, degenerados, paleta, determinismo, linhas)
 const REGRAS_A5_PERMITIDAS = new Set(['angulos', 'tamanhos-facetas', 'triangulos-e-desenho']);
 let gateDuroOk = true;
 for (const p of gatePartes) {
@@ -1345,8 +1879,9 @@ for (const p of gatePartes) {
 }
 
 // 3) Validações geométricas em Node
-const { medidas, paleta, utils, vitrine, arvore } = await carregarModulosNode();
+const { medidas, paleta, utils, vitrine, cameraMod, arvore } = await carregarModulosNode();
 const codigoFonteTs = fs.readFileSync(ARQ_ARVORE_TS, 'utf8');
+const azEstudoPeca = arvore.AZIMUTE_ESTUDO_GRAUS ?? 32;
 
 const arvA = arvore.criarArvore({ modoCor: 'v0' });
 const arvB = arvore.criarArvore({ modoCor: 'v0' });
@@ -1364,7 +1899,6 @@ const erroAltPct = (Math.abs(altMedida - medidas.ARVORE.alturaTotal) / medidas.A
 const largFracH = largMedida / medidas.H;
 const erroBaseFracH = Math.abs(boxArv.min.y) / medidas.H;
 
-// briefing-r2: altura 58% H (±0,5%), largura até 48% H se folgas >= 2% H, até 420 tris
 const medidasOk = erroAltPct <= 0.5 && largFracH >= 0.40 && largFracH <= 0.485 && erroBaseFracH <= 0.001;
 const orcamentoOk = geomInteira.triangulos <= 420 && geomInteira.chamadasDesenho >= 1 && geomInteira.chamadasDesenho <= 2;
 const topologiaOk =
@@ -1379,40 +1913,53 @@ const topologiaOk =
 const partesReais = arvore.criarPartesIpe({ modoCor: 'v0' });
 const galhosOk = validarGalhosDentroDasCopas(partesReais, medidas.H);
 
-// 4) Conferências novas da Rodada 2 vs estudo-b.png + prova de que R1 (de76f1c) reprova nas 3!
+// 4) Conferências R3 (estudo + Vitrine aproximação/perto + sombra Passaporte + luminância barriga + tronco/3º galho + costas)
 const arqEstudo = path.join(ESTUDO_DIR, 'estudo-b.png');
 const refEstudo = carregarReferenciaEstudo(arqEstudo, 512);
-const confR2 = avaliarConferenciaR2(partesReais, refEstudo, paleta.PALETA_V0);
-const acentoOk = validarFracaoAcentoCopa(partesReais, paleta.PALETA_V0.acento, confR2.rend);
+const vitV0 = vitrine.criarVitrine({ modoCor: 'v0', modoBase: 'baixa' });
 
-// Salva prancha visual de sobreposição de silhuetas!
+const confEstudo = avaliarConferenciaEstudo(partesReais, refEstudo, paleta.PALETA_V0, azEstudoPeca);
+const confVitrine = avaliarConferenciaVitrine(partesReais, vitV0, cameraMod, refEstudo, paleta.PALETA_V0);
+const sombraPassAprox = avaliarSombraPassaporteGeometrica(confVitrine.aproximacao.rend, vitV0, utils.DIRECAO_SOL);
+const sombraPassPerto = avaliarSombraPassaporteGeometrica(confVitrine.perto.rend, vitV0, utils.DIRECAO_SOL);
+const sombraPassaporte = {
+	ok: sombraPassAprox.ok && sombraPassPerto.ok,
+	aproximacao: sombraPassAprox,
+	perto: sombraPassPerto,
+};
+const barrigaLum = avaliarLuminanciaBarrigaFisica(confVitrine.perto.rend, refEstudo, utils.DIRECAO_SOL);
+const troncoR3 = avaliarTroncoForquilhaETerceiroGalho(partesReais, medidas.H);
+const costasCopaA = avaliarCostasCopaA(partesReais.copaA, azEstudoPeca);
+const acentoOk = validarFracaoAcentoCopa(partesReais, paleta.PALETA_V0.acento, confEstudo.rend);
+
+// Pranchas visuais de sobreposição (estudo + aproximação/perto da Vitrine)
 await montarPrancha(
 	path.join(OUT_DIR, 'sobreposicao-silhuetas.png'),
-	'A4 Ipê R2 — Sobreposição vs estudo-b (verde=comum, azul=estudo, vermelho=peça)',
+	`A4 Ipê R3 — Sobreposição vista do estudo (${azEstudoPeca}°, 20°) vs estudo-b`,
 	[
 		{
-			rgba: renderSobreposicaoRGBA(refEstudo.S, refEstudo.maskTree, confR2.rend.maskTree),
+			rgba: renderSobreposicaoRGBA(refEstudo.S, refEstudo.maskTree, confEstudo.rend.maskTree),
 			w: refEstudo.S, h: refEstudo.S,
-			rotulo: `Inteira · IoU=${confR2.iou.inteira.toFixed(3)} (meta ≥0,82) [${confR2.iou.inteira >= 0.82 ? 'PASS' : 'FAIL'}]`,
-			corTexto: confR2.iou.inteira >= 0.82 ? '#185A37' : '#A61B1B',
+			rotulo: `Inteira · IoU=${confEstudo.iou.inteira.toFixed(3)} (meta ≥0,90) [${confEstudo.iou.inteira >= 0.90 ? 'PASS' : 'FAIL'}]`,
+			corTexto: confEstudo.iou.inteira >= 0.90 ? '#185A37' : '#A61B1B',
 		},
 		{
-			rgba: renderSobreposicaoRGBA(refEstudo.S, refEstudo.maskA, confR2.rend.maskA),
+			rgba: renderSobreposicaoRGBA(refEstudo.S, refEstudo.maskA, confEstudo.rend.maskA),
 			w: refEstudo.S, h: refEstudo.S,
-			rotulo: `Copa principal · IoU=${confR2.iou.copaA.toFixed(3)} (meta ≥0,72) [${confR2.iou.copaA >= 0.72 ? 'PASS' : 'FAIL'}]`,
-			corTexto: confR2.iou.copaA >= 0.72 ? '#185A37' : '#A61B1B',
+			rotulo: `Copa principal · IoU=${confEstudo.iou.copaA.toFixed(3)} (meta ≥0,90) [${confEstudo.iou.copaA >= 0.90 ? 'PASS' : 'FAIL'}]`,
+			corTexto: confEstudo.iou.copaA >= 0.90 ? '#185A37' : '#A61B1B',
 		},
 		{
-			rgba: renderSobreposicaoRGBA(refEstudo.S, refEstudo.maskB, confR2.rend.maskB),
+			rgba: renderSobreposicaoRGBA(refEstudo.S, refEstudo.maskB, confEstudo.rend.maskB),
 			w: refEstudo.S, h: refEstudo.S,
-			rotulo: `Copa esquerda · IoU=${confR2.iou.copaB.toFixed(3)} (meta ≥0,72) [${confR2.iou.copaB >= 0.72 ? 'PASS' : 'FAIL'}]`,
-			corTexto: confR2.iou.copaB >= 0.72 ? '#185A37' : '#A61B1B',
+			rotulo: `Copa esquerda · IoU=${confEstudo.iou.copaB.toFixed(3)} (meta ≥0,90) [${confEstudo.iou.copaB >= 0.90 ? 'PASS' : 'FAIL'}]`,
+			corTexto: confEstudo.iou.copaB >= 0.90 ? '#185A37' : '#A61B1B',
 		},
 		{
-			rgba: renderSobreposicaoRGBA(refEstudo.S, refEstudo.maskT, confR2.rend.maskT),
+			rgba: renderSobreposicaoRGBA(refEstudo.S, refEstudo.maskT, confEstudo.rend.maskT),
 			w: refEstudo.S, h: refEstudo.S,
-			rotulo: `Tronco+galhos · IoU=${confR2.iou.tronco.toFixed(3)} (meta ≥0,72) [${confR2.iou.tronco >= 0.72 ? 'PASS' : 'FAIL'}]`,
-			corTexto: confR2.iou.tronco >= 0.72 ? '#185A37' : '#A61B1B',
+			rotulo: `Tronco+galhos · IoU=${confEstudo.iou.tronco.toFixed(3)} (meta ≥0,82) [${confEstudo.iou.tronco >= 0.82 ? 'PASS' : 'FAIL'}]`,
+			corTexto: confEstudo.iou.tronco >= 0.82 ? '#185A37' : '#A61B1B',
 		},
 	],
 	2,
@@ -1420,33 +1967,64 @@ await montarPrancha(
 	460,
 );
 
-// Prova na peça da Rodada 1 (de76f1c): tem de REPROVAR nas 3 conferências novas!
-let provaR1 = { ok: false, motivo: 'commit R1 indisponível' };
-const r1Handle = await carregarModuloR1();
-if (r1Handle) {
+await montarPrancha(
+	path.join(OUT_DIR, 'sobreposicao-vitrine.png'),
+	'A4 Ipê R3 — Sobreposição na Vitrine (aproximação e perto, só o ipê vs estudo-b)',
+	[
+		{
+			rgba: renderSobreposicaoRGBA(refEstudo.S, refEstudo.maskTree, confVitrine.aproximacao.rend.maskTree),
+			w: refEstudo.S, h: refEstudo.S,
+			rotulo: `Aproximação · IoU=${confVitrine.aproximacao.iouInteira.toFixed(3)} (≥0,85) · W/H=${confVitrine.aproximacao.whCopaA.toFixed(2)} [${confVitrine.aproximacao.ok ? 'PASS' : 'FAIL'}]`,
+			corTexto: confVitrine.aproximacao.ok ? '#185A37' : '#A61B1B',
+		},
+		{
+			rgba: renderSobreposicaoRGBA(refEstudo.S, refEstudo.maskTree, confVitrine.perto.rend.maskTree),
+			w: refEstudo.S, h: refEstudo.S,
+			rotulo: `Perto · IoU=${confVitrine.perto.iouInteira.toFixed(3)} (≥0,85) · W/H=${confVitrine.perto.whCopaA.toFixed(2)} [${confVitrine.perto.ok ? 'PASS' : 'FAIL'}]`,
+			corTexto: confVitrine.perto.ok ? '#185A37' : '#A61B1B',
+		},
+	],
+	2,
+	460,
+	460,
+);
+
+// 5) Prova na Rodada 2 (8e7157f): tem de REPROVAR nas conferências 1, 3 e 4!
+let provaR2 = { ok: false, motivo: 'commit R2 indisponível' };
+const r2Handle = await carregarModuloCommit(COMMIT_R2);
+if (r2Handle) {
 	try {
-		const partesR1 = r1Handle.mod.criarPartesIpe({ modoCor: 'v0' });
-		const confR1 = avaliarConferenciaR2(partesR1, refEstudo, paleta.PALETA_V0);
-		provaR1 = {
-			ok: !confR1.iou.ok && !confR1.copaAProporcao.ok && !confR1.barriga.ok,
-			iouReprovou: !confR1.iou.ok,
-			proporcaoReprovou: !confR1.copaAProporcao.ok,
-			barrigaReprovou: !confR1.barriga.ok,
-			iou: confR1.iou,
-			copaAProporcao: confR1.copaAProporcao,
-			vaoCeu: confR1.vaoCeu,
-			barriga: confR1.barriga,
+		const partesR2 = r2Handle.mod.criarPartesIpe({ modoCor: 'v0' });
+		const r2Estudo = avaliarConferenciaEstudo(partesR2, refEstudo, paleta.PALETA_V0, 32);
+		const r2Vitrine = avaliarConferenciaVitrine(partesR2, vitV0, cameraMod, refEstudo, paleta.PALETA_V0);
+		const r2Lum = avaliarLuminanciaBarrigaFisica(r2Vitrine.perto.rend, refEstudo, utils.DIRECAO_SOL);
+		const r2Tronco = avaliarTroncoForquilhaETerceiroGalho(partesR2, medidas.H);
+		const conf1Reprovou = !r2Vitrine.ok;
+		const conf3Reprovou = !r2Lum.ok;
+		const conf4Reprovou = r2Estudo.iou.tronco < 0.82 || !r2Tronco.ok;
+		provaR2 = {
+			ok: conf1Reprovou && conf3Reprovou && conf4Reprovou,
+			commit: COMMIT_R2,
+			conf1Reprovou,
+			conf3Reprovou,
+			conf4Reprovou,
+			aproximacaoIoU: r2Vitrine.aproximacao.iouInteira,
+			pertoIoU: r2Vitrine.perto.iouInteira,
+			barrigaLumDiffPct: r2Lum.diferencaPct,
+			barrigaHex: r2Lum.hexMediano,
+			troncoIoU: r2Estudo.iou.tronco,
+			forquilhaMalhaUnica: r2Tronco.forquilhaMalhaUnica,
+			terceiroGalhoPontosExpostos: r2Tronco.pontosExpostosTerceiroGalho,
 		};
 	} finally {
-		r1Handle.cleanup();
+		r2Handle.cleanup();
 	}
 }
 
-const vitV0 = vitrine.criarVitrine({ modoCor: 'v0', modoBase: 'baixa' });
 const interpenRes = validarSemInterpenetracaoArvore(vitV0, partesReais, medidas.H);
 const folgasRes = validarFolgas(vitV0, medidas.VITRINE, medidas.H);
 
-// 5) Duas sabotagens obrigatórias
+// 6) Duas sabotagens obrigatórias
 const partesSabFlutua = arvore.criarPartesIpe({ modoCor: 'v0', sabotagemCopaFlutuando: true });
 const sabFlutuaRes = validarGalhosDentroDasCopas(partesSabFlutua, medidas.H);
 
@@ -1454,19 +2032,24 @@ const partesSabAcento = arvore.criarPartesIpe({ modoCor: 'v0', sabotagemAcentoMe
 const sabAcentoRes = validarFracaoAcentoCopa(partesSabAcento, paleta.PALETA_V0.acento);
 
 console.log(`  inteira: ${geomInteira.triangulos} tris (<=420), ${geomInteira.chamadasDesenho} call(s), alt=${(altMedida / medidas.H * 100).toFixed(2)}% H (err ${erroAltPct.toFixed(3)}%), larg=${(largFracH * 100).toFixed(2)}% H, prof=${(profMedida / medidas.H * 100).toFixed(2)}% H`);
-console.log(`  topologia=${topologiaOk ? 'PASS' : 'FAIL'} · galhos=${galhosOk.ok ? 'PASS' : 'FAIL'} (${galhosOk.detalhes.map((d) => `${d.nome}:${d.vertsDentro}v/${(d.penetracaoFracH * 100).toFixed(1)}%H`).join(', ')})`);
-console.log(`  R2 IoU=${confR2.iou.ok ? 'PASS' : 'FAIL'} (inteira=${confR2.iou.inteira}, copaA=${confR2.iou.copaA}, copaB=${confR2.iou.copaB}, tronco=${confR2.iou.tronco})`);
-console.log(`  R2 copaA W/H=${confR2.copaAProporcao.ok ? 'PASS' : 'FAIL'} (${confR2.copaAProporcao.largSobreAlt3D}, meta 2.1–2.7) · vaoCeu=${confR2.vaoCeu.ok ? 'PASS' : 'FAIL'} (${confR2.vaoCeu.linhasComVao} linhas, max ${confR2.vaoCeu.maxLargVaoPx}px)`);
-console.log(`  R2 barriga=${confR2.barriga.ok ? 'PASS' : 'FAIL'} (${confR2.barriga.finoPx}px -> ${confR2.barriga.grossoPx}px, razao=${confR2.barriga.razao}x, meta >=3x)`);
-console.log(`  R1 prova reprovacao=${provaR1.ok ? 'PASS (R1 reprova nas 3!)' : 'FAIL'} (R1 IoU=${provaR1.iou?.inteira}, W/H=${provaR1.copaAProporcao?.largSobreAlt3D}, barriga=${provaR1.barriga?.razao}x)`);
+console.log(`  topologia=${topologiaOk ? 'PASS' : 'FAIL'} (degen=${geomInteira.triangulosDegenerados}, borda=${geomInteira.arestasBorda}, nonMan=${geomInteira.arestasNaoManifold}, wind=${geomInteira.arestasWindingInconsistente}, inv=${geomInteira.cascasInvertidas}) · galhos=${galhosOk.ok ? 'PASS' : 'FAIL'} (${galhosOk.detalhes.map((d) => `${d.nome}:${d.vertsDentro}v/${(d.penetracaoFracH * 100).toFixed(1)}%H`).join(', ')})`);
+console.log(`  estudo (${azEstudoPeca}°): IoU=${confEstudo.iou.ok ? 'PASS' : 'FAIL'} (inteira=${confEstudo.iou.inteira}, copaA=${confEstudo.iou.copaA}, copaB=${confEstudo.iou.copaB}, tronco=${confEstudo.iou.tronco}) · W/H=${confEstudo.copaAProporcao.largSobreAlt3D} · vao=${confEstudo.vaoCeu.linhasComVao}L/${confEstudo.vaoCeu.maxLargVaoPx}px · barriga=${confEstudo.barriga.razao}x`);
+console.log(`  conf1 Vitrine=${confVitrine.ok ? 'PASS' : 'FAIL'} · aprox IoU=${confVitrine.aproximacao.iouInteira} W/H=${confVitrine.aproximacao.whCopaA} contAB=${confVitrine.aproximacao.contatoABPx}px · perto IoU=${confVitrine.perto.iouInteira} W/H=${confVitrine.perto.whCopaA} contAB=${confVitrine.perto.contatoABPx}px (min ${confVitrine.perto.minContatoExigido}px)`);
+console.log(`  conf2 sombra Passaporte=${sombraPassaporte.ok ? 'PASS' : 'FAIL'} (aprox=${sombraPassAprox.pctAmareloSombraPassaporte}%, perto=${sombraPassPerto.pctAmareloSombraPassaporte}%, meta <=10%)`);
+console.log(`  conf3 barriga luminancia=${barrigaLum.ok ? 'PASS' : 'FAIL'} (${barrigaLum.hexMediano} Y=${barrigaLum.lumPeca} vs estudo Y=${barrigaLum.lumEstudo}, diff=${barrigaLum.diferencaPct}%, meta <=15%)`);
+console.log(`  conf4 tronco=${troncoR3.ok ? 'PASS' : 'FAIL'} (forquilhaUnica=${troncoR3.forquilhaMalhaUnica}, comps=${troncoR3.numComponentesTronco}, 3oGalhoExposto=${troncoR3.pontosExpostosTerceiroGalho})`);
+console.log(`  conf5 costas Copa A=${costasCopaA.ok ? 'PASS' : 'FAIL'} (${costasCopaA.planosTraseirosDistintos} planos distintos, min 3)`);
+console.log(`  prova R2 (${COMMIT_R2})=${provaR2.ok ? 'PASS (R2 reprova em 1, 3 e 4!)' : 'FAIL'} (aprox=${provaR2.aproximacaoIoU}, perto=${provaR2.pertoIoU}, lumDiff=${provaR2.barrigaLumDiffPct}%, troncoIoU=${provaR2.troncoIoU}, forqUnica=${provaR2.forquilhaMalhaUnica}, 3oExp=${provaR2.terceiroGalhoPontosExpostos})`);
 console.log(`  acento #FFE100=${acentoOk.ok ? 'PASS' : 'FAIL'} (visivel copa=${acentoOk.pctVisivelCopa}%, 3D copa=${acentoOk.pctAreaCopa3D}%, limite <=14%)`);
 console.log(`  folgas=${folgasRes.ok ? 'PASS' : 'FAIL'} (vidro min=${folgasRes.minVidroPctH}% H [esq=${folgasRes.folgaVidroEsqPctH}, fundo=${folgasRes.folgaVidroFundoPctH}, frente=${folgasRes.folgaVidroFrentePctH}, topo=${folgasRes.folgaVidroTopoPctH}], casa=${folgasRes.folgaCasaXPctH}% H)`);
-console.log(`  interpen=${interpenRes.ok ? 'PASS' : 'FAIL'}${interpenRes.violacoes.length ? ' -> ' + interpenRes.violacoes.map((v) => `${v.par}(${v.triangulosCruzados})`).join(', ') : ''}`);
+console.log(`  interpen=${interpenRes.ok ? 'PASS' : 'FAIL'} (arbusto max=${interpenRes.maxPenArbustoPctH}% H <= 3%)${interpenRes.violacoes.length ? ' -> ' + interpenRes.violacoes.map((v) => `${v.par}(${v.triangulosCruzados ?? v.penetracaoMaxPctH + '%H'})`).join(', ') : ''}`);
 console.log(`  sabotagens: copaFlutuando=${!sabFlutuaRes.ok ? 'PASS' : 'ERRO'} · acentoMetade=${!sabAcentoRes.ok ? `PASS (${sabAcentoRes.pctAreaCopa3D}%)` : 'ERRO'}`);
 
-// 6) Capturas no navegador (porta 4411, 1 servidor, 1 navegador)
+// 7) Capturas no navegador (porta 4411, 1 servidor, 1 navegador)
 let capturasInfo = null;
 let regressaoVitrine = null;
+let sombraPassaporteRender = null;
+let barrigaLumRender = null;
 let consoleErros = [];
 
 if (!SOMENTE_NODE) {
@@ -1494,7 +2077,7 @@ if (!SOMENTE_NODE) {
 			consoleErros.push(`pageerror: ${err.message}`);
 		});
 
-		// Empacota visualizador isolado multi-ângulo com rolldown em memória
+		// Empacota visualizador isolado multi-ângulo + teste com/sem Passaporte na Vitrine real
 		const rolldownPathVis = path.join(ROOT_DIR, 'node_modules', 'rolldown', 'dist', 'index.mjs');
 		const { rolldown: rolldownVis } = await import(pathToFileURL(rolldownPathVis).href);
 		const tmpVisDir = fs.mkdtempSync(path.join(ROOT_DIR, 'node_modules', '.cache', 'a4-ipe-vis-'));
@@ -1503,14 +2086,18 @@ if (!SOMENTE_NODE) {
 			entryVis,
 			`import * as THREE from 'three';
 import { criarArvore } from ${JSON.stringify(ARQ_ARVORE_TS)};
+import { criarVitrine } from ${JSON.stringify(path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'vitrine.ts'))};
+import { calcularPoseCamera } from ${JSON.stringify(path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'camera.ts'))};
 import { criarLuzEPalco } from ${JSON.stringify(path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'luz.ts'))};
 
 const params = new URLSearchParams(location.search);
+const modo = params.get('modo') || 'isolado';
 const cor = (params.get('cor') || 'v0') as 'v0' | 'cinza' | 'silhueta' | 'id';
-const az = Number(params.get('az') ?? 32);
+const az = Number(params.get('az') ?? 12.2);
 const el = Number(params.get('el') ?? 20);
 const fov = Number(params.get('fov') ?? 34);
 const fill = Number(params.get('fill') ?? 0.8);
+const semPass = params.get('semPassaporte') === '1';
 
 const canvas = document.getElementById('c') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, preserveDrawingBuffer: true });
@@ -1522,55 +2109,88 @@ renderer.setPixelRatio(1);
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 
 const cena = new THREE.Scene();
-const arv = criarArvore({ modoCor: cor });
-cena.add(arv);
-arv.updateMatrixWorld(true);
-const caixa = new THREE.Box3().setFromObject(arv);
-const centro = new THREE.Vector3();
-caixa.getCenter(centro);
 
-criarLuzEPalco(cena, {
-  modoCor: cor,
-  posLuzJanelaMundo: new THREE.Vector3(0, centro.y, 0.2),
-  yCentroVitrineMundo: centro.y,
-  ocultarPiso: true,
-});
+if (modo === 'vitrine') {
+  const camNome = (params.get('cam') || 'perto') as 'aproximacao' | 'perto';
+  const vit = criarVitrine({ modoCor: cor, modoBase: 'baixa' });
+  cena.add(vit.raiz);
+  vit.raiz.updateMatrixWorld(true);
+  const boxVitPass = new THREE.Box3().setFromObject(vit.raiz);
+  const boxPass = new THREE.Box3().setFromObject(vit.passaportePivo);
+  if (semPass) {
+    vit.passaportePivo.visible = false;
+  }
+  criarLuzEPalco(cena, {
+    modoCor: cor,
+    posLuzJanelaMundo: vit.posLuzJanelaMundo,
+    yCentroVitrineMundo: vit.yTopoBase + 0.525,
+    ocultarPiso: false,
+  });
+  const pose = calcularPoseCamera(camNome, {
+    larguraPx: window.innerWidth,
+    alturaPx: window.innerHeight,
+    yTopoBase: vit.yTopoBase,
+    yTopoVidro: vit.yTopoVidro,
+    caixaVitrineComPassaporte: boxVitPass,
+    caixaPassaporte: boxPass,
+    giroGraus: 12,
+  });
+  const camera = new THREE.PerspectiveCamera(pose.fov, window.innerWidth / window.innerHeight, 0.05, 45);
+  camera.position.copy(pose.posicao);
+  camera.lookAt(pose.alvo);
+  camera.updateProjectionMatrix();
+  renderer.render(cena, camera);
+} else {
+  const arv = criarArvore({ modoCor: cor });
+  cena.add(arv);
+  arv.updateMatrixWorld(true);
+  const caixa = new THREE.Box3().setFromObject(arv);
+  const centro = new THREE.Vector3();
+  caixa.getCenter(centro);
 
-const DEG = Math.PI / 180;
-const dir = new THREE.Vector3(
-  Math.sin(az * DEG) * Math.cos(el * DEG),
-  Math.sin(el * DEG),
-  Math.cos(az * DEG) * Math.cos(el * DEG),
-).normalize();
+  criarLuzEPalco(cena, {
+    modoCor: cor,
+    posLuzJanelaMundo: new THREE.Vector3(0, centro.y, 0.2),
+    yCentroVitrineMundo: centro.y,
+    ocultarPiso: true,
+  });
 
-const up = Math.abs(dir.y) > 0.96 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
-const eixoX = new THREE.Vector3().crossVectors(up, dir).normalize();
-const eixoY = new THREE.Vector3().crossVectors(dir, eixoX).normalize();
-const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-const tanV = Math.tan(fov * 0.5 * DEG);
-const tanH = tanV * aspect;
+  const DEG = Math.PI / 180;
+  const dir = new THREE.Vector3(
+    Math.sin(az * DEG) * Math.cos(el * DEG),
+    Math.sin(el * DEG),
+    Math.cos(az * DEG) * Math.cos(el * DEG),
+  ).normalize();
 
-const cantos: THREE.Vector3[] = [];
-for (const x of [caixa.min.x, caixa.max.x])
-  for (const y of [caixa.min.y, caixa.max.y])
-    for (const z of [caixa.min.z, caixa.max.z])
-      cantos.push(new THREE.Vector3(x, y, z));
+  const up = Math.abs(dir.y) > 0.96 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+  const eixoX = new THREE.Vector3().crossVectors(up, dir).normalize();
+  const eixoY = new THREE.Vector3().crossVectors(dir, eixoX).normalize();
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  const tanV = Math.tan(fov * 0.5 * DEG);
+  const tanH = tanV * aspect;
 
-let dist = 0.5;
-const rel = new THREE.Vector3();
-for (const c of cantos) {
-  rel.subVectors(c, centro);
-  const px = Math.abs(rel.dot(eixoX));
-  const py = Math.abs(rel.dot(eixoY));
-  const pz = rel.dot(dir);
-  dist = Math.max(dist, pz + px / (tanH * fill), pz + py / (tanV * fill));
+  const cantos: THREE.Vector3[] = [];
+  for (const x of [caixa.min.x, caixa.max.x])
+    for (const y of [caixa.min.y, caixa.max.y])
+      for (const z of [caixa.min.z, caixa.max.z])
+        cantos.push(new THREE.Vector3(x, y, z));
+
+  let dist = 0.5;
+  const rel = new THREE.Vector3();
+  for (const c of cantos) {
+    rel.subVectors(c, centro);
+    const px = Math.abs(rel.dot(eixoX));
+    const py = Math.abs(rel.dot(eixoY));
+    const pz = rel.dot(dir);
+    dist = Math.max(dist, pz + px / (tanH * fill), pz + py / (tanV * fill));
+  }
+
+  const camera = new THREE.PerspectiveCamera(fov, aspect, 0.02, 20);
+  camera.position.copy(centro).addScaledVector(dir, dist);
+  camera.lookAt(centro);
+  camera.updateProjectionMatrix();
+  renderer.render(cena, camera);
 }
-
-const camera = new THREE.PerspectiveCamera(fov, aspect, 0.02, 20);
-camera.position.copy(centro).addScaledVector(dir, dist);
-camera.lookAt(centro);
-camera.updateProjectionMatrix();
-renderer.render(cena, camera);
 document.documentElement.dataset.pronto = '1';
 `,
 			'utf8',
@@ -1592,29 +2212,18 @@ document.documentElement.dataset.pronto = '1';
 			await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: htmlIsolado });
 		});
 
-		const capturarIsolado = async (nomeArq, query) => {
-			await page.setViewportSize({ width: 1536, height: 1536 });
+		const capturarIsolado = async (nomeArq, query, w = 1536, hPx = 1536, destinoDir = OUT_DIR) => {
+			await page.setViewportSize({ width: w, height: hPx });
 			await page.goto(`${URL_BASE}/__a4-ipe-vis?${query}`, { waitUntil: 'networkidle' });
 			await page.waitForFunction(() => document.documentElement.dataset.pronto === '1', { timeout: 20000 });
-			const destino = path.join(OUT_DIR, nomeArq);
+			const destino = path.join(destinoDir, nomeArq);
 			await page.screenshot({ path: destino });
 			return destino;
 		};
 
-		// 1) Três quartos oficial via /prototipo-a3?peca=arvore (mesma câmera 32°/20°/fov 34° de entrada-cor.png e estudo-b!)
-		const capturarOficialPeca = async (nomeArq, modoCor) => {
-			await page.setViewportSize({ width: 1536, height: 1536 });
-			await page.goto(`${URL_BASE}/prototipo-a3?peca=arvore&cor=${modoCor}&limpo=1&estatico=1`, { waitUntil: 'networkidle' });
-			await page.addStyleTag({ content: 'astro-dev-toolbar { display: none !important; }' });
-			await page.waitForFunction(() => document.documentElement.dataset.a3Pronto === '1', { timeout: 20000 });
-			await page.evaluate(() => window.__A3?.renderizarFrame());
-			const destino = path.join(OUT_DIR, nomeArq);
-			await page.screenshot({ path: destino });
-			return destino;
-		};
-
-		const arq34Cinza = await capturarOficialPeca('isolado-tres-quartos-cinza.png', 'cinza');
-		const arq34Cor = await capturarOficialPeca('isolado-tres-quartos-cor.png', 'v0');
+		// 1) Vista do estudo (azimute girado da peça: ~12,2°, elev 20°, fov 34°) + frente, perfil, topo, costas
+		const arqEstudoCinza = await capturarIsolado('isolado-tres-quartos-cinza.png', `cor=cinza&az=${azEstudoPeca}&el=20&fov=34`);
+		const arqEstudoCor = await capturarIsolado('isolado-tres-quartos-cor.png', `cor=v0&az=${azEstudoPeca}&el=20&fov=34`);
 		const arqFrenteCinza = await capturarIsolado('isolado-frente-cinza.png', 'cor=cinza&az=0&el=14');
 		const arqFrenteCor = await capturarIsolado('isolado-frente-cor.png', 'cor=v0&az=0&el=14');
 		const arqPerfilCinza = await capturarIsolado('isolado-perfil-cinza.png', 'cor=cinza&az=90&el=14');
@@ -1623,33 +2232,95 @@ document.documentElement.dataset.pronto = '1';
 		const arqTopoCor = await capturarIsolado('isolado-topo-cor.png', 'cor=v0&az=0&el=82');
 		const arqCostasCor = await capturarIsolado('isolado-costas-cor.png', 'cor=v0&az=180&el=16');
 
-		// 2) Silhuetas em preto nos 3 ângulos (frente, 3/4, perfil)
-		const tmpSilDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a4-ipe-sil-'));
-		const silFrente = path.join(tmpSilDir, 'frente.png');
-		const sil34 = path.join(tmpSilDir, '34.png');
-		const silPerfil = path.join(tmpSilDir, 'perfil.png');
-		for (const [arq, q] of [
-			[silFrente, 'cor=silhueta&az=0&el=14'],
-			[sil34, 'cor=silhueta&az=32&el=20'],
-			[silPerfil, 'cor=silhueta&az=90&el=14'],
-		]) {
-			await page.setViewportSize({ width: 768, height: 768 });
-			await page.goto(`${URL_BASE}/__a4-ipe-vis?${q}`, { waitUntil: 'networkidle' });
-			await page.waitForFunction(() => document.documentElement.dataset.pronto === '1', { timeout: 20000 });
-			await page.screenshot({ path: arq });
+		// Mede luminância real do verde da barriga no render WebGL isolado!
+		{
+			const pIso = PNG.sync.read(fs.readFileSync(arqEstudoCor));
+			const lums = [], rs = [], gs = [], bs = [];
+			for (let i = 0; i < pIso.width * pIso.height; i++) {
+				const r = pIso.data[i * 4], g = pIso.data[i * 4 + 1], b = pIso.data[i * 4 + 2];
+				if (g > r + 10 && g > b + 5 && g < 115 && r < 85 && b < 80) {
+					lums.push(0.2126 * (r / 255) + 0.7152 * (g / 255) + 0.0722 * (b / 255));
+					rs.push(r); gs.push(g); bs.push(b);
+				}
+			}
+			lums.sort((a, b) => a - b); rs.sort((a, b) => a - b); gs.sort((a, b) => a - b); bs.sort((a, b) => a - b);
+			const med = (a) => (a.length ? a[Math.floor(a.length * 0.5)] : 0);
+			const lumReal = med(lums);
+			const errReal = Math.abs(lumReal - refEstudo.lumBarrigaEstudo) / refEstudo.lumBarrigaEstudo * 100;
+			barrigaLumRender = {
+				ok: errReal <= 15.0,
+				lumWebGL: Number(lumReal.toFixed(4)),
+				lumEstudo: Number(refEstudo.lumBarrigaEstudo.toFixed(4)),
+				diferencaPct: Number(errReal.toFixed(2)),
+				hexMediano: `#${med(rs).toString(16).padStart(2, '0')}${med(gs).toString(16).padStart(2, '0')}${med(bs).toString(16).padStart(2, '0')}`,
+				pixelsAmostrados: lums.length,
+			};
+			console.log(`  conf3 WebGL real=${barrigaLumRender.ok ? 'PASS' : 'FAIL'} (${barrigaLumRender.hexMediano} Y=${barrigaLumRender.lumWebGL} vs estudo Y=${barrigaLumRender.lumEstudo}, diff=${barrigaLumRender.diferencaPct}%)`);
 		}
+
+		// 2) Silhuetas em preto nos 3 ângulos (frente, estudo, perfil)
+		const tmpSilDir = fs.mkdtempSync(path.join(os.tmpdir(), 'a4-ipe-sil-'));
+		const silFrente = await capturarIsolado('frente.png', 'cor=silhueta&az=0&el=14', 768, 768, tmpSilDir);
+		const sil34 = await capturarIsolado('34.png', `cor=silhueta&az=${azEstudoPeca}&el=20`, 768, 768, tmpSilDir);
+		const silPerfil = await capturarIsolado('perfil.png', 'cor=silhueta&az=90&el=14', 768, 768, tmpSilDir);
 		await montarPrancha(
 			path.join(OUT_DIR, 'silhuetas-3-angulos.png'),
-			'Ipê-amarelo A4 R2 — Silhuetas em preto (3 ângulos)',
+			'Ipê-amarelo A4 R3 — Silhuetas em preto (3 ângulos)',
 			[
 				{ arquivo: silFrente, rotulo: 'Frente (0°, elev 14°)' },
-				{ arquivo: sil34, rotulo: 'Três quartos estudo (32°, elev 20°)' },
+				{ arquivo: sil34, rotulo: `Vista estudo (${azEstudoPeca}°, elev 20°)` },
 				{ arquivo: silPerfil, rotulo: 'Perfil (90°, elev 14°)' },
 			],
 			3,
 			460,
 			460,
 		);
+
+		// 2b) Conferência 2 em WebGL real: compara Vitrine perto COM vs SEM Passaporte!
+		const tmpComPass = await capturarIsolado('vit-com-pass.png', 'modo=vitrine&cam=perto&cor=v0&semPassaporte=0', 1440, 900, tmpSilDir);
+		const tmpSemPass = await capturarIsolado('vit-sem-pass.png', 'modo=vitrine&cam=perto&cor=v0&semPassaporte=1', 1440, 900, tmpSilDir);
+		{
+			const pCom = PNG.sync.read(fs.readFileSync(tmpComPass));
+			const pSem = PNG.sync.read(fs.readFileSync(tmpSemPass));
+			const camPerto = criarCameraVitrine(vitV0, cameraMod, 'perto', 1440, 900);
+			// Projeta bbox das copas na tela para contar só pixels amarelos da copa do ipê!
+			const boxCopas = new THREE.Box3().setFromObject(confVitrine.partesVit.copaA).expandByObject(confVitrine.partesVit.copaB);
+			let pxMinX = 1440, pxMaxX = 0, pxMinY = 900, pxMaxY = 0;
+			const v = new THREE.Vector3();
+			for (const x of [boxCopas.min.x, boxCopas.max.x])
+				for (const y of [boxCopas.min.y, boxCopas.max.y])
+					for (const z of [boxCopas.min.z, boxCopas.max.z]) {
+						v.set(x, y, z).project(camPerto);
+						const sx = (v.x * 0.5 + 0.5) * 1440, sy = (-v.y * 0.5 + 0.5) * 900;
+						if (sx < pxMinX) pxMinX = sx; if (sx > pxMaxX) pxMaxX = sx;
+						if (sy < pxMinY) pxMinY = sy; if (sy > pxMaxY) pxMaxY = sy;
+					}
+			const x0 = Math.max(0, Math.floor(pxMinX)), x1 = Math.min(1439, Math.ceil(pxMaxX));
+			const y0 = Math.max(0, Math.floor(pxMinY)), y1 = Math.min(899, Math.ceil(pxMaxY));
+			let totalAmarelo = 0, escurecidoPorPass = 0;
+			for (let y = y0; y <= y1; y++) {
+				for (let x = x0; x <= x1; x++) {
+					const i = (y * 1440 + x) * 4;
+					const rS = pSem.data[i], gS = pSem.data[i + 1], bS = pSem.data[i + 2];
+					// Amarelo/mel sunlit na copa sem passaporte (r > 170, g > 130, r - b > 70)
+					if (rS > 170 && gS > 130 && rS - bS > 70) {
+						totalAmarelo++;
+						const lumS = 0.2126 * rS + 0.7152 * gS + 0.0722 * bS;
+						const lumC = 0.2126 * pCom.data[i] + 0.7152 * pCom.data[i + 1] + 0.0722 * pCom.data[i + 2];
+						if (lumS - lumC > 14) escurecidoPorPass++;
+					}
+				}
+			}
+			const pctWebGL = totalAmarelo > 0 ? (escurecidoPorPass / totalAmarelo) * 100 : 0;
+			sombraPassaporteRender = {
+				ok: pctWebGL <= 10.0,
+				pctAmareloEscurecidoPeloPassaporte: Number(pctWebGL.toFixed(2)),
+				pxAmareloCopa: totalAmarelo,
+				pxSombraPassaporte: escurecidoPorPass,
+				limiteMaxPct: 10.0,
+			};
+			console.log(`  conf2 WebGL real (com vs sem Passaporte)=${sombraPassaporteRender.ok ? 'PASS' : 'FAIL'} (${sombraPassaporteRender.pctAmareloEscurecidoPeloPassaporte}% da área amarela, ${escurecidoPorPass}/${totalAmarelo} px, meta <=10%)`);
+		}
 		fs.rmSync(tmpSilDir, { recursive: true, force: true });
 
 		// 3) Vitrine na aproximação, perto, quarto 3,7 m e mobile 390×844
@@ -1678,12 +2349,12 @@ document.documentElement.dataset.pronto = '1';
 		if (fs.existsSync(refAprox) && fs.existsSync(refPerto)) {
 			await montarPrancha(
 				path.join(OUT_DIR, 'vitrine-antes-depois.png'),
-				'Vitrine TraceFarm — Antes (A3) × Depois (A4 Ipê R2)',
+				'Vitrine TraceFarm — Antes (A3) × Depois (A4 Ipê R3)',
 				[
 					{ arquivo: refAprox, rotulo: 'Aproximação — Antes (A3)' },
-					{ arquivo: capAprox.destino, rotulo: 'Aproximação — Depois (A4 Ipê R2)' },
+					{ arquivo: capAprox.destino, rotulo: 'Aproximação — Depois (A4 Ipê R3)' },
 					{ arquivo: refPerto, rotulo: 'Perto — Antes (A3)' },
-					{ arquivo: capPerto.destino, rotulo: 'Perto — Depois (A4 Ipê R2)' },
+					{ arquivo: capPerto.destino, rotulo: 'Perto — Depois (A4 Ipê R3)' },
 				],
 				2,
 				640,
@@ -1720,7 +2391,7 @@ document.documentElement.dataset.pronto = '1';
 
 			await montarPrancha(
 				path.join(OUT_DIR, 'regressao-vitrine.png'),
-				'Regressão na Vitrine (R2) — Máscara (Ipê + sombra) e ΔE OKLab fora da máscara',
+				'Regressão na Vitrine (R3) — Máscara (Ipê + sombra) e ΔE OKLab fora da máscara',
 				[
 					{
 						rgba: regAprox.overlay, w: regAprox.w, h: regAprox.h,
@@ -1748,28 +2419,36 @@ document.documentElement.dataset.pronto = '1';
 			console.log(`  regressão fora máscara: aproximacao=${regAprox.res.ok ? 'PASS' : 'FAIL'} (μ=${regAprox.res.media}, p99=${regAprox.res.p99}) · perto=${regPerto.res.ok ? 'PASS' : 'FAIL'} (μ=${regPerto.res.media}, p99=${regPerto.res.p99})`);
 		}
 
-		// 5) Comparativo lado a lado FORA do git NO MESMO ÂNGULO E TAMANHO DO ESTUDO!
+		// 5) Comparativo lado a lado FORA do git com QUATRO QUADROS no mesmo tamanho!
 		const arqProto = path.join(ESTUDO_DIR, 'entrada-cor.png');
 		if (fs.existsSync(arqProto) && fs.existsSync(arqEstudo)) {
 			const destComp = path.join(ESTUDO_DIR, 'comparar-a4.png');
-			const [bufProto, bufEstudo, bufPeca] = await Promise.all([
+			const camAproxReal = new THREE.PerspectiveCamera(capAprox.camSt.fov, 1440 / 900, 0.05, 45);
+			camAproxReal.position.set(...capAprox.camSt.posicao);
+			camAproxReal.lookAt(...capAprox.camSt.alvo);
+			camAproxReal.updateMatrixWorld(true);
+			camAproxReal.updateProjectionMatrix();
+
+			const [bufProto, bufEstudo, bufPeca, bufVitrineAprox] = await Promise.all([
 				enquadrarMesmoTamanho(arqProto, 768, 0.82, 0.91),
 				enquadrarMesmoTamanho(arqEstudo, 768, 0.82, 0.91),
-				enquadrarMesmoTamanho(arq34Cor, 768, 0.82, 0.91),
+				enquadrarMesmoTamanho(arqEstudoCor, 768, 0.82, 0.91),
+				enquadrarArvoreDaVitrine(capAprox.destino, vitV0, camAproxReal, 768, 0.82, 0.91),
 			]);
 			await montarPrancha(
 				destComp,
-				`Ipê-amarelo — Mesmo ângulo (32°, 20°) e tamanho · IoU=${confR2.iou.inteira.toFixed(3)} · ${geomInteira.triangulos} tris`,
+				`Ipê-amarelo R3 — Estudo IoU=${confEstudo.iou.inteira.toFixed(3)} · Aprox IoU=${confVitrine.aproximacao.iouInteira.toFixed(3)} · Perto IoU=${confVitrine.perto.iouInteira.toFixed(3)} · ${geomInteira.triangulos} tris`,
 				[
 					{ buffer: bufProto, rotulo: '1. Protótipo (A3)' },
 					{ buffer: bufEstudo, rotulo: '2. Estudo aprovado (estudo-b)' },
-					{ buffer: bufPeca, rotulo: '3. Peça final (A4 R2)' },
+					{ buffer: bufPeca, rotulo: `3. Peça vista do estudo (${azEstudoPeca}°, 20°)` },
+					{ buffer: bufVitrineAprox, rotulo: '4. Peça na aproximação da Vitrine (12°)' },
 				],
-				3,
+				4,
 				768,
 				768,
 			);
-			console.log(`  comparar-a4.png (mesmo ângulo e tamanho) gravado: ${destComp}`);
+			console.log(`  comparar-a4.png (4 quadros mesmo tamanho) gravado: ${destComp}`);
 		}
 
 		for (const f of fs.readdirSync(OUT_DIR)) {
@@ -1785,7 +2464,7 @@ document.documentElement.dataset.pronto = '1';
 			limiteMB: 3.0,
 			okTamanho: totalBytes <= 3 * 1024 * 1024,
 			arquivos: fs.readdirSync(OUT_DIR).sort(),
-			isolados: [arq34Cinza, arq34Cor, arqFrenteCinza, arqFrenteCor, arqPerfilCinza, arqPerfilCor, arqTopoCinza, arqTopoCor, arqCostasCor].map((p) => path.basename(p)),
+			isolados: [arqEstudoCinza, arqEstudoCor, arqFrenteCinza, arqFrenteCor, arqPerfilCinza, arqPerfilCor, arqTopoCinza, arqTopoCor, arqCostasCor].map((p) => path.basename(p)),
 		};
 		console.log(`  capturas: ${capturasInfo.totalMB} MB (limite 3 MB) · console erros=${consoleErros.length}`);
 	} finally {
@@ -1793,6 +2472,9 @@ document.documentElement.dataset.pronto = '1';
 		encerrarProcesso(servidor);
 	}
 }
+
+const sombraPassOkFinal = sombraPassaporteRender ? sombraPassaporte.ok && sombraPassaporteRender.ok : sombraPassaporte.ok;
+const barrigaLumOkFinal = barrigaLumRender ? barrigaLum.ok && barrigaLumRender.ok : barrigaLum.ok;
 
 const relatorio = {
 	veredito:
@@ -1806,8 +2488,13 @@ const relatorio = {
 		orcamentoOk &&
 		topologiaOk &&
 		galhosOk.ok &&
-		confR2.ok &&
-		provaR1.ok &&
+		confEstudo.ok &&
+		confVitrine.ok &&
+		sombraPassOkFinal &&
+		barrigaLumOkFinal &&
+		troncoR3.ok &&
+		costasCopaA.ok &&
+		provaR2.ok &&
 		acentoOk.ok &&
 		interpenRes.ok &&
 		folgasRes.ok &&
@@ -1857,14 +2544,33 @@ const relatorio = {
 			razaoMaiorMenor: Number(geomInteira.tamanhos.razaoMaiorMenor.toFixed(2)),
 		},
 	},
-	conferenciaR2: {
-		ok: confR2.ok,
-		iou: confR2.iou,
-		copaAProporcao: confR2.copaAProporcao,
-		vaoCeu: confR2.vaoCeu,
-		barriga: confR2.barriga,
+	conferenciaEstudo: {
+		ok: confEstudo.ok,
+		azEstudo: confEstudo.azEstudo,
+		iou: confEstudo.iou,
+		copaAProporcao: confEstudo.copaAProporcao,
+		vaoCeu: confEstudo.vaoCeu,
+		barriga: confEstudo.barriga,
 	},
-	provaR1,
+	conferencia1Vitrine: {
+		ok: confVitrine.ok,
+		contatoRefPx: confVitrine.contatoRefPx,
+		aproximacao: { ...confVitrine.aproximacao, rend: undefined },
+		perto: { ...confVitrine.perto, rend: undefined },
+	},
+	conferencia2SombraPassaporte: {
+		ok: sombraPassOkFinal,
+		geometrico: sombraPassaporte,
+		renderWebGL: sombraPassaporteRender,
+	},
+	conferencia3BarrigaLuminancia: {
+		ok: barrigaLumOkFinal,
+		fisico: barrigaLum,
+		renderWebGL: barrigaLumRender,
+	},
+	conferencia4TroncoEGalhos: troncoR3,
+	conferencia5CostasCopaA: costasCopaA,
+	provaR2,
 	galhosDentroCopas: galhosOk,
 	acento: acentoOk,
 	folgas: folgasRes,
@@ -1880,5 +2586,5 @@ const relatorio = {
 };
 
 fs.writeFileSync(path.join(OUT_DIR, 'metricas.json'), JSON.stringify(relatorio, null, 2) + '\n', 'utf8');
-console.log(`\n[A4 ipê R2] VEREDITO FINAL: ${relatorio.veredito}`);
+console.log(`\n[A4 ipê R3] VEREDITO FINAL: ${relatorio.veredito}`);
 process.exit(relatorio.veredito === 'PASS' ? 0 : 1);
