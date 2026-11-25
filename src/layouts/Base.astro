@@ -39,6 +39,7 @@ const { titulo, descricao, lang = 'pt-BR' } = Astro.props;
 			import { iniciarRotas } from '../scripts/rotas';
 			iniciarRotas();
 			void import('../scripts/interface/navbar').then((m) => m.iniciarNavbar());
+			void import('../scripts/modo-simples').then((m) => m.iniciarModoSimples());
 		</script>
 	</body>
 </html>

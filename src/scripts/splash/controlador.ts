@@ -117,6 +117,12 @@ export function iniciarSplash(): void {
 	const root = document.documentElement;
 	const overlayEl = document.querySelector<HTMLElement>('[data-splash-overlay]');
 
+	if (root.dataset.wrModoSimples === '1') {
+		overlayEl?.remove();
+		root.classList.remove('splash-ativa', 'splash-reduzida', 'quarto-ativo', 'quarto-entrada-header');
+		return;
+	}
+
 	if (root.dataset.wrVoltaSemSplash === '1') {
 		delete root.dataset.wrVoltaSemSplash;
 		window.__wrSplashPuladaPorVolta = true;
@@ -436,6 +442,8 @@ export function iniciarSplash(): void {
 		armarRedesSegurancaAnimacao('fallback');
 		publicarEstado('fallback');
 		root.classList.remove('quarto-ativo', 'quarto-entrada', 'quarto-entrada-header');
+		root.dataset.wrSemWebgl = '1';
+		dispatchEvent(new Event('wr:sem-webgl'));
 		canvasEl.style.opacity = '0';
 		canvasEl.style.visibility = 'hidden';
 		if (linhasEl) linhasEl.style.display = 'none';

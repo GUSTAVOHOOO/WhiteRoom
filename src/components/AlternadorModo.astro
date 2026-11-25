@@ -1,0 +1,24 @@
+---
+interface Props {
+	local: 'barra' | 'menu';
+}
+
+const { local } = Astro.props;
+---
+
+{
+	local === 'barra' ? (
+		<button type="button" data-btn-modo-simples="barra" class="wr-nav-item wr-nav-simples">
+			Versão simples
+		</button>
+	) : (
+		<div class="wr-menu-modo-mob">
+			<button type="button" data-btn-modo-simples="menu" class="wr-menu-link wr-menu-modo-btn">
+				<span class="wr-menu-row">
+					<span class="wr-menu-nome">Versão simples</span>
+					<span aria-hidden="true" class="wr-menu-ind">→</span>
+				</span>
+			</button>
+		</div>
+	)
+}

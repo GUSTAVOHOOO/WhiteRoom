@@ -335,6 +335,29 @@ html.splash-ativa [data-splash-alvo] {
 /* Q8: versão simples em HTML e alternador de modo */
 [data-btn-ver-3d][hidden],
 [data-aviso-sem-webgl][hidden],
-html.quarto-ativo [data-btn-ver-3d] {
+html.quarto-ativo [data-btn-ver-3d],
+.wr-nav-simples,
+.wr-menu-modo-mob {
 	display: none;
+}
+@media (min-width: 640px) {
+	html.quarto-ativo .wr-nav-simples {
+		display: inline-flex;
+		white-space: nowrap;
+	}
+}
+@media (max-width: 639.98px) {
+	html.quarto-ativo .wr-menu-modo-mob {
+		display: block;
+		margin-top: 0.5rem;
+		border-top: 1px solid var(--color-parede);
+		padding-top: 0.5rem;
+	}
+}
+.wr-menu-modo-btn {
+	width: 100%;
+	border: 0;
+	background: transparent;
+	cursor: pointer;
+	text-align: left;
 }

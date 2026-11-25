@@ -27,6 +27,7 @@ import {
 import { obterProvedorPassagem } from './passagem';
 import {
 	encerrarSplashAtivaSeHouver,
+	estaModoSimplesAtivo,
 	iniciarBarraDireta,
 	limparMarcaVoltaSemSplash,
 	marcarProximaVoltaSemSplash,
@@ -284,7 +285,7 @@ export function criarRoteador(): Roteador {
 		}
 		const noQuarto = ehRotaQuarto(caminhoAtual);
 		restaurarVisualQuartoAposCancelamento(noQuarto);
-		if (noQuarto) notificarRetomadaQuarto(mainVivo);
+		if (noQuarto && !estaModoSimplesAtivo()) notificarRetomadaQuarto(mainVivo);
 	};
 
 	const abortErr = (): DOMException => new DOMException('Abort', 'AbortError');
@@ -481,8 +482,9 @@ export function criarRoteador(): Roteador {
 		if (foiCancelada() || !pagina.main) return encerrarAbortado();
 
 		const indoParaQuarto = ehRotaQuarto(destinoCaminho);
-		if (indoParaQuarto) {
-			await garantirERetomarQuarto(!transicaoSistema, controlador.signal);
+		let retomouQuarto = false;
+		if (indoParaQuarto && !estaModoSimplesAtivo()) {
+			retomouQuarto = await garantirERetomarQuarto(!transicaoSistema, controlador.signal);
 			if (foiCancelada()) return encerrarAbortado();
 		}
 
@@ -496,7 +498,7 @@ export function criarRoteador(): Roteador {
 		clonado.id = 'wr-conteudo';
 		clonado.inert = false;
 		clonado.removeAttribute('aria-busy');
-		if (!indoParaQuarto && !transicaoSistema) clonado.style.opacity = '0';
+		if (!retomouQuarto && !transicaoSistema) clonado.style.opacity = '0';
 		if (statusResposta === 404) clonado.dataset.wrPagina = '404';
 		if (mainDom) mainDom.replaceWith(clonado);
 		else document.body.append(clonado);
@@ -520,7 +522,7 @@ export function criarRoteador(): Roteador {
 		caminhoAtual = destinoCaminho;
 		searchAtual = destino.search;
 		cicloPagina.montarPaginaAtual(clonado, destino.pathname);
-		if (indoParaQuarto) notificarRetomadaQuarto(clonado);
+		if (retomouQuarto) notificarRetomadaQuarto(clonado);
 
 		const msg = `${statusResposta === 404 ? 'Página não encontrada' : 'Página aberta'}: ${novoTitulo}`;
 		const aplicarFoco = (): void => {
@@ -775,7 +777,7 @@ export function criarRoteador(): Roteador {
 			return;
 		}
 		restaurarPaginaAtual(true);
-		if (ehRotaQuarto(caminhoAtual)) {
+		if (ehRotaQuarto(caminhoAtual) && !estaModoSimplesAtivo()) {
 			encerrarSplashAtivaSeHouver();
 			const ac = new AbortController();
 			abortAtual = ac;

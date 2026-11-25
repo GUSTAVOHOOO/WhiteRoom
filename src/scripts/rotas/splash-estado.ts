@@ -2,6 +2,7 @@ import type { EstadoSplashRotas } from './tipos';
 
 export const CHAVE_VOLTAR_SEM_SPLASH = 'wr_voltar_sem_splash';
 export const CHAVE_CONTAGEM_SPLASH = 'wr_splash_execucoes';
+export const CHAVE_MODO_SIMPLES = 'wr_modo_simples';
 
 let barraDiretaExibida = false;
 let puladaPorBfcacheLocal = false;
@@ -15,6 +16,23 @@ const escreverSessao = (chave: string, valor: string | null): void => {
 
 export const marcarProximaVoltaSemSplash = (): void => escreverSessao(CHAVE_VOLTAR_SEM_SPLASH, '1');
 export const limparMarcaVoltaSemSplash = (): void => escreverSessao(CHAVE_VOLTAR_SEM_SPLASH, null);
+export function estaModoSimplesAtivo(): boolean {
+	const root = document.documentElement;
+	if (root.dataset.wrModoSimples === '1') return true;
+	if (root.classList.contains('quarto-ativo')) return false;
+	try {
+		if (sessionStorage.getItem(CHAVE_MODO_SIMPLES) === '1') {
+			root.dataset.wrModoSimples = '1';
+			return true;
+		}
+	} catch {}
+	return false;
+}
+export function definirModoSimplesSessao(ativo: boolean): void {
+	escreverSessao(CHAVE_MODO_SIMPLES, ativo ? '1' : null);
+	if (ativo) document.documentElement.dataset.wrModoSimples = '1';
+	else delete document.documentElement.dataset.wrModoSimples;
+}
 export const registrarBfcachePreservado = (): void => {
 	puladaPorBfcacheLocal = true;
 };

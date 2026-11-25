@@ -1,6 +1,6 @@
 import type { Palco } from '../palco/tipos';
 import { obterMain } from './caminho';
-import { encerrarSplashAtivaSeHouver } from './splash-estado';
+import { encerrarSplashAtivaSeHouver, estaModoSimplesAtivo } from './splash-estado';
 import type { ControlavelQuarto, IdObra } from './tipos';
 
 const SIMBOLO_PALCO = Symbol.for('wr.palco');
@@ -59,7 +59,7 @@ export function cancelarPreloadOciosoPendente(): void {
 }
 
 export function agendarPreloadQuartoOcioso(estaNaObraAinda: () => boolean): void {
-	if (semWebGL || promOcioso || obterPalcoAtivo()) return;
+	if (semWebGL || promOcioso || obterPalcoAtivo() || estaModoSimplesAtivo()) return;
 	const executar = (): void => {
 		if (!estaNaObraAinda() || semWebGL || promOcioso) return;
 		promOcioso = carregarMod()
@@ -119,8 +119,12 @@ function mostrarERetomarPalco(palco: Palco, opacidade: string, redim: boolean): 
 	}
 }
 
-export async function garantirERetomarQuarto(iniciarOculto = false, signal?: AbortSignal): Promise<boolean> {
-	if (signal?.aborted) return false;
+export async function garantirERetomarQuarto(
+	iniciarOculto = false,
+	signal?: AbortSignal,
+	ignorarSimples = false,
+): Promise<boolean> {
+	if (signal?.aborted || (!ignorarSimples && estaModoSimplesAtivo())) return false;
 	cancelarPreloadOciosoPendente();
 	if (semWebGL || window.__wrSplashEstado?.motivoFallback === 'sem-webgl') {
 		semWebGL = true;
@@ -164,7 +168,7 @@ export function notificarRetomadaQuarto(mainEl?: HTMLElement | null): void {
 
 export function restaurarVisualQuartoAposCancelamento(noQuarto: boolean): void {
 	const palco = obterPalcoAtivo();
-	if (noQuarto) {
+	if (noQuarto && !estaModoSimplesAtivo()) {
 		if (!semWebGL && palco?.obterCenaAtiva()) mostrarERetomarPalco(palco, '1', false);
 	} else if ((palco && !palco.estaPausado()) || document.documentElement.classList.contains('quarto-ativo')) {
 		pausarQuarto();

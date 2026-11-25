@@ -1,5 +1,6 @@
 ---
 import { OBRAS_LANCAMENTO } from '../data/obras';
+import AlternadorModo from './AlternadorModo.astro';
 
 interface Props {
 	caminhoAtual: string;
@@ -80,5 +81,6 @@ const rotaAtual = normalizar(caminhoAtual);
 				</span>
 			</a>
 		</div>
+		<AlternadorModo local="menu" />
 	</div>
 </details>
