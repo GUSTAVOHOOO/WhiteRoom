@@ -947,22 +947,27 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 					vec2( 0.0 )
 				);
 				float wrDistInt = length( wrForaInt );
-				float wrPesoSala = uTomSalaPiso * ( 1.0 - smoothstep( 0.0, 0.55, wrDistInt ) );
-				float wrAtenSombraExt = exp( -wrDistExt * 3.2 ) * ( 1.0 - smoothstep( 0.22, 0.62, wrDistExt ) );
+				bool wrDentroSala = wrDistInt <= 0.0001;
+				// Fora dos limites internos da sala, a extensão do piso dissolve suavemente quando
+				// uTomSalaPiso -> 1 (câmera já dentro), devolvendo a soleira da porta exatamente
+				// igual à 0981091 na pose final sem sombra azulada vazando para fora.
+				float wrFatorExt = wrDentroSala ? 1.0 : ( 1.0 - uTomSalaPiso );
+				float wrPesoSala = wrDentroSala ? uTomSalaPiso : 0.0;
+				float wrAtenSombraExt = exp( -wrDistExt * 3.2 ) * ( 1.0 - smoothstep( 0.22, 0.62, wrDistExt ) ) * wrFatorExt;
 				// Evita amostragem de sombra PCSS/4-MSM fora do raio útil de sombra e fora do tom da sala
 				if ( wrPesoSala <= 0.001 && wrAtenSombraExt <= 0.001 ) discard;
 
 				vec3 wrN = vec3( 0.0, 1.0, 0.0 );
 				float wrSombraBruta = wrAmostrarSombraQuartoComMaciez( wrN, uDirLuz, uShadowParams, uMaciezSombra );
-				// Elimina ruído residual < 1% de 4-MSM em pleno sol para o chão fora do cubo
-				// jamais pulsar entre 249 / 250 / 251 sRGB de um quadro para o outro.
-				float wrSombra = clamp( ( wrSombraBruta - 0.008 ) / 0.992, 0.0, 1.0 );
+				// Elimina ruído residual < 1% de 4-MSM em pleno sol apenas no chão contínuo externo
+				// (jamais pulsar 249/250/251 sRGB), mantendo o piso interno na pose final idêntico à 0981091.
+				float wrSombraCont = clamp( ( wrSombraBruta - 0.008 ) / 0.992, 0.0, 1.0 );
 
 				// Enquanto visto de fora (e além das paredes do cubo): piso ao sol casa exatamente com o
 				// fundo #FAFAF8 e a sombra de W e R atravessa a borda dissolvendo com a distância.
 				vec3 wrIndiretaBase = uCorCavidade + uCorCeu * ( uIntensidadeCeu * 0.48 );
 				vec3 wrCorSombraChao = clamp( vec3( 0.975, 0.968, 0.948 ) * wrIndiretaBase * 1.025, 0.0, 0.996 );
-				float wrForcaSombraFora = wrSombra * wrAtenSombraExt;
+				float wrForcaSombraFora = wrSombraCont * wrAtenSombraExt;
 				vec3 wrCorChaoContinuo = mix( uCorFundo, wrCorSombraChao, wrForcaSombraFora );
 
 				vec3 wrCorPiso = wrCorChaoContinuo;
@@ -971,7 +976,7 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 						vWrWorldPos,
 						wrN,
 						uDirLuz,
-						wrSombra,
+						wrSombraBruta,
 						uQuartoLimites,
 						uPortaZ,
 						uJanelaX,
