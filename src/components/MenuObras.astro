@@ -28,7 +28,7 @@ const rotaAtual = normalizar(caminhoAtual);
 		</svg>
 	</summary>
 
-	<div id="wr-menu-obras-painel" data-menu-obras-painel role="region" aria-label="Menu de Obras">
+	<div id="wr-menu-obras-painel" data-menu-obras-painel>
 		<div class="wr-menu-cabeca">
 			<span class="text-xs font-semibold tracking-widest uppercase">Menu de Obras</span>
 			<button
@@ -71,10 +71,12 @@ const rotaAtual = normalizar(caminhoAtual);
 				href="/contato/"
 				data-menu-contato
 				aria-current={rotaAtual === '/contato/' ? 'page' : undefined}
-				class="wr-menu-link flex-row items-center justify-between"
+				class="wr-menu-link"
 			>
-				<span class="text-sm font-semibold text-carbono">Contato</span>
-				<span aria-hidden="true" class="wr-menu-ind text-xs">→</span>
+				<span class="flex items-center justify-between gap-3">
+					<span class="text-sm font-semibold text-carbono">Contato</span>
+					<span aria-hidden="true" class="wr-menu-ind text-xs">{rotaAtual === '/contato/' ? '●' : '→'}</span>
+				</span>
 			</a>
 		</div>
 	</div>

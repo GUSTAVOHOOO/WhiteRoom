@@ -211,6 +211,13 @@ html.quarto-ativo:not(.splash-ativa):not(.quarto-entrada-header)[data-header-log
 .wr-menu-link:focus-visible {
 	background: rgb(235 234 230 / 0.7);
 }
+.wr-menu-link[aria-current='page'] {
+	background: rgb(235 234 230 / 0.65);
+	box-shadow: inset 2px 0 0 var(--color-carbono);
+}
+.wr-menu-link[aria-current='page'] .wr-menu-ind {
+	color: var(--color-carbono);
+}
 .wr-menu-link:focus-visible {
 	outline: 2px solid var(--color-carbono);
 	outline-offset: -2px;
@@ -246,6 +253,27 @@ html.quarto-ativo:not(.splash-ativa):not(.quarto-entrada-header)[data-header-log
 	.wr-menu-link {
 		min-height: 2.75rem;
 		padding-inline: 1rem;
+	}
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+	[data-menu-obras-painel] {
+		position: fixed;
+		inset-inline: auto;
+		top: 4rem;
+		right: 0.75rem;
+		width: 12.25rem;
+		max-height: calc(100dvh - 4.5rem);
+		border: 1px solid rgb(23 23 23 / 0.15);
+		padding: 0.25rem 0;
+	}
+	.wr-menu-cabeca,
+	.wr-menu-sub {
+		display: none;
+	}
+	.wr-menu-link {
+		min-height: 2.75rem;
+		padding: 0.25rem 0.75rem;
 	}
 }
 

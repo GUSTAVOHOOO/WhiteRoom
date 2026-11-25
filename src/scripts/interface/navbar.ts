@@ -40,10 +40,15 @@ function atualizarEstadoRotaAtual(headerEl: HTMLElement, pathname: string): void
 		} catch {
 			continue;
 		}
-		if (destino === atual) {
+		const ativa = destino === atual;
+		if (ativa) {
 			link.setAttribute('aria-current', 'page');
 		} else {
 			link.removeAttribute('aria-current');
+		}
+		const ind = link.querySelector<HTMLElement>('.wr-menu-ind');
+		if (ind) {
+			ind.textContent = ativa ? '●' : '→';
 		}
 	}
 }
@@ -198,12 +203,6 @@ export function iniciarNavbar(): void {
 			} else if (detailsEl.open && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
 				ev.preventDefault();
 				ev.stopPropagation();
-			} else if (ev.key === 'Tab' && detailsEl.open) {
-				const itens = obterFocaveisVisiveis(painelEl);
-				if (itens.length > 0) {
-					ev.preventDefault();
-					(ev.shiftKey ? itens[itens.length - 1] : itens[0])?.focus({ preventScroll: true });
-				}
 			}
 		});
 
@@ -211,40 +210,29 @@ export function iniciarNavbar(): void {
 			fecharMenu(true);
 		});
 
-		// Navegação por setas e foco preso (focus trap) enquanto o Menu de Obras estiver aberto
+		// Disclosure simples (sem foco preso): Tab sai naturalmente e fecha o painel ao perder o foco
+		detailsEl.addEventListener('focusout', (ev) => {
+			if (!detailsEl.open) return;
+			const destino = ev.relatedTarget as Node | null;
+			if (destino && !detailsEl.contains(destino)) {
+				fecharMenu(false);
+			}
+		});
+
+		// Navegação por setas entre links mantendo eventos isolados da Q4
 		painelEl.addEventListener('keydown', (ev) => {
 			if (!detailsEl.open) return;
-			const itens = obterFocaveisVisiveis(painelEl);
-			if (itens.length === 0) return;
-
 			if (ev.key === 'Enter' || ev.key === ' ') {
 				ev.stopPropagation();
 				return;
 			}
-
 			if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
 				ev.preventDefault();
 				ev.stopPropagation();
 				return;
 			}
 
-			if (ev.key === 'Tab') {
-				const primeiro = itens[0];
-				const ultimo = itens[itens.length - 1];
-				const ativo = document.activeElement as HTMLElement | null;
-				if (ev.shiftKey) {
-					if (!ativo || ativo === primeiro || !painelEl.contains(ativo)) {
-						ev.preventDefault();
-						ultimo.focus({ preventScroll: true });
-					}
-				} else if (!ativo || ativo === ultimo || !painelEl.contains(ativo)) {
-					ev.preventDefault();
-					primeiro.focus({ preventScroll: true });
-				}
-				return;
-			}
-
-			const links = itens.filter((el) => el.tagName === 'A');
+			const links = obterFocaveisVisiveis(painelEl).filter((el) => el.tagName === 'A');
 			if (links.length === 0) return;
 			const idx = links.indexOf(document.activeElement as HTMLElement);
 
