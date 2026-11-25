@@ -130,8 +130,30 @@ export function criarConjuntoVitrinesQuarto(
 		: criarEstadoLuzVitrinesPadrao();
 
 	let futurasAtivas = Boolean(opcoes.futuras);
-	let ultimaAssinaturaSombra = '';
+	let sombraForcadaSuja = true;
 	let ultimaAssinaturaHtml = '';
+
+	interface CachePosicaoVitrine {
+		readonly obraId: IdObra;
+		readonly uMetros: number;
+		readonly vMetros: number;
+		readonly rotY: number;
+		readonly meiaExtXU: number;
+		readonly meiaExtZU: number;
+	}
+	interface EstadoAnteriorSombra {
+		visivel: boolean;
+		xMundo: number;
+		zMundo: number;
+		elevacaoBaseM: number;
+		deslocYPassaporteM: number;
+		escalaPassaporte: number;
+		passaporteProjSombra: boolean;
+	}
+	let cachePosicoesRetrato: boolean | null = null;
+	let cachePosicoesFuturas: boolean | null = null;
+	let cachePosicoes: CachePosicaoVitrine[] = [];
+	const estadoAnteriorSombra: Partial<Record<IdObra, EstadoAnteriorSombra>> = {};
 
 	// Materiais compartilhados globalmente (sempre opacos nas barras → 0 recompilações na descida)
 	const compartilhados: MateriaisCompartilhadosVitrines = {
@@ -166,6 +188,9 @@ export function criarConjuntoVitrinesQuarto(
 		inst.grupo.visible = false;
 		grupo.add(inst.grupo);
 		instancias[pos.obraId] = inst;
+		const escala = estadoLuzVitrines.ativo ? estadoLuzVitrines.escalaGlobal : 0.0;
+		const cfg = estadoLuzVitrines.porObra[pos.obraId];
+		inst.aplicarLuzPropria(cfg.cor, cfg.intensidade * escala);
 		reconstruirUniformesLuz();
 		return inst;
 	};
@@ -253,6 +278,45 @@ export function criarConjuntoVitrinesQuarto(
 		}
 	};
 
+	const atualizarCachePosicoes = (retrato: boolean): void => {
+		if (cachePosicoesRetrato === retrato && cachePosicoesFuturas === futurasAtivas) return;
+		cachePosicoesRetrato = retrato;
+		cachePosicoesFuturas = futurasAtivas;
+		const posicoes = obterPosicoesComposicaoC({ futuras: futurasAtivas, retrato });
+		const mapaPos = new Map(posicoes.map((p) => [p.obraId, p]));
+		const lista: CachePosicaoVitrine[] = [];
+
+		for (const item of COMPOSICAO_C) {
+			const pos = mapaPos.get(item.obraId) ?? null;
+			const inst = pos ? garantirInstancia(item) : instancias[item.obraId];
+			if (!inst) continue;
+			if (!pos) {
+				inst.visivel = false;
+				inst.grupo.visible = false;
+				inst.definirSombraContato(false);
+				delete estadoAnteriorSombra[item.obraId];
+				continue;
+			}
+			inst.visivel = true;
+			inst.uMetros = pos.uMetros;
+			inst.vMetros = pos.vMetros;
+			const rotY = calcularRotYFrente(pos.uMetros, pos.vMetros, pos.alvoFrenteU, pos.alvoFrenteV);
+			const cosR = Math.abs(Math.cos(rotY));
+			const sinR = Math.abs(Math.sin(rotY));
+			lista.push({
+				obraId: item.obraId,
+				uMetros: pos.uMetros,
+				vMetros: pos.vMetros,
+				rotY,
+				meiaExtXU: (inst.larguraBaseM * 0.5 * cosR + inst.profundidadeBaseM * 0.5 * sinR) * U_POR_METRO,
+				meiaExtZU: (inst.larguraBaseM * 0.5 * sinR + inst.profundidadeBaseM * 0.5 * cosR) * U_POR_METRO,
+			});
+		}
+		cachePosicoes = lista;
+		sombraForcadaSuja = true;
+		sincronizarHtmlSeMudou();
+	};
+
 	const aplicarLayoutEPosicoes = (opts: {
 		t: number;
 		bordaMinInterna: number;
@@ -260,58 +324,61 @@ export function criarConjuntoVitrinesQuarto(
 		retrato: boolean;
 		direcaoSol: THREE.Vector3;
 	}): boolean => {
-		const posicoes = obterPosicoesComposicaoC({
-			futuras: futurasAtivas,
-			retrato: opts.retrato,
-		});
-		const mapaPos = new Map(posicoes.map((p) => [p.obraId, p]));
+		atualizarCachePosicoes(opts.retrato);
 
 		compartilhados.barras.uniforms.uDirLuz.value.copy(opts.direcaoSol);
 		compartilhados.vidro.uniforms.uDirLuz.value.copy(opts.direcaoSol);
 
-		const assinaturaPartes: string[] = [
-			futurasAtivas ? '7' : '4',
-			opts.retrato ? 'R' : 'P',
-		];
+		let mudouSombra = sombraForcadaSuja;
+		sombraForcadaSuja = false;
 
-		for (const item of COMPOSICAO_C) {
-			const pos = mapaPos.get(item.obraId) ?? null;
-			const inst = pos ? garantirInstancia(item) : instancias[item.obraId];
+		for (let i = 0; i < cachePosicoes.length; i++) {
+			const c = cachePosicoes[i];
+			const inst = instancias[c.obraId];
 			if (!inst) continue;
 
-			if (!pos) {
-				inst.visivel = false;
-				inst.grupo.visible = false;
-				inst.definirSombraContato(false);
+			// Sobem sólidas do piso em onda da porta para o visitante (inOut)
+			const [tIni, tFim] = JANELAS_SOBEM[c.obraId];
+			const pSubida =
+				opts.t <= tIni ? 0 : smootherstep((opts.t - tIni) / Math.max(1e-4, tFim - tIni));
+			const visivelNaEntrada = pSubida > 0.002;
+
+			if (!visivelNaEntrada) {
+				if (inst.grupo.visible) {
+					inst.grupo.visible = false;
+					inst.definirSombraContato(false);
+					inst.aplicarFatorSombraContato(0);
+					mudouSombra = true;
+				}
+				if (inst.spec.passaporte) {
+					inst.atualizarPoseMundo({
+						xMundo: inst.obbMundo.cx,
+						zMundo: inst.obbMundo.cz,
+						rotY: c.rotY,
+						elevacaoBaseM: -(inst.alturaCorpoSemPassaporteM + 0.02),
+						deslocYPassaporteM: PASSAPORTE_ALTURA_DESCIDA_M,
+						escalaPassaporte: 0,
+						passaporteVisivel: false,
+						passaporteProjSombra: false,
+					});
+				}
+				const ant = estadoAnteriorSombra[c.obraId];
+				if (ant && ant.visivel) {
+					ant.visivel = false;
+					mudouSombra = true;
+				}
 				continue;
 			}
 
-			inst.visivel = true;
-			inst.uMetros = pos.uMetros;
-			inst.vMetros = pos.vMetros;
-
-			const rotY = calcularRotYFrente(pos.uMetros, pos.vMetros, pos.alvoFrenteU, pos.alvoFrenteV);
-			const cosR = Math.abs(Math.cos(rotY));
-			const sinR = Math.abs(Math.sin(rotY));
-			const meiaExtXU =
-				(inst.larguraBaseM * 0.5 * cosR + inst.profundidadeBaseM * 0.5 * sinR) * U_POR_METRO;
-			const meiaExtZU =
-				(inst.larguraBaseM * 0.5 * sinR + inst.profundidadeBaseM * 0.5 * cosR) * U_POR_METRO;
-
 			const { xMundo, zMundo } = calcularPosicaoEntradaSemColisao({
-				uFinalM: pos.uMetros,
-				vFinalM: pos.vMetros,
-				meiaExtensaoXU: meiaExtXU,
-				meiaExtensaoZU: meiaExtZU,
+				uFinalM: c.uMetros,
+				vFinalM: c.vMetros,
+				meiaExtensaoXU: c.meiaExtXU,
+				meiaExtensaoZU: c.meiaExtZU,
 				bordaMinInterna: opts.bordaMinInterna,
 				bordaMaxInterna: opts.bordaMaxInterna,
 			});
 
-			// Sobem sólidas do piso em onda da porta para o visitante (inOut)
-			const [tIni, tFim] = JANELAS_SOBEM[item.obraId];
-			const pSubida =
-				opts.t <= tIni ? 0 : smootherstep((opts.t - tIni) / Math.max(1e-4, tFim - tIni));
-			const visivelNaEntrada = pSubida > 0.002;
 			const elevacaoBaseM = -(1 - pSubida) * (inst.alturaCorpoSemPassaporteM + 0.02);
 
 			// Passaporte pousa por último: cresce sólido acima do vidro (0→1 em 0,16 s) enquanto desce
@@ -336,8 +403,8 @@ export function criarConjuntoVitrinesQuarto(
 				deslocYPassaporteM = (1 - pDescida) * PASSAPORTE_ALTURA_DESCIDA_M;
 			}
 
-			inst.grupo.visible = visivelNaEntrada;
-			inst.definirSombraContato(visivelNaEntrada);
+			inst.grupo.visible = true;
+			inst.definirSombraContato(true);
 			// A sombra de contato só pode existir sob corpo opaco (base + pedestal) que já cruzou o piso
 			// com folga para o chanfro superior da base branca (8 mm), crescendo junto com ele.
 			const alturaOpacaAcimaPisoM = elevacaoBaseM + inst.alturaBaseTotalM;
@@ -351,7 +418,7 @@ export function criarConjuntoVitrinesQuarto(
 			inst.atualizarPoseMundo({
 				xMundo,
 				zMundo,
-				rotY,
+				rotY: c.rotY,
 				elevacaoBaseM,
 				deslocYPassaporteM,
 				escalaPassaporte,
@@ -359,19 +426,39 @@ export function criarConjuntoVitrinesQuarto(
 				passaporteProjSombra,
 			});
 
-			if (visivelNaEntrada) {
-				assinaturaPartes.push(
-					`${item.obraId}:${xMundo.toFixed(4)},${zMundo.toFixed(4)},${elevacaoBaseM.toFixed(3)},${deslocYPassaporteM.toFixed(3)},${escalaPassaporte.toFixed(3)},${passaporteProjSombra ? 1 : 0}`,
-				);
+			let ant = estadoAnteriorSombra[c.obraId];
+			if (!ant) {
+				ant = {
+					visivel: true,
+					xMundo,
+					zMundo,
+					elevacaoBaseM,
+					deslocYPassaporteM,
+					escalaPassaporte,
+					passaporteProjSombra,
+				};
+				estadoAnteriorSombra[c.obraId] = ant;
+				mudouSombra = true;
+			} else if (
+				!ant.visivel ||
+				Math.abs(ant.xMundo - xMundo) > 1e-4 ||
+				Math.abs(ant.zMundo - zMundo) > 1e-4 ||
+				Math.abs(ant.elevacaoBaseM - elevacaoBaseM) > 5e-4 ||
+				Math.abs(ant.deslocYPassaporteM - deslocYPassaporteM) > 5e-4 ||
+				Math.abs(ant.escalaPassaporte - escalaPassaporte) > 5e-4 ||
+				ant.passaporteProjSombra !== passaporteProjSombra
+			) {
+				ant.visivel = true;
+				ant.xMundo = xMundo;
+				ant.zMundo = zMundo;
+				ant.elevacaoBaseM = elevacaoBaseM;
+				ant.deslocYPassaporteM = deslocYPassaporteM;
+				ant.escalaPassaporte = escalaPassaporte;
+				ant.passaporteProjSombra = passaporteProjSombra;
+				mudouSombra = true;
 			}
 		}
 
-		aplicarLuzEmTodas();
-		sincronizarHtmlSeMudou();
-
-		const novaAssinatura = assinaturaPartes.join('|');
-		const mudouSombra = novaAssinatura !== ultimaAssinaturaSombra;
-		ultimaAssinaturaSombra = novaAssinatura;
 		return mudouSombra;
 	};
 
@@ -392,10 +479,12 @@ export function criarConjuntoVitrinesQuarto(
 				grupo.remove(inst.grupo);
 				inst.destruir();
 				delete instancias[pos.obraId];
+				delete estadoAnteriorSombra[pos.obraId];
 			}
 			reconstruirUniformesLuz();
 		}
-		ultimaAssinaturaSombra = '';
+		cachePosicoesFuturas = null;
+		sombraForcadaSuja = true;
 		return true;
 	};
 

@@ -577,8 +577,18 @@ export function criarVitrine(opts: {
 	let sombraContatoPermitida = true;
 	let fatorSombraContatoAtual = 1.0;
 	let passaporteProjSombraPermitida = true;
+	let ultimoCastShadowPassaporte: boolean | null = null;
 	let deslocYPassaporteAtualM = 0;
 	let escalaPassaporteAtual = 1.0;
+
+	const malhasCastShadowCorpo: THREE.Mesh[] = [meshPedestalEBase];
+	miniMundo.objeto.traverse((obj) => {
+		if (obj instanceof THREE.Mesh) malhasCastShadowCorpo.push(obj);
+	});
+	const malhasCastShadowSimbolo: THREE.Mesh[] = [];
+	miniMundo.objetoSimbolo?.traverse((obj) => {
+		if (obj instanceof THREE.Mesh) malhasCastShadowSimbolo.push(obj);
+	});
 
 	const sincronizarSombraContato = (): void => {
 		const ativa = sombraContatoPermitida && fatorSombraContatoAtual > 0.002;
@@ -589,9 +599,11 @@ export function criarVitrine(opts: {
 
 	const sincronizarSombraPassaporte = (): void => {
 		const ativo = sombraContatoPermitida && passaporteProjSombraPermitida;
-		miniMundo.objetoSimbolo?.traverse((obj) => {
-			if (obj instanceof THREE.Mesh) obj.castShadow = ativo;
-		});
+		if (ultimoCastShadowPassaporte === ativo) return;
+		ultimoCastShadowPassaporte = ativo;
+		for (let i = 0; i < malhasCastShadowSimbolo.length; i++) {
+			malhasCastShadowSimbolo[i].castShadow = ativo;
+		}
 	};
 
 	const instancia: InstanciaVitrine = {
@@ -661,14 +673,12 @@ export function criarVitrine(opts: {
 				zMundo,
 			);
 			instancia.normalFrente.set(sinR, 0, cosR).normalize();
-			instancia.obbMundo = {
-				cx: xMundo,
-				cz: zMundo,
-				meiaLargura: wBase * 0.5 * U_POR_METRO,
-				meiaProfundidade: dBase * 0.5 * U_POR_METRO,
-				cosR,
-				sinR,
-			};
+			instancia.obbMundo.cx = xMundo;
+			instancia.obbMundo.cz = zMundo;
+			instancia.obbMundo.meiaLargura = wBase * 0.5 * U_POR_METRO;
+			instancia.obbMundo.meiaProfundidade = dBase * 0.5 * U_POR_METRO;
+			instancia.obbMundo.cosR = cosR;
+			instancia.obbMundo.sinR = sinR;
 
 			const yTopoBaseMundo = Y_PISO_MUNDO + (elevacaoBaseM + alturaBaseTotalM) * U_POR_METRO;
 			for (const u of uniformesVitrine) {
@@ -687,12 +697,12 @@ export function criarVitrine(opts: {
 			}
 		},
 		definirSombraContato(ativa: boolean) {
+			if (sombraContatoPermitida === ativa) return;
 			sombraContatoPermitida = ativa;
 			sincronizarSombraContato();
-			meshPedestalEBase.castShadow = ativa;
-			miniMundo.objeto.traverse((obj) => {
-				if (obj instanceof THREE.Mesh) obj.castShadow = ativa;
-			});
+			for (let i = 0; i < malhasCastShadowCorpo.length; i++) {
+				malhasCastShadowCorpo[i].castShadow = ativa;
+			}
 			sincronizarSombraPassaporte();
 		},
 		obterEstadoContato() {

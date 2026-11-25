@@ -468,6 +468,22 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		return estado;
 	};
 
+	let timerDescartarSplash: number | null = null;
+	let matsSplashPendentes: THREE.Material[] = [];
+
+	const descartarMateriaisSplashPendentes = (): void => {
+		if (timerDescartarSplash !== null) {
+			window.clearTimeout(timerDescartarSplash);
+			timerDescartarSplash = null;
+		}
+		if (matsSplashPendentes.length === 0) return;
+		const lista = matsSplashPendentes;
+		matsSplashPendentes = [];
+		for (const matAntigo of lista) {
+			matAntigo.dispose();
+		}
+	};
+
 	const ativar = (
 		pecasTransferidas: PecasReaproveitadas,
 		opcoesAtivar?: OpcoesAtivarQuarto,
@@ -485,14 +501,11 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		scene.add(pecas.r);
 
 		aplicarMateriaisQuarto(false);
-		const matsDescartar = materiaisSplashDescartar;
+		matsSplashPendentes = materiaisSplashDescartar;
 		materiaisSplashDescartar = [];
-		if (matsDescartar.length > 0) {
-			window.setTimeout(() => {
-				for (const matAntigo of matsDescartar) {
-					matAntigo.dispose();
-				}
-			}, 40);
+		if (matsSplashPendentes.length > 0) {
+			// Descarta materiais antigos da splash somente após a descida encerrar (evita pico em 2,68 s)
+			timerDescartarSplash = window.setTimeout(descartarMateriaisSplashPendentes, 2000);
 		}
 		geomQuarto.reanexar();
 
@@ -566,6 +579,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	const destruir = (): void => {
 		if (destruida) return;
 		destruida = true;
+		descartarMateriaisSplashPendentes();
 
 		if (palco.obterCenaAtiva() === cenaPalco) {
 			palco.definirCena(null, { destruirAnterior: false });

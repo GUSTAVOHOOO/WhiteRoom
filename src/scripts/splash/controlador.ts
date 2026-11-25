@@ -409,8 +409,15 @@ export function iniciarSplash(): void {
 			| undefined;
 		const animacaoParaDestruir = animacao3D;
 		animacao3D = null;
+		let splashLiberada = false;
+		let timerLiberarSplash: number | null = null;
 		const liberarSplash = (): void => {
-			if (!animacaoParaDestruir) return;
+			if (splashLiberada || !animacaoParaDestruir) return;
+			splashLiberada = true;
+			if (timerLiberarSplash !== null) {
+				window.clearTimeout(timerLiberarSplash);
+				timerLiberarSplash = null;
+			}
 			try {
 				animacaoParaDestruir.destruir();
 			} catch {
@@ -420,7 +427,8 @@ export function iniciarSplash(): void {
 		if (opcoesQuarto.pularImediato || opcoesQuarto.reduzido) {
 			liberarSplash();
 		} else if (animacaoParaDestruir) {
-			window.setTimeout(liberarSplash, 40);
+			// Adia a liberação de recursos WebGL da splash para depois do fim da descida (evita pico de GC/gl.delete em 2,68 s)
+			timerLiberarSplash = window.setTimeout(liberarSplash, 2000);
 		}
 
 		const preaquecido = quartoPreaquecido;
@@ -450,11 +458,10 @@ export function iniciarSplash(): void {
 						overlayEl,
 						reduzido: opcoesQuarto.reduzido,
 						pularImediato: opcoesQuarto.pularImediato,
-						aoConcluir: medidor
-							? (infoQuarto) => {
-									medidor?.finalizarEExibir(infoQuarto);
-								}
-							: undefined,
+						aoConcluir: (infoQuarto) => {
+							liberarSplash();
+							medidor?.finalizarEExibir(infoQuarto);
+						},
 					});
 					if (!transferencia && preaquecido) {
 						preaquecido.destruir();

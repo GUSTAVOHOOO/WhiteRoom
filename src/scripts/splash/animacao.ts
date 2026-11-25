@@ -800,6 +800,11 @@ export function criarAnimacaoControlavel(
 
 		transferirPecas() {
 			pecasTransferidas = true;
+			document.removeEventListener('visibilitychange', onVisibilityChange);
+			window.cancelAnimationFrame(resizeRaf);
+			resizeRaf = 0;
+			resizeObserver?.disconnect();
+			timeline.kill();
 			pecas.w.visible = true;
 			pecas.r.visible = true;
 			pecas.quarto.visible = true;
