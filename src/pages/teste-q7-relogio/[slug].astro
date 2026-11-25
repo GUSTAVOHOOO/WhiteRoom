@@ -1,0 +1,154 @@
+---
+import RelogioSol from '../../components/RelogioSol.astro';
+import { LOGO_HEADER_SVG } from '../../scripts/splash/logo';
+import '../../styles/global.css';
+
+/**
+ * Página isolada de teste do componente `RelogioSol.astro` (somente nesta worktree).
+ * Fora do build publicado: `getStaticPaths` retorna `[]` em `astro build` padrão;
+ * só gera rota em `astro dev` ou quando `WR_Q7_TESTE=1` é definido explicitamente.
+ */
+export function getStaticPaths() {
+	const envTeste = (globalThis as { process?: { env?: Record<string, string | undefined> } })
+		.process?.env?.WR_Q7_TESTE;
+	if (import.meta.env.DEV || envTeste === '1') {
+		return [{ params: { slug: 'relogio' } }];
+	}
+	return [];
+}
+---
+
+<!doctype html>
+<html lang="pt-BR">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Teste isolado Q7 — Relógio de Sol</title>
+		<meta name="robots" content="noindex, nofollow" />
+	</head>
+	<body class="min-h-screen bg-papel text-carbono antialiased">
+		<header class="relative z-30 h-16 border-b border-parede bg-papel">
+			<div class="mx-auto flex h-full max-w-5xl items-center justify-between gap-4 px-6">
+				<a href="/" class="inline-flex items-center gap-3 rounded-sm text-carbono no-underline">
+					<span aria-hidden="true" class="inline-flex h-10 w-10 shrink-0 select-none [&>svg]:h-full [&>svg]:w-full">
+						<Fragment set:html={LOGO_HEADER_SVG} />
+					</span>
+					<span class="text-lg font-semibold tracking-tight">WhiteRoom</span>
+				</a>
+
+				<nav aria-label="Navegação principal (teste Q7)" class="flex items-center gap-1 sm:gap-2">
+					<RelogioSol />
+					<span class="wr-nav-item" aria-hidden="true">Obras</span>
+					<span class="wr-nav-item wr-nav-contato" aria-hidden="true">Contato</span>
+				</nav>
+			</div>
+		</header>
+
+		<main class="mx-auto max-w-2xl px-6 py-12">
+			<h1 class="text-2xl font-semibold tracking-tight">Teste isolado — RelogioSol.astro</h1>
+			<p class="mt-2 text-sm text-carbono/70">
+				Componente desacoplado do palco 3D: emite <code>wr:relogio-hora</code> /
+				<code>wr:relogio-arraste</code> e recebe <code>wr:relogio-definir-hora</code>.
+			</p>
+
+			<section class="mt-8 border border-parede bg-papel p-5">
+				<h2 class="text-xs font-semibold uppercase tracking-widest text-carbono/60">
+					Estado observado por evento
+				</h2>
+				<dl class="mt-3 grid grid-cols-2 gap-3 text-sm tabular-nums">
+					<div>
+						<dt class="text-xs text-carbono/60">Hora</dt>
+						<dd id="obs-hora" class="font-semibold">—</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-carbono/60">Clima</dt>
+						<dd id="obs-clima" class="font-semibold">—</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-carbono/60">Modo / Origem</dt>
+						<dd id="obs-modo" class="font-semibold">—</dd>
+					</div>
+					<div>
+						<dt class="text-xs text-carbono/60">Arrastando / Eventos</dt>
+						<dd id="obs-arraste" class="font-semibold">—</dd>
+					</div>
+				</dl>
+
+				<div class="mt-5 flex flex-wrap gap-2">
+					<button type="button" data-injetar-hora="8" class="wr-relogio-agora">Injetar 08:00</button>
+					<button type="button" data-injetar-hora="12.5" class="wr-relogio-agora">Injetar 12:30</button>
+					<button type="button" data-injetar-hora="17.75" class="wr-relogio-agora">Injetar 17:45</button>
+					<button type="button" data-injetar-hora="23" class="wr-relogio-agora">Injetar 23:00</button>
+				</div>
+			</section>
+		</main>
+
+		<script>
+			import {
+				EVENTO_ARRASTE_RELOGIO,
+				EVENTO_DEFINIR_HORA_RELOGIO,
+				EVENTO_HORA_RELOGIO,
+				iniciarRelogioSol,
+				type DetalheEventoArrasteRelogio,
+				type DetalheEventoHoraRelogio,
+			} from '../../scripts/interface/relogio-sol';
+			import { lerHoraDaQuery } from '../../scripts/quarto/hora-dia';
+
+			const obsHora = document.getElementById('obs-hora');
+			const obsClima = document.getElementById('obs-clima');
+			const obsModo = document.getElementById('obs-modo');
+			const obsArraste = document.getElementById('obs-arraste');
+
+			const eventos: DetalheEventoHoraRelogio[] = [];
+			let arrasteAtivo = false;
+
+			const atualizarPainel = (d: DetalheEventoHoraRelogio): void => {
+				if (obsHora) obsHora.textContent = `${d.horaTexto} (${d.hora.toFixed(2)}h)`;
+				if (obsClima) obsClima.textContent = d.clima;
+				if (obsModo) obsModo.textContent = `${d.modo} / ${d.origem}`;
+				if (obsArraste) obsArraste.textContent = `${arrasteAtivo ? 'sim' : 'não'} (${eventos.length})`;
+			};
+
+			window.addEventListener(EVENTO_HORA_RELOGIO, (ev) => {
+				const d = (ev as CustomEvent<DetalheEventoHoraRelogio>).detail;
+				eventos.push(d);
+				arrasteAtivo = d.arrastando;
+				atualizarPainel(d);
+			});
+
+			window.addEventListener(EVENTO_ARRASTE_RELOGIO, (ev) => {
+				const d = (ev as CustomEvent<DetalheEventoArrasteRelogio>).detail;
+				arrasteAtivo = d.ativo;
+				if (obsArraste) obsArraste.textContent = `${arrasteAtivo ? 'sim' : 'não'} (${eventos.length})`;
+			});
+
+			const horaQuery = lerHoraDaQuery(window.location.search);
+			const ctrl = iniciarRelogioSol({
+				horaInicial: horaQuery ?? undefined,
+				modoInicial: horaQuery !== null ? 'manual' : 'real',
+				emitirInicial: true,
+			});
+
+			if (new URLSearchParams(window.location.search).get('aberto') === '1') {
+				ctrl?.abrir();
+			}
+
+			for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-injetar-hora]')) {
+				btn.addEventListener('click', () => {
+					const h = Number(btn.dataset.injetarHora);
+					window.dispatchEvent(
+						new CustomEvent(EVENTO_DEFINIR_HORA_RELOGIO, {
+							detail: { hora: h, modo: 'manual' },
+						}),
+					);
+				});
+			}
+
+			(window as Window & { __wrRelogioTeste?: unknown }).__wrRelogioTeste = {
+				ctrl,
+				eventos,
+				obterArrasteAtivo: () => arrasteAtivo,
+			};
+		</script>
+	</body>
+</html>
