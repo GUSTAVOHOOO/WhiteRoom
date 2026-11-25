@@ -2045,19 +2045,32 @@ async function testarR3Item1CameraNavegacao(browser, urlBase, consoleMensagens, 
 			};
 		}
 
-		// Meio do voo real: volta ao quarto, dispara viagem para 'pde' e força 2 -> 1.5 -> sombra-leve no meio da curva
-		const meioVoo = await page.evaluate(async () => {
+		// Meio do voo real em página fresca (nivel = 0): dispara viagem para 'pde' e cruza 2 -> 1.5 -> sombra-leve no meio da curva
+		const pageVoo = await ctx.newPage();
+		if (consoleMensagens) {
+			anexarConsole(pageVoo, `r3-item1-voo-${tag}-${pf.id}`, consoleMensagens);
+		}
+		await pageVoo.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+		await pageVoo.waitForFunction(
+			() =>
+				document.documentElement.dataset.quartoPronto === '1' &&
+				document.documentElement.dataset.navEstado === 'pronta' &&
+				Boolean(window.__wrNavegacao),
+			undefined,
+			{ timeout: 25000 },
+		);
+		await aguardar2Raf(pageVoo);
+		const meioVoo = await pageVoo.evaluate(async () => {
 			const q = window.__wrQuarto;
 			const nav = window.__wrNavegacao;
 			const c = document.querySelector('[data-palco]');
 			const palco = c[Symbol.for('wr.palco')];
-			await nav.voltarAoQuarto(true);
-			await new Promise((r) => setTimeout(r, 140));
 			const prom = nav.aproximarObra('pde', false);
 			await new Promise((r) => setTimeout(r, 150));
 
 			const emViagemNoMeio = nav.obterEstado()?.emViagem ?? false;
 			if (!q.obterQualidade().emMovimento) q.sinalizarMovimento(true);
+			const wAntes15 = c.width;
 			const camAntesTroca = q.obterCamera();
 			let maxIncPorDraw = 0;
 			let t = 50000;
@@ -2070,6 +2083,7 @@ async function testarR3Item1CameraNavegacao(browser, urlBase, consoleMensagens, 
 			};
 			passo(0);
 			for (let i = 0; i < 20; i++) passo(25);
+			const wApos15 = c.width;
 			const camApos15 = q.obterCamera();
 			for (let i = 0; i < 20; i++) passo(35);
 			const camAposSombra = q.obterCamera();
@@ -2082,6 +2096,8 @@ async function testarR3Item1CameraNavegacao(browser, urlBase, consoleMensagens, 
 			const estFim = nav.obterEstado();
 			return {
 				emViagemNoMeio,
+				wAntes15,
+				wApos15,
 				camAntesTroca,
 				camApos15,
 				camAposSombra,
@@ -2093,12 +2109,14 @@ async function testarR3Item1CameraNavegacao(browser, urlBase, consoleMensagens, 
 				widthFim: c.width,
 			};
 		});
+		await pageVoo.close();
 		const deltaCamVoo = Math.max(
 			maxDeltaMatrizCamera(meioVoo.camAntesTroca, meioVoo.camApos15),
 			maxDeltaMatrizCamera(meioVoo.camAntesTroca, meioVoo.camAposSombra),
 		);
 		const meioVooOk =
 			meioVoo.emViagemNoMeio &&
+			meioVoo.wApos15 < meioVoo.wAntes15 &&
 			deltaCamVoo === 0 &&
 			meioVoo.maxIncPorDraw === 1 &&
 			meioVoo.sombraMeio.tamanhoMapa === 2048 &&
@@ -2150,10 +2168,14 @@ async function testarR3Item1CameraNavegacao(browser, urlBase, consoleMensagens, 
 				window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 11, pointerType: 'mouse', button: 0, clientX: 300, clientY: 300 }));
 				return { yawAntes, camAntes, cam15, camSombra, maxInc, sombra: q.obterInfoSombra() };
 			});
-			// Aguarda inércia do arrasto assentar e valida roundtrip parado na pose arrastada (0,0000% diff)
+			// Aguarda a inércia do arrasto convergir completamente (!emMovimento) antes do roundtrip parado
 			await page.evaluate(async () => {
 				const q = window.__wrQuarto;
-				await new Promise((r) => setTimeout(r, 420));
+				const nav = window.__wrNavegacao;
+				const lim = performance.now() + 2000;
+				while (performance.now() < lim && nav.obterEstado()?.emMovimento) {
+					await new Promise((r) => requestAnimationFrame(r));
+				}
 				if (q.obterQualidade().emMovimento) q.sinalizarMovimento(false);
 				await new Promise((r) => setTimeout(r, 180));
 				await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -2464,16 +2486,19 @@ async function testarR3Item2Recuperacao60HzEPulsoEVis(browser, urlBase, consoleM
 			const wInicial = c.width;
 
 			// Loop real onde requestAnimationFrame é agendado ANTES de palco.desenharAgora()
+			// Alterna [26 ms, 26 ms, 0 ms] (mediana real > 20 ms): no código antigo, cada quadro rápido
+			// deixa ultimoDtPulsoMs <= 19,5 ms e o quadro lento seguinte é descartado (qualReiniciar).
 			await new Promise((resolve) => {
 				let n = 0;
 				const passo = () => {
 					n++;
-					if (n < 28) requestAnimationFrame(passo);
-					// Simula trabalho real de 26 ms no frame antes/durante draw
-					const fim = performance.now() + 26;
-					while (performance.now() < fim) { /* busy */ }
+					if (n < 45) requestAnimationFrame(passo);
+					if (n % 3 !== 0) {
+						const fim = performance.now() + 26;
+						while (performance.now() < fim) { /* busy */ }
+					}
 					palco.desenharAgora();
-					if (n >= 28) resolve();
+					if (n >= 45) resolve();
 				};
 				requestAnimationFrame(passo);
 			});

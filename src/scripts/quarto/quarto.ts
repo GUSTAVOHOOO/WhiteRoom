@@ -329,14 +329,41 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		null;
 	let ouvinteDestruir: (() => void) | null = null;
 
+	const sincronizarLuz = (estado: EstadoCameraQuarto): void => {
+		const sombra = luz.atualizar({
+			renderer,
+			expansaoQuarto: estado.expansaoQuarto,
+			progressoSol: estado.progressoSol,
+			direcaoSol: luzExternaSobrescrita ? undefined : estado.direcaoSol,
+		});
+
+		const payloadLuz = {
+			estadoLuz: luz.estado,
+			sombra,
+			bordaMinInterna: estado.bordaMinInterna,
+			bordaMaxInterna: estado.bordaMaxInterna,
+			zPortaMin: estado.zPortaCentro - PORTA_LARGURA * 0.5,
+			zPortaMax: estado.zPortaCentro + PORTA_LARGURA * 0.5,
+			xJanelaMin: estado.xJanelaCentro - JANELA_LARGURA * 0.5,
+			xJanelaMax: estado.xJanelaCentro + JANELA_LARGURA * 0.5,
+		};
+		aplicarUniformesLuz(uniformesBaseLuz, payloadLuz);
+		if (vitrines) {
+			aplicarUniformesLuz(vitrines.uniformesLuz, payloadLuz);
+		}
+	};
+
 	const sincronizarCena = (
 		estado: EstadoCameraQuarto,
 		tEntrada: number,
 		opacidadeHlrOverride?: number,
 		ocultarLinhas3D = false,
+		preservarCamera = false,
 	): void => {
 		ultimoEstado = estado;
-		aplicarEstadoNaCameraPerspectiva(camera, estado, larguraAtual, alturaAtual);
+		if (!preservarCamera) {
+			aplicarEstadoNaCameraPerspectiva(camera, estado, larguraAtual, alturaAtual);
+		}
 
 		geomQuarto.atualizar({
 			t: estado.t,
@@ -361,27 +388,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			}
 		}
 
-		const sombra = luz.atualizar({
-			renderer,
-			expansaoQuarto: estado.expansaoQuarto,
-			progressoSol: estado.progressoSol,
-			direcaoSol: dirSolAtiva,
-		});
-
-		const payloadLuz = {
-			estadoLuz: luz.estado,
-			sombra,
-			bordaMinInterna: estado.bordaMinInterna,
-			bordaMaxInterna: estado.bordaMaxInterna,
-			zPortaMin: estado.zPortaCentro - PORTA_LARGURA * 0.5,
-			zPortaMax: estado.zPortaCentro + PORTA_LARGURA * 0.5,
-			xJanelaMin: estado.xJanelaCentro - JANELA_LARGURA * 0.5,
-			xJanelaMax: estado.xJanelaCentro + JANELA_LARGURA * 0.5,
-		};
-		aplicarUniformesLuz(uniformesBaseLuz, payloadLuz);
-		if (vitrines) {
-			aplicarUniformesLuz(vitrines.uniformesLuz, payloadLuz);
-		}
+		sincronizarLuz(estado);
 
 		const sWR = 1 + estado.expansaoQuarto;
 		const invS2 = 1 / (sWR * sWR);
@@ -496,6 +503,11 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			alturaAtual = novaH;
 			dprAtual = Math.max(0.5, dpr);
 
+			if (!mudouCss && ouvintePosSincronizacao) {
+				sincronizarCena(ultimoEstado, tempoAtual, undefined, false, true);
+				return;
+			}
+
 			if (mudouCss && cameraOrthoHlr && linhasHlr) {
 				const escala = calcularEscalaEnquadramento(larguraAtual, alturaAtual);
 				atualizarEnquadramentoCamera(cameraOrthoHlr, larguraAtual, alturaAtual, escala);
@@ -511,13 +523,16 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		aoRestaurarContexto: () => {
 			if (destruida) return;
 			luz.aoRestaurarContexto();
+			if (ouvintePosSincronizacao) {
+				sincronizarLuz(ultimoEstado);
+				return;
+			}
 			const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 			sincronizarCena(estado, tempoAtual);
-			ouvintePosSincronizacao?.(larguraAtual, alturaAtual, dprAtual);
 		},
 		aoMudarQualidade: (estadoQualidade) => {
 			if (!destruida && aplicarSombraQualidade(estadoQualidade)) {
-				sincronizarCena(ultimoEstado, tempoAtual);
+				sincronizarLuz(ultimoEstado);
 			}
 		},
 		destruir: () => {
