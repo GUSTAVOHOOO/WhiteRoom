@@ -203,6 +203,8 @@ export function criarRoteador(): Roteador {
 						}
 						const h1 = box.querySelector('h1');
 						if (h1 && titulosObras) h1.textContent = `${h1.textContent ?? ''} ${titulosObras}`;
+						const prox = box.querySelector('a[data-proxima-obra]');
+						if (prox && titulosObras) prox.textContent = `${prox.textContent ?? ''} ${titulosObras}`;
 					}
 					const amostra = document.createElement('p');
 					amostra.textContent = `Página aberta: ${titulosObras} — WhiteRoom`;
@@ -214,13 +216,9 @@ export function criarRoteador(): Roteador {
 				if (pre) void pre.then((pag) => aquecer(pag?.main ?? null));
 				else aquecer(null);
 			};
-			const w = window as Window & {
-				requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-			};
-			if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(executar, { timeout: 1200 });
-			else window.setTimeout(executar, 120);
+			window.setTimeout(executar, 100);
 		};
-		window.setTimeout(tentar, 600);
+		window.setTimeout(tentar, 400);
 	};
 
 	const cancelarNavegacaoAtiva = (): void => {

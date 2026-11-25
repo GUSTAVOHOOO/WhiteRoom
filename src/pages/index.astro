@@ -26,13 +26,17 @@ import Base from '../layouts/Base.astro';
 				root.classList.add('quarto-entrada');
 			}
 
-			// Sem Navigation API: marca de volta impede repetir a splash ao retornar de uma Obra
+			// Sem Navigation API: marca de volta impede repetir a splash ao retornar de uma Obra (nunca em reload)
 			try {
+				const navEntry = performance.getEntriesByType?.('navigation')?.[0];
+				const ehReload = Boolean(navEntry && 'type' in navEntry && navEntry.type === 'reload');
 				if (window.sessionStorage.getItem('wr_voltar_sem_splash') === '1') {
 					window.sessionStorage.removeItem('wr_voltar_sem_splash');
-					root.dataset.wrVoltaSemSplash = '1';
-					root.classList.add('quarto-ativo');
-					return;
+					if (!ehReload) {
+						root.dataset.wrVoltaSemSplash = '1';
+						root.classList.add('quarto-ativo');
+						return;
+					}
 				}
 			} catch {
 				// ignora sessionStorage indisponível

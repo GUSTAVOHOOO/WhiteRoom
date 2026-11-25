@@ -245,7 +245,7 @@ async function aguardarNavegacaoFim(page, esperadoPath, timeout = 8000) {
 							main &&
 							!main.inert &&
 							!main.hasAttribute('aria-busy') &&
-							(alvo === '/' && quartoAtivo ? opCanvas > 0.98 : opMain > 0.98),
+							(alvo === '/' && quartoAtivo ? opCanvas >= 0.999 : opMain >= 0.999),
 					);
 				};
 				if (checar()) {
@@ -437,8 +437,101 @@ process.once('SIGINT', () => void encerrarRecursos(130, 'SIGINT'));
 process.once('SIGTERM', () => void encerrarRecursos(143, 'SIGTERM'));
 
 try {
+	// Executa primeiro a verificação sem JS / sem WebGL (contextos isolados e fechados em seguida):
+	// além de validar todas as 6 rotas reais, evita misturar o 1º shader do BrowserRasterWorker
+	// (barra de abas do Chrome headless ao truncar títulos >26 chars como "PDE Solver Studio — WhiteRoom")
+	// com a medição CPU 4x da página em um novo BrowserContext limpo.
+	console.log(`[Q5 rodada ${rodada}] 2/10 Sem JS e sem WebGL...`);
+	{
+		// 8a. Sem JS
+		const ctxNoJs = await browser.newContext({
+			viewport: { width: 1440, height: 900 },
+			javaScriptEnabled: false,
+		});
+		const pageNoJs = await ctxNoJs.newPage();
+		const paginasNoJs = [];
+		const urls = ['/', ...OBRAS_SLUGS.map((s) => `/obras/${s}/`), '/nao-existe-404/'];
+		const titulos = new Set();
+		const descricoes = new Set();
+		for (const u of urls) {
+			await pageNoJs.goto(`${URL_BASE}${u}`, { waitUntil: 'load' });
+			const info = await pageNoJs.evaluate(() => {
+				const h1 = document.querySelector('main h1');
+				const rect = h1?.getBoundingClientRect();
+				const links = document.querySelectorAll('main a[href]').length;
+				return {
+					title: document.title.trim(),
+					desc: document.querySelector('meta[name="description"]')?.getAttribute('content')?.trim() ?? '',
+					lang: document.documentElement.lang,
+					h1Visivel: Boolean(rect && rect.width > 10 && rect.height > 10),
+					links,
+				};
+			});
+			titulos.add(info.title);
+			descricoes.add(info.desc);
+			paginasNoJs.push({ url: u, ...info });
+		}
+		// Testa navegação real por clique sem JS: / -> TraceFarm -> Próxima -> Voltar
+		await pageNoJs.goto(`${URL_BASE}/`, { waitUntil: 'load' });
+		await pageNoJs.click('[data-quarto-obras] a[data-obra-link="tracefarm"]');
+		const foiTf = new URL(pageNoJs.url()).pathname === '/obras/tracefarm/';
+		await pageNoJs.click('a[data-proxima-obra]');
+		const foiPde = new URL(pageNoJs.url()).pathname === '/obras/pde/';
+		await pageNoJs.click('a[data-voltar-quarto]');
+		const voltouHomeNoJs = new URL(pageNoJs.url()).pathname === '/';
+		await ctxNoJs.close();
+
+		const semJsOk =
+			paginasNoJs.every((p) => p.h1Visivel && p.links > 0 && p.lang === 'pt-BR' && p.title.length > 0 && p.desc.length > 0) &&
+			titulos.size === urls.length &&
+			descricoes.size === urls.length &&
+			foiTf &&
+			foiPde &&
+			voltouHomeNoJs;
+
+		// 8b. Sem WebGL
+		const ctxNoGl = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+		await ctxNoGl.addInitScript(() => {
+			const orig = HTMLCanvasElement.prototype.getContext;
+			HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+				if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') return null;
+				return orig.call(this, type, ...rest);
+			};
+		});
+		const pageNoGl = await ctxNoGl.newPage();
+		await pageNoGl.goto(`${URL_BASE}/`, { waitUntil: 'load' });
+		await pageNoGl.waitForFunction(
+			() => !document.querySelector('[data-splash-overlay]') && !document.documentElement.classList.contains('quarto-ativo'),
+			undefined,
+			{ timeout: 10000 },
+		);
+		await pageNoGl.click('[data-quarto-obras] a[data-obra-link="tracefarm"]');
+		await aguardarNavegacaoFim(pageNoGl, '/obras/tracefarm/');
+		await pageNoGl.click('a[data-voltar-quarto]');
+		await aguardarNavegacaoFim(pageNoGl, '/');
+		const semWebglOk = await pageNoGl.evaluate(() => {
+			const h1 = document.querySelector('main h1');
+			const rect = h1?.getBoundingClientRect();
+			return (
+				window.location.pathname === '/' &&
+				!document.documentElement.classList.contains('quarto-ativo') &&
+				Boolean(rect && rect.width > 10 && rect.height > 10)
+			);
+		});
+		await ctxNoGl.close();
+
+		resultados.semJsESemWebGL = {
+			ok: semJsOk && semWebglOk,
+			semJsOk,
+			semWebglOk,
+			titulosUnicos: titulos.size,
+			descricoesUnicas: descricoes.size,
+		};
+		console.log(`  sem JS / sem WebGL: ${resultados.semJsESemWebGL.ok ? 'PASS' : 'FAIL'} (noJS=${semJsOk}, noGL=${semWebglOk})`);
+	}
+
 	// =========================================================================
-	// 2. 20 IDAS E VOLTAS (DESKTOP E MOBILE 390×844 dpr 3) + CPU 4x + Q4 STATE + PREFETCH
+	// 3. 20 IDAS E VOLTAS (DESKTOP E MOBILE 390×844 dpr 3) + CPU 4x + Q4 STATE + PREFETCH
 	// =========================================================================
 	console.log(`[Q5 rodada ${rodada}] 2/10 20 idas e voltas (desktop + 390×844 dpr 3, CPU 4x)...`);
 	const res20 = {};
@@ -950,6 +1043,7 @@ try {
 			await pEsp.goBack();
 			try {
 				await aguardarNavegacaoFim(pEsp, '/', 4500);
+				await pEsp.waitForFunction(() => window.__wrFimParado >= 1, undefined, { timeout: 1000 });
 			} catch {
 				// deixa a inspeção abaixo registrar o motivo exato da falha
 			}
@@ -1599,98 +1693,6 @@ try {
 		};
 		console.log(`  404 seguro: ${resultados.seguranca404.ok ? 'PASS' : 'FAIL'}`);
 		await ctx.close();
-	}
-
-	// =========================================================================
-	// 8. SEM JS E SEM WEBGL: TODAS AS PÁGINAS LIDAS E NAVEGÁVEIS + METADADOS
-	// =========================================================================
-	console.log(`[Q5 rodada ${rodada}] 8/10 Sem JS e sem WebGL...`);
-	{
-		// 8a. Sem JS
-		const ctxNoJs = await browser.newContext({
-			viewport: { width: 1440, height: 900 },
-			javaScriptEnabled: false,
-		});
-		const pageNoJs = await ctxNoJs.newPage();
-		const paginasNoJs = [];
-		const urls = ['/', ...OBRAS_SLUGS.map((s) => `/obras/${s}/`), '/nao-existe-404/'];
-		const titulos = new Set();
-		const descricoes = new Set();
-		for (const u of urls) {
-			await pageNoJs.goto(`${URL_BASE}${u}`, { waitUntil: 'load' });
-			const info = await pageNoJs.evaluate(() => {
-				const h1 = document.querySelector('main h1');
-				const rect = h1?.getBoundingClientRect();
-				const links = document.querySelectorAll('main a[href]').length;
-				return {
-					title: document.title.trim(),
-					desc: document.querySelector('meta[name="description"]')?.getAttribute('content')?.trim() ?? '',
-					lang: document.documentElement.lang,
-					h1Visivel: Boolean(rect && rect.width > 10 && rect.height > 10),
-					links,
-				};
-			});
-			titulos.add(info.title);
-			descricoes.add(info.desc);
-			paginasNoJs.push({ url: u, ...info });
-		}
-		// Testa navegação real por clique sem JS: / -> TraceFarm -> Próxima -> Voltar
-		await pageNoJs.goto(`${URL_BASE}/`, { waitUntil: 'load' });
-		await pageNoJs.click('[data-quarto-obras] a[data-obra-link="tracefarm"]');
-		const foiTf = new URL(pageNoJs.url()).pathname === '/obras/tracefarm/';
-		await pageNoJs.click('a[data-proxima-obra]');
-		const foiPde = new URL(pageNoJs.url()).pathname === '/obras/pde/';
-		await pageNoJs.click('a[data-voltar-quarto]');
-		const voltouHomeNoJs = new URL(pageNoJs.url()).pathname === '/';
-		await ctxNoJs.close();
-
-		const semJsOk =
-			paginasNoJs.every((p) => p.h1Visivel && p.links > 0 && p.lang === 'pt-BR' && p.title.length > 0 && p.desc.length > 0) &&
-			titulos.size === urls.length &&
-			descricoes.size === urls.length &&
-			foiTf &&
-			foiPde &&
-			voltouHomeNoJs;
-
-		// 8b. Sem WebGL
-		const ctxNoGl = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-		await ctxNoGl.addInitScript(() => {
-			const orig = HTMLCanvasElement.prototype.getContext;
-			HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
-				if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') return null;
-				return orig.call(this, type, ...rest);
-			};
-		});
-		const pageNoGl = await ctxNoGl.newPage();
-		await pageNoGl.goto(`${URL_BASE}/`, { waitUntil: 'load' });
-		await pageNoGl.waitForFunction(
-			() => !document.querySelector('[data-splash-overlay]') && !document.documentElement.classList.contains('quarto-ativo'),
-			undefined,
-			{ timeout: 10000 },
-		);
-		await pageNoGl.click('[data-quarto-obras] a[data-obra-link="tracefarm"]');
-		await aguardarNavegacaoFim(pageNoGl, '/obras/tracefarm/');
-		await pageNoGl.click('a[data-voltar-quarto]');
-		await aguardarNavegacaoFim(pageNoGl, '/');
-		const semWebglOk = await pageNoGl.evaluate(() => {
-			const h1 = document.querySelector('main h1');
-			const rect = h1?.getBoundingClientRect();
-			return (
-				window.location.pathname === '/' &&
-				!document.documentElement.classList.contains('quarto-ativo') &&
-				Boolean(rect && rect.width > 10 && rect.height > 10)
-			);
-		});
-		await ctxNoGl.close();
-
-		resultados.semJsESemWebGL = {
-			ok: semJsOk && semWebglOk,
-			semJsOk,
-			semWebglOk,
-			titulosUnicos: titulos.size,
-			descricoesUnicas: descricoes.size,
-		};
-		console.log(`  sem JS / sem WebGL: ${resultados.semJsESemWebGL.ok ? 'PASS' : 'FAIL'} (noJS=${semJsOk}, noGL=${semWebglOk})`);
 	}
 
 	// =========================================================================
