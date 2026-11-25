@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import sharp from 'sharp';
 import { codificarPngRgb } from './png.mjs';
 import { linearParaSrgb } from './cor.mjs';
 
@@ -500,6 +499,7 @@ export function formatarConferenciaMarkdown(rel) {
  * + `conferencia-visual.md`. Retorna lista de arquivos gerados.
  */
 export async function gerarPacoteConferencia(geomInfo, relatorio, pastaSaida, opcoes = {}) {
+  const { default: sharp } = await import('sharp');
   const dirAbs = path.resolve(pastaSaida);
   fs.mkdirSync(dirAbs, { recursive: true });
   const alturaH = relatorio.ficha?.alturaH ?? 1.0;
