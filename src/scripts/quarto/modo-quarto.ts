@@ -637,7 +637,11 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			return quartoAtual!;
 		},
 		pausar() {
-			if (destruido || pausado) return;
+			if (destruido) return;
+			if (pausado) {
+				nav?.pausar();
+				return;
+			}
 			pausado = true;
 			desarmarPre();
 			pendente = null;

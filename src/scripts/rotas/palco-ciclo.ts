@@ -119,7 +119,7 @@ export function agendarPreloadQuartoOcioso(estaNaObraAinda: () => boolean): void
 	else window.addEventListener('load', agendar, { once: true });
 }
 
-export function pausarQuarto(): void {
+export function pausarInteracaoQuarto(): void {
 	for (const ctrl of controlaveisExtras) {
 		try {
 			ctrl.pausar();
@@ -127,6 +127,10 @@ export function pausarQuarto(): void {
 			// protege troca de rota contra falha em assinante externo
 		}
 	}
+}
+
+export function pausarQuarto(): void {
+	pausarInteracaoQuarto();
 
 	const palco = obterPalcoDoCanvas();
 	if (palco) {

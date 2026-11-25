@@ -424,8 +424,10 @@ export function criarNavegacaoQuarto(
 	};
 
 	const historico = criarControladorHistorico((n, o) => {
-		if (n === 'obra' && o && instDe(o)) void aproximar(o, false, false);
-		else void voltarDir(false);
+		if (n === 'obra' && o && instDe(o)) {
+			if (st.n === 'obra' && st.o === o && !st.v) return;
+			void aproximar(o, false, false);
+		} else void voltarDir(false);
 	});
 
 	const gestos = criarControladorGestos(
@@ -533,6 +535,8 @@ export function criarNavegacaoQuarto(
 		}
 	};
 
+	const emPassagem = (): boolean => document.documentElement.dataset.wrPassagem === '1';
+
 	const ligarTodos = (lista: HTMLElement | null, retomando: boolean): void => {
 		ac?.abort();
 		ac = new AbortController();
@@ -542,8 +546,14 @@ export function criarNavegacaoQuarto(
 		ui.ligar(s);
 		gestos.ligar(s);
 		teclado.ligar(s, lista);
-		if (retomando) historico.retomar(s);
-		else historico.iniciar(s);
+		if (retomando) {
+			const w = historico.retomar(s);
+			if (w?.[0] === 'obra' && w[1] && instDe(w[1])) {
+				setDest('obra', w[1]);
+			} else if (w !== null || st.n === 'obra') {
+				setDest('quarto', null);
+			}
+		} else historico.iniciar(s);
 	};
 
 	const desligarTodos = (total: boolean): void => {
@@ -581,7 +591,11 @@ export function criarNavegacaoQuarto(
 
 	return {
 		pausar() {
-			if (dest || pausada) return;
+			if (dest) return;
+			if (pausada) {
+				if (!emPassagem()) ui.pausar(false);
+				return;
+			}
 			pausada = true;
 			pausadoEm = performance.now();
 			desligarTodos(false);
@@ -609,7 +623,7 @@ export function criarNavegacaoQuarto(
 		},
 		_t: [
 			() => [
-				!dest && !pausada,
+				!dest && !pausada && !emPassagem(),
 				pausada,
 				st.n,
 				st.o,

@@ -9,7 +9,7 @@ export interface ControladorHistoricoQuarto {
 	voltar: (pular?: boolean) => boolean;
 	tem: () => boolean;
 	pausar: () => void;
-	retomar: (s: AbortSignal) => void;
+	retomar: (s: AbortSignal) => EstadoHistoricoWr | null;
 }
 
 let iniciado = false;
@@ -40,7 +40,7 @@ export function criarControladorHistorico(aoPop: (n: NivelQuarto, o: IdObra | nu
 	};
 
 	const onPop = (ev: PopStateEvent): void => {
-		if (paus) return;
+		if (paus || (location.pathname !== '/' && location.pathname !== '/index.html')) return;
 		volt = false;
 		clr();
 		const w = ler(ev.state);
@@ -114,10 +114,14 @@ export function criarControladorHistorico(aoPop: (n: NivelQuarto, o: IdObra | nu
 		retomar(s) {
 			paus = false;
 			addEventListener('popstate', onPop, { signal: s });
+			if (location.pathname !== '/' && location.pathname !== '/index.html') return null;
 			try {
-				emp = ler(history.state)?.[0] === 'obra';
+				const w = ler(history.state);
+				if (!w) repQ();
+				emp = Boolean(w?.[0] === 'obra' && w[1]);
+				return w;
 			} catch {
-				// mantém
+				return null;
 			}
 		},
 	};

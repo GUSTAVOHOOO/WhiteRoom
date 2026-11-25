@@ -126,6 +126,7 @@ export function criarControladorInterface(
 					[
 						'click',
 						(ev) => {
+							if (document.documentElement.dataset.wrPassagem === '1') return;
 							const p = (ev as MouseEvent).detail === 0 || tecV;
 							tecV = false;
 							onVoltar(p);
@@ -134,9 +135,9 @@ export function criarControladorInterface(
 				],
 				s,
 			);
-			ouvir(btnA, [['click', () => onTrocar(-1)]], s);
-			ouvir(btnP, [['click', () => onTrocar(1)]], s);
-			ouvir(btnN, [['click', onNome]], s);
+			ouvir(btnA, [['click', () => { if (document.documentElement.dataset.wrPassagem !== '1') onTrocar(-1); }]], s);
+			ouvir(btnP, [['click', () => { if (document.documentElement.dataset.wrPassagem !== '1') onTrocar(1); }]], s);
+			ouvir(btnN, [['click', () => { if (document.documentElement.dataset.wrPassagem !== '1') onNome(); }]], s);
 			auC = null;
 			syncVv();
 			raiz.hidden = false;
@@ -232,9 +233,13 @@ export function criarControladorInterface(
 				raf = 0;
 			}
 			cancelFn = null;
+			sup.style.cursor = '';
+			if (!total && document.documentElement.dataset.wrPassagem === '1') {
+				delete raiz.dataset.navAtiva;
+				return;
+			}
 			raiz.hidden = true;
 			delete raiz.dataset.navAtiva;
-			sup.style.cursor = '';
 			setVoltar(false);
 			ocultarEtq();
 			if (barra) barra.hidden = true;
