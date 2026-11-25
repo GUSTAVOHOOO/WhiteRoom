@@ -41,7 +41,12 @@ import type {
 
 interface NavigateEventLike extends Event {
 	readonly canIntercept: boolean;
-	readonly destination: { readonly url: string; getState?: () => unknown };
+	readonly destination: {
+		readonly url: string;
+		readonly key?: string;
+		readonly index?: number;
+		getState?: () => unknown;
+	};
 	readonly downloadRequest: string | null;
 	readonly formData: FormData | null;
 	readonly hashChange: boolean;
@@ -58,6 +63,8 @@ interface NavigateEventLike extends Event {
 interface NavigationEntryLike {
 	readonly url: string | null;
 	readonly index: number;
+	readonly key?: string;
+	getState?: () => unknown;
 }
 
 interface NavigationLike {
@@ -67,6 +74,7 @@ interface NavigationLike {
 	addEventListener(type: 'navigate', listener: (evento: NavigateEventLike) => void): void;
 	navigate?: (url: string) => unknown;
 	back?: () => unknown;
+	traverseTo?: (key: string) => { committed?: Promise<unknown>; finished?: Promise<unknown> } | unknown;
 }
 
 export interface EstatisticasPalcoRota {
@@ -156,12 +164,65 @@ export function criarRoteador(): Roteador {
 	const cachePrebusca = new Map<string, Promise<PaginaExtraida | null>>();
 	const obrasPrebuscadas = new Set<string>();
 
+	interface TravaPassagem {
+		chave: string;
+		readonly caminho: string;
+		readonly url: string;
+		direcao: 'ida' | 'volta';
+	}
+
 	let navegacaoSeq = 0;
 	let navegacaoEmCurso = false;
 	let abortAtual: AbortController | null = null;
 	let passagemAtual: ControlePassagem | null = null;
 	let ignorarProximaInterceptacao = false;
 	let navegacoesIniciadas = 0;
+	let travaPassagem: TravaPassagem | null = null;
+	let rebatendoParaChave: string | null = null;
+	let promessaRebote: Promise<void> | null = null;
+	let resolverRebote: (() => void) | null = null;
+	let promessaExecucaoAtual: Promise<void> | null = null;
+	let timerAbortoExterno: number | null = null;
+
+	const limparTimerAborto = (): void => {
+		if (timerAbortoExterno !== null) {
+			window.clearTimeout(timerAbortoExterno);
+			timerAbortoExterno = null;
+		}
+	};
+
+	const concluirRebote = (): void => {
+		rebatendoParaChave = null;
+		const r = resolverRebote;
+		resolverRebote = null;
+		promessaRebote = null;
+		r?.();
+	};
+
+	const aguardarRebote = async (): Promise<void> => {
+		if (promessaRebote) await promessaRebote;
+	};
+
+	const rebaterPara = (chave: string): void => {
+		rebatendoParaChave = chave;
+		if (!promessaRebote) {
+			promessaRebote = new Promise<void>((r) => {
+				resolverRebote = r;
+			});
+		}
+		queueMicrotask(() => {
+			if (rebatendoParaChave !== chave) return;
+			try {
+				const res = navApi?.traverseTo?.(chave) as
+					| { committed?: Promise<unknown>; finished?: Promise<unknown> }
+					| undefined;
+				res?.finished?.catch(() => {});
+				res?.committed?.catch(() => concluirRebote());
+			} catch {
+				concluirRebote();
+			}
+		});
+	};
 
 	const obterMainDom = (): HTMLElement | null =>
 		document.getElementById('wr-conteudo') ?? document.querySelector<HTMLElement>('main');
@@ -174,57 +235,8 @@ export function criarRoteador(): Roteador {
 		cachePrebusca.set(chave, valor);
 	};
 
-	let tipografiaAquecida = false;
-	const agendarAquecimentoTipografia = (): void => {
-		if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
-		const tentar = (): void => {
-			if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
-			if (
-				document.documentElement.dataset.quartoPronto !== '1' ||
-				document.documentElement.dataset.headerLogoPronta !== '1' ||
-				document.querySelector('[data-splash-overlay]')
-			) {
-				window.setTimeout(tentar, 400);
-				return;
-			}
-			const executar = (): void => {
-				if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
-				const primeira = Array.from(obrasPrebuscadas)[0];
-				const pre = primeira ? cachePrebusca.get(normalizarCaminho(urlParaObra(primeira as IdObra))) : undefined;
-				const aquecer = (mainModelo: HTMLElement | null): void => {
-					if (tipografiaAquecida || !ehRotaQuarto(caminhoAtual)) return;
-					tipografiaAquecida = true;
-					const box = document.createElement('div');
-					box.setAttribute('aria-hidden', 'true');
-					box.style.cssText = 'position:fixed;top:-9999px;width:768px;visibility:hidden;pointer-events:none';
-					const titulosObras = Array.from(document.querySelectorAll('[data-quarto-obras] h2'))
-						.map((el) => el.textContent ?? '')
-						.join(' ');
-					if (mainModelo) {
-						for (const filho of Array.from(mainModelo.childNodes)) {
-							box.append(filho.cloneNode(true));
-						}
-						const h1 = box.querySelector('h1');
-						if (h1 && titulosObras) h1.textContent = `${h1.textContent ?? ''} ${titulosObras}`;
-						const prox = box.querySelector('a[data-proxima-obra]');
-						if (prox && titulosObras) prox.textContent = `${prox.textContent ?? ''} ${titulosObras}`;
-					}
-					const amostra = document.createElement('p');
-					amostra.textContent = `Página aberta: ${titulosObras} — WhiteRoom`;
-					box.append(amostra);
-					document.body.append(box);
-					void box.offsetHeight;
-					box.remove();
-				};
-				if (pre) void pre.then((pag) => aquecer(pag?.main ?? null));
-				else aquecer(null);
-			};
-			window.setTimeout(executar, 250);
-		};
-		window.setTimeout(tentar, 400);
-	};
-
 	const cancelarNavegacaoAtiva = (): void => {
+		limparTimerAborto();
 		if (abortAtual && !abortAtual.signal.aborted) abortAtual.abort();
 		abortAtual = null;
 		if (passagemAtual) {
@@ -342,8 +354,24 @@ export function criarRoteador(): Roteador {
 		// Voltar no meio da Passagem retorna à mesma página já montada no DOM
 		if (destinoCaminho === caminhoAtual && destino.search === searchAtual) {
 			const seqRest = ++navegacaoSeq;
-			navegacaoEmCurso = false;
+			const travaCancel = ehRotaQuarto(destinoCaminho) ? travaPassagem : null;
 			abortAtual = null;
+			if (travaCancel) {
+				travaPassagem = { ...travaCancel, direcao: 'volta' };
+				navegacaoEmCurso = true;
+				document.documentElement.dataset.wrPassagem = '1';
+				restaurarVisualQuartoAposCancelamento(true);
+				await new Promise<void>((r) => window.setTimeout(r, 120));
+				await aguardarRebote();
+				if (seqRest === navegacaoSeq) {
+					navegacaoEmCurso = false;
+					travaPassagem = null;
+					restaurarPaginaAtual(true);
+				}
+				return;
+			}
+			navegacaoEmCurso = false;
+			travaPassagem = null;
 			await new Promise<void>((r) => window.requestAnimationFrame(() => r()));
 			if (seqRest === navegacaoSeq) restaurarPaginaAtual(true);
 			return;
@@ -356,13 +384,28 @@ export function criarRoteador(): Roteador {
 		navegacoesIniciadas += 1;
 
 		const abortarLocal = (): void => {
+			if (rebatendoParaChave !== null) return;
+			if (travaPassagem !== null) {
+				if (timerAbortoExterno === null) {
+					timerAbortoExterno = window.setTimeout(() => {
+						timerAbortoExterno = null;
+						if (seq !== navegacaoSeq || rebatendoParaChave !== null) return;
+						if (!controlador.signal.aborted) controlador.abort();
+						passagemAtual?.cancelar();
+					}, 80);
+				}
+				return;
+			}
 			if (!controlador.signal.aborted) controlador.abort();
 			passagemAtual?.cancelar();
 		};
 
-		if (sinalExterno.aborted) {
+		if (sinalExterno.aborted && rebatendoParaChave === null) {
 			abortarLocal();
-			if (seq === navegacaoSeq) navegacaoEmCurso = false;
+			if (seq === navegacaoSeq) {
+				navegacaoEmCurso = false;
+				travaPassagem = null;
+			}
 			return;
 		}
 		sinalExterno.addEventListener('abort', abortarLocal, { once: true });
@@ -402,6 +445,7 @@ export function criarRoteador(): Roteador {
 			if (passagemAtual === passagem) passagemAtual = null;
 			if (seq === navegacaoSeq) {
 				navegacaoEmCurso = false;
+				travaPassagem = null;
 				abortAtual = null;
 				window.requestAnimationFrame(() => {
 					if (seq === navegacaoSeq) restaurarPaginaAtual(true);
@@ -413,6 +457,7 @@ export function criarRoteador(): Roteador {
 			delete document.documentElement.dataset.wrPassagem;
 			sinalExterno.removeEventListener('abort', abortarLocal);
 			navegacaoEmCurso = false;
+			travaPassagem = null;
 			passagem.cancelar();
 			liberarRevelacao();
 			if (mainAtual && mainAtual.isConnected) {
@@ -423,8 +468,7 @@ export function criarRoteador(): Roteador {
 			window.location.assign(destino.href);
 		};
 
-		const foiCancelada = (): boolean =>
-			controlador.signal.aborted || sinalExterno.aborted || seq !== navegacaoSeq;
+		const foiCancelada = (): boolean => controlador.signal.aborted || seq !== navegacaoSeq;
 
 		let pagina: PaginaExtraida;
 
@@ -499,6 +543,7 @@ export function criarRoteador(): Roteador {
 		if (!indoParaQuarto) {
 			delete document.documentElement.dataset.wrPassagem;
 			pausarQuarto();
+			document.documentElement.dataset.wrPassagem = '1';
 		}
 
 		const novoTitulo = pagina.titulo;
@@ -508,6 +553,11 @@ export function criarRoteador(): Roteador {
 		if (pagina.descricao != null && metaDesc) metaDesc.setAttribute('content', pagina.descricao);
 
 		// 4. Monta a nova página, notifica remontagem do Quarto (Q4) e libera fase 2
+		await aguardarRebote();
+		if (foiCancelada()) {
+			encerrarAbortado();
+			return;
+		}
 		caminhoAtual = destinoCaminho;
 		searchAtual = destino.search;
 		cicloPagina.montarPaginaAtual(clonado, destino.pathname);
@@ -528,6 +578,8 @@ export function criarRoteador(): Roteador {
 			window.requestAnimationFrame(aplicarFocoEAnuncio);
 		}
 		await passagem.promessaFim;
+		await aguardarRebote();
+		limparTimerAborto();
 		sinalExterno.removeEventListener('abort', abortarLocal);
 
 		if (foiCancelada()) {
@@ -537,6 +589,7 @@ export function criarRoteador(): Roteador {
 
 		delete document.documentElement.dataset.wrPassagem;
 		navegacaoEmCurso = false;
+		travaPassagem = null;
 		passagemAtual = null;
 		abortAtual = null;
 		if (!ehRotaQuarto(destinoCaminho) && modoAtivo === 'navigation-api') {
@@ -562,6 +615,7 @@ export function criarRoteador(): Roteador {
 	};
 
 	const voltarUmNivel = (): void => {
+		if (navegacaoEmCurso || travaPassagem !== null || document.documentElement.dataset.wrPassagem === '1') return;
 		if (ehRotaQuarto(caminhoAtual)) return;
 		if (modoAtivo === 'navigation-api') {
 			const nav = obterNavigationApi();
@@ -599,12 +653,25 @@ export function criarRoteador(): Roteador {
 		if (modoAtivo === 'navigation-api') {
 			agendarPreloadQuartoOcioso(() => !ehRotaQuarto(caminhoAtual));
 		}
-	} else if (modoAtivo === 'navigation-api') {
-		agendarAquecimentoTipografia();
 	}
 
 	if (modoAtivo === 'navigation-api' && navApi) {
 		navApi.addEventListener('navigate', (evento) => {
+			if (
+				rebatendoParaChave !== null &&
+				evento.navigationType === 'traverse' &&
+				evento.destination.key === rebatendoParaChave
+			) {
+				concluirRebote();
+				if (evento.canIntercept) {
+					evento.intercept({
+						focusReset: 'manual',
+						scroll: 'manual',
+						handler: () => promessaExecucaoAtual ?? Promise.resolve(),
+					});
+				}
+				return;
+			}
 			if (ignorarProximaInterceptacao) {
 				ignorarProximaInterceptacao = false;
 				return;
@@ -640,11 +707,156 @@ export function criarRoteador(): Roteador {
 			}
 
 			const caminhoDestino = normalizarCaminho(destino.pathname);
+			const estadoDestino = evento.destination.getState?.();
+			const destIdx = typeof evento.destination.index === 'number' ? evento.destination.index : -1;
+			const indiceTrava = (chave: string): number => {
+				if (!chave) return -1;
+				const lista = navApi.entries?.();
+				if (!lista) return -1;
+				for (let i = lista.length - 1; i >= 0; i--) {
+					if (lista[i].key === chave) return lista[i].index;
+				}
+				return -1;
+			};
+
+			// Ponto único de trava por Passagem: pedidos extras durante a Passagem não descem outro nível
+			if (travaPassagem !== null) {
+				const idxTrava = indiceTrava(travaPassagem.chave);
+				const querDescerAlem =
+					(evento.navigationType === 'traverse' && destIdx >= 0 && idxTrava >= 0 && destIdx < idxTrava) ||
+					(evento.navigationType === 'push' &&
+						caminhoDestino === travaPassagem.caminho &&
+						ehRotaQuarto(caminhoDestino));
+				if (querDescerAlem) {
+					limparTimerAborto();
+					const chaveAlvo = travaPassagem.chave;
+					const eraIda = travaPassagem.direcao === 'ida';
+					if (evento.cancelable) {
+						evento.preventDefault();
+						if (eraIda && chaveAlvo && navApi.traverseTo) {
+							travaPassagem.direcao = 'volta';
+							queueMicrotask(() => {
+								try {
+									const res = navApi.traverseTo?.(chaveAlvo) as
+										| { finished?: Promise<unknown> }
+										| undefined;
+									res?.finished?.catch(() => {});
+								} catch {
+									// ignora
+								}
+							});
+						}
+						return;
+					}
+					if (chaveAlvo && navApi.traverseTo) {
+						const alvoUrl = new URL(travaPassagem.url);
+						travaPassagem.direcao = 'volta';
+						rebatendoParaChave = chaveAlvo;
+						if (!promessaRebote) {
+							promessaRebote = new Promise<void>((r) => {
+								resolverRebote = r;
+							});
+						}
+						evento.intercept({
+							focusReset: 'manual',
+							scroll: 'manual',
+							handler: () => {
+								if (eraIda) {
+									const p = executarTroca(caminhoAtual, alvoUrl, 'traverse', evento.signal, false);
+									promessaExecucaoAtual = p;
+									return p;
+								}
+								return promessaExecucaoAtual ?? Promise.resolve();
+							},
+						});
+						rebaterPara(chaveAlvo);
+						return;
+					}
+				}
+			}
+
 			if (!navegacaoEmCurso && caminhoDestino === caminhoAtual && destino.search === searchAtual) {
-				if (ehEstadoInternoQuarto(evento.destination.getState?.()) || ehEstadoInternoQuarto(window.history.state)) {
+				if (ehEstadoInternoQuarto(estadoDestino) || ehEstadoInternoQuarto(window.history.state)) {
 					return;
 				}
 				return;
+			}
+
+			const origEntry = navApi.currentEntry;
+			const origCam = origEntry?.url ? normalizarCaminho(new URL(origEntry.url).pathname) : caminhoAtual;
+			const origQuarto = ehRotaQuarto(origCam);
+			const destQuarto = ehRotaQuarto(caminhoDestino);
+
+			// Voltar coalescido pelo navegador (ex.: 2x/3x history.back() a 0 ms): não pula nível intermediário no Quarto
+			if (
+				travaPassagem === null &&
+				evento.navigationType === 'traverse' &&
+				!origQuarto &&
+				origEntry &&
+				destIdx >= 0 &&
+				destIdx < origEntry.index - 1 &&
+				navApi.traverseTo
+			) {
+				const entries = navApi.entries?.();
+				const passoAnt = entries?.[origEntry.index - 1];
+				if (passoAnt?.url && passoAnt.key) {
+					const uAnt = new URL(passoAnt.url);
+					const camAnt = normalizarCaminho(uAnt.pathname);
+					if (mesmaOrigem(uAnt) && ehRotaQuarto(camAnt)) {
+						travaPassagem = {
+							chave: passoAnt.key,
+							caminho: camAnt,
+							url: uAnt.href,
+							direcao: 'volta',
+						};
+						rebatendoParaChave = passoAnt.key;
+						if (!promessaRebote) {
+							promessaRebote = new Promise<void>((r) => {
+								resolverRebote = r;
+							});
+						}
+						const origemCaminho = caminhoAtual;
+						const transicaoSistema = evento.hasUAVisualTransition === true;
+						evento.intercept({
+							focusReset: 'manual',
+							scroll: 'after-transition',
+							handler: () => {
+								const p = executarTroca(origemCaminho, uAnt, 'traverse', evento.signal, transicaoSistema);
+								promessaExecucaoAtual = p;
+								return p;
+							},
+						});
+						rebaterPara(passoAnt.key);
+						return;
+					}
+				}
+			}
+
+			// Define a trava pela chave da entrada para Passagens que cruzam Quarto <-> Exposição
+			if (!origQuarto && destQuarto) {
+				const trava: TravaPassagem = {
+					chave: evento.destination.key ?? '',
+					caminho: caminhoDestino,
+					url: destino.href,
+					direcao: 'volta',
+				};
+				travaPassagem = trava;
+				if (!trava.chave) {
+					queueMicrotask(() => {
+						if (travaPassagem === trava && navApi.currentEntry?.key) {
+							trava.chave = navApi.currentEntry.key;
+						}
+					});
+				}
+			} else if (origQuarto && !destQuarto && origEntry?.key && origEntry.url) {
+				travaPassagem = {
+					chave: origEntry.key,
+					caminho: origCam,
+					url: origEntry.url,
+					direcao: 'ida',
+				};
+			} else if (!navegacaoEmCurso) {
+				travaPassagem = null;
 			}
 
 			const origemCaminho = caminhoAtual;
@@ -653,8 +865,11 @@ export function criarRoteador(): Roteador {
 			evento.intercept({
 				focusReset: 'manual',
 				scroll: 'after-transition',
-				handler: () =>
-					executarTroca(origemCaminho, destino, evento.navigationType, evento.signal, transicaoSistema),
+				handler: () => {
+					const p = executarTroca(origemCaminho, destino, evento.navigationType, evento.signal, transicaoSistema);
+					promessaExecucaoAtual = p;
+					return p;
+				},
 			});
 		});
 	} else {
@@ -686,6 +901,8 @@ export function criarRoteador(): Roteador {
 		limparMarcaVoltaSemSplash();
 		registrarBfcachePreservado();
 		cancelarNavegacaoAtiva();
+		concluirRebote();
+		travaPassagem = null;
 		navegacaoSeq += 1;
 		navegacaoEmCurso = false;
 
@@ -712,9 +929,14 @@ export function criarRoteador(): Roteador {
 
 	window.addEventListener('keydown', (evento) => {
 		if (evento.key !== 'Escape' || evento.ctrlKey || evento.metaKey || evento.altKey || evento.shiftKey) return;
-		if (evento.defaultPrevented || ehRotaQuarto(caminhoAtual)) return;
+		if (evento.defaultPrevented) return;
 		const alvo = evento.target as HTMLElement | null;
 		if (alvo && (/^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName) || alvo.isContentEditable)) return;
+		if (navegacaoEmCurso || travaPassagem !== null || document.documentElement.dataset.wrPassagem === '1') {
+			evento.preventDefault();
+			return;
+		}
+		if (ehRotaQuarto(caminhoAtual)) return;
 		evento.preventDefault();
 		voltarUmNivel();
 	});

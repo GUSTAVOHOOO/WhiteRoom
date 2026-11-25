@@ -219,6 +219,19 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	const ptsPre = new Map<number, PonteiroPreCarga>();
 	let pincaPre = false;
 	let acPre: AbortController | null = null;
+	let timerAtivarNav: number | null = null;
+	let timerCarregarNav: number | null = null;
+
+	const limparTimerNav = (): void => {
+		if (timerAtivarNav !== null) {
+			clearTimeout(timerAtivarNav);
+			timerAtivarNav = null;
+		}
+		if (timerCarregarNav !== null) {
+			clearTimeout(timerCarregarNav);
+			timerCarregarNav = null;
+		}
+	};
 
 	const desarmarPre = (): void => {
 		acPre?.abort();
@@ -229,6 +242,13 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 
 	const tentarRecarregar = (): void => {
 		if (falhou && !promNav && !destruido && !pausado) carregarNav();
+	};
+
+	const ativarSePronta = (): void => {
+		if (timerAtivarNav !== null && modNav && !destruido && !pausado && !nav) {
+			limparTimerNav();
+			ativarNav();
+		}
 	};
 
 	const armarPre = (): void => {
@@ -265,6 +285,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 				pincaPre = true;
 				pendente = null;
 			}
+			ativarSePronta();
 		});
 		on('pointerup', onEnd);
 		on('pointercancel', onEnd);
@@ -276,6 +297,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 				if (Math.abs(m) >= 10) {
 					tentarRecarregar();
 					pendente = [1, m > 0 ? 1 : -1, false];
+					ativarSePronta();
 				}
 			},
 			{ passive: true },
@@ -289,6 +311,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 				e.preventDefault();
 				tentarRecarregar();
 				pendente = d ? [1, d as 1 | -1, false] : [2, oid!];
+				ativarSePronta();
 			}
 		});
 		on('blur', () => {
@@ -298,6 +321,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	};
 
 	const ativarNav = (): void => {
+		limparTimerNav();
 		if (destruido || pausado || nav || !quartoAtual || tempoUrl !== null || !modNav) return;
 		const pts = [...ptsPre.values()];
 		const eraP = pincaPre;
@@ -312,7 +336,20 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		root.dataset.navEstado = nav ? 'pronta' : 'indisponivel';
 	};
 
+	const agendarAtivacaoNav = (): void => {
+		armarPre();
+		if (timerAtivarNav !== null) return;
+		timerAtivarNav = setTimeout(() => {
+			timerAtivarNav = null;
+			if (pedida && !pausado && !destruido && !nav && modNav) ativarNav();
+		}, 120);
+	};
+
 	const carregarNav = (): void => {
+		if (timerCarregarNav !== null) {
+			clearTimeout(timerCarregarNav);
+			timerCarregarNav = null;
+		}
 		if (destruido || tempoUrl !== null || modNav || promNav) return;
 		falhou = false;
 		const n = tent++;
@@ -327,7 +364,10 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 				if (destruido) return null;
 				modNav = mod;
 				falhou = false;
-				if (pedida && !pausado) ativarNav();
+				if (pedida && !pausado) {
+					if (timerAtivarNav !== null && !ptsPre.size && !pendente) return mod;
+					ativarNav();
+				}
 				return mod;
 			})
 			.catch((err) => {
@@ -342,9 +382,14 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			});
 	};
 
-	const iniciarNav = (): void => {
+	const iniciarNav = (adiar = false): void => {
 		if (destruido || pausado || nav || !quartoAtual || tempoUrl !== null) return;
 		pedida = true;
+		if (adiar && !ptsPre.size && !pendente) {
+			agendarAtivacaoNav();
+			if (!modNav && !falhou) carregarNav();
+			return;
+		}
 		if (modNav) ativarNav();
 		else {
 			armarPre();
@@ -352,7 +397,17 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		}
 	};
 
-	if (tempoUrl === null && !iniciarPausado) carregarNav();
+	if (tempoUrl === null && !iniciarPausado) {
+		if (opcoes.modo === 'entrada' && !movimentoReduzido && !pularDireto) {
+			// Evita concorrer com o quadro de troca splash->Quarto (t=2,60 s); ainda conclui >1 s antes do fim da chegada
+			timerCarregarNav = setTimeout(() => {
+				timerCarregarNav = null;
+				if (!destruido && !pausado) carregarNav();
+			}, 350);
+		} else {
+			carregarNav();
+		}
+	}
 	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';
 	let encerrarEntradaLocal: (() => void) | null = null;
 	const desregistrarPausa = (): void => {
@@ -365,7 +420,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	let conclusaoNotificada = false;
 	const notificarConclusao = (): void => {
 		desregistrarPausa();
-		iniciarNav();
+		iniciarNav(opcoes.modo === 'entrada');
 		if (conclusaoNotificada || !opcoes.aoConcluir || !quartoAtual) return;
 		conclusaoNotificada = true;
 		const infoSombra = quartoAtual.luz.obterInfoSombra();
@@ -413,6 +468,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	};
 
 	const pularAnimacao = (): Promise<number> => {
+		if (!pausado) carregarNav();
 		if (concluida) return Promise.resolve(0);
 		if (pulando) {
 			return new Promise<number>((resolve) => {
@@ -621,6 +677,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		limparBloqueioClick();
 		cancelarAnimacao();
 		pendente = null;
+		limparTimerNav();
 		desarmarPre();
 		nav?.destruir();
 		nav = null;
@@ -648,6 +705,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 				return;
 			}
 			pausado = true;
+			limparTimerNav();
 			desarmarPre();
 			pendente = null;
 			nav?.pausar();
