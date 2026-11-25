@@ -1730,6 +1730,7 @@ try {
 				});
 				obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 				window.__wrPararGravHeader = () => {
+					coletar();
 					window.__wrGravHeader = false;
 					obs.disconnect();
 					return window.__wrQHeader;
@@ -1815,6 +1816,7 @@ try {
 			await iniciarGravacaoHeader(page);
 			await page.evaluate(() => window.__wrRotas.entrarNaObra('tracefarm'));
 			await aguardarNavegacaoFim(page, '/obras/tracefarm/');
+			await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 			const qIda = await page.evaluate(() => window.__wrPararGravHeader());
 			const ida = analisarQuadrosHeader(qIda, false);
 
@@ -1836,6 +1838,7 @@ try {
 			await iniciarGravacaoHeader(page);
 			await page.click('a[data-voltar-quarto]');
 			await aguardarNavegacaoFim(page, '/');
+			await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 			const qVolta = await page.evaluate(() => window.__wrPararGravHeader());
 			const volta = analisarQuadrosHeader(qVolta, true);
 
