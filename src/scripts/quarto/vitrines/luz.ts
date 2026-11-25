@@ -340,7 +340,7 @@ float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
  */
 export function criarMaterialBarrasVidro(estadoLuz: EstadoLuz): THREE.ShaderMaterial {
 	return new THREE.ShaderMaterial({
-		transparent: false,
+		transparent: true,
 		depthWrite: true,
 		depthTest: true,
 		uniforms: {
@@ -372,12 +372,13 @@ export function criarMaterialBarrasVidro(estadoLuz: EstadoLuz): THREE.ShaderMate
 			varying vec3 vWorldPos;
 			varying vec3 vWorldNormal;
 			void main() {
-				if ( vWorldPos.y <= uYPisoMundo + 0.0006 ) discard;
+				float emerg = smoothstep( uYPisoMundo + 0.0006, uYPisoMundo + 0.0085, vWorldPos.y );
+				if ( emerg < 0.005 ) discard;
 				vec3 N = normalize( vWorldNormal );
 				float ndotl = max( dot( N, normalize( uDirLuz ) ), 0.0 );
 				float ceu = 0.55 + 0.45 * max( N.y, 0.0 );
 				vec3 cor = uCorBase * ( vec3( 0.46 ) + uCorCeu * ( 0.34 * ceu ) + uCorSol * ( 0.22 * ndotl ) );
-				gl_FragColor = vec4( clamp( cor, 0.0, 0.96 ), 1.0 );
+				gl_FragColor = vec4( clamp( cor, 0.0, 0.96 ), emerg );
 				#include <colorspace_fragment>
 			}
 		`,

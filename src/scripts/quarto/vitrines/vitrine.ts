@@ -279,7 +279,8 @@ export function criarMaterialVidroCompartilhado(opts: {
 			varying vec3 vWorldNormal;
 			varying float vLado;
 			void main() {
-				if ( vWorldPos.y <= uYPisoMundo + 0.0006 ) discard;
+				float emerg = smoothstep( uYPisoMundo + 0.0006, uYPisoMundo + 0.0085, vWorldPos.y );
+				if ( emerg < 0.005 ) discard;
 				vec3 N = normalize( vWorldNormal );
 				vec3 V = normalize( cameraPosition - vWorldPos );
 				float ndotv = abs( dot( N, V ) );
@@ -298,7 +299,7 @@ export function criarMaterialVidroCompartilhado(opts: {
 				vec3 cor = mix( corVidro, corBrilho, clamp( spec + fresnel * 0.4 + brilhoTopo * 2.4 + ehTopo * 0.16, 0.0, 1.0 ) );
 
 				float alphaBase = 0.032 + 0.165 * fresnel + 0.22 * spec + brilhoTopo + 0.032 * ehTopo;
-				float alpha = clamp( alphaBase * vLado, 0.0, 0.40 );
+				float alpha = clamp( alphaBase * vLado, 0.0, 0.40 ) * emerg;
 				gl_FragColor = vec4( cor, alpha );
 			}
 		`,
@@ -549,6 +550,7 @@ export function criarVitrine(opts: {
 	descartaveisGeom.push(geomBarras);
 	const meshBarras = new THREE.Mesh(geomBarras, compartilhados.barras);
 	meshBarras.name = `vitrine-${spec.id}-barras`;
+	meshBarras.renderOrder = 9;
 	meshBarras.castShadow = false;
 	meshBarras.receiveShadow = false;
 	grupoCorpo.add(meshBarras);

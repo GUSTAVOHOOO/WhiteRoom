@@ -229,6 +229,7 @@ export function criarControladorGeometriaQuarto(opts: {
 	descartaveisGeom.push(geomPiso);
 	const meshPiso = new THREE.Mesh(geomPiso, matPiso);
 	meshPiso.name = 'quarto-piso';
+	meshPiso.renderOrder = 0;
 	meshPiso.receiveShadow = true;
 	meshPiso.castShadow = false;
 	meshPiso.visible = false;
@@ -302,10 +303,11 @@ export function criarControladorGeometriaQuarto(opts: {
 		meshPiso.position.set((xPisoMin + xPisoMax) * 0.5, -0.5, (zPisoMin + zPisoMax) * 0.5);
 
 		meshPiso.visible = opacidadePiso > 0.002;
+		// Mantém `matPiso.transparent = true` permanentemente para nunca compilar `#define OPAQUE`
+		// (que forçaria alpha=1 e causaria estouro do piso em um único quadro em t = 0,183 s).
 		const pisoOpaco = opacidadePiso >= 0.995;
 		if (matPiso.depthWrite !== pisoOpaco) {
 			matPiso.depthWrite = pisoOpaco;
-			matPiso.transparent = !pisoOpaco;
 		}
 	};
 

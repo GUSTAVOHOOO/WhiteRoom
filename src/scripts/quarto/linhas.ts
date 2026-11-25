@@ -498,6 +498,7 @@ interface QuinaMiter {
 function coletarQuinasMiterNoPlano(
 	segmentos: readonly number[],
 	noPlano: (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean,
+	excluirVertices?: ReadonlySet<string>,
 ): QuinaMiter[] {
 	const adj = new Map<string, { v: [number, number, number]; viz: Array<[number, number, number]> }>();
 	const registrar = (
@@ -533,8 +534,9 @@ function coletarQuinasMiterNoPlano(
 	}
 
 	const quinas: QuinaMiter[] = [];
-	for (const { v, viz } of adj.values()) {
+	for (const [kVert, { v, viz }] of adj.entries()) {
 		if (viz.length !== 2) continue;
+		if (excluirVertices?.has(kVert)) continue;
 		const [a, b] = viz;
 		const d1x = a[0] - v[0];
 		const d1y = a[1] - v[1];
@@ -660,8 +662,8 @@ function criarCamadaMiters(
 					if ( lSoma > 0.05 ) {
 						vec2 bis = soma / lSoma;
 						float sinHalf = abs( d1.x * bis.y - d1.y * bis.x );
-						// stroke-miterlimit = 4 (idêntico ao SVG HLR)
-						if ( sinHalf > 0.25 && sinHalf < 0.995 ) {
+						// stroke-miterlimit limitado para evitar picos agudos em projeção isométrica
+						if ( sinHalf > 0.34 && sinHalf < 0.995 ) {
 							vec2 n1 = vec2( -d1.y, d1.x );
 							if ( dot( n1, bis ) < 0.0 ) n1 = -n1;
 							vec2 n2 = vec2( -d2.y, d2.x );
@@ -770,7 +772,21 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 	);
 
 	// Encontros em bico (miter) para face frontal de W (z = +0,5), face ocre de R (x = +0,5)
-	// e aro superior do topo (y = +0,5, fechado antes de crescimentoInicioS = 0,74 s).
+	// e aro superior do topo (excluindo junções 3-way com arestas verticais para não projetar espinhos).
+	const todosSegsPrincipais = [...segW, ...segR, ...segFE, ...segFD];
+	const verticesComArestaVertical = new Set<string>();
+	for (let i = 0; i < todosSegsPrincipais.length; i += 6) {
+		const ay = todosSegsPrincipais[i + 1];
+		const by = todosSegsPrincipais[i + 4];
+		if (Math.abs(by - ay) > 0.05) {
+			verticesComArestaVertical.add(
+				chavePonto(todosSegsPrincipais[i], ay, todosSegsPrincipais[i + 2]),
+			);
+			verticesComArestaVertical.add(
+				chavePonto(todosSegsPrincipais[i + 3], by, todosSegsPrincipais[i + 5]),
+			);
+		}
+	}
 	const quinasW = coletarQuinasMiterNoPlano(
 		segW,
 		(_ax, _ay, az, _bx, _by, bz) => perto(az, 0.5) && perto(bz, 0.5),
@@ -780,8 +796,9 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		(ax, _ay, _az, bx) => perto(ax, 0.5) && perto(bx, 0.5),
 	);
 	const quinasTopo = coletarQuinasMiterNoPlano(
-		[...segW, ...segR, ...segFE, ...segFD],
+		todosSegsPrincipais,
 		(_ax, ay, _az, _bx, by) => perto(ay, 0.5) && perto(by, 0.5),
+		verticesComArestaVertical,
 	);
 	const mitersW = criarCamadaMiters('quarto-miters-w', quinasW, CORES.contorno, 2);
 	const mitersR = criarCamadaMiters('quarto-miters-r', quinasR, CORES.contorno, 2);

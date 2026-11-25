@@ -188,7 +188,7 @@ bool wrEstaADireitaDoRNaTela(vec3 worldPos, vec3 camPos, float escalaR, float ra
 	if ( isOrthographic ) {
 		return wrEstaADireitaDoR( worldPos, razaoProjYX );
 	}
-	if ( camPos.x <= 0.501 || worldPos.x >= 0.499 ) return false;
+	if ( camPos.x <= 0.501 || worldPos.x >= 0.4999 ) return false;
 	vec3 ray = camPos - worldPos;
 	if ( ray.x <= 1.0e-5 ) return false;
 	float frac = ( 0.5 - worldPos.x ) / ray.x;
