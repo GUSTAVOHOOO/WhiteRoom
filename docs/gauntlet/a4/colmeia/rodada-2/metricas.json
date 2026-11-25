@@ -1,0 +1,266 @@
+{
+  "rodada": 2,
+  "timestamp": "2026-11-25T01:16:57.921Z",
+  "tudoOk": true,
+  "erroNav": null,
+  "tabelaGate": [
+    {
+      "criterio": "astro check (0 erros)",
+      "ok": true,
+      "medido": "exit 0"
+    },
+    {
+      "criterio": "astro build (0 erros)",
+      "ok": true,
+      "medido": "exit 0"
+    },
+    {
+      "criterio": "Regras de código na fonte .ts",
+      "ok": true,
+      "medido": "0 violações"
+    },
+    {
+      "criterio": "tools/low-poly/gate.mjs (v0; exceções medidas em tris e Regra 9 fresta)",
+      "ok": true,
+      "medido": "11 PASS, 2 FAIL (triangulos-e-desenho, variacao-cor-face), 260 <= 260 tris"
+    },
+    {
+      "criterio": "Altura (13,0% H) e caixa (10,2×13,0×12,0% H) <= 0,5%",
+      "ok": true,
+      "medido": "L=10.20% (err 0.00%), A=13.00% (err 0.00%), P=12.00% (err 0.00%)"
+    },
+    {
+      "criterio": "Tampa estritamente plana (nunca inclinada)",
+      "ok": true,
+      "medido": "ang max=0°, Δy=0.000% H"
+    },
+    {
+      "criterio": "Proporção ninho/melgueira (4,0% vs 2,5% H ≈ 1,60:1)",
+      "ok": true,
+      "medido": "ninho=3.97% H, melg=2.3% H (1.726:1)"
+    },
+    {
+      "criterio": "Alvado em fenda escura (luminância tela <= 45% do ninho, frente e 3/4)",
+      "ok": true,
+      "medido": "frente=3.9% lin/19.7% sRGB; 3/4=3.4% lin/18% sRGB"
+    },
+    {
+      "criterio": "Dobra do ninho (45°–55° da vertical e ΔL OKLab >= 0,04 das vizinhas)",
+      "ok": true,
+      "medido": "ang=47.73°; 3/4 ΔL frente=0.0865, asa=0.0626, junta=0.3398"
+    },
+    {
+      "criterio": "Topologia fechada (0 fendas, 0 invertidas, 0 degenerados)",
+      "ok": true,
+      "medido": "260 tris, 1 call, 0 bordas/inv/degen"
+    },
+    {
+      "criterio": "Determinismo (2 execuções Node + 2 recargas Web idênticas)",
+      "ok": true,
+      "medido": "hash=b2816fead4545033, diffWeb=0px"
+    },
+    {
+      "criterio": "Vitrine: 5 colmeias assentadas, dentro do vidro e 0 interpenetrações",
+      "ok": true,
+      "medido": "5/5 encaixe, 0 interpenetrações"
+    },
+    {
+      "criterio": "Regressão de cor vs A3 fora da máscara das colmeias/sombras",
+      "ok": true,
+      "medido": "aproximacao-cor: μ=0.0003/p99=0.0082; aproximacao-cinza: μ=0.0005/p99=0.0102; perto-cor: μ=0.0007/p99=0.0117; perto-cinza: μ=0.0009/p99=0.0133"
+    },
+    {
+      "criterio": "Sabotagem 1: tampa inclinada reprova no gate",
+      "ok": true,
+      "medido": "FAIL detectado (ang=8.246°, errAltura=12.3%)"
+    },
+    {
+      "criterio": "Sabotagem 2: ninho e melgueira da mesma altura reprova no gate",
+      "ok": true,
+      "medido": "FAIL detectado (razão=1.056:1)"
+    },
+    {
+      "criterio": "Sabotagem 3: alvado sem o escuro reprova no gate (> 45% luminância)",
+      "ok": true,
+      "medido": "FAIL detectado (frente=74.3% sRGB/51.8% lin, 3/4=73.9% sRGB)"
+    },
+    {
+      "criterio": "Console limpo (0 erros, 0 avisos)",
+      "ok": true,
+      "medido": "0 erros, 0 avisos"
+    },
+    {
+      "criterio": "Tamanho total da rodada <= 3 MB",
+      "ok": true,
+      "medido": "0.71 MB"
+    }
+  ],
+  "dimensoes": {
+    "larguraM": 0.1071,
+    "alturaM": 0.1365,
+    "profundidadeM": 0.126,
+    "larguraPctH": 10.2,
+    "alturaPctH": 13,
+    "profundidadePctH": 12,
+    "erroLPct": 0,
+    "erroAPct": 0,
+    "erroPPct": 0
+  },
+  "economiaInstanced": {
+    "qtdColmeias": 5,
+    "trisPorColmeia": 260,
+    "tris5Colmeias": 1300,
+    "tris5ColmeiasA3": 3080,
+    "trisEconomizadosVsA3": 1780,
+    "drawCallsAtuais": 5,
+    "drawCallsComInstancedMesh": 1,
+    "drawCallsPoupadas": 4
+  },
+  "tampaPlanaReal": {
+    "ok": true,
+    "trisTopoTampa": 2,
+    "maxAnguloTopoGraus": 0,
+    "maxDeltaYFracH": 0
+  },
+  "propCaixasReal": {
+    "ok": true,
+    "ninhoPctH": 3.97,
+    "melgueiraPctH": 2.3,
+    "razaoNinhoMelgueira": 1.726
+  },
+  "anguloDobraReal": {
+    "ok": true,
+    "anguloDaVerticalGraus": 47.73
+  },
+  "medicaoVisualR2": {
+    "okAlvado": true,
+    "okDobra": true,
+    "frente": {
+      "alvadoOk": true,
+      "razaoLumLinPct": 3.9,
+      "razaoLumaSrgbPct": 19.7,
+      "alvadoOklabL": 0.2377,
+      "ninhoOklabL": 0.7004,
+      "dobraOklabL": 0.7905,
+      "asaDirOklabL": 0.725,
+      "juntaOklabL": 0.4481,
+      "deltaLDobraFrente": 0.0901,
+      "deltaLDobraAsaDir": 0.0655,
+      "deltaLDobraQuinaDir": 0.0654,
+      "deltaLDobraJunta": 0.3424,
+      "dobraOk": true
+    },
+    "tresQuartos": {
+      "alvadoOk": true,
+      "razaoLumLinPct": 3.4,
+      "razaoLumaSrgbPct": 18,
+      "alvadoOklabL": 0.2264,
+      "ninhoOklabL": 0.7001,
+      "dobraOklabL": 0.7866,
+      "asaDirOklabL": 0.724,
+      "juntaOklabL": 0.4468,
+      "deltaLDobraFrente": 0.0865,
+      "deltaLDobraAsaDir": 0.0626,
+      "deltaLDobraQuinaDir": 0.0585,
+      "deltaLDobraJunta": 0.3398,
+      "dobraOk": true
+    }
+  },
+  "sabotagens": {
+    "tampaInclinada": {
+      "detectouFail": true,
+      "ok": false,
+      "trisTopoTampa": 2,
+      "maxAnguloTopoGraus": 8.246,
+      "maxDeltaYFracH": 0.016,
+      "erroAlturaPct": 12.31
+    },
+    "caixasIguais": {
+      "detectouFail": true,
+      "ok": false,
+      "ninhoPctH": 3.22,
+      "melgueiraPctH": 3.05,
+      "razaoNinhoMelgueira": 1.056
+    },
+    "alvadoClaro": {
+      "detectouFail": true,
+      "frenteLumLinPct": 51.8,
+      "frenteLumaSrgbPct": 74.3,
+      "tresQuartosLumLinPct": 51.2,
+      "tresQuartosLumaSrgbPct": 73.9
+    }
+  },
+  "regressaoVistas": [
+    {
+      "id": "aproximacao-cor",
+      "ok": true,
+      "mascaraPct": 2.72,
+      "mediaDeltaE": 0.000315,
+      "p99DeltaE": 0.008227,
+      "maxDeltaE": 0.0732
+    },
+    {
+      "id": "aproximacao-cinza",
+      "ok": true,
+      "mascaraPct": 2.72,
+      "mediaDeltaE": 0.000538,
+      "p99DeltaE": 0.010249,
+      "maxDeltaE": 0.059886
+    },
+    {
+      "id": "perto-cor",
+      "ok": true,
+      "mascaraPct": 6.09,
+      "mediaDeltaE": 0.000663,
+      "p99DeltaE": 0.011717,
+      "maxDeltaE": 0.086388
+    },
+    {
+      "id": "perto-cinza",
+      "ok": true,
+      "mascaraPct": 6.09,
+      "mediaDeltaE": 0.000948,
+      "p99DeltaE": 0.01328,
+      "maxDeltaE": 0.07709
+    }
+  ],
+  "encaixeColmeias": [
+    {
+      "nome": "colmeia-1",
+      "erroYM": 0,
+      "dentroVidro": true,
+      "ok": true
+    },
+    {
+      "nome": "colmeia-2",
+      "erroYM": 0,
+      "dentroVidro": true,
+      "ok": true
+    },
+    {
+      "nome": "colmeia-3",
+      "erroYM": 0,
+      "dentroVidro": true,
+      "ok": true
+    },
+    {
+      "nome": "colmeia-4",
+      "erroYM": 0,
+      "dentroVidro": true,
+      "ok": true
+    },
+    {
+      "nome": "colmeia-5",
+      "erroYM": 0,
+      "dentroVidro": true,
+      "ok": true
+    }
+  ],
+  "interpenetracao": {
+    "ok": true,
+    "violacoes": []
+  },
+  "consoleErros": [],
+  "consoleAvisos": [],
+  "tamanhoTotalMB": 0.71
+}

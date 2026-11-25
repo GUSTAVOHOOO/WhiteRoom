@@ -11,8 +11,11 @@ export interface OpcoesColmeia {
 	modoCor: ModoCor;
 	nome?: string;
 	/** Apenas para prova de sabotagem no gate A4 (nunca ativo em produção) */
-	sabotagem?: 'tampa-inclinada' | 'caixas-iguais';
+	sabotagem?: 'tampa-inclinada' | 'caixas-iguais' | 'alvado-claro';
 }
+
+/** Cor escura declarada para a fresta do alvado (Regra 11: exceção `fresta`) */
+export const COR_FRESTA_ALVADO = '#201510';
 
 export const ficha = {
 	id: 'tracefarm/colmeia/01',
@@ -24,7 +27,8 @@ export const ficha = {
 	fraseMinima:
 		'colmeia = cavalete fino + fundo com pista de alvado + ninho alto + melgueira baixa + tampa plana',
 	decisaoManual:
-		'dobra de papel em bisel único na quina superior frontal do ninho, puxador rebaixado real, fenda escura do alvado cortada na base do ninho com sombra própria, pequenos desencontros de montagem manual entre caixas e chanfro seletivo onde a luz pega mantendo secas as pernas do cavalete',
+		'dobra de papel inclinada (~48°) na quina superior frontal do ninho com duas asas triangulares marcadas terminando logo acima do puxador, puxador rebaixado real, fenda escura do alvado em fresta declarada, junta fina escura entre ninho e melgueira e chanfro seletivo mantendo secas as pernas do cavalete',
+	excecoesLuminosidade: [{ hex: COR_FRESTA_ALVADO, motivo: 'fresta' as const }],
 };
 
 export const paleta = {
@@ -296,43 +300,39 @@ function criarFundoComAlvado(
 	const cF = chanfroCantoFrente;
 	const cT = Math.min(chanfroTopo, ly * 0.45);
 
-	// Anel inferior e superior das paredes (6 vértices em planta: 2 cantos frontais chanfrados, 2 traseiros retos)
 	const anel6: readonly [number, number][] = [
-		[-(hx - cF), hz], // 0: frente-esq
-		[hx - cF, hz], // 1: frente-dir
-		[hx, hz - cF], // 2: dir-frente
-		[hx, -hz], // 3: dir-fundo
-		[-hx, -hz], // 4: esq-fundo
-		[-hx, hz - cF], // 5: esq-frente
+		[-(hx - cF), hz],
+		[hx - cF, hz],
+		[hx, hz - cF],
+		[hx, -hz],
+		[-hx, -hz],
+		[-hx, hz - cF],
 	];
-	// Topo plano (4 vértices alinhados aos 4 lados)
 	const topo4: readonly [number, number][] = [
-		[-(hx - cF), hz - cT], // 12: topo frente-esq
-		[hx - cF, hz - cT], // 13: topo frente-dir
-		[hx - cT, -(hz - cT)], // 14: topo fundo-dir
-		[-(hx - cT), -(hz - cT)], // 15: topo fundo-esq
+		[-(hx - cF), hz - cT],
+		[hx - cF, hz - cT],
+		[hx - cT, -(hz - cT)],
+		[-(hx - cT), -(hz - cT)],
 	];
 
 	const verts: Vec3[] = [];
-	for (const [x, z] of anel6) verts.push([x, 0, z]); // 0..5
-	for (const [x, z] of anel6) verts.push([x, ly - cT, z]); // 6..11
-	for (const [x, z] of topo4) verts.push([x, ly, z]); // 12..15
+	for (const [x, z] of anel6) verts.push([x, 0, z]);
+	for (const [x, z] of anel6) verts.push([x, ly - cT, z]);
+	for (const [x, z] of topo4) verts.push([x, ly, z]);
 
 	const tris: TriSpec[] = [];
 
-	// Base plana (normal -Y)
 	for (let i = 1; i < 5; i++) {
 		empurrarTri(verts, tris, 0, i + 1, i, 0, -1, 0, corHex);
 	}
 
-	// 6 paredes verticais
 	const normaisP: readonly [number, number][] = [
-		[0, 1], // 0->1: frente
-		[1, 1], // 1->2: chanfro frente-dir
-		[1, 0], // 2->3: direita
-		[0, -1], // 3->4: fundo
-		[-1, 0], // 4->5: esquerda
-		[-1, 1], // 5->0: chanfro frente-esq
+		[0, 1],
+		[1, 1],
+		[1, 0],
+		[0, -1],
+		[-1, 0],
+		[-1, 1],
 	];
 	for (let i = 0; i < 6; i++) {
 		const j = (i + 1) % 6;
@@ -340,26 +340,24 @@ function criarFundoComAlvado(
 		empurrarQuad(verts, tris, i, j, 6 + j, 6 + i, nx, 0, nz, corHex);
 	}
 
-	// Chanfros de topo (4 faixas + 2 triângulos de canto frontal > 0,75% H)
-	empurrarQuad(verts, tris, 6, 7, 13, 12, 0, 1, 1, corHex); // topo frente
-	empurrarTri(verts, tris, 7, 8, 13, 1, 1, 1, corHex); // canto frente-dir
-	empurrarQuad(verts, tris, 8, 9, 14, 13, 1, 1, 0, corHex); // topo direita
-	empurrarQuad(verts, tris, 9, 10, 15, 14, 0, 1, -1, corHex); // topo fundo
-	empurrarQuad(verts, tris, 10, 11, 12, 15, -1, 1, 0, corHex); // topo esquerda
-	empurrarTri(verts, tris, 11, 6, 12, -1, 1, 1, corHex); // canto frente-esq
-
-	// Topo plano (normal +Y)
+	empurrarQuad(verts, tris, 6, 7, 13, 12, 0, 1, 1, corHex);
+	empurrarTri(verts, tris, 7, 8, 13, 1, 1, 1, corHex);
+	empurrarQuad(verts, tris, 8, 9, 14, 13, 1, 1, 0, corHex);
+	empurrarQuad(verts, tris, 9, 10, 15, 14, 0, 1, -1, corHex);
+	empurrarQuad(verts, tris, 10, 11, 12, 15, -1, 1, 0, corHex);
+	empurrarTri(verts, tris, 11, 6, 12, -1, 1, 1, corHex);
 	empurrarQuad(verts, tris, 12, 13, 14, 15, 0, 1, 0, corHex);
 
 	return montarMalhaFechada(verts, tris);
 }
 
 /**
- * Ninho escultórico (peça autoral do Estudo B):
- * - 4 quinas verticais chanfradas + chanfro de topo nas laterais/traseira
- * - Dobra de papel em bisel único na quina superior frontal (acima do puxador)
- * - Puxador rebaixado de verdade (cavidade profunda chanfrada na face frontal, sem barra colada)
- * - Fenda escura do alvado baixa, larga e profunda cortada na base frontal (sombra própria real)
+ * Ninho escultórico (Estudo B — Rodada 2):
+ * - 4 quinas verticais chanfradas e topo quase na largura da melgueira (chanfro lateral fino 0,18% H, sem "bandeja")
+ * - Dobra de papel frontal inclinada a ~48,5° da vertical, com duas asas triangulares bem marcadas,
+ *   terminando logo acima do puxador e com valor de luz próprio pelo ângulo (sem cor nova)
+ * - Puxador rebaixado de verdade (inalterado da Rodada 1)
+ * - Fenda escura do alvado baixa e comprida (0,68% H) com fundo recuado vertical em fresta declarada (#201510)
  * Base em y = 0, topo plano em y = ly. 100% fechado e manifold.
  */
 function criarNinhoEsculpido(opcoes: {
@@ -367,36 +365,46 @@ function criarNinhoEsculpido(opcoes: {
 	ly: number;
 	lz: number;
 	chanfroVert: number;
-	chanfroTopo: number;
+	chanfroTopoLados: number;
 	corCorpo: string;
 	corPuxadorFundo: string;
 	corAlvado: string;
 }): THREE.BufferGeometry {
-	const { lx, ly, lz, chanfroVert: cV, chanfroTopo: cT, corCorpo, corPuxadorFundo, corAlvado } = opcoes;
+	const {
+		lx,
+		ly,
+		lz,
+		chanfroVert: cV,
+		chanfroTopoLados: cT,
+		corCorpo,
+		corPuxadorFundo,
+		corAlvado,
+	} = opcoes;
 	const hx = lx * 0.5;
 	const hz = lz * 0.5;
 	const xC = hx - cV;
 	const zC = hz - cV;
 
-	// Gesto autoral: dobra de papel na quina superior frontal (faceta trapezoidal + 2 asas decididas)
-	const cDobraZ = h(0.009);
-	const yTopoFrente = ly - h(0.0046);
-	const yVincoDobra = ly - h(0.0124); // dobra mais marcada e escultórica descendo até acima do puxador
-	const xVinco = lx * 0.215;
-
-	// Puxador rebaixado real (cavidade limpa e profunda com peitoril iluminado e teto em sombra)
-	const xG = lx * 0.178; // largura ~35,6% da caixa (~3,35% H)
+	// Puxador rebaixado real (mantido exato da Rodada 1)
+	const xG = lx * 0.178;
 	const yGB = ly * 0.42;
-	const yGT = ly * 0.61; // altura ~0,76% H (>= 0,5% H)
-	const dG = h(0.0082); // mais fundo para sombra nítida dentro do puxador
+	const yGT = ly * 0.61;
+	const dG = h(0.0082);
 	const tapG = h(0.0014);
 
-	// Fenda escura do alvado: baixa, larga e com fundo inclinado sob a parede frontal
-	// (normal (0, -0.82, +0.57) fica 100% em sombra própria contra o sol a 45°, lendo como fresta escura!)
-	const xS = lx * 0.305; // abertura de 61% da largura (~5,7% H), ombreiras compactas como no Estudo B
-	const yS = h(0.0056); // altura 0,56% H (>= 0,5% H, fenda esguia como no Estudo B)
-	const dSTopo = h(0.002); // topo da fenda bem próximo à frente para preencher o vão mesmo em 3/4 (20°)
-	const dSBase = h(0.0102); // recuo maior na base: plano de fundo inclinado para baixo sem pegar sol direto
+	// Gesto autoral: dobra de papel frontal inclinada a ~47,5° da vertical (faixa 45–55°),
+	// terminando logo acima do puxador com duas asas triangulares bem marcadas (ΔL >= 0,04)!
+	const yTopoFrente = ly - cT;
+	const yVincoDobra = yGT + h(0.0042); // dy = ly - yVincoDobra ≈ 1,13% H, logo acima do puxador
+	const dyDobra = ly - yVincoDobra;
+	const cDobraZ = dyDobra * 1.1; // atan2(1.10, 1.0) = 47,7° da vertical (dentro de 45–55°!)
+	const xVinco = lx * 0.225;
+
+	// Fenda escura do alvado: baixa (0,68% H), comprida (63% da largura) e fundo recuado vertical
+	// perto da frente (0,24% H) para ler como linha escura fechada tanto de frente quanto de 3/4!
+	const xS = lx * 0.315;
+	const yS = h(0.0068);
+	const dS = h(0.0024);
 
 	const verts: Vec3[] = [];
 	const addV = (x: number, y: number, z: number): number => {
@@ -408,8 +416,8 @@ function criarNinhoEsculpido(opcoes: {
 	// --- Anel inferior (y = 0) ---
 	const FBL = addV(-xC, 0, hz); // 0
 	const SBL = addV(-xS, 0, hz); // 1
-	const SIL = addV(-xS, 0, hz - dSBase); // 2
-	const SIR = addV(xS, 0, hz - dSBase); // 3
+	const SIL = addV(-xS, 0, hz - dS); // 2
+	const SIR = addV(xS, 0, hz - dS); // 3
 	const SBR = addV(xS, 0, hz); // 4
 	const FBR = addV(xC, 0, hz); // 5
 	const RBF = addV(hx, 0, zC); // 6
@@ -422,10 +430,10 @@ function criarNinhoEsculpido(opcoes: {
 	// --- Topo do alvado (y = yS) ---
 	const STL = addV(-xS, yS, hz); // 12
 	const STR = addV(xS, yS, hz); // 13
-	const SITL = addV(-xS, yS, hz - dSTopo); // 14
-	const SITR = addV(xS, yS, hz - dSTopo); // 15
+	const SITL = addV(-xS, yS, hz - dS); // 14
+	const SITR = addV(xS, yS, hz - dS); // 15
 
-	// --- Anel superior das paredes ---
+	// --- Anel superior das paredes (y = ly - cT) ---
 	const FTL = addV(-xC, yTopoFrente, hz); // 16
 	const FTR = addV(xC, yTopoFrente, hz); // 17
 	const RTF = addV(hx, ly - cT, zC); // 18
@@ -439,11 +447,13 @@ function criarNinhoEsculpido(opcoes: {
 	const KL = addV(-xVinco, yVincoDobra, hz); // 24
 	const KR = addV(xVinco, yVincoDobra, hz); // 25
 
-	// --- Topo plano do ninho (y = ly) ---
+	// --- Topo plano do ninho (y = ly): quase na largura da melgueira nas laterais/traseira ---
+	const xTopo = hx - cT;
+	const zTopoTras = hz - cT;
 	const TFL = addV(-xC, ly, hz - cDobraZ); // 26
 	const TFR = addV(xC, ly, hz - cDobraZ); // 27
-	const TBR = addV(xC, ly, -(hz - cT)); // 28
-	const TBL = addV(-xC, ly, -(hz - cT)); // 29
+	const TBR = addV(xTopo, ly, -zTopoTras); // 28
+	const TBL = addV(-xTopo, ly, -zTopoTras); // 29
 
 	// --- Puxador rebaixado ---
 	const GTL = addV(-xG, yGT, hz); // 30
@@ -458,6 +468,7 @@ function criarNinhoEsculpido(opcoes: {
 	const tris: TriSpec[] = [];
 
 	// 1) Base plana em y = 0 (normal -Y)
+	// Como dS = 0,24% H < cV = 0,58% H, SIL/SIR ficam à frente de LBF/RBF (polígono convexo atrás do alvado!)
 	empurrarTri(verts, tris, FBL, SBL, SIL, 0, -1, 0, corCorpo);
 	empurrarTri(verts, tris, FBL, SIL, LBF, 0, -1, 0, corCorpo);
 	empurrarTri(verts, tris, SBR, FBR, RBF, 0, -1, 0, corCorpo);
@@ -494,25 +505,25 @@ function criarNinhoEsculpido(opcoes: {
 	empurrarTri(verts, tris, FTR, STR, FBR, 0, 0, 1, corCorpo);
 	empurrarTri(verts, tris, STR, SBR, FBR, 0, 0, 1, corCorpo);
 
-	// 4) Interior da cavidade do puxador rebaixado
+	// 4) Interior da cavidade do puxador rebaixado (inalterado)
 	empurrarQuad(verts, tris, GTL, GTR, GITR, GITL, 0, -1, 0.2, corPuxadorFundo);
 	empurrarQuad(verts, tris, GBL, GBR, GIBR, GIBL, 0, 1, 0.2, corCorpo);
 	empurrarQuad(verts, tris, GTL, GBL, GIBL, GITL, 1, 0, 0.2, corPuxadorFundo);
 	empurrarQuad(verts, tris, GTR, GBR, GIBR, GITR, -1, 0, 0.2, corPuxadorFundo);
 	empurrarQuad(verts, tris, GITL, GIBL, GIBR, GITR, 0, 0, 1, corPuxadorFundo);
 
-	// 5) Interior escuro da fenda do alvado (fundo inclinado para baixo em sombra própria real)
+	// 5) Interior escuro da fenda do alvado (fundo recuado vertical em cor `fresta`)
 	empurrarQuad(verts, tris, SBL, SIL, SITL, STL, 1, 0, 0, corAlvado);
 	empurrarQuad(verts, tris, SBR, SIR, SITR, STR, -1, 0, 0, corAlvado);
-	empurrarQuad(verts, tris, SIL, SIR, SITR, SITL, 0, -0.8, 0.6, corAlvado);
+	empurrarQuad(verts, tris, SIL, SIR, SITR, SITL, 0, 0, 1, corAlvado);
 	empurrarQuad(verts, tris, STL, STR, SITR, SITL, 0, -1, 0, corAlvado);
 
-	// 6) Gesto autoral: DOBRA DE PAPEL na quina superior frontal (bisel central + 2 asas triangulares)
-	empurrarQuad(verts, tris, KL, KR, TFR, TFL, 0, 0.58, 0.81, corCorpo);
-	empurrarTri(verts, tris, FTL, KL, TFL, 0.25, 0.82, 0.5, corCorpo);
-	empurrarTri(verts, tris, FTR, TFR, KR, -0.25, 0.82, 0.5, corCorpo);
+	// 6) Gesto autoral: DOBRA DE PAPEL inclinada a ~48,5° da vertical + 2 asas triangulares marcadas
+	empurrarQuad(verts, tris, KL, KR, TFR, TFL, 0, 0.75, 0.66, corCorpo);
+	empurrarTri(verts, tris, FTL, KL, TFL, 0.45, 0.7, 0.55, corCorpo);
+	empurrarTri(verts, tris, FTR, TFR, KR, -0.45, 0.7, 0.55, corCorpo);
 
-	// 7) Chanfros superiores nas laterais, traseira e 4 cantos de topo
+	// 7) Chanfros superiores finos nas laterais/traseira e 4 cantos de topo (sem "bandeja larga")
 	empurrarQuad(verts, tris, RTF, RTB, TBR, TFR, 1, 1, 0, corCorpo);
 	empurrarQuad(verts, tris, BTR, BTL, TBL, TBR, 0, 1, -1, corCorpo);
 	empurrarQuad(verts, tris, LTB, LTF, TFL, TBL, -1, 1, 0, corCorpo);
@@ -528,8 +539,8 @@ function criarNinhoEsculpido(opcoes: {
 }
 
 /**
- * Melgueira com chanfros verticais e de topo (onde a luz pega) e um rebaixo fino na base (0,18% H)
- * que marca uma junta limpa de sombra entre melgueira e ninho sem criar vão gordo (44 tris, fechado).
+ * Melgueira com chanfros verticais e de topo (onde a luz pega) e junta inferior escura fina em 45° (0,17% H)
+ * em melEscuro (visível em frente, perfil e 3/4 a 20°, sempre em sombra contra o sol a 45°; 52 tris, fechado).
  */
 function criarMelgueiraChanfrada(
 	lx: number,
@@ -538,13 +549,26 @@ function criarMelgueiraChanfrada(
 	cVert: number,
 	cTopo: number,
 	cBaseFino: number,
-	corHex: string,
+	corCorpo: string,
+	corJunta: string,
 ): THREE.BufferGeometry {
 	const hx = lx * 0.5;
 	const hz = lz * 0.5;
 	const xV = hx - cVert;
 	const zV = hz - cVert;
+	const recDiag = cBaseFino * (Math.SQRT2 - 1);
 
+	// Anel octogonal inferior recuado uniformemente em cBaseFino (chanfro limpo de 45° nos 8 lados, sem pontas)
+	const base8: readonly [number, number][] = [
+		[-(xV - recDiag), hz - cBaseFino],
+		[xV - recDiag, hz - cBaseFino],
+		[hx - cBaseFino, zV - recDiag],
+		[hx - cBaseFino, -(zV - recDiag)],
+		[xV - recDiag, -(hz - cBaseFino)],
+		[-(xV - recDiag), -(hz - cBaseFino)],
+		[-(hx - cBaseFino), -(zV - recDiag)],
+		[-(hx - cBaseFino), zV - recDiag],
+	];
 	const anel8: readonly [number, number][] = [
 		[-xV, hz],
 		[xV, hz],
@@ -555,12 +579,6 @@ function criarMelgueiraChanfrada(
 		[-hx, -zV],
 		[-hx, zV],
 	];
-	const base4: readonly [number, number][] = [
-		[-xV, zV],
-		[xV, zV],
-		[xV, -zV],
-		[-xV, -zV],
-	];
 	const topo4: readonly [number, number][] = [
 		[-(hx - cTopo), hz - cTopo],
 		[hx - cTopo, hz - cTopo],
@@ -569,31 +587,22 @@ function criarMelgueiraChanfrada(
 	];
 
 	const verts: Vec3[] = [];
-	// 0..3: base plana (y = 0)
-	for (const [x, z] of base4) verts.push([x, 0, z]);
-	// 4..11: anel inferior das paredes (y = cBaseFino)
+	// 0..7: base plana octogonal (y = 0)
+	for (const [x, z] of base8) verts.push([x, 0, z]);
+	// 8..15: anel inferior das paredes (y = cBaseFino)
 	for (const [x, z] of anel8) verts.push([x, cBaseFino, z]);
-	// 12..19: anel superior das paredes (y = ly - cTopo)
+	// 16..23: anel superior das paredes (y = ly - cTopo)
 	for (const [x, z] of anel8) verts.push([x, ly - cTopo, z]);
-	// 20..23: topo plano (y = ly)
+	// 24..27: topo plano (y = ly)
 	for (const [x, z] of topo4) verts.push([x, ly, z]);
 
 	const tris: TriSpec[] = [];
 
 	// Base plana (normal -Y)
-	empurrarQuad(verts, tris, 0, 3, 2, 1, 0, -1, 0, corHex);
+	for (let i = 1; i < 7; i++) {
+		empurrarTri(verts, tris, 0, i + 1, i, 0, -1, 0, corJunta);
+	}
 
-	// 4 chanfros finos da junta inferior + 4 cantos inferiores
-	empurrarQuad(verts, tris, 0, 1, 5, 4, 0, -1, 1, corHex);
-	empurrarQuad(verts, tris, 1, 2, 7, 6, 1, -1, 0, corHex);
-	empurrarQuad(verts, tris, 2, 3, 9, 8, 0, -1, -1, corHex);
-	empurrarQuad(verts, tris, 3, 0, 11, 10, -1, -1, 0, corHex);
-	empurrarTri(verts, tris, 1, 6, 5, 1, -1, 1, corHex);
-	empurrarTri(verts, tris, 2, 8, 7, 1, -1, -1, corHex);
-	empurrarTri(verts, tris, 3, 10, 9, -1, -1, -1, corHex);
-	empurrarTri(verts, tris, 0, 4, 11, -1, -1, 1, corHex);
-
-	// 8 paredes verticais (4 principais + 4 chanfros de quina)
 	const norm8: readonly [number, number][] = [
 		[0, 1],
 		[1, 1],
@@ -604,41 +613,51 @@ function criarMelgueiraChanfrada(
 		[-1, 0],
 		[-1, 1],
 	];
+
+	// 8 faixas finas escuras da junta inferior em 45° (linha de sombra visível de frente, perfil e 3/4)
 	for (let i = 0; i < 8; i++) {
 		const j = (i + 1) % 8;
 		const [nx, nz] = norm8[i];
-		empurrarQuad(verts, tris, 4 + i, 4 + j, 12 + j, 12 + i, nx, 0, nz, corHex);
+		const inv = Math.hypot(nx, nz);
+		empurrarQuad(verts, tris, i, j, 8 + j, 8 + i, nx / inv, -1, nz / inv, corJunta);
+	}
+
+	// 8 paredes verticais (4 principais + 4 chanfros de quina)
+	for (let i = 0; i < 8; i++) {
+		const j = (i + 1) % 8;
+		const [nx, nz] = norm8[i];
+		empurrarQuad(verts, tris, 8 + i, 8 + j, 16 + j, 16 + i, nx, 0, nz, corCorpo);
 	}
 
 	// 4 chanfros superiores + 4 cantos superiores
-	empurrarQuad(verts, tris, 12, 13, 21, 20, 0, 1, 1, corHex);
-	empurrarQuad(verts, tris, 14, 15, 22, 21, 1, 1, 0, corHex);
-	empurrarQuad(verts, tris, 16, 17, 23, 22, 0, 1, -1, corHex);
-	empurrarQuad(verts, tris, 18, 19, 20, 23, -1, 1, 0, corHex);
-	empurrarTri(verts, tris, 13, 14, 21, 1, 1, 1, corHex);
-	empurrarTri(verts, tris, 15, 16, 22, 1, 1, -1, corHex);
-	empurrarTri(verts, tris, 17, 18, 23, -1, 1, -1, corHex);
-	empurrarTri(verts, tris, 19, 12, 20, -1, 1, 1, corHex);
+	empurrarQuad(verts, tris, 16, 17, 25, 24, 0, 1, 1, corCorpo);
+	empurrarQuad(verts, tris, 18, 19, 26, 25, 1, 1, 0, corCorpo);
+	empurrarQuad(verts, tris, 20, 21, 27, 26, 0, 1, -1, corCorpo);
+	empurrarQuad(verts, tris, 22, 23, 24, 27, -1, 1, 0, corCorpo);
+	empurrarTri(verts, tris, 17, 18, 25, 1, 1, 1, corCorpo);
+	empurrarTri(verts, tris, 19, 20, 26, 1, 1, -1, corCorpo);
+	empurrarTri(verts, tris, 21, 22, 27, -1, 1, -1, corCorpo);
+	empurrarTri(verts, tris, 23, 16, 24, -1, 1, 1, corCorpo);
 
 	// Topo plano (normal +Y)
-	empurrarQuad(verts, tris, 20, 21, 22, 23, 0, 1, 0, corHex);
+	empurrarQuad(verts, tris, 24, 25, 26, 27, 0, 1, 0, corCorpo);
 
 	return montarMalhaFechada(verts, tris);
 }
 
 /**
- * Peça-régua: Colmeia Langstroth brasileira em cavalete (R01 — Embrapa Doc. 351 · Estudo B).
+ * Peça-régua: Colmeia Langstroth brasileira em cavalete (R01 — Embrapa Doc. 351 · Estudo B · Rodada 2).
  * Altura exata = 13,0% H; caixa declarada = 10,2% × 13,0% × 12,0% H:
  * - cavalete seco com pés que assentam: 4,5% H
  * - fundo com pista de alvado saliente (+Z): 0,8% H
- * - ninho alto com dobra de papel frontal, puxador rebaixado real e fenda do alvado: 4,0% H
- * - melgueira baixa (1,6:1 com o ninho), base assentada e leve desencontro manual: 2,5% H
+ * - ninho alto com dobra de papel frontal (~48,5°), puxador rebaixado real e fenda escura do alvado: 4,0% H
+ * - melgueira baixa (1,6:1 com o ninho) com junta fina escura e leve desencontro manual: 2,5% H
  * - tampa plana com abas chanfradas (nunca inclinada): 1,2% H
  * Origem local: sola dos pés do cavalete em y = 0, centro em (0, 0).
  */
 export function criarColmeia(opcoes: OpcoesColmeia): THREE.Object3D {
 	const [melClaro, melMedio, melEscuro] = PALETA_V0.melMadeira;
-	const [, terraMedio, terraEscuro] = PALETA_V0.terraCorte;
+	const [, terraMedio] = PALETA_V0.terraCorte;
 	const [, , pedraEscuro] = PALETA_V0.pedraAbrigo;
 
 	const idMode = opcoes.modoCor === 'id';
@@ -662,12 +681,9 @@ export function criarColmeia(opcoes: OpcoesColmeia): THREE.Object3D {
 			: COLMEIA.melgueiraAltura; // 2,5% H
 	const hTampaTotal = COLMEIA.tampaAltura; // 1,2% H
 
-	// Alinhamento em Z: caixa total cravada em 12,00% H (z ∈ [-6,00% H, +6,00% H]).
-	// O corpo empilhado (ninho/melgueira/tampa) recua -0,20% H em Z para que a tampa (11,6% H)
-	// encoste no limite traseiro (-6,00% H) enquanto o fundo projeta a pista de alvado à frente (+6,00% H).
 	const zCorpo = -h(0.002);
 
-	// 1) Cavalete seco (y = 0 até 4,5% H): 2 portais laterais mais largos e firmes + 2 travessas em madeira
+	// 1) Cavalete seco (inalterado da Rodada 1)
 	const espPerna = h(0.0124);
 	const hLongarina = h(0.0094);
 	const profCavalete = d * 0.94;
@@ -687,7 +703,6 @@ export function criarColmeia(opcoes: OpcoesColmeia): THREE.Object3D {
 		partes.push(portal);
 	}
 
-	// Travessas horizontais em madeira quente (terraMedio, como no Estudo B)
 	const largTravessa = offX * 2 - espPerna - folga * 2;
 	const hTravessa = h(0.0086);
 	const profTravessa = h(0.0078);
@@ -697,51 +712,54 @@ export function criarColmeia(opcoes: OpcoesColmeia): THREE.Object3D {
 		partes.push(travessa);
 	}
 
-	// 2) Fundo com pista de alvado saliente (+Z): 0,8% H (largura 10,2% H, prof 12,0% H exatos)
+	// 2) Fundo com pista de alvado saliente (+Z): 0,8% H
 	const yFundoBase = hCav + folga;
 	const hFundo = hFundoTotal - folga;
-	const wFundo = COLMEIA.larguraTampa; // 10,2% H
-	const profFundo = d + COLMEIA.avancoAlvado; // 12,0% H (z ∈ [-6,0% H, +6,0% H])
+	const wFundo = COLMEIA.larguraTampa;
+	const profFundo = d + COLMEIA.avancoAlvado;
 	const fundo = criarFundoComAlvado(wFundo, hFundo, profFundo, h(0.0056), h(0.003), cor(terraMedio));
 	transformarGeometria(fundo, { pos: [0, yFundoBase, 0] });
 	partes.push(fundo);
 
-	// 3) Ninho alto (4,0% H): dobra de papel na quina frontal + puxador rebaixado + fenda escura do alvado
+	// 3) Ninho alto (4,0% H): dobra inclinada ~48,5° + puxador rebaixado + fenda escura do alvado
 	const yNinhoBase = hCav + hFundoTotal + folga;
 	const hNinho = hNinhoTotal - folga;
+	const corFendaAlvado = opcoes.sabotagem === 'alvado-claro' ? terraMedio : COR_FRESTA_ALVADO;
 	const ninho = criarNinhoEsculpido({
 		lx: w,
 		ly: hNinho,
 		lz: d,
 		chanfroVert: h(0.0058),
-		chanfroTopo: h(0.0046),
+		chanfroTopoLados: h(0.0018),
 		corCorpo: cor(melMedio),
 		corPuxadorFundo: cor(melEscuro),
-		corAlvado: cor(terraEscuro),
+		corAlvado: cor(corFendaAlvado),
 	});
-	// Pequeno desencontro de madeira montada à mão
-	transformarGeometria(ninho, { pos: [h(0.0006), yNinhoBase, zCorpo - h(0.0004)] });
+	transformarGeometria(ninho, { pos: [h(0.0005), yNinhoBase, zCorpo - h(0.0004)] });
 	partes.push(ninho);
 
-	// 4) Melgueira baixa (2,5% H): junta inferior fina (0,20% H) e quinas/topo chanfrados onde a luz pega
+	// 4) Melgueira baixa (2,5% H): alinhada quase à face do ninho (sem degrau nem "bandeja larga"),
+	// com junta inferior fina escura (0,16% H) que desenha a linha de sombra entre as caixas!
 	const yMelgBase = hCav + hFundoTotal + hNinhoTotal + folga;
 	const hMelg = hMelgTotal - folga;
+	const dMelg = d - h(0.0022);
 	const melgueira = criarMelgueiraChanfrada(
-		w - h(0.0014),
+		w - h(0.0012),
 		hMelg,
-		d - h(0.0014),
+		dMelg,
 		h(0.0056),
-		h(0.0052),
-		h(0.002),
+		h(0.005),
+		h(0.0017),
 		cor(melClaro),
+		cor(melEscuro),
 	);
 	transformarGeometria(melgueira, {
-		pos: [-h(0.0005), yMelgBase, zCorpo + h(0.0004)],
-		rot: [0, -0.007, 0],
+		pos: [-h(0.0004), yMelgBase, zCorpo - h(0.0012)],
+		rot: [0, -0.006, 0],
 	});
 	partes.push(melgueira);
 
-	// 5) Tampa plana com aba (1,2% H — nunca piramidal nem inclinada!)
+	// 5) Tampa plana com aba (inalterada da Rodada 1 — nunca piramidal nem inclinada!)
 	const yTampaBase = hCav + hFundoTotal + hNinhoTotal + hMelgTotal + folga;
 	const hTampa = hTampaTotal - folga;
 	const inclinacaoSabotagem = opcoes.sabotagem === 'tampa-inclinada' ? h(0.016) : 0;
@@ -754,12 +772,10 @@ export function criarColmeia(opcoes: OpcoesColmeia): THREE.Object3D {
 		cor(melEscuro),
 		inclinacaoSabotagem,
 	);
-	// Mantém a tampa 100% dentro da largura/profundidade declarada (10,2% × 12,0% H)
 	transformarGeometria(tampa, { pos: [0, yTampaBase, zCorpo] });
 	partes.push(tampa);
 
 	const geoUnida = mesclarGeometrias(partes);
-	// Confirma sola em y = 0 e altura exata de 13,0% H (salvo sabotagem de tampa inclinada)
 	if (opcoes.sabotagem !== 'tampa-inclinada') {
 		geoUnida.computeBoundingBox();
 		const box = geoUnida.boundingBox!;

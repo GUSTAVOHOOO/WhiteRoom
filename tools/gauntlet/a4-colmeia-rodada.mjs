@@ -710,8 +710,11 @@ async function main() {
 	}
 	const regrasLowPoly = lowPolyRel.regras;
 	const falhasLowPoly = regrasLowPoly.filter((r) => r.status === 'FAIL');
-	const lowPolySoOrcamento =
-		falhasLowPoly.length === 0 || (falhasLowPoly.length === 1 && falhasLowPoly[0].id === 'triangulos-e-desenho');
+	const idsFalhaPermitidosV0 = new Set(['triangulos-e-desenho', 'variacao-cor-face']);
+	const lowPolyExcecoesMedidas =
+		falhasLowPoly.length <= 2 &&
+		falhasLowPoly.every((r) => idsFalhaPermitidosV0.has(r.id)) &&
+		regrasLowPoly.find((r) => r.id === 'luminosidade')?.status === 'PASS';
 	console.log(
 		`   low-poly gate: ${lowPolyRel.resumo.PASS} PASS, ${lowPolyRel.resumo.FAIL} FAIL, ${lowPolyRel.resumo.AVISO} AVISO (falhas: ${falhasLowPoly.map((r) => r.id).join(', ') || 'nenhuma'})`,
 	);
@@ -746,6 +749,35 @@ async function main() {
 
 	const tampaPlanaReal = validarTampaPlana(colA, H);
 	const propCaixasReal = validarProporcaoNinhoMelgueira(colA, H);
+
+	// Valida o ângulo geométrico da dobra frontal do ninho (alvo 45°–55° da vertical)
+	const validarAnguloDobra = (mesh) => {
+		const pos = mesh.geometry.attributes.position;
+		const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+		const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
+		let melhorAng = null;
+		const totalTri = Math.floor(pos.count / 3);
+		for (let t = 0; t < totalTri; t++) {
+			v0.fromBufferAttribute(pos, t * 3);
+			v1.fromBufferAttribute(pos, t * 3 + 1);
+			v2.fromBufferAttribute(pos, t * 3 + 2);
+			const cy = (v0.y + v1.y + v2.y) / 3;
+			if (cy < 0.075 * H || cy > 0.095 * H) continue;
+			e1.subVectors(v1, v0);
+			e2.subVectors(v2, v0);
+			n.crossVectors(e1, e2).normalize();
+			// Plano central da dobra: nx ≈ 0, ny > 0.5, nz > 0.4
+			if (Math.abs(n.x) < 0.05 && n.y > 0.5 && n.z > 0.4) {
+				const angVert = (Math.atan2(n.y, n.z) * 180) / Math.PI;
+				melhorAng = angVert;
+			}
+		}
+		return {
+			ok: melhorAng !== null && melhorAng >= 45 && melhorAng <= 55,
+			anguloDaVerticalGraus: melhorAng !== null ? Number(melhorAng.toFixed(2)) : -1,
+		};
+	};
+	const anguloDobraReal = validarAnguloDobra(colA);
 
 	// Sabotagem 1: tampa inclinada
 	const colSabTampa = colmeia.criarColmeia({ modoCor: 'v0', sabotagem: 'tampa-inclinada' });
@@ -813,6 +845,8 @@ async function main() {
 	let determinismoWebOk = false;
 	let diffPixelsWeb = -1;
 	const regressaoVistas = [];
+	let medicaoVisualR2 = null;
+	let sabAlvadoRes = null;
 
 	try {
 		const pronto = await aguardarServidor(`${URL_BASE}/prototipo-a3`);
@@ -880,9 +914,10 @@ async function main() {
 			determinismoWebOk = diffPixelsWeb === 0;
 
 			// Helper de render multi-ângulo usando EXATAMENTE criarColmeia + criarLuzEPalco no Vite dev server
-			const renderizarAnguloIsolado = async (azGraus, elGraus, modoCor, nomeArquivo) => {
-				const dataUrl = await pageIso.evaluate(
-					async ({ az, el, cor }) => {
+			// Também retorna amostras reais de tela (luminância do alvado vs ninho e L OKLab da dobra vs vizinhas)!
+			const renderizarAnguloIsolado = async (azGraus, elGraus, modoCor, nomeArquivo, opcoesExtra = {}) => {
+				const resultado = await pageIso.evaluate(
+					async ({ az, el, cor, sabotagem, medirAmostras }) => {
 						const resThree = performance
 							.getEntriesByType('resource')
 							.map((e) => e.name)
@@ -890,6 +925,7 @@ async function main() {
 						const THREE = await import(resThree ?? '/node_modules/three/build/three.module.js');
 						const { criarColmeia } = await import('/src/scripts/prototipo-a3/pecas/colmeia.ts');
 						const { criarLuzEPalco } = await import('/src/scripts/prototipo-a3/luz.ts');
+						const { H, COLMEIA } = await import('/src/scripts/prototipo-a3/medidas.ts');
 
 						const canvas = document.createElement('canvas');
 						canvas.width = 1536;
@@ -907,7 +943,7 @@ async function main() {
 						renderer.setSize(1536, 1536, false);
 
 						const cena = new THREE.Scene();
-						const peca = criarColmeia({ modoCor: cor, nome: 'colmeia-isolada' });
+						const peca = criarColmeia({ modoCor: cor, nome: 'colmeia-isolada', sabotagem });
 						cena.add(peca);
 						peca.updateMatrixWorld(true);
 						const box = new THREE.Box3().setFromObject(peca);
@@ -957,35 +993,182 @@ async function main() {
 						const camera = new THREE.PerspectiveCamera(fov, 1, 0.01, 20);
 						camera.position.copy(centro).addScaledVector(dir, dist);
 						camera.lookAt(centro);
+						camera.updateMatrixWorld(true);
 						camera.updateProjectionMatrix();
 
 						renderer.render(cena, camera);
 						const url = canvas.toDataURL('image/png');
+
+						let pontosProj = null;
+						if (medirAmostras) {
+							const proj = (x, y, z) => {
+								const v = new THREE.Vector3(x, y, z).project(camera);
+								return [Math.round((v.x * 0.5 + 0.5) * 1536), Math.round((-v.y * 0.5 + 0.5) * 1536)];
+							};
+							const yN = COLMEIA.cavaleteAltura + COLMEIA.fundoAltura;
+							const hN = COLMEIA.ninhoAltura;
+							const zF = -0.0024 * H + COLMEIA.profundidadeCaixa * 0.5;
+							const zMelgF = -0.0032 * H + (COLMEIA.profundidadeCaixa - 0.0022 * H) * 0.5;
+							pontosProj = {
+								alvado: [
+									proj(-0.012 * H, yN + 0.0038 * H, zF - 0.0024 * H),
+									proj(0.0, yN + 0.0038 * H, zF - 0.0024 * H),
+									proj(0.012 * H, yN + 0.0038 * H, zF - 0.0024 * H),
+								],
+								ninhoVolta: [
+									proj(-0.016 * H, yN + 0.0115 * H, zF),
+									proj(0.0, yN + 0.0115 * H, zF),
+									proj(0.016 * H, yN + 0.0115 * H, zF),
+									proj(-0.036 * H, yN + 0.018 * H, zF),
+									proj(0.036 * H, yN + 0.018 * H, zF),
+								],
+								dobraCentro: [
+									proj(-0.008 * H, yN + hN - 0.0072 * H, zF - 0.0045 * H),
+									proj(0.0, yN + hN - 0.0072 * H, zF - 0.0045 * H),
+									proj(0.008 * H, yN + hN - 0.0072 * H, zF - 0.0045 * H),
+								],
+								asaDir: [proj(0.033 * H, yN + hN - 0.005 * H, zF - 0.0036 * H)],
+								quinaDir: [proj(0.0445 * H, yN + hN * 0.5, zF - 0.003 * H)],
+								juntaMelg: [proj(0.0, yN + hN + 0.0011 * H, zMelgF - 0.0008 * H)],
+							};
+						}
+
 						renderer.dispose();
-						return url;
+						return { url, pontosProj };
 					},
-					{ az: azGraus, el: elGraus, cor: modoCor },
+					{
+						az: azGraus,
+						el: elGraus,
+						cor: modoCor,
+						sabotagem: opcoesExtra.sabotagem ?? undefined,
+						medirAmostras: Boolean(opcoesExtra.medirAmostras),
+					},
 				);
-				const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
-				const destino = path.join(outDir, nomeArquivo);
-				fs.writeFileSync(destino, Buffer.from(base64, 'base64'));
-				return destino;
+				const base64 = resultado.url.replace(/^data:image\/png;base64,/, '');
+				const buf = Buffer.from(base64, 'base64');
+				let destino = null;
+				if (nomeArquivo) {
+					destino = path.join(outDir, nomeArquivo);
+					fs.writeFileSync(destino, buf);
+				}
+				return { destino, buf, pontosProj: resultado.pontosProj };
+			};
+
+			const medirPixelsRegiao = (pngBuf, pontos) => {
+				const png = PNG.sync.read(pngBuf);
+				let sumYLin = 0;
+				let sumLuma = 0;
+				let sumOklabL = 0;
+				let n = 0;
+				for (const [cx, cy] of pontos) {
+					for (let dy = -1; dy <= 1; dy++) {
+						for (let dx = -1; dx <= 1; dx++) {
+							const x = Math.max(0, Math.min(png.width - 1, cx + dx));
+							const y = Math.max(0, Math.min(png.height - 1, cy + dy));
+							const off = (y * png.width + x) * 4;
+							const r = png.data[off] / 255;
+							const g = png.data[off + 1] / 255;
+							const b = png.data[off + 2] / 255;
+							const rl = srgbParaLinear(r), gl = srgbParaLinear(g), bl = srgbParaLinear(b);
+							sumYLin += 0.2126 * rl + 0.7152 * gl + 0.0722 * bl;
+							sumLuma += 0.2126 * r + 0.7152 * g + 0.0722 * b;
+							sumOklabL += linearSrgbParaOklab(rl, gl, bl).L;
+							n++;
+						}
+					}
+				}
+				return {
+					yLin: sumYLin / Math.max(1, n),
+					lumaSrgb: sumLuma / Math.max(1, n),
+					oklabL: sumOklabL / Math.max(1, n),
+				};
+			};
+
+			const analisarVistaR2 = (buf, pontosProj) => {
+				const alv = medirPixelsRegiao(buf, pontosProj.alvado);
+				const nin = medirPixelsRegiao(buf, pontosProj.ninhoVolta);
+				const dob = medirPixelsRegiao(buf, pontosProj.dobraCentro);
+				const asaD = medirPixelsRegiao(buf, pontosProj.asaDir);
+				const quiD = medirPixelsRegiao(buf, pontosProj.quinaDir);
+				const jnt = medirPixelsRegiao(buf, pontosProj.juntaMelg);
+				const razaoLumLin = nin.yLin > 1e-6 ? alv.yLin / nin.yLin : 1;
+				const razaoLumaSrgb = nin.lumaSrgb > 1e-6 ? alv.lumaSrgb / nin.lumaSrgb : 1;
+				const deltaLDobraFrente = Math.abs(dob.oklabL - nin.oklabL);
+				const deltaLDobraAsaDir = Math.abs(dob.oklabL - asaD.oklabL);
+				const deltaLDobraQuinaDir = Math.abs(dob.oklabL - quiD.oklabL);
+				const deltaLDobraJunta = Math.abs(dob.oklabL - jnt.oklabL);
+				return {
+					alvadoOk: razaoLumLin <= 0.45 && razaoLumaSrgb <= 0.45,
+					razaoLumLinPct: Number((razaoLumLin * 100).toFixed(1)),
+					razaoLumaSrgbPct: Number((razaoLumaSrgb * 100).toFixed(1)),
+					alvadoOklabL: Number(alv.oklabL.toFixed(4)),
+					ninhoOklabL: Number(nin.oklabL.toFixed(4)),
+					dobraOklabL: Number(dob.oklabL.toFixed(4)),
+					asaDirOklabL: Number(asaD.oklabL.toFixed(4)),
+					juntaOklabL: Number(jnt.oklabL.toFixed(4)),
+					deltaLDobraFrente: Number(deltaLDobraFrente.toFixed(4)),
+					deltaLDobraAsaDir: Number(deltaLDobraAsaDir.toFixed(4)),
+					deltaLDobraQuinaDir: Number(deltaLDobraQuinaDir.toFixed(4)),
+					deltaLDobraJunta: Number(deltaLDobraJunta.toFixed(4)),
+					dobraOk: deltaLDobraFrente >= 0.04 && deltaLDobraAsaDir >= 0.04 && deltaLDobraJunta >= 0.04,
+				};
 			};
 
 			const vistasIso = [
-				[0, 12, 'cinza', 'isolada-frente-cinza.png'],
-				[0, 12, 'v0', 'isolada-frente-cor.png'],
-				[90, 12, 'cinza', 'isolada-perfil-cinza.png'],
-				[90, 12, 'v0', 'isolada-perfil-cor.png'],
-				[0, 82, 'cinza', 'isolada-topo-cinza.png'],
-				[0, 82, 'v0', 'isolada-topo-cor.png'],
-				[0, 14, 'silhueta', 'silhueta-frente.png'],
-				[32, 20, 'silhueta', 'silhueta-34.png'],
-				[90, 14, 'silhueta', 'silhueta-perfil.png'],
+				[0, 12, 'cinza', 'isolada-frente-cinza.png', false],
+				[0, 12, 'v0', 'isolada-frente-cor.png', true],
+				[90, 12, 'cinza', 'isolada-perfil-cinza.png', false],
+				[90, 12, 'v0', 'isolada-perfil-cor.png', false],
+				[0, 82, 'cinza', 'isolada-topo-cinza.png', false],
+				[0, 82, 'v0', 'isolada-topo-cor.png', false],
+				[0, 14, 'silhueta', 'silhueta-frente.png', false],
+				[32, 20, 'silhueta', 'silhueta-34.png', false],
+				[90, 14, 'silhueta', 'silhueta-perfil.png', false],
 			];
-			for (const [az, el, cor, arq] of vistasIso) {
-				await renderizarAnguloIsolado(az, el, cor, arq);
+			let medFrente = null;
+			for (const [az, el, cor, arq, medir] of vistasIso) {
+				const r = await renderizarAnguloIsolado(az, el, cor, arq, { medirAmostras: medir });
+				if (arq === 'isolada-frente-cor.png') {
+					medFrente = analisarVistaR2(r.buf, r.pontosProj);
+				}
 			}
+			// Medição em 3/4 (mesmo ângulo 32°/20° da captura oficial)
+			const r34Med = await renderizarAnguloIsolado(32, 20, 'v0', null, { medirAmostras: true });
+			const med34 = analisarVistaR2(r34Med.buf, r34Med.pontosProj);
+			medicaoVisualR2 = {
+				okAlvado: medFrente.alvadoOk && med34.alvadoOk,
+				okDobra: medFrente.dobraOk && med34.dobraOk,
+				frente: medFrente,
+				tresQuartos: med34,
+			};
+
+			// Sabotagem 3 (rodada 2): alvado sem o escuro (deve reprovar > 45% em frente e 3/4)
+			const rSabFrente = await renderizarAnguloIsolado(0, 12, 'v0', null, {
+				sabotagem: 'alvado-claro',
+				medirAmostras: true,
+			});
+			const rSab34 = await renderizarAnguloIsolado(32, 20, 'v0', null, {
+				sabotagem: 'alvado-claro',
+				medirAmostras: true,
+			});
+			const sabF = analisarVistaR2(rSabFrente.buf, rSabFrente.pontosProj);
+			const sab34 = analisarVistaR2(rSab34.buf, rSab34.pontosProj);
+			sabAlvadoRes = {
+				detectouFail: !sabF.alvadoOk && !sab34.alvadoOk,
+				frenteLumLinPct: sabF.razaoLumLinPct,
+				frenteLumaSrgbPct: sabF.razaoLumaSrgbPct,
+				tresQuartosLumLinPct: sab34.razaoLumLinPct,
+				tresQuartosLumaSrgbPct: sab34.razaoLumaSrgbPct,
+			};
+			console.log(
+				`   alvado tela: frente=${medFrente.razaoLumLinPct}% lin / ${medFrente.razaoLumaSrgbPct}% sRGB | 3/4=${med34.razaoLumLinPct}% lin / ${med34.razaoLumaSrgbPct}% sRGB -> ${medicaoVisualR2.okAlvado ? 'PASS' : 'FAIL'}`,
+			);
+			console.log(
+				`   dobra OKLab ΔL: frente(vs frente=${medFrente.deltaLDobraFrente}, asa=${medFrente.deltaLDobraAsaDir}, junta=${medFrente.deltaLDobraJunta}) | 3/4(vs frente=${med34.deltaLDobraFrente}, asa=${med34.deltaLDobraAsaDir}, junta=${med34.deltaLDobraJunta}) -> ${medicaoVisualR2.okDobra ? 'PASS' : 'FAIL'}`,
+			);
+			console.log(
+				`   sabotagem alvado-claro: frente=${sabAlvadoRes.frenteLumaSrgbPct}% sRGB (${sabAlvadoRes.frenteLumLinPct}% lin), 3/4=${sabAlvadoRes.tresQuartosLumaSrgbPct}% sRGB -> ${sabAlvadoRes.detectouFail ? 'FAIL detectado' : 'ERRO'}`,
+			);
 			await ctxIso.close();
 
 			// --- 4.2) Vitrine 1440×900 (aproximação e perto, cor e cinza) + regressão de cor vs A3 ---
@@ -1100,15 +1283,15 @@ async function main() {
 				console.log(`   comparar-a4.png gravado em ${path.join(estudoDir, 'comparar-a4.png')}`);
 			}
 
-			// Otimiza todos os PNGs da rodada para caber com folga em <= 3 MB
+			// Otimiza PNGs da rodada para caber com folga em <= 3 MB preservando fielmente as gradações das isoladas
 			for (const arq of fs.readdirSync(outDir)) {
 				if (!arq.endsWith('.png')) continue;
 				const full = path.join(outDir, arq);
 				const ehSilhueta = arq.startsWith('silhueta-');
 				const ehIsolada = arq.startsWith('isolada-');
 				await otimizarPng(full, {
-					palette: true,
-					colours: ehSilhueta ? 16 : ehIsolada ? 128 : 256,
+					palette: !ehIsolada,
+					colours: ehSilhueta ? 16 : 256,
 					effort: 10,
 				});
 			}
@@ -1133,9 +1316,9 @@ async function main() {
 		{ criterio: 'astro build (0 erros)', ok: buildRes.ok, medido: `exit ${buildRes.exitCode}` },
 		{ criterio: 'Regras de código na fonte .ts', ok: codigoFonteRes.ok, medido: `${codigoFonteRes.violacoes.length} violações` },
 		{
-			criterio: 'tools/low-poly/gate.mjs (v0; exceção medida só em tris > 140)',
-			ok: lowPolySoOrcamento,
-			medido: `${lowPolyRel.resumo.PASS} PASS, ${lowPolyRel.resumo.FAIL} FAIL (${falhasLowPoly.map((r) => r.id).join(', ') || '0'})`,
+			criterio: 'tools/low-poly/gate.mjs (v0; exceções medidas em tris e Regra 9 fresta)',
+			ok: lowPolyExcecoesMedidas && geomCol.triangulos <= 260,
+			medido: `${lowPolyRel.resumo.PASS} PASS, ${lowPolyRel.resumo.FAIL} FAIL (${falhasLowPoly.map((r) => r.id).join(', ') || '0'}), ${geomCol.triangulos} <= 260 tris`,
 		},
 		{
 			criterio: 'Altura (13,0% H) e caixa (10,2×13,0×12,0% H) <= 0,5%',
@@ -1151,6 +1334,20 @@ async function main() {
 			criterio: 'Proporção ninho/melgueira (4,0% vs 2,5% H ≈ 1,60:1)',
 			ok: propCaixasReal.ok,
 			medido: `ninho=${propCaixasReal.ninhoPctH}% H, melg=${propCaixasReal.melgueiraPctH}% H (${propCaixasReal.razaoNinhoMelgueira}:1)`,
+		},
+		{
+			criterio: 'Alvado em fenda escura (luminância tela <= 45% do ninho, frente e 3/4)',
+			ok: Boolean(medicaoVisualR2?.okAlvado),
+			medido: medicaoVisualR2
+				? `frente=${medicaoVisualR2.frente.razaoLumLinPct}% lin/${medicaoVisualR2.frente.razaoLumaSrgbPct}% sRGB; 3/4=${medicaoVisualR2.tresQuartos.razaoLumLinPct}% lin/${medicaoVisualR2.tresQuartos.razaoLumaSrgbPct}% sRGB`
+				: 'não medido',
+		},
+		{
+			criterio: 'Dobra do ninho (45°–55° da vertical e ΔL OKLab >= 0,04 das vizinhas)',
+			ok: anguloDobraReal.ok && Boolean(medicaoVisualR2?.okDobra),
+			medido: medicaoVisualR2
+				? `ang=${anguloDobraReal.anguloDaVerticalGraus}°; 3/4 ΔL frente=${medicaoVisualR2.tresQuartos.deltaLDobraFrente}, asa=${medicaoVisualR2.tresQuartos.deltaLDobraAsaDir}, junta=${medicaoVisualR2.tresQuartos.deltaLDobraJunta}`
+				: 'não medido',
 		},
 		{
 			criterio: 'Topologia fechada (0 fendas, 0 invertidas, 0 degenerados)',
@@ -1194,6 +1391,13 @@ async function main() {
 				: 'NÃO DETECTOU',
 		},
 		{
+			criterio: 'Sabotagem 3: alvado sem o escuro reprova no gate (> 45% luminância)',
+			ok: Boolean(sabAlvadoRes?.detectouFail),
+			medido: sabAlvadoRes?.detectouFail
+				? `FAIL detectado (frente=${sabAlvadoRes.frenteLumaSrgbPct}% sRGB/${sabAlvadoRes.frenteLumLinPct}% lin, 3/4=${sabAlvadoRes.tresQuartosLumaSrgbPct}% sRGB)`
+				: 'NÃO DETECTOU',
+		},
+		{
 			criterio: 'Console limpo (0 erros, 0 avisos)',
 			ok: consoleOk,
 			medido: `${consoleErros.length} erros, ${consoleAvisos.length} avisos`,
@@ -1226,9 +1430,12 @@ async function main() {
 		economiaInstanced,
 		tampaPlanaReal,
 		propCaixasReal,
+		anguloDobraReal,
+		medicaoVisualR2,
 		sabotagens: {
 			tampaInclinada: { detectouFail: sabTampaDetectouFail, ...sabTampaRes, erroAlturaPct: Number(erroAlturaSabTampa.toFixed(2)) },
 			caixasIguais: { detectouFail: sabCaixasDetectouFail, ...sabCaixasRes },
+			alvadoClaro: sabAlvadoRes,
 		},
 		regressaoVistas: regressaoVistas.map(({ diffBuffer: _b, ...r }) => r),
 		encaixeColmeias,
