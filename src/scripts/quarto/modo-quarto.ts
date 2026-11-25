@@ -12,6 +12,14 @@ import {
 	DURACAO_TOTAL_CHEGADA_QUARTO_S,
 } from './logo-header';
 
+export interface InfoConclusaoQuarto {
+	renderer: import('three').WebGLRenderer;
+	canvas: HTMLCanvasElement;
+	tamanhoMapaSombra: number;
+	momentosAtivos: boolean;
+	dprWebgl: number;
+}
+
 export interface OpcoesIniciarModoQuarto {
 	modo: 'parado' | 'entrada';
 	pecasReaproveitadas?: PecasReaproveitadas;
@@ -22,6 +30,7 @@ export interface OpcoesIniciarModoQuarto {
 	overlayEl?: HTMLElement | null;
 	reduzido?: boolean;
 	pularImediato?: boolean;
+	aoConcluir?: (info: InfoConclusaoQuarto) => void;
 }
 
 function deveCarregarTelemetria(): boolean {
@@ -163,6 +172,20 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 
 	const logoHeader = criarControladorLogoHeader();
 	let concluida = iniciarNaPoseFinal && opcoes.modo === 'parado';
+	let conclusaoNotificada = false;
+	const notificarConclusao = (): void => {
+		if (conclusaoNotificada || !opcoes.aoConcluir || !quartoAtual) return;
+		conclusaoNotificada = true;
+		const infoSombra = quartoAtual.luz.obterInfoSombra();
+		const dims = palco.obterDimensoes();
+		opcoes.aoConcluir({
+			renderer: palco.renderer,
+			canvas,
+			tamanhoMapaSombra: infoSombra.tamanhoMapa,
+			momentosAtivos: infoSombra.momentosAtivos,
+			dprWebgl: dims.dpr,
+		});
+	};
 	let cameraPousou = iniciarNaPoseFinal;
 	let cameraMoveuEmReduzido = false;
 	let rafEntrada = 0;
@@ -216,6 +239,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 			pulando = false;
 			concluida = true;
 			removerListenersEntrada();
+			notificarConclusao();
 			return Promise.resolve(0);
 		}
 
@@ -235,6 +259,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 					pulando = false;
 					concluida = true;
 					removerListenersEntrada();
+					notificarConclusao();
 					const decorrido = Math.round(performance.now() - inicioMs);
 					const r = resolverPularAtual;
 					resolverPularAtual = null;
@@ -334,6 +359,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		logoHeader.concluirImediatamente();
 		cameraPousou = true;
 		concluida = true;
+		notificarConclusao();
 	} else if (movimentoReduzido || pularDireto) {
 		// Esmaecimento curto sobre o Quarto já pousado, sem movimentar a câmera
 		quartoAtual.aplicarPoseFinal(true);
@@ -348,11 +374,13 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 				cancelarFade = null;
 				limparOverlaySplash();
 				concluida = true;
+				notificarConclusao();
 			});
 		} else {
 			cancelarFade = animarOpacidade(canvas, 0, 1, durMs, () => {
 				cancelarFade = null;
 				concluida = true;
+				notificarConclusao();
 			});
 		}
 	} else {
@@ -401,6 +429,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 				logoHeader.concluirImediatamente();
 				concluida = true;
 				removerListenersEntrada();
+				notificarConclusao();
 			}
 		};
 

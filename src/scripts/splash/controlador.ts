@@ -182,6 +182,9 @@ export function iniciarSplash(): void {
 		? (paramsUrl.get('quarto') ?? '').trim().toLowerCase()
 		: null;
 	const quartoEntrada = modoQuartoParam === null || modoQuartoParam === 'entrada';
+	const modoMedir = paramsUrl.has('medir');
+	const sombraLeve = modoMedir && (paramsUrl.get('sombra') ?? '').trim().toLowerCase() === 'leve';
+	const opcoesSombra = sombraLeve ? { tamanhoMapa: 2048, desativarMomentos: true } : undefined;
 
 	if (modoQuartoParam !== null && !quartoEntrada) {
 		overlayEl?.remove();
@@ -346,8 +349,19 @@ export function iniciarSplash(): void {
 
 	type ModuloQuarto = typeof import('../quarto/modo-quarto');
 	type InstanciaQuartoPreaquecida = ReturnType<ModuloQuarto['prepararQuartoAntecipado']>;
+	type ControladorMedidor = import('../quarto/medidor').ControladorMedidor;
 	let quartoPreaquecido: InstanciaQuartoPreaquecida | null = null;
 	let pModuloQuarto: Promise<ModuloQuarto> | null = null;
+	let medidor: ControladorMedidor | null = null;
+	const pMedidor = modoMedir
+		? import('../quarto/medidor').then(({ iniciarMedidorChegada }) => {
+				medidor = iniciarMedidorChegada({
+					modoSombra: sombraLeve ? 'leve' : 'padrao',
+					canvas: canvasEl,
+				});
+				return medidor;
+			})
+		: null;
 
 	const descartarQuartoPreaquecido = (): void => {
 		if (quartoPreaquecido) {
@@ -424,6 +438,7 @@ export function iniciarSplash(): void {
 				])
 			: promessa;
 
+		medidor?.marcarInicioDescida();
 		void promessaComLimite
 			.then(({ iniciarModoQuarto }) => {
 				try {
@@ -432,10 +447,16 @@ export function iniciarSplash(): void {
 						pecasReaproveitadas: transferencia,
 						linhasHlrReaproveitadas: transferencia?.linhasHlr,
 						quartoPreaquecido: transferencia ? preaquecido : null,
+						opcoesSombra,
 						svgLinhas: linhasEl,
 						overlayEl,
 						reduzido: opcoesQuarto.reduzido,
 						pularImediato: opcoesQuarto.pularImediato,
+						aoConcluir: medidor
+							? (infoQuarto) => {
+									medidor?.finalizarEExibir(infoQuarto);
+								}
+							: undefined,
 					});
 					if (!transferencia && preaquecido) {
 						preaquecido.destruir();
@@ -443,12 +464,16 @@ export function iniciarSplash(): void {
 					publicarEstado('finalizada');
 				} catch (err) {
 					preaquecido?.destruir();
+					medidor?.destruir();
+					medidor = null;
 					finalizada = false;
 					executarFallbackHtml(classificarMotivoErro(err));
 				}
 			})
 			.catch((err) => {
 				preaquecido?.destruir();
+				medidor?.destruir();
+				medidor = null;
 				finalizada = false;
 				executarFallbackHtml(classificarMotivoErro(err));
 			});
@@ -764,7 +789,7 @@ export function iniciarSplash(): void {
 			})
 		: null;
 
-	void Promise.all([pImport3D, pModuloQuarto ?? Promise.resolve(null)])
+	void Promise.all([pImport3D, pModuloQuarto ?? Promise.resolve(null), pMedidor ?? Promise.resolve(null)])
 		.then(async ([criar, moduloQuarto]) => {
 			if (finalizada || desistiuCarregamento || pulando) return;
 
@@ -811,6 +836,7 @@ export function iniciarSplash(): void {
 				>[0]['pecasEmprestadas'];
 				quartoPreaquecido = moduloQuarto.prepararQuartoAntecipado({
 					pecasEmprestadas,
+					opcoesSombra,
 				});
 				instancia.restaurarAposAquecimento?.();
 				registrarMarco(20);
@@ -864,6 +890,7 @@ export function iniciarSplash(): void {
 				linhasEl.style.opacity = '1';
 			}
 
+			medidor?.marcarInicioMontagem();
 			await instancia.tocar();
 
 			if (animacao3D && !finalizada && !pulando) {
