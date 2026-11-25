@@ -1,0 +1,146 @@
+{
+  "commit": "30c0ee6",
+  "itens": {
+    "item1": {
+      "ok": false,
+      "resQuartoAtivo": {
+        "ok": false,
+        "yawAntes": -23.5,
+        "aposToggle": {
+          "yaw": 0,
+          "navRed": true,
+          "qRed": true,
+          "foco": "tracefarm"
+        },
+        "yawMeioArrasto": -8.9,
+        "yawPosArrasto": 0
+      },
+      "resCelular": {
+        "ok": false,
+        "obraAntes": "clipes",
+        "obraDepois": "tracefarm",
+        "navRedMob": true
+      },
+      "resSimplesVolta": {
+        "ok": false,
+        "est": {
+          "qRed": true,
+          "nRed": false,
+          "attr": "1"
+        },
+        "durMs": 936
+      },
+      "resExpVolta": {
+        "ok": false,
+        "est": {
+          "qRed": true,
+          "nRed": false,
+          "attr": "1"
+        },
+        "durMs": 1003
+      }
+    },
+    "item2": {
+      "ok": false,
+      "resPerdido": {
+        "ok": false,
+        "estAposPerda": {
+          "isContextLost": true,
+          "btnHidden": false,
+          "btnDisabled": false,
+          "avisoVisivel": false,
+          "quartoAtivo": false
+        },
+        "abriuTelaBranca": true
+      },
+      "resReplace": {
+        "ok": false,
+        "apos": {
+          "search": "",
+          "mesmoMain": false,
+          "anuncio": "Página aberta: WhiteRoom Software House",
+          "navDelta": 1
+        }
+      },
+      "resRede": {
+        "ok": false,
+        "tentativas": 1,
+        "aposErroRede": {
+          "wrSemWebgl": "1",
+          "btnHidden": true,
+          "btnDisabled": true,
+          "avisoVisivel": true,
+          "avisoTexto": "Quarto em 3D indisponível neste navegador.",
+          "anuncio": "Quarto em 3D indisponível neste navegador."
+        },
+        "msgPropria": false,
+        "retryOk": false
+      }
+    },
+    "item3": {
+      "ok": false,
+      "contrastes": {
+        "404": {
+          "ok": false,
+          "seletor": "main p.uppercase",
+          "texto": "404",
+          "color": "rgb(205, 144, 22)",
+          "contraste": 1.07
+        },
+        "home": {
+          "ok": false,
+          "seletor": "main p.uppercase",
+          "texto": "Software House",
+          "color": "rgb(205, 144, 22)",
+          "contraste": 2.65
+        },
+        "exposicao": {
+          "ok": false,
+          "seletor": "main p.uppercase",
+          "texto": "Obra",
+          "color": "rgb(205, 144, 22)",
+          "contraste": 1.3
+        },
+        "contato": {
+          "ok": false,
+          "seletor": "main p.uppercase",
+          "texto": "WhiteRoom",
+          "color": "rgb(205, 144, 22)",
+          "contraste": 2.11
+        }
+      },
+      "printRes": {
+        "quartoAtivo": true,
+        "mainStatic": false,
+        "mainClipNone": false,
+        "mainRect": {
+          "w": 1,
+          "h": 1
+        },
+        "h1Visivel": true,
+        "obrasVis": 0,
+        "palcoOculto": false,
+        "navOculto": false,
+        "btnSimplesOculto": false,
+        "btn3dOculto": true,
+        "overflowOk": false,
+        "ok": false
+      }
+    },
+    "item4": {
+      "ok": false,
+      "temEnvolverMorto": true,
+      "gateValidaFocoSimples": false,
+      "gateTestaPrint": false,
+      "gateTemSabotagens": false
+    },
+    "item5": {
+      "ok": false,
+      "menuLimpo": false,
+      "altIndependente": false,
+      "semDesvioFrase": false,
+      "totalGz": 289370,
+      "deltaVs4ea7185": 1899
+    }
+  }
+}

@@ -1,0 +1,897 @@
+{
+  "ok": true,
+  "consoleLimpo": true,
+  "console": {
+    "erros": [],
+    "pageErrors": []
+  },
+  "resultados": {
+    "a": {
+      "ok": true,
+      "detalhes": {
+        "1440x900": {
+          "ok": true,
+          "splashAntes": 1,
+          "temPoseAntes": true,
+          "temPoseDepois": true,
+          "poseAntes": {
+            "nivel": "obra",
+            "hist": {
+              "nivel": "obra",
+              "obra": "tracefarm"
+            },
+            "voltarVis": "1",
+            "prebuscadas": [
+              "tracefarm"
+            ],
+            "pose": [
+              0.16273183445317213,
+              -0.2976813619031702,
+              0.1238214979361561
+            ]
+          },
+          "naExposicao": {
+            "path": "/obras/tracefarm/",
+            "h1": "TraceFarm",
+            "ctxId": 1,
+            "navHidden": true
+          },
+          "aposVolta1": {
+            "path": "/",
+            "nivel": "obra",
+            "hist": {
+              "nivel": "obra",
+              "obra": "tracefarm"
+            },
+            "voltarVis": "1",
+            "splashExec": 1,
+            "ctxId": 1,
+            "pose": [
+              0.16273183445317213,
+              -0.2976813619031702,
+              0.1238214979361561
+            ],
+            "foco": "tracefarm"
+          },
+          "distPose": 0,
+          "aposVolta2": {
+            "path": "/",
+            "nivel": "quarto",
+            "hist": {
+              "nivel": "quarto",
+              "obra": null
+            },
+            "voltarVis": "0"
+          },
+          "saiuDoSite": true
+        },
+        "390x844": {
+          "ok": true,
+          "splashAntes": 0,
+          "temPoseAntes": true,
+          "temPoseDepois": true,
+          "poseAntes": {
+            "nivel": "obra",
+            "hist": {
+              "nivel": "obra",
+              "obra": "tracefarm"
+            },
+            "voltarVis": "1",
+            "prebuscadas": [
+              "tracefarm"
+            ],
+            "pose": [
+              0.14688479327039772,
+              -0.3113039298962941,
+              0.10311134358618113
+            ]
+          },
+          "naExposicao": {
+            "path": "/obras/tracefarm/",
+            "h1": "TraceFarm",
+            "ctxId": 1,
+            "navHidden": true
+          },
+          "aposVolta1": {
+            "path": "/",
+            "nivel": "obra",
+            "hist": {
+              "nivel": "obra",
+              "obra": "tracefarm"
+            },
+            "voltarVis": "1",
+            "splashExec": 0,
+            "ctxId": 1,
+            "pose": [
+              0.14688479327039772,
+              -0.3113039298962941,
+              0.10311134358618113
+            ],
+            "foco": "tracefarm"
+          },
+          "distPose": 0,
+          "aposVolta2": {
+            "path": "/",
+            "nivel": "quarto",
+            "hist": {
+              "nivel": "quarto",
+              "obra": null
+            },
+            "voltarVis": "0"
+          },
+          "saiuDoSite": true
+        },
+        "844x390": {
+          "ok": true,
+          "splashAntes": 0,
+          "temPoseAntes": true,
+          "temPoseDepois": true,
+          "poseAntes": {
+            "nivel": "obra",
+            "hist": {
+              "nivel": "obra",
+              "obra": "tracefarm"
+            },
+            "voltarVis": "1",
+            "prebuscadas": [
+              "tracefarm"
+            ],
+            "pose": [
+              0.18599753473832498,
+              -0.27346840425217483,
+              0.15422693693315487
+            ]
+          },
+          "naExposicao": {
+            "path": "/obras/tracefarm/",
+            "h1": "TraceFarm",
+            "ctxId": 1,
+            "navHidden": true
+          },
+          "aposVolta1": {
+            "path": "/",
+            "nivel": "obra",
+            "hist": {
+              "nivel": "obra",
+              "obra": "tracefarm"
+            },
+            "voltarVis": "1",
+            "splashExec": 0,
+            "ctxId": 1,
+            "pose": [
+              0.18599753473832498,
+              -0.27346840425217483,
+              0.15422693693315487
+            ],
+            "foco": "tracefarm"
+          },
+          "distPose": 0,
+          "aposVolta2": {
+            "path": "/",
+            "nivel": "quarto",
+            "hist": {
+              "nivel": "quarto",
+              "obra": null
+            },
+            "voltarVis": "0"
+          },
+          "saiuDoSite": true
+        }
+      },
+      "duracaoMs": 21569
+    },
+    "b": {
+      "ok": true,
+      "base": {
+        "wL": 31,
+        "dL": 5,
+        "sL": 5,
+        "lL": 3,
+        "heapMb": 6.72,
+        "stats": {
+          "contextoId": 1,
+          "quadrosDesenhados": 618,
+          "perdasContexto": 0,
+          "restauracoesContexto": 0,
+          "pausado": false,
+          "geometries": 50,
+          "textures": 11,
+          "programs": 19
+        }
+      },
+      "fim": {
+        "wL": 31,
+        "dL": 5,
+        "sL": 5,
+        "lL": 3,
+        "heapMb": 7.09,
+        "stats": {
+          "contextoId": 1,
+          "quadrosDesenhados": 6225,
+          "perdasContexto": 0,
+          "restauracoesContexto": 0,
+          "pausado": false,
+          "geometries": 50,
+          "textures": 11,
+          "programs": 19
+        }
+      },
+      "heapDeltaMb": 0.37,
+      "ouvintesEstaveis": true,
+      "glEstavel": true,
+      "falhasVolta": 0,
+      "amostraFalhas": [],
+      "duracaoMs": 84746
+    },
+    "c": {
+      "ok": true,
+      "sub": {
+        "linkDireto": {
+          "ok": true,
+          "aposVolta": {
+            "splashExec": 0,
+            "quartoAtivo": true,
+            "temNavDom": true,
+            "navEstado": "pronta",
+            "navAtiva": "1",
+            "ctxId": 1
+          },
+          "aproximou": true,
+          "entrou": true
+        },
+        "recarregarAproximado": {
+          "ok": true,
+          "aposReload": {
+            "nivel": "quarto",
+            "ativa": true,
+            "hist": {
+              "nivel": "quarto",
+              "obra": null
+            }
+          }
+        },
+        "avancar": {
+          "ok": true,
+          "fwd1": {
+            "path": "/obras/setac2/",
+            "h1": "SETAC² 2026"
+          },
+          "fwd2": {
+            "path": "/",
+            "nivel": "obra",
+            "obra": "setac2"
+          },
+          "fwd3": {
+            "path": "/obras/setac2/"
+          }
+        },
+        "escCadaNivel": {
+          "ok": true,
+          "esc1": {
+            "path": "/",
+            "nivel": "obra",
+            "obra": "setac2"
+          },
+          "esc2": {
+            "path": "/",
+            "nivel": "quarto",
+            "foco": "setac2"
+          },
+          "esc3": {
+            "path": "/",
+            "nivel": "quarto"
+          }
+        },
+        "cliqueDuplo": {
+          "ok": true,
+          "duploQuarto": "clipes",
+          "duploRota": {
+            "path": "/obras/pde/",
+            "h1": "PDE Solver Studio",
+            "inert": false
+          }
+        },
+        "cancelarNoMeio": {
+          "ok": true,
+          "cancelIda": {
+            "path": "/",
+            "ativa": true,
+            "nivel": "obra",
+            "obra": "clipes",
+            "mainInert": false,
+            "canvasOp": 1,
+            "headerOp": 1,
+            "voltarOp": 1
+          },
+          "cancelVolta": {
+            "path": "/obras/clipes/",
+            "montada": true,
+            "mainInert": false,
+            "pausado": true,
+            "navAtiva": false
+          }
+        },
+        "bfcache": {
+          "ok": true,
+          "aposBf": {
+            "path": "/",
+            "persisted": 1,
+            "splashExec": 1,
+            "quartoAtivo": true,
+            "navAtiva": "1",
+            "navNivel": "obra"
+          },
+          "escPosBf": "quarto"
+        },
+        "abaOculta": {
+          "ok": true,
+          "quartoVivo": {
+            "qQuartoIni": 3,
+            "qQuartoAtivo": 21,
+            "qQuartoOculto": 21,
+            "qQuartoRetomado": 121
+          },
+          "exposicao": {
+            "qExpAntes": 121,
+            "qExpOculta": 121
+          },
+          "aposVolta": {
+            "ativa": true,
+            "nivel": "obra",
+            "obra": "pde"
+          }
+        },
+        "retryNavNaDescida": {
+          "ok": true,
+          "tentativasNav": 2,
+          "estadoAntesPulo": {
+            "headerLogoPronta": null,
+            "navEstado": "indisponivel"
+          },
+          "prontaNoMesmoClique": true,
+          "navEstadoFinal": "pronta",
+          "interagiuOk": true,
+          "pageErrors": []
+        },
+        "rotacaoNaExposicao": {
+          "ok": true,
+          "aposRot": {
+            "w": 844,
+            "h": 390,
+            "nivel": "obra",
+            "obra": "tracefarm",
+            "barraX": 12,
+            "headerPadLeft": "50px",
+            "rBtn": {
+              "left": 714.0625,
+              "right": 788,
+              "top": 65,
+              "bottom": 109
+            },
+            "rHdr": {
+              "left": 50,
+              "right": 194.640625,
+              "top": 11.5,
+              "bottom": 51.5
+            }
+          },
+          "overlap": 0
+        }
+      },
+      "duracaoMs": 43426
+    },
+    "d": {
+      "ok": true,
+      "duranteIda": {
+        "navAtiva": false,
+        "navEmViagem": false,
+        "obraAtual": "tracefarm",
+        "quadros": 88
+      },
+      "deltaIda": 0,
+      "aposExp": {
+        "path": "/obras/tracefarm/",
+        "quadros": 88,
+        "pausado": true,
+        "navAtiva": false
+      },
+      "deltaExp": 0,
+      "duranteVolta": {
+        "navAtiva": false,
+        "navEmViagem": false,
+        "obraAtual": "tracefarm"
+      },
+      "aposVolta": {
+        "path": "/",
+        "ativa": true,
+        "nivel": "obra",
+        "obraAtual": "tracefarm"
+      },
+      "deltaParado": 0,
+      "duracaoMs": 4547
+    },
+    "e": {
+      "ok": true,
+      "detalhes": {
+        "1440x900": {
+          "ok": true,
+          "barraOk": true,
+          "geometria": {
+            "headerBg": "rgba(0, 0, 0, 0)",
+            "voltarVis": "1",
+            "barraHidden": true,
+            "ovLink": 0,
+            "ovLogo": 0,
+            "ovNome": 0,
+            "ovBarraVoltar": 0,
+            "ovBarraLink": 0,
+            "rLink": {
+              "left": 232,
+              "right": 376.640625,
+              "top": 11.5,
+              "bottom": 51.5,
+              "width": 144.640625,
+              "height": 40
+            },
+            "rVoltar": {
+              "left": 1134.0625,
+              "right": 1208,
+              "top": 65,
+              "bottom": 109,
+              "width": 73.9375,
+              "height": 44
+            },
+            "rBarra": null
+          },
+          "esmaecimento": {
+            "totalIda": 100,
+            "interIda": 27,
+            "travadoIda": false,
+            "interIdaBarra": 0,
+            "travadoIdaBarra": false,
+            "totalVolta": 80,
+            "interVolta": 23,
+            "saltoVolta": false,
+            "interVoltaBarra": 0,
+            "saltoVoltaBarra": false,
+            "repousoFinal": {
+              "btnOp": 1,
+              "btnInlineOp": "",
+              "barraHidden": true,
+              "barraOp": 1,
+              "barraInlineOp": "",
+              "hdrStyle": null
+            }
+          }
+        },
+        "390x844": {
+          "ok": true,
+          "barraOk": true,
+          "geometria": {
+            "headerBg": "rgba(0, 0, 0, 0)",
+            "voltarVis": "1",
+            "barraHidden": false,
+            "ovLink": 0,
+            "ovLogo": 0,
+            "ovNome": 0,
+            "ovBarraVoltar": 0,
+            "ovBarraLink": 0,
+            "rLink": {
+              "left": 24,
+              "right": 168.640625,
+              "top": 11.5,
+              "bottom": 51.5,
+              "width": 144.640625,
+              "height": 40
+            },
+            "rVoltar": {
+              "left": 304.0625,
+              "right": 378,
+              "top": 65,
+              "bottom": 109,
+              "width": 73.9375,
+              "height": 44
+            },
+            "rBarra": {
+              "left": 94,
+              "right": 296,
+              "top": 786,
+              "bottom": 832,
+              "width": 202,
+              "height": 46
+            }
+          },
+          "esmaecimento": {
+            "totalIda": 102,
+            "interIda": 27,
+            "travadoIda": false,
+            "interIdaBarra": 27,
+            "travadoIdaBarra": false,
+            "totalVolta": 80,
+            "interVolta": 23,
+            "saltoVolta": false,
+            "interVoltaBarra": 23,
+            "saltoVoltaBarra": false,
+            "repousoFinal": {
+              "btnOp": 1,
+              "btnInlineOp": "",
+              "barraHidden": false,
+              "barraOp": 1,
+              "barraInlineOp": "",
+              "hdrStyle": null
+            }
+          }
+        },
+        "844x390": {
+          "ok": true,
+          "barraOk": true,
+          "geometria": {
+            "headerBg": "rgba(0, 0, 0, 0)",
+            "voltarVis": "1",
+            "barraHidden": false,
+            "ovLink": 0,
+            "ovLogo": 0,
+            "ovNome": 0,
+            "ovBarraVoltar": 0,
+            "ovBarraLink": 0,
+            "rLink": {
+              "left": 50,
+              "right": 194.640625,
+              "top": 11.5,
+              "bottom": 51.5,
+              "width": 144.640625,
+              "height": 40
+            },
+            "rVoltar": {
+              "left": 714.0625,
+              "right": 788,
+              "top": 65,
+              "bottom": 109,
+              "width": 73.9375,
+              "height": 44
+            },
+            "rBarra": {
+              "left": 12,
+              "right": 214,
+              "top": 332,
+              "bottom": 378,
+              "width": 202,
+              "height": 46
+            }
+          },
+          "esmaecimento": {
+            "totalIda": 102,
+            "interIda": 27,
+            "travadoIda": false,
+            "interIdaBarra": 27,
+            "travadoIdaBarra": false,
+            "totalVolta": 81,
+            "interVolta": 23,
+            "saltoVolta": false,
+            "interVoltaBarra": 23,
+            "saltoVoltaBarra": false,
+            "repousoFinal": {
+              "btnOp": 1,
+              "btnInlineOp": "",
+              "barraHidden": false,
+              "barraOp": 1,
+              "barraInlineOp": "",
+              "hdrStyle": null
+            }
+          }
+        }
+      },
+      "duracaoMs": 10000
+    },
+    "f": {
+      "ok": true,
+      "semApi": {
+        "ok": true,
+        "home1": {
+          "modo": "carga",
+          "splashExec": 1
+        },
+        "obra": {
+          "path": "/obras/tracefarm/",
+          "modo": "carga",
+          "h1": "TraceFarm"
+        },
+        "volta": {
+          "path": "/",
+          "puladaPorVolta": true,
+          "splashExec": 0,
+          "navAtiva": "1"
+        }
+      },
+      "semJs": {
+        "ok": true,
+        "home": {
+          "h1": "WhiteRoom",
+          "links": 4,
+          "navDisplay": "none"
+        },
+        "obra": {
+          "path": "/obras/tracefarm/",
+          "h1": "TraceFarm"
+        },
+        "voltou": true
+      },
+      "duracaoMs": 7598
+    },
+    "g": {
+      "ok": true,
+      "totalCasos": 39,
+      "totalFalhas": 0,
+      "detalhes": {
+        "1440x900": {
+          "ok": true,
+          "casos": 23,
+          "falhas": 0,
+          "amostraFalhas": []
+        },
+        "390x844": {
+          "ok": true,
+          "casos": 8,
+          "falhas": 0,
+          "amostraFalhas": []
+        },
+        "844x390": {
+          "ok": true,
+          "casos": 8,
+          "falhas": 0,
+          "amostraFalhas": []
+        }
+      },
+      "duracaoMs": 101460
+    },
+    "h": {
+      "ok": true,
+      "esperado": [
+        "tracefarm",
+        "clipes",
+        "pde",
+        "setac2"
+      ],
+      "comJs": {
+        "ok": true,
+        "ordemDom": [
+          "tracefarm",
+          "clipes",
+          "pde",
+          "setac2"
+        ],
+        "ordemMenu": [
+          "tracefarm",
+          "clipes",
+          "pde",
+          "setac2"
+        ],
+        "ordemTab": [
+          "tracefarm",
+          "clipes",
+          "pde",
+          "setac2"
+        ],
+        "ordemSetas": [
+          "tracefarm",
+          "clipes",
+          "pde",
+          "setac2"
+        ],
+        "focoVolta": "clipes"
+      },
+      "semJs": {
+        "ok": true,
+        "ordemSemJs": [
+          "tracefarm",
+          "clipes",
+          "pde",
+          "setac2"
+        ],
+        "ordemMenuSemJs": [
+          "tracefarm",
+          "clipes",
+          "pde",
+          "setac2"
+        ]
+      },
+      "fontesUnicas": {
+        "ok": true,
+        "medidasHardcodedAntiga": false,
+        "medidasDeriva": true,
+        "ordemEspecificacoes": [
+          "tracefarm",
+          "clipes",
+          "pde",
+          "setac2"
+        ],
+        "q3HardcodedAntiga": false,
+        "q3Deriva": true
+      },
+      "duracaoMs": 8865
+    },
+    "i": {
+      "ok": true,
+      "escPreNavbarQuarto": {
+        "ok": true,
+        "interceptou": true,
+        "apos1": {
+          "menuFechado": true,
+          "nivel": "obra",
+          "obra": "tracefarm",
+          "emMovimento": false,
+          "focoNoGatilho": true
+        },
+        "apos2": "quarto"
+      },
+      "fecharSemJs": {
+        "ok": true,
+        "visivel": false,
+        "fechouNativo": false
+      },
+      "roteiroMisto20": {
+        "ok": true,
+        "fraseNaChegada": {
+          "existe": true,
+          "dispensada": "",
+          "visivel": true
+        },
+        "fraseAposGesto": true,
+        "fraseVoltou": false,
+        "falhas": 0,
+        "amostraFalhas": [],
+        "heapDeltaMb": 0.41,
+        "ouvintesEstaveis": true,
+        "glEstavel": true,
+        "base": {
+          "wL": 32,
+          "dL": 5,
+          "sL": 5,
+          "lL": 3,
+          "heapMb": 8.72,
+          "stats": {
+            "contextoId": 1,
+            "quadrosDesenhados": 1131,
+            "perdasContexto": 0,
+            "restauracoesContexto": 0,
+            "pausado": false,
+            "geometries": 55,
+            "textures": 11,
+            "programs": 19
+          }
+        },
+        "fim": {
+          "wL": 32,
+          "dL": 5,
+          "sL": 5,
+          "lL": 3,
+          "heapMb": 9.13,
+          "stats": {
+            "contextoId": 1,
+            "quadrosDesenhados": 2452,
+            "perdasContexto": 0,
+            "restauracoesContexto": 0,
+            "pausado": false,
+            "geometries": 55,
+            "textures": 11,
+            "programs": 19
+          }
+        }
+      },
+      "diretoContatoE404": {
+        "ok": true,
+        "resContato": {
+          "ok": true,
+          "antes": {
+            "h1": "Contato",
+            "ariaContato": "page"
+          },
+          "depois": {
+            "path": "/",
+            "quartoAtivo": true,
+            "splashExec": 0,
+            "fraseDispensada": true,
+            "navAtiva": "1"
+          }
+        },
+        "res404": {
+          "ok": true,
+          "status": 404,
+          "pag404": {
+            "wrPagina": "404",
+            "temVoltar": true
+          },
+          "volta404": {
+            "path": "/",
+            "quartoAtivo": true,
+            "splashExec": 0,
+            "fraseDispensada": true,
+            "navAtiva": "1"
+          }
+        }
+      },
+      "quatroViewports": {
+        "ok": true,
+        "detalhesVps": {
+          "1440x900": {
+            "ok": true,
+            "menuInfo": {
+              "obras": 4,
+              "contatoAcessivel": true,
+              "overflowX": false
+            },
+            "aproxInfo": {
+              "nivel": "obra",
+              "obra": "tracefarm",
+              "fraseOculta": true,
+              "voltarVis": true
+            },
+            "fimQuarto": {
+              "path": "/",
+              "quartoAtivo": true,
+              "overflowX": false
+            }
+          },
+          "390x844": {
+            "ok": true,
+            "menuInfo": {
+              "obras": 4,
+              "contatoAcessivel": true,
+              "overflowX": false
+            },
+            "aproxInfo": {
+              "nivel": "obra",
+              "obra": "tracefarm",
+              "fraseOculta": true,
+              "voltarVis": true
+            },
+            "fimQuarto": {
+              "path": "/",
+              "quartoAtivo": true,
+              "overflowX": false
+            }
+          },
+          "844x390": {
+            "ok": true,
+            "menuInfo": {
+              "obras": 4,
+              "contatoAcessivel": true,
+              "overflowX": false
+            },
+            "aproxInfo": {
+              "nivel": "obra",
+              "obra": "tracefarm",
+              "fraseOculta": true,
+              "voltarVis": true
+            },
+            "fimQuarto": {
+              "path": "/",
+              "quartoAtivo": true,
+              "overflowX": false
+            }
+          },
+          "320x568": {
+            "ok": true,
+            "menuInfo": {
+              "obras": 4,
+              "contatoAcessivel": true,
+              "overflowX": false
+            },
+            "aproxInfo": {
+              "nivel": "obra",
+              "obra": "tracefarm",
+              "fraseOculta": true,
+              "voltarVis": true
+            },
+            "fimQuarto": {
+              "path": "/",
+              "quartoAtivo": true,
+              "overflowX": false
+            }
+          }
+        }
+      },
+      "duracaoMs": 73059
+    }
+  }
+}
