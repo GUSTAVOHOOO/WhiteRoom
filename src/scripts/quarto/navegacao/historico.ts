@@ -1,4 +1,5 @@
 import type { IdObra } from '../vitrines/medidas';
+import { emPassagem } from './interface';
 import type { NivelQuarto } from './tipos';
 
 export type EstadoHistoricoWr = readonly [NivelQuarto, IdObra | null];
@@ -40,11 +41,7 @@ export function criarControladorHistorico(aoPop: (n: NivelQuarto, o: IdObra | nu
 	};
 
 	const onPop = (ev: PopStateEvent): void => {
-		if (
-			paus ||
-			document.documentElement.dataset.wrPassagem === '1' ||
-			(location.pathname !== '/' && location.pathname !== '/index.html')
-		) {
+		if (paus || emPassagem() || (location.pathname !== '/' && location.pathname !== '/index.html')) {
 			return;
 		}
 		volt = false;

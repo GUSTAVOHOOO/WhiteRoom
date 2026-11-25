@@ -18,17 +18,6 @@ import type {
 } from './navegacao/tipos';
 import type { IdObra } from './vitrines';
 
-let quartoAtivoGlobal: InstanciaQuarto | null = null;
-
-export function obterQuartoAtivo(): InstanciaQuarto | null {
-	return quartoAtivoGlobal;
-}
-
-/**
- * Monta o Quarto silenciosamente em segundo plano (pose final, canvas oculto e pausado)
- * para link direto em Obra: 0 quadros/s enquanto o visitante lê a Exposição e retorno
- * instantâneo ao Quarto já pousado, sem splash e com navegação guiada (Q4) pronta ao retomar.
- */
 export function prepararQuartoOcioso(opcoes?: {
 	aoEntrar?: (obra: IdObra) => void;
 	aoEnquadrar?: (obra: IdObra) => void;
@@ -198,8 +187,6 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			iniciarNaPoseFinal,
 		});
 	}
-	quartoAtivoGlobal = quartoAtual;
-
 	const logoHeader = criarControladorLogoHeader();
 	type ModNav = typeof import('./navegacao/navegacao');
 	let nav: ControladorNavegacaoQuarto | null = null;
@@ -558,10 +545,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			cancelarAnimacao();
 			quartoAtual?.aplicarPoseFinal(true);
 			cameraPousou = true;
-			logoHeader.concluirImediatamente();
-			concluida = true;
-			removerListenersEntrada();
-			notificarConclusao();
+			finalizarEntrada();
 		};
 		w.__wrEncerrarEntradaQuarto = encerrarEntradaLocal;
 	}

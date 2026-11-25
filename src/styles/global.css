@@ -1,4 +1,8 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
+@source '../components';
+@source '../layouts';
+@source '../pages';
+@source not '../pages/prototipo-t1.astro';
 
 /* Cores da marca: viram classes como bg-carbono, text-ocre */
 @theme {

@@ -1,5 +1,5 @@
 import type { IdObra } from '../vitrines';
-import { ouvir } from './interface';
+import { emPassagem, ouvir } from './interface';
 import { escolherVitrinePorRaio } from './poses';
 import type { EstadoInternoNav, PonteiroPreCarga } from './tipos';
 
@@ -71,8 +71,6 @@ export function criarControladorGestos(
 
 	const hitDe = (e: PointerEvent): IdObra | null =>
 		escolherVitrinePorRaio(e.clientX, e.clientY, sup.getBoundingClientRect(), st.c, st.a);
-
-	const emPassagem = (): boolean => document.documentElement.dataset.wrPassagem === '1';
 
 	const onDown = (ev: Event): void => {
 		if (emPassagem()) return;

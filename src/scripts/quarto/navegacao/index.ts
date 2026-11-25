@@ -2,7 +2,7 @@ import type { InstanciaQuarto } from '../quarto';
 import type { IdObra, InstanciaVitrine } from '../vitrines';
 import { criarControladorGestos } from './gestos';
 import { criarControladorHistorico } from './historico';
-import { criarControladorInterface, ouvir } from './interface';
+import { criarControladorInterface, emPassagem, ouvir } from './interface';
 import {
 	aplicarLimiteMacio,
 	aplicarOlharNaChegadaEm,
@@ -542,8 +542,6 @@ export function criarNavegacaoQuarto(
 			if (precisa()) agendar();
 		}
 	};
-
-	const emPassagem = (): boolean => document.documentElement.dataset.wrPassagem === '1';
 
 	const ligarTodos = (lista: HTMLElement | null, retomando: boolean): void => {
 		ac?.abort();

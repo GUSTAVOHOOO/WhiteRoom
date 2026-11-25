@@ -1,5 +1,5 @@
 import type { IdObra } from '../vitrines';
-import { ouvir } from './interface';
+import { emPassagem, ouvir } from './interface';
 import type { EstadoInternoNav } from './tipos';
 
 export interface ControladorTecladoQuarto {
@@ -37,8 +37,6 @@ export function criarControladorTeclado(
 			?.querySelector<HTMLElement>(`[data-obra-botao="${id}"], li[data-obra-id="${id}"] a, li[data-obra-id="${id}"] button`)
 			?.focus({ preventScroll: true });
 	};
-
-	const emPassagem = (): boolean => document.documentElement.dataset.wrPassagem === '1';
 
 	const onKey = (ev: Event): void => {
 		if (emPassagem()) return;

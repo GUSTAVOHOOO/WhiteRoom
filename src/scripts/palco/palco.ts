@@ -67,9 +67,12 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	let politicaDpr: PoliticaDpr = POLITICA_DPR_PADRAO;
 	let dimensoesFixas: { largura: number; altura: number; dpr: number } | null = null;
 
-	let larguraAtual = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth || 1));
-	let alturaAtual = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight || 1));
-	let dprAtual = politicaDpr(larguraAtual, alturaAtual, window.devicePixelRatio || 1);
+	const dimCanvas = (): readonly [number, number] => [
+		Math.max(1, Math.round(canvas.clientWidth || innerWidth || 1)),
+		Math.max(1, Math.round(canvas.clientHeight || innerHeight || 1)),
+	];
+	let [larguraAtual, alturaAtual] = dimCanvas();
+	let dprAtual = politicaDpr(larguraAtual, alturaAtual, devicePixelRatio || 1);
 
 	let rafQuadro = 0;
 	let rafResize = 0;
@@ -182,32 +185,29 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		renderer.clear(true, true, true);
 	};
 
-	const redimensionarAgora = (
-		largura?: number,
-		altura?: number,
-		dprForcado?: number,
-	): void => {
+	const redimensionarAgora = (largura?: number, altura?: number, dprForcado?: number): void => {
 		if (dimensoesFixas && largura === undefined && altura === undefined && dprForcado === undefined) {
 			aplicarTamanhoRenderer(dimensoesFixas.largura, dimensoesFixas.altura, dimensoesFixas.dpr);
 		} else {
-			const w = Math.max(
-				1,
-				Math.round(largura ?? (canvas.clientWidth || window.innerWidth || 1)),
-			);
-			const h = Math.max(
-				1,
-				Math.round(altura ?? (canvas.clientHeight || window.innerHeight || 1)),
-			);
-			const dpr =
-				dprForcado !== undefined
-					? Math.max(0.5, dprForcado)
-					: politicaDpr(w, h, window.devicePixelRatio || 1);
+			const [cw, ch] = dimCanvas();
+			const w = largura !== undefined ? Math.max(1, Math.round(largura)) : cw;
+			const h = altura !== undefined ? Math.max(1, Math.round(altura)) : ch;
+			const dpr = dprForcado !== undefined ? Math.max(0.5, dprForcado) : politicaDpr(w, h, devicePixelRatio || 1);
 			aplicarTamanhoRenderer(w, h, dpr);
 		}
+		cenaAtiva?.redimensionar(larguraAtual, alturaAtual, dprAtual);
+	};
 
-		if (cenaAtiva) {
-			cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
+	const restaurarCena = (): void => {
+		configurarRendererPadrao(renderer);
+		if (!dimensoesFixas) redimensionarAgora();
+		else {
+			renderer.setPixelRatio(dprAtual);
+			renderer.setSize(larguraAtual, alturaAtual, false);
 		}
+		cenaAtiva?.aoRestaurarContexto?.();
+		cenaAtiva?.redimensionar(larguraAtual, alturaAtual, dprAtual);
+		desenharAgora();
 	};
 
 	const agendarResize = (): void => {
@@ -235,35 +235,18 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		if (!pausado) return;
 		pausado = false;
 		if (!cenaAtiva || contextoPerdido || emPagehide) return;
-
 		if (restauracaoPendente) {
 			restauracaoPendente = false;
-			configurarRendererPadrao(renderer);
-			if (!dimensoesFixas) {
-				redimensionarAgora();
-			} else {
-				renderer.setPixelRatio(dprAtual);
-				renderer.setSize(larguraAtual, alturaAtual, false);
-			}
-			cenaAtiva.aoRestaurarContexto?.();
-			cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
-			desenharAgora();
+			restaurarCena();
 		} else {
-			const cw = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth || 1));
-			const ch = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight || 1));
-			const dprAlvo = politicaDpr(cw, ch, window.devicePixelRatio || 1);
-			if (
-				!dimensoesFixas &&
-				(cw !== larguraAtual || ch !== alturaAtual || Math.abs(dprAlvo - dprAtual) > 1e-4)
-			) {
+			const [cw, ch] = dimCanvas();
+			const dprAlvo = politicaDpr(cw, ch, devicePixelRatio || 1);
+			if (!dimensoesFixas && (cw !== larguraAtual || ch !== alturaAtual || Math.abs(dprAlvo - dprAtual) > 1e-4)) {
 				redimensionarAgora();
 			}
 			desenharAgora();
 		}
-
-		if (modoContinuo) {
-			agendarRaf();
-		}
+		if (modoContinuo) agendarRaf();
 	};
 
 	const fixarDimensoes = (largura: number, altura: number, dpr: number): void => {
@@ -370,18 +353,14 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	const onContextRestored = (): void => {
 		contextoPerdido = false;
 		restauracoesContexto += 1;
-		configurarRendererPadrao(renderer);
-		renderer.setPixelRatio(dprAtual);
-		renderer.setSize(larguraAtual, alturaAtual, false);
 		if (pausado) {
+			configurarRendererPadrao(renderer);
+			renderer.setPixelRatio(dprAtual);
+			renderer.setSize(larguraAtual, alturaAtual, false);
 			restauracaoPendente = true;
 			return;
 		}
-		if (cenaAtiva) {
-			cenaAtiva.aoRestaurarContexto?.();
-			cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
-			desenharAgora();
-		}
+		if (cenaAtiva) restaurarCena();
 	};
 
 	document.addEventListener('visibilitychange', onVisibilityChange);
@@ -430,12 +409,6 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		pararContinuo,
 		limparTela,
 	};
-}
-
-export function obterPalcoExistente(canvas?: HTMLCanvasElement): Palco | null {
-	const alvo = canvas ?? document.querySelector<HTMLCanvasElement>('[data-palco]');
-	if (!alvo) return null;
-	return instanciasPorCanvas.get(alvo) ?? null;
 }
 
 export function obterCanvasPalco(): HTMLCanvasElement {
