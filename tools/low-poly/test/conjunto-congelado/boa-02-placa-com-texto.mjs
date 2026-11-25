@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   PALETA_FASE4,
+  criarPoligonoExtrudado,
   criarPrismaChanfrado,
   juntarPartesColoridas,
 } from './_base.mjs';
@@ -12,9 +13,10 @@ export const ficha = {
   categoria: 'fabricado',
   fechada: true,
   alturaH: 1.0,
-  fraseMinima: 'placa = dois postes chanfrados sobre sapatas de pedra + tábua verde chanfrada + letras "MEL" em relevo',
+  fraseMinima:
+    'placa = dois postes encaixados em sapatas de pedra + tábua verde chanfrada + letras "MEL" extrudadas limpas',
   decisaoManual:
-    'Tábua horizontal chanfrada (0,34 × 0,13 H) sustentada por dois postes de madeira chanfrados com sapatas de pedra em y=0 e travessa traseira; letras geométricas "MEL" em relevo real de 0,65% H (cor mel-claro sobre verde-mata), ocupando ~20% da tábua.',
+    'Tábua horizontal chanfrada (0,344 × 0,136 × 0,026 H) apoiada em dois postes de madeira encaixados 0,8% H dentro de sapatas largas de pedra em y=0 (zero estrangulamento na junta) com travessa traseira; letras "MEL" extrudadas cada uma em polígono único fechado sem barras coplanares cruzadas, encostadas na tábua e com relevo firme de 0,95% H para leitura nítida em cor e argila cinza.',
   excecoesMaterial: ['texto-vetorial'],
   malhaTipografica: 'placa-tabua',
 };
@@ -29,19 +31,22 @@ export function criarPeca(semente = ficha.id) {
   const ch = 0.0058;
   const partesEstrutura = [];
 
-  // 1. Dois postes de madeira chanfrados + 2 sapatas de pedra apoiadas em y = 0 + travessa traseira
-  for (const sx of [-0.115, 0.115]) {
-    const sapata = criarPrismaChanfrado(0.056, 0.036, 0.056, 0.006);
-    sapata.translate(sx, 0.018, 0);
+  // 1. Duas sapatas de pedra apoiadas em y = 0 + dois postes encaixados dentro das sapatas (sem pinçar)
+  for (const sx of [-0.114, 0.114]) {
+    const sapata = criarPrismaChanfrado(0.062, 0.042, 0.062, 0.006);
+    sapata.translate(sx, 0.021, 0);
     partesEstrutura.push({ geo: sapata, cor: paleta.familias[4].degraus[1] });
 
-    const poste = criarPrismaChanfrado(0.030, 0.305, 0.030, ch, { inclinacaoTopoZ: -0.10 });
-    poste.translate(sx, 0.036 + 0.1525, -0.008);
+    // Base do poste entra 0,008 H dentro do topo da sapata (y=0,042), escondendo o chanfro inferior -> junta firme
+    const altPoste = 0.308;
+    const poste = criarPrismaChanfrado(0.032, altPoste, 0.032, ch, { inclinacaoTopoZ: -0.10 });
+    poste.translate(sx, 0.034 + altPoste / 2, 0);
     partesEstrutura.push({ geo: poste, cor: paleta.familias[3].degraus[2] });
   }
 
-  const travessa = criarPrismaChanfrado(0.280, 0.024, 0.022, 0.0056);
-  travessa.translate(0, 0.245, -0.022);
+  // Travessa traseira chanfrada sem pinçar (espessura 2,4% H)
+  const travessa = criarPrismaChanfrado(0.278, 0.026, 0.024, 0.0056);
+  travessa.translate(0, 0.252, -0.018);
   partesEstrutura.push({ geo: travessa, cor: paleta.familias[3].degraus[1] });
 
   const meshPostes = new THREE.Mesh(
@@ -57,48 +62,79 @@ export function criarPeca(semente = ficha.id) {
   meshPostes.name = 'placa-postes';
   grupo.add(meshPostes);
 
-  // 2. Malha tipográfica: tábua chanfrada + letras geométricas "MEL" em relevo real 0,65% H
+  // 2. Malha tipográfica: tábua chanfrada + letras "M", "E", "L" em polígonos únicos extrudados (0,95% H)
   const partesTabua = [];
-  const tabuaW = 0.34;
-  const tabuaH = 0.132;
-  const tabuaD = 0.024;
+  const tabuaW = 0.344;
+  const tabuaH = 0.136;
+  const tabuaD = 0.026;
   const tabuaY = 0.252;
-  const tabuaZ = 0.014;
+  const tabuaZ = 0.022; // encostada na face frontal dos postes (z = +0,016)
   const gTabua = criarPrismaChanfrado(tabuaW, tabuaH, tabuaD, 0.006);
   gTabua.translate(0, tabuaY, tabuaZ);
   partesTabua.push({ geo: gTabua, cor: paleta.familias[1].degraus[1] });
 
-  // Letras "MEL" em relevo 0,65% H sobre a face frontal (z = tabuaZ + tabuaD/2 = 0.026)
-  const relevo = 0.0065;
+  // Letras embutidas 0,005% H na face frontal (zero folga visível, cascas separadas, relevo 0,95% H legível em cinza)
+  const relevo = 0.0095;
   const zFrente = tabuaZ + tabuaD / 2;
-  const zCentroLetra = zFrente + 0.0002 + relevo / 2;
+  const zInicioLetra = zFrente - 0.00005;
   const corLetra = paleta.familias[2].degraus[0];
-  const traco = 0.013; // 1,3% H de largura por haste
-  const altLetra = 0.068;
+  const y0 = tabuaY - 0.036;
+  const y1 = tabuaY + 0.036;
+  const t = 0.013; // espessura de traço 1,3% H
 
-  const addBarra = (w, h, cx, cy, rotZ = 0) => {
-    const g = new THREE.BoxGeometry(w, h, relevo).toNonIndexed();
-    if (rotZ !== 0) g.rotateZ(rotZ);
-    g.translate(cx, tabuaY + cy, zCentroLetra);
-    g.computeVertexNormals();
-    partesTabua.push({ geo: g, cor: corLetra });
-  };
+  // Letra M: polígono único de 12 vértices (zero barras cruzadas, zero Z-fighting)
+  const ptsM = [
+    [-0.132, y0],
+    [-0.119, y0],
+    [-0.119, y1 - 0.022],
+    [-0.095, tabuaY - 0.008],
+    [-0.071, y1 - 0.022],
+    [-0.071, y0],
+    [-0.058, y0],
+    [-0.058, y1],
+    [-0.073, y1],
+    [-0.095, tabuaY + 0.010],
+    [-0.117, y1],
+    [-0.132, y1],
+  ];
+  partesTabua.push({ geo: criarPoligonoExtrudado(ptsM, relevo, zInicioLetra), cor: corLetra });
 
-  // Letra M (x em torno de -0.095)
-  addBarra(traco, altLetra, -0.125, 0);
-  addBarra(traco, altLetra, -0.065, 0);
-  addBarra(traco, 0.044, -0.109, 0.011, 0.48);
-  addBarra(traco, 0.044, -0.081, 0.011, -0.48);
+  // Letra E: polígono único de 12 vértices
+  const ex0 = -0.028;
+  const ex1 = ex0 + t;
+  const ex2 = 0.026;
+  const exMid = 0.019;
+  const ym0 = tabuaY - t / 2;
+  const ym1 = tabuaY + t / 2;
+  const ptsE = [
+    [ex0, y0],
+    [ex2, y0],
+    [ex2, y0 + t],
+    [ex1, y0 + t],
+    [ex1, ym0],
+    [exMid, ym0],
+    [exMid, ym1],
+    [ex1, ym1],
+    [ex1, y1 - t],
+    [ex2, y1 - t],
+    [ex2, y1],
+    [ex0, y1],
+  ];
+  partesTabua.push({ geo: criarPoligonoExtrudado(ptsE, relevo, zInicioLetra), cor: corLetra });
 
-  // Letra E (x em torno de 0.000)
-  addBarra(traco, altLetra, -0.022, 0);
-  addBarra(0.046, traco, 0.004, altLetra / 2 - traco / 2);
-  addBarra(0.038, traco, 0.000, 0);
-  addBarra(0.046, traco, 0.004, -altLetra / 2 + traco / 2);
-
-  // Letra L (x em torno de +0.092)
-  addBarra(traco, altLetra, 0.072, 0);
-  addBarra(0.046, traco, 0.098, -altLetra / 2 + traco / 2);
+  // Letra L: polígono único de 6 vértices
+  const lx0 = 0.064;
+  const lx1 = lx0 + t;
+  const lx2 = 0.118;
+  const ptsL = [
+    [lx0, y0],
+    [lx2, y0],
+    [lx2, y0 + t],
+    [lx1, y0 + t],
+    [lx1, y1],
+    [lx0, y1],
+  ];
+  partesTabua.push({ geo: criarPoligonoExtrudado(ptsL, relevo, zInicioLetra), cor: corLetra });
 
   const matTabua = new THREE.MeshStandardMaterial({
     color: '#ffffff',

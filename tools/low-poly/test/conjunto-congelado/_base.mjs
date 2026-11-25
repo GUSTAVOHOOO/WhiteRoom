@@ -20,13 +20,22 @@ export const PALETA_FASE4 = {
 
 /**
  * Cria um prisma retangular fechado, manifold, com 1 chanfro em todas as 12 arestas (44 tris).
+ * Nunca pinça o chanfro abaixo do valor pedido: se alguma dimensão for fina demais para manter
+ * face plana ≥ 0,50% H sem pinçar, lança erro explícito.
  * Opcionalmente inclina o topo em Y proporcional a X (`inclinacaoTopoX`) ou Z (`inclinacaoTopoZ`).
  */
 export function criarPrismaChanfrado(lx, ly, lz, chanfro, opcoes = {}) {
   const hx = lx / 2;
   const hy = ly / 2;
   const hz = lz / 2;
-  const c = Math.min(chanfro, hx * 0.42, hy * 0.42, hz * 0.42);
+  const minMeiaFacePlana = opcoes.minMeiaFacePlana ?? 0.0025; // face plana >= 0,50% H
+  const maxSeguro = Math.min(hx, hy, hz) - minMeiaFacePlana;
+  if (chanfro > maxSeguro + 1e-9) {
+    throw new Error(
+      `criarPrismaChanfrado: chanfro ${chanfro} seria pinçado (máximo sem pinçar=${Math.max(0, maxSeguro).toFixed(5)}) pela dimensão fina (${lx}×${ly}×${lz})`,
+    );
+  }
+  const c = chanfro;
   const incX = opcoes.inclinacaoTopoX ?? 0;
   const incZ = opcoes.inclinacaoTopoZ ?? 0;
 
@@ -117,10 +126,17 @@ export function criarPrismaChanfrado(lx, ly, lz, chanfro, opcoes = {}) {
 /**
  * Cria um tambor poligonal (eixo Y) fechado e manifold com chanfros de 45° nas bordas superior e inferior.
  * Com `lados` em 8..12, os ângulos laterais são 30°–45° (0% na faixa proibida 3°–12°).
+ * Nunca pinça o chanfro abaixo do valor pedido.
  */
 export function criarTamborChanfrado(raio, altura, lados, chanfro) {
   const hy = altura / 2;
-  const c = Math.min(chanfro, raio * 0.35, hy * 0.42);
+  const maxSeguro = Math.min(raio * 0.40, hy - 0.0025);
+  if (chanfro > maxSeguro + 1e-9) {
+    throw new Error(
+      `criarTamborChanfrado: chanfro ${chanfro} seria pinçado (máximo sem pinçar=${Math.max(0, maxSeguro).toFixed(5)}) por raio=${raio}, altura=${altura}`,
+    );
+  }
+  const c = chanfro;
   const rIn = raio - c;
   const aneis = [
     { r: rIn, y: -hy },
@@ -138,17 +154,69 @@ export function criarTamborChanfrado(raio, altura, lados, chanfro) {
   }
 
   const indices = [];
-  // Tampa inferior (normal -Y)
   for (let i = 1; i < lados - 1; i++) {
     indices.push(0, i, i + 1);
   }
-  // 3 cintas laterais (chanfro inf, corpo, chanfro sup)
   for (let r = 0; r < 3; r++) {
     const b0 = r * lados;
     const b1 = (r + 1) * lados;
     for (let i = 0; i < lados; i++) {
       const prox = (i + 1) % lados;
-      // Normal para fora (+radial)
+      indices.push(b0 + i, b1 + i, b1 + prox);
+      indices.push(b0 + i, b1 + prox, b0 + prox);
+    }
+  }
+  const topBase = 3 * lados;
+  for (let i = 1; i < lados - 1; i++) {
+    indices.push(topBase, topBase + i + 1, topBase + i);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setIndex(indices);
+  const out = geo.toNonIndexed();
+  out.computeVertexNormals();
+  return out;
+}
+
+/**
+ * Cria cobertura cônica poligonal fechada com beiral saliente e chanfro de 45° na borda inferior do beiral.
+ * Base em y = 0 e topo em y = alturaBeiral + alturaCone.
+ */
+export function criarConeComBeiralChanfrado(raioBase, raioTopo, alturaCone, alturaBeiral, lados, chanfro) {
+  const maxSeguro = Math.min(raioBase * 0.35, alturaBeiral - 0.005);
+  if (chanfro > maxSeguro + 1e-9) {
+    throw new Error(
+      `criarConeComBeiralChanfrado: chanfro ${chanfro} seria pinçado (máximo=${Math.max(0, maxSeguro).toFixed(5)})`,
+    );
+  }
+  const c = chanfro;
+  const aneis = [
+    { r: raioBase - c, y: 0 },
+    { r: raioBase, y: c },
+    { r: raioBase, y: alturaBeiral },
+    { r: raioTopo, y: alturaBeiral + alturaCone },
+  ];
+
+  const verts = [];
+  for (const anel of aneis) {
+    for (let i = 0; i < lados; i++) {
+      const a = (i / lados) * Math.PI * 2 + Math.PI / lados;
+      verts.push(Math.cos(a) * anel.r, anel.y, Math.sin(a) * anel.r);
+    }
+  }
+
+  const indices = [];
+  // Tampa inferior (normal -Y)
+  for (let i = 1; i < lados - 1; i++) {
+    indices.push(0, i, i + 1);
+  }
+  // 3 cintas: chanfro inferior do beiral, testeira vertical do beiral, água cônica
+  for (let r = 0; r < 3; r++) {
+    const b0 = r * lados;
+    const b1 = (r + 1) * lados;
+    for (let i = 0; i < lados; i++) {
+      const prox = (i + 1) % lados;
       indices.push(b0 + i, b1 + i, b1 + prox);
       indices.push(b0 + i, b1 + prox, b0 + prox);
     }
@@ -197,6 +265,30 @@ export function criarTroncoCone(raioBase, raioTopo, altura, lados) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
   geo.setIndex(indices);
   const out = geo.toNonIndexed();
+  out.computeVertexNormals();
+  return out;
+}
+
+/**
+ * Extruda um polígono 2D simples (CCW) em uma casca fechada e manifold de espessura `relevo` em +Z,
+ * sem barras coplanares se cruzando.
+ */
+export function criarPoligonoExtrudado(pontosXY, relevo, zInicio) {
+  const shape = new THREE.Shape();
+  shape.moveTo(pontosXY[0][0], pontosXY[0][1]);
+  for (let i = 1; i < pontosXY.length; i++) {
+    shape.lineTo(pontosXY[i][0], pontosXY[i][1]);
+  }
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: relevo,
+    bevelEnabled: false,
+    curveSegments: 1,
+    steps: 1,
+  });
+  geo.deleteAttribute('uv');
+  const out = geo.index ? geo.toNonIndexed() : geo;
+  out.translate(0, 0, zInicio);
   out.computeVertexNormals();
   return out;
 }
