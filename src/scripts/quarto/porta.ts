@@ -151,11 +151,11 @@ function criarTexturaFeixePiso(): THREE.CanvasTexture {
 	});
 }
 
-// Perfil escolhido (Opção 2 — Equilibrada): 15,5° de abertura, fresta quente limpa, feixe suave no piso
-const PORTA_ANGULO_ABERTURA_RAD = 0.27;
-const PORTA_OP_FRESTA = 0.94;
-const PORTA_OP_BATENTE = 0.8;
-const PORTA_OP_FEIXE_PISO = 0.62;
+// Perfil Opção 3 — Marcante: 18,3° de abertura, fresta quente plena, batente e feixe no piso marcantes
+const PORTA_ANGULO_ABERTURA_RAD = 0.32;
+const PORTA_OP_FRESTA = 1.0;
+const PORTA_OP_BATENTE = 0.96;
+const PORTA_OP_FEIXE_PISO = 0.84;
 
 /**
  * Cria a porta interativa "Contato" encaixada no vão da parede fundo-esquerda:
