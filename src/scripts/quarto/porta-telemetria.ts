@@ -249,12 +249,87 @@ export function anexarTelemetriaPorta(
 		};
 	};
 
+	const medirPecaEPlaqueta = (
+		idObra: string,
+	): {
+		bboxPeca: RetanguloTelaPorta | null;
+		bboxPlaqueta: RetanguloTelaPorta | null;
+		bboxBase: RetanguloTelaPorta | null;
+	} | null => {
+		const q = obterQuarto();
+		const inst = q?.vitrines?.instancias[idObra as keyof typeof q.vitrines.instancias] ?? null;
+		if (!q || !inst) return null;
+		const { largura, altura } = q.obterEstado();
+		q.scene.updateMatrixWorld(true);
+		q.camera.updateMatrixWorld(true);
+		q.camera.updateProjectionMatrix();
+		const vTmp = q.camera.position.clone();
+
+		const projetarMalhas = (malhas: readonly import('three').Mesh[]): RetanguloTelaPorta | null => {
+			let minX = Infinity;
+			let maxX = -Infinity;
+			let minY = Infinity;
+			let maxY = -Infinity;
+			let ok = false;
+			for (const mesh of malhas) {
+				if (!mesh.visible) continue;
+				const pos = mesh.geometry.getAttribute('position');
+				if (!pos) continue;
+				const passo = pos.count > 1200 ? Math.ceil(pos.count / 1200) : 1;
+				for (let i = 0; i < pos.count; i += passo) {
+					vTmp.set(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(mesh.matrixWorld).project(q.camera);
+					if (vTmp.z < -1 || vTmp.z > 1) continue;
+					ok = true;
+					const sx = (vTmp.x * 0.5 + 0.5) * largura;
+					const sy = (0.5 - vTmp.y * 0.5) * altura;
+					if (sx < minX) minX = sx;
+					if (sx > maxX) maxX = sx;
+					if (sy < minY) minY = sy;
+					if (sy > maxY) maxY = sy;
+				}
+			}
+			if (!ok || !Number.isFinite(minX)) return null;
+			const cMinX = Math.max(0, Math.min(largura, minX));
+			const cMaxX = Math.max(0, Math.min(largura, maxX));
+			const cMinY = Math.max(0, Math.min(altura, minY));
+			const cMaxY = Math.max(0, Math.min(altura, maxY));
+			return {
+				minX: Number(cMinX.toFixed(1)),
+				maxX: Number(cMaxX.toFixed(1)),
+				minY: Number(cMinY.toFixed(1)),
+				maxY: Number(cMaxY.toFixed(1)),
+				centroX: Number(((cMinX + cMaxX) * 0.5).toFixed(1)),
+				centroY: Number(((cMinY + cMaxY) * 0.5).toFixed(1)),
+				visivel: cMaxX > cMinX && cMaxY > cMinY,
+			};
+		};
+
+		const malhasBase: import('three').Mesh[] = [];
+		const malhasPlaq: import('three').Mesh[] = [];
+		const malhasPeca: import('three').Mesh[] = [];
+		for (const m of inst.malhasOpacas) {
+			if (m.name.endsWith('-plaqueta')) malhasPlaq.push(m);
+			else if (m.name.endsWith('-base')) malhasBase.push(m);
+			else malhasPeca.push(m);
+		}
+		return {
+			bboxPeca: projetarMalhas(malhasPeca),
+			bboxPlaqueta: projetarMalhas(malhasPlaq),
+			bboxBase: projetarMalhas(malhasBase),
+		};
+	};
+
 	(
 		window as Window & {
 			__wrPorta?: {
 				medirAlvos: () => AlvosTelaQuartoPorta | null;
 				obterEstado: () => { ativa: boolean; visivel: boolean; progresso: number };
 				inspecionarFolhaEFresta: () => RelatorioGeometriaPorta | null;
+				medirPecaEPlaqueta?: (idObra: string) => {
+					bboxPeca: RetanguloTelaPorta | null;
+					bboxPlaqueta: RetanguloTelaPorta | null;
+					bboxBase: RetanguloTelaPorta | null;
+				} | null;
 			};
 		}
 	).__wrPorta = {
@@ -268,5 +343,6 @@ export function anexarTelemetriaPorta(
 			};
 		},
 		inspecionarFolhaEFresta,
+		medirPecaEPlaqueta,
 	};
 }
