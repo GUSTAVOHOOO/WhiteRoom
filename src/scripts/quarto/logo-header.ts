@@ -40,22 +40,32 @@ export function criarControladorLogoHeader(): ControladorLogoHeader {
 		return comprimentoCache;
 	};
 
+	const limparAtributoStyleSeVazio = (el: Element | null): void => {
+		if (el && el.getAttribute('style') === '') {
+			el.removeAttribute('style');
+		}
+	};
+
 	const concluirImediatamente = (): void => {
 		root.classList.remove('quarto-entrada-header');
 		if (headerEl) {
 			headerEl.style.removeProperty('opacity');
 			headerEl.style.removeProperty('pointer-events');
+			limparAtributoStyleSeVazio(headerEl);
 		}
 		if (alvoEl) {
 			alvoEl.style.removeProperty('visibility');
+			limparAtributoStyleSeVazio(alvoEl);
 		}
 		if (contornoEl) {
 			contornoEl.style.removeProperty('stroke-dasharray');
 			contornoEl.style.removeProperty('stroke-dashoffset');
 			contornoEl.style.removeProperty('opacity');
+			limparAtributoStyleSeVazio(contornoEl);
 		}
 		if (facesEl) {
 			facesEl.style.removeProperty('opacity');
+			limparAtributoStyleSeVazio(facesEl);
 		}
 		root.dataset.headerLogoPronta = '1';
 	};
@@ -70,11 +80,7 @@ export function criarControladorLogoHeader(): ControladorLogoHeader {
 		if (alvoEl) {
 			alvoEl.style.visibility = 'visible';
 		}
-		const len = obterComprimento();
-		if (contornoEl && len > 0) {
-			const lenStr = len.toFixed(2);
-			contornoEl.style.strokeDasharray = `${lenStr} ${lenStr}`;
-			contornoEl.style.strokeDashoffset = lenStr;
+		if (contornoEl) {
 			contornoEl.style.opacity = '0';
 		}
 		if (facesEl) {
@@ -85,6 +91,14 @@ export function criarControladorLogoHeader(): ControladorLogoHeader {
 	const aplicarTempo = (tQuartoSeg: number): void => {
 		if (tQuartoSeg >= DURACAO_TOTAL_CHEGADA_QUARTO_S - 1e-4) {
 			concluirImediatamente();
+			return;
+		}
+
+		// Antes do início do fade do header (1,06 s), o header já está oculto por CSS: evita getTotalLength/layout
+		if (tQuartoSeg < HEADER_FADE_INICIO_S) {
+			if (root.dataset.headerLogoPronta === '1' || !root.classList.contains('quarto-entrada-header')) {
+				prepararEntrada();
+			}
 			return;
 		}
 

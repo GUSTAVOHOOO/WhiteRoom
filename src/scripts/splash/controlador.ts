@@ -407,13 +407,20 @@ export function iniciarSplash(): void {
 					linhasHlr?: Parameters<ModuloQuarto['iniciarModoQuarto']>[0]['linhasHlrReaproveitadas'];
 			  })
 			| undefined;
-		if (animacao3D) {
+		const animacaoParaDestruir = animacao3D;
+		animacao3D = null;
+		const liberarSplash = (): void => {
+			if (!animacaoParaDestruir) return;
 			try {
-				animacao3D.destruir();
+				animacaoParaDestruir.destruir();
 			} catch {
 				// ignora erros ao encerrar splash
 			}
-			animacao3D = null;
+		};
+		if (opcoesQuarto.pularImediato || opcoesQuarto.reduzido) {
+			liberarSplash();
+		} else if (animacaoParaDestruir) {
+			window.setTimeout(liberarSplash, 40);
 		}
 
 		const preaquecido = quartoPreaquecido;
@@ -874,6 +881,11 @@ export function iniciarSplash(): void {
 
 			medidor?.marcarInicioMontagem();
 			await instancia.tocar();
+
+			// Separa a ativação do Quarto (e ajuste de DPR no celular) do último quadro da montagem
+			if (animacao3D && !finalizada && !pulando && !paramsUrl.has('t')) {
+				await aguardarProximoQuadro();
+			}
 
 			if (animacao3D && !finalizada && !pulando) {
 				entregarParaQuarto({});

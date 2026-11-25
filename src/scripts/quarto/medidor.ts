@@ -212,7 +212,7 @@ export function iniciarMedidorChegada(opcoes: {
 	const marcarInicioMontagem = (): void => {
 		if (destruido || fase === 'encerrado') return;
 		fase = 'montagem';
-		ultimoFrameMs = performance.now();
+		ultimoFrameMs = 0;
 		iniciarLoopSeNecessario();
 	};
 

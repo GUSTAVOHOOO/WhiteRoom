@@ -222,6 +222,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	let svgLinhasHlr = opcoes?.svgLinhasHlr ?? null;
 	let cameraOrthoHlr: THREE.OrthographicCamera | null = opcoes?.linhasHlrReaproveitadas?.camera ?? null;
 	let linhasHlr: LinhasHLR | null = opcoes?.linhasHlrReaproveitadas?.linhas ?? null;
+	let hlrSujo = !opcoes?.linhasHlrReaproveitadas;
 
 	const garantirHlr = (): LinhasHLR | null => {
 		if (!svgLinhasHlr) return null;
@@ -232,6 +233,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			atualizarEnquadramentoCamera(cameraOrthoHlr, larguraAtual, alturaAtual, escala);
 			linhasHlr.definirDimensoes(larguraAtual, alturaAtual);
 			linhasHlr.definirEstadoAnimacao({ escalaCubo: escala });
+			hlrSujo = true;
 		}
 		return linhasHlr;
 	};
@@ -327,7 +329,10 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 				svgLinhasHlr.style.display = 'block';
 				svgLinhasHlr.style.visibility = 'visible';
 				svgLinhasHlr.style.opacity = opHlr.toFixed(4);
-				hlr?.atualizar();
+				if (hlr && (hlrSujo || estado.expansaoQuarto > 1e-6)) {
+					hlr.atualizar();
+					hlrSujo = false;
+				}
 			} else {
 				svgLinhasHlr.style.opacity = '0';
 				svgLinhasHlr.style.display = 'none';
@@ -363,15 +368,19 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		},
 		redimensionar: (w, h, dpr) => {
 			if (destruida) return;
-			larguraAtual = Math.max(1, Math.round(w));
-			alturaAtual = Math.max(1, Math.round(h));
+			const novaW = Math.max(1, Math.round(w));
+			const novaH = Math.max(1, Math.round(h));
+			const mudouCss = novaW !== larguraAtual || novaH !== alturaAtual;
+			larguraAtual = novaW;
+			alturaAtual = novaH;
 			dprAtual = Math.max(0.5, dpr);
 
-			if (cameraOrthoHlr && linhasHlr) {
+			if (mudouCss && cameraOrthoHlr && linhasHlr) {
 				const escala = calcularEscalaEnquadramento(larguraAtual, alturaAtual);
 				atualizarEnquadramentoCamera(cameraOrthoHlr, larguraAtual, alturaAtual, escala);
 				linhasHlr.definirDimensoes(larguraAtual, alturaAtual);
 				linhasHlr.definirEstadoAnimacao({ escalaCubo: escala });
+				hlrSujo = true;
 			}
 
 			const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
@@ -420,8 +429,14 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		scene.add(pecas.r);
 
 		aplicarMateriaisQuarto(false);
-		for (const matAntigo of materiaisSplashDescartar) {
-			matAntigo.dispose();
+		const matsDescartar = materiaisSplashDescartar;
+		materiaisSplashDescartar = [];
+		if (matsDescartar.length > 0) {
+			window.setTimeout(() => {
+				for (const matAntigo of matsDescartar) {
+					matAntigo.dispose();
+				}
+			}, 40);
 		}
 		geomQuarto.reanexar();
 
@@ -431,6 +446,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		if (opcoesAtivar?.linhasHlrReaproveitadas) {
 			cameraOrthoHlr = opcoesAtivar.linhasHlrReaproveitadas.camera;
 			linhasHlr = opcoesAtivar.linhasHlrReaproveitadas.linhas;
+			hlrSujo = false;
 		}
 
 		tempoAtual = opcoesAtivar?.iniciarNaPoseFinal === false ? 0 : PARAMETROS_QUARTO.duracaoEntradaS;
@@ -438,7 +454,22 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			redimensionar: false,
 			politicaDpr: POLITICA_DPR_PADRAO,
 		});
-		palco.redimensionarAgora();
+		const cw = Math.max(1, Math.round(palco.canvas.clientWidth || window.innerWidth || larguraAtual));
+		const ch = Math.max(1, Math.round(palco.canvas.clientHeight || window.innerHeight || alturaAtual));
+		const novoDpr = POLITICA_DPR_PADRAO(cw, ch, window.devicePixelRatio || 1);
+		if (cw !== larguraAtual || ch !== alturaAtual) {
+			hlrSujo = true;
+			if (cameraOrthoHlr && linhasHlr) {
+				const escala = calcularEscalaEnquadramento(cw, ch);
+				atualizarEnquadramentoCamera(cameraOrthoHlr, cw, ch, escala);
+				linhasHlr.definirDimensoes(cw, ch);
+				linhasHlr.definirEstadoAnimacao({ escalaCubo: escala });
+			}
+		}
+		larguraAtual = cw;
+		alturaAtual = ch;
+		dprAtual = novoDpr;
+		palco.aplicarTamanho(cw, ch, novoDpr);
 	};
 
 	const aplicarPoseFinal = (renderizar = true): EstadoCameraQuarto =>
@@ -505,10 +536,10 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	};
 
 	if (modoPreaquecer) {
-		// Pré-aquece shaders, shadow map 4096 e pirâmide de momentos durante o carregamento (canvas oculto)
+		// Pré-aquece shaders (matPiso transparente), shadow map 4096 e pirâmide de momentos durante o carregamento (canvas oculto)
 		if (!palco.estaContextoPerdido()) {
 			const autoUpdAntes = renderer.shadowMap.autoUpdate;
-			for (const tAquec of [0.85, 0.25, 0]) {
+			for (const tAquec of [0.25, 0]) {
 				const st = avaliar(tAquec, larguraAtual, alturaAtual, dprAtual);
 				sincronizarCena(st, 0);
 				desenharCenaAtual();
