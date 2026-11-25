@@ -191,6 +191,10 @@ export interface ApiTelemetriaNavegacao {
 	};
 	registrarEscutaEntrar: () => { limpar: () => void };
 	obterEventosEntrar: () => IdObra[];
+	pausar: () => void;
+	retomar: (listaObras?: HTMLElement | null) => void;
+	destruir: () => void;
+	remontar: () => boolean;
 }
 
 declare global {
@@ -224,6 +228,12 @@ function medirAreaUtilAtual(largura: number, altura: number) {
 export function anexarTelemetriaNavegacao(opts: {
 	obterQuarto: () => InstanciaQuarto | null;
 	obterNavegacao: () => ControladorNavegacaoQuarto | null;
+	obterModoQuarto?: () => {
+		pausar: () => void;
+		retomar: (listaObras?: HTMLElement | null) => void;
+		destruir: () => void;
+	} | null;
+	remontarNavegacao?: () => boolean;
 }): void {
 	const eventosEntrar: IdObra[] = [];
 
@@ -485,6 +495,26 @@ export function anexarTelemetriaNavegacao(opts: {
 
 		obterEventosEntrar() {
 			return [...eventosEntrar];
+		},
+
+		pausar() {
+			const modo = opts.obterModoQuarto?.();
+			if (modo) modo.pausar();
+			else opts.obterNavegacao()?.pausar();
+		},
+
+		retomar(listaObras?: HTMLElement | null) {
+			const modo = opts.obterModoQuarto?.();
+			if (modo) modo.retomar(listaObras);
+			else opts.obterNavegacao()?.retomar(listaObras);
+		},
+
+		destruir() {
+			opts.obterNavegacao()?.destruir();
+		},
+
+		remontar() {
+			return opts.remontarNavegacao?.() ?? false;
 		},
 	};
 

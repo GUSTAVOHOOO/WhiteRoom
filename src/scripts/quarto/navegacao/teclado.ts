@@ -15,6 +15,8 @@ export interface CallbacksTecladoQuarto {
 
 export interface ControladorTecladoQuarto {
 	focarObra: (obraId: IdObra | null) => void;
+	pausar: () => void;
+	retomar: (novaLista?: HTMLElement | null) => void;
 	destruir: () => void;
 }
 
@@ -38,6 +40,18 @@ export function criarControladorTeclado(
 	cb: CallbacksTecladoQuarto,
 ): ControladorTecladoQuarto {
 	let obraFocada: IdObra | null = null;
+	let listaAtual: HTMLElement | null = null;
+	let ac: AbortController | null = null;
+	let destruido = false;
+
+	const resolverLista = (cand?: HTMLElement | null): HTMLElement | null => {
+		if (cand && cand.isConnected) {
+			return cand.matches('[data-quarto-obras]')
+				? cand
+				: cand.querySelector<HTMLElement>('[data-quarto-obras]');
+		}
+		return document.querySelector<HTMLElement>('main [data-quarto-obras]');
+	};
 
 	const onFocusIn = (ev: FocusEvent): void => {
 		const id = extrairObraIdDoElemento(ev.target);
@@ -47,7 +61,7 @@ export function criarControladorTeclado(
 
 	const onFocusOut = (ev: FocusEvent): void => {
 		const proximo = ev.relatedTarget;
-		if (listaObras && proximo instanceof Node && listaObras.contains(proximo)) return;
+		if (listaAtual && proximo instanceof Node && listaAtual.contains(proximo)) return;
 		if (obraFocada !== null) {
 			obraFocada = null;
 			cb.aoFocar(null);
@@ -108,27 +122,46 @@ export function criarControladorTeclado(
 	};
 
 	const focarObra = (obraId: IdObra | null): void => {
-		if (!listaObras || !obraId) return;
-		listaObras
+		if (!obraId) return;
+		if (!listaAtual || !listaAtual.isConnected) listaAtual = resolverLista();
+		if (!listaAtual) return;
+		listaAtual
 			.querySelector<HTMLElement>(
 				`[data-obra-botao="${obraId}"], li[data-obra-id="${obraId}"] a, li[data-obra-id="${obraId}"] button`,
 			)
 			?.focus({ preventScroll: true });
 	};
 
-	const ac = new AbortController();
-	const opt = { signal: ac.signal };
-	if (listaObras) {
-		listaObras.addEventListener('focusin', onFocusIn, opt);
-		listaObras.addEventListener('focusout', onFocusOut, opt);
-		listaObras.addEventListener('click', onListaClick, opt);
-	}
-	window.addEventListener('keydown', onKeyDown, opt);
+	const pausar = (): void => {
+		ac?.abort();
+		ac = null;
+		listaAtual = null;
+		obraFocada = null;
+	};
+
+	const retomar = (novaLista?: HTMLElement | null): void => {
+		if (destruido) return;
+		ac?.abort();
+		listaAtual = resolverLista(novaLista);
+		ac = new AbortController();
+		const opt = { signal: ac.signal };
+		if (listaAtual) {
+			listaAtual.addEventListener('focusin', onFocusIn, opt);
+			listaAtual.addEventListener('focusout', onFocusOut, opt);
+			listaAtual.addEventListener('click', onListaClick, opt);
+		}
+		window.addEventListener('keydown', onKeyDown, opt);
+	};
+
+	retomar(listaObras);
 
 	return {
 		focarObra,
+		pausar,
+		retomar,
 		destruir() {
-			ac.abort();
+			destruido = true;
+			pausar();
 		},
 	};
 }

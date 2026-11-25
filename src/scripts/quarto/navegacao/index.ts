@@ -79,12 +79,20 @@ export function criarNavegacaoQuarto(
 	if (!ui) return null;
 
 	let aoEntrarCb = opcoes?.aoEntrar;
+	const aoEnquadrarCb = opcoes?.aoEnquadrar;
 	const movimentoReduzido =
 		Boolean(opcoes?.movimentoReduzido) ||
 		(typeof window.matchMedia === 'function' &&
 			window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 	let destruida = false;
+	let pausada = false;
+	let ultimaObraPrebuscada: IdObra | null = null;
+	const notificarEnquadrada = (id: IdObra | null): void => {
+		if (!id || id === ultimaObraPrebuscada) return;
+		ultimaObraPrebuscada = id;
+		aoEnquadrarCb?.(id);
+	};
 	let nivelAtual: NivelQuarto = 'quarto';
 	let obraAtual: IdObra | null = null;
 	let obraEnquadrada: IdObra | null = null;
@@ -175,7 +183,7 @@ export function criarNavegacaoQuarto(
 	};
 
 	const desenharUmQuadro = (): void => {
-		if (destruida || document.hidden) return;
+		if (destruida || pausada || document.hidden) return;
 		quarto.palco.desenharAgora();
 	};
 
@@ -254,7 +262,7 @@ export function criarNavegacaoQuarto(
 	};
 
 	const agendarQuadro = (): void => {
-		if (destruida || document.hidden || rafId !== 0) return;
+		if (destruida || pausada || document.hidden || rafId !== 0) return;
 		ultimoTickMs = performance.now();
 		rafId = window.requestAnimationFrame(tick);
 	};
@@ -293,7 +301,7 @@ export function criarNavegacaoQuarto(
 
 	const tick = (agora: number): void => {
 		rafId = 0;
-		if (destruida || document.hidden) return;
+		if (destruida || pausada || document.hidden) return;
 
 		const dtS = Math.min(0.05, Math.max(0.001, (agora - ultimoTickMs) / 1000));
 		ultimoTickMs = agora;
@@ -471,8 +479,10 @@ export function criarNavegacaoQuarto(
 		imediato: boolean,
 		atualizarHistorico: boolean,
 	): Promise<void> => {
+		if (destruida || pausada) return Promise.resolve();
 		const inst = obterInstanciaObra(obraId);
 		if (!inst) return Promise.resolve();
+		notificarEnquadrada(obraId);
 
 		const jaEstavaEmObra = nivelAtual === 'obra' && obraAtual !== null;
 		const entreObras = jaEstavaEmObra && obraAtual !== obraId;
@@ -496,6 +506,7 @@ export function criarNavegacaoQuarto(
 	const voltarAoQuarto = (opcoesVoltar?: {
 		imediato?: boolean;
 	}): Promise<void> => {
+		if (destruida || pausada) return Promise.resolve();
 		if (nivelAtual === 'quarto' && !curvaAtiva && !emEsmaecimento) {
 			return Promise.resolve();
 		}
@@ -560,7 +571,7 @@ export function criarNavegacaoQuarto(
 		direcao: 1 | -1,
 		permitirPanMovel: boolean,
 	): Promise<void> => {
-		if (ativasCache.length === 0) return Promise.resolve();
+		if (destruida || pausada || ativasCache.length === 0) return Promise.resolve();
 		if (
 			sabotagemAtual !== 'roda-sem-trava' &&
 			(curvaAtiva !== null || emEsmaecimento)
@@ -637,6 +648,7 @@ export function criarNavegacaoQuarto(
 		aoHover: (id) => {
 			if (obraHover === id) return;
 			obraHover = id;
+			if (id) notificarEnquadrada(id);
 			sincronizarDestaque3d();
 			sincronizarUi();
 		},
@@ -659,6 +671,7 @@ export function criarNavegacaoQuarto(
 			if (obraFocoTeclado === id) return;
 			obraFocoTeclado = id;
 			if (id) {
+				notificarEnquadrada(id);
 				const inst = obterInstanciaObra(id);
 				if (inst) ui.anunciar(`Obra ${inst.spec.nome}. Pressione Enter para aproximar.`);
 			}
@@ -675,7 +688,7 @@ export function criarNavegacaoQuarto(
 	});
 
 	const reaplicarLayoutAtual = (): void => {
-		if (destruida) return;
+		if (destruida || pausada) return;
 		cachePosesObra.clear();
 		ui.invalidar();
 		stQuarto = quarto.obterEstado();
@@ -739,7 +752,7 @@ export function criarNavegacaoQuarto(
 	};
 
 	const onVisibilityChange = (): void => {
-		if (destruida) return;
+		if (destruida || pausada) return;
 		if (document.hidden) {
 			pausadoEmMs = performance.now();
 			pararLaco();
@@ -769,17 +782,62 @@ export function criarNavegacaoQuarto(
 		obterPoseAproximacaoEmCache(ativasCache[i]);
 	}
 
+	const pausar = (): void => {
+		if (destruida || pausada) return;
+		pausada = true;
+		pausadoEmMs = performance.now();
+		pararLaco();
+		ui.cancelarFade(quarto.palco.canvas);
+		emEsmaecimento = false;
+		arrastandoOlhar = false;
+		obraHover = null;
+		obraFocoTeclado = null;
+		quarto.definirOuvintePosSincronizacao(null);
+		document.removeEventListener('visibilitychange', onVisibilityChange);
+		vitrines.definirDestaque(null);
+		gestos.pausar();
+		teclado.pausar();
+		historico.pausar();
+		ui.pausar();
+	};
+
+	const retomar = (listaObras?: HTMLElement | null): void => {
+		if (destruida) return;
+		const listaConectada = vitrines.reconectarListaObras(listaObras);
+		if (!pausada) {
+			teclado.retomar(listaConectada);
+			return;
+		}
+		pausada = false;
+		if (pausadoEmMs > 0 && curvaAtiva) {
+			inicioViagemMs += performance.now() - pausadoEmMs;
+		}
+		pausadoEmMs = 0;
+		document.addEventListener('visibilitychange', onVisibilityChange);
+		quarto.definirOuvintePosSincronizacao(() => {
+			reaplicarLayoutAtual();
+		});
+		ui.retomar();
+		gestos.retomar();
+		teclado.retomar(listaConectada);
+		historico.retomar();
+		reaplicarLayoutAtual();
+		sincronizarDestaque3d();
+		if (precisaContinuarLaco()) agendarQuadro();
+	};
+
 	return {
 		obterEstado(): EstadoNavegacaoQuarto {
 			return {
-				ativa: !destruida,
+				ativa: !destruida && !pausada,
+				pausada,
 				nivel: nivelAtual,
 				obraAtual,
 				obraEnquadrada,
 				obraHover,
 				obraFocoTeclado,
-				emMovimento: curvaAtiva !== null || emEsmaecimento || rafId !== 0,
-				emViagem: curvaAtiva !== null || emEsmaecimento,
+				emMovimento: !pausada && (curvaAtiva !== null || emEsmaecimento || rafId !== 0),
+				emViagem: !pausada && (curvaAtiva !== null || emEsmaecimento),
 				movimentoReduzido,
 				yawGraus: Number(yawAtualGraus.toFixed(3)),
 				pitchGraus: Number(pitchAtualGraus.toFixed(3)),
@@ -795,7 +853,7 @@ export function criarNavegacaoQuarto(
 			return trocarObra(direcao, false);
 		},
 		reproduzirGestoPendente(gesto: GestoPendentePreCarga) {
-			if (destruida) return;
+			if (destruida || pausada) return;
 			if (gesto.tipo === 'obra') {
 				aoAtivarObra(gesto.obraId);
 			} else if (gesto.tipo === 'trocar') {
@@ -845,9 +903,12 @@ export function criarNavegacaoQuarto(
 		definirAoEntrar(cb) {
 			aoEntrarCb = cb;
 		},
+		pausar,
+		retomar,
 		destruir() {
 			if (destruida) return;
 			destruida = true;
+			pausada = false;
 			pararLaco();
 			cancelarViagemEmCurso();
 			ui.cancelarFade(quarto.palco.canvas);
@@ -858,6 +919,7 @@ export function criarNavegacaoQuarto(
 			teclado.destruir();
 			historico.destruir();
 			ui.destruir();
+			delete document.documentElement.dataset.navEstado;
 		},
 	};
 }

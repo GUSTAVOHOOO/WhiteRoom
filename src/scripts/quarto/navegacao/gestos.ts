@@ -19,6 +19,8 @@ export interface CallbacksGestosQuarto {
 
 export interface ControladorGestosQuarto {
 	assentou: () => void;
+	pausar: () => void;
+	retomar: () => void;
 	destruir: () => void;
 }
 
@@ -268,31 +270,59 @@ export function criarControladorGestos(
 		cb.aoRoda(mag > 0 ? 1 : -1);
 	};
 
-	const ac = new AbortController();
-	const opt = { signal: ac.signal };
-	superficie.addEventListener('pointerdown', onPointerDown, opt);
-	superficie.addEventListener('pointermove', onPointerMove, opt);
-	superficie.addEventListener('pointerup', onPointerUp, opt);
-	superficie.addEventListener('pointercancel', onPointerCancel, opt);
-	superficie.addEventListener('lostpointercapture', onLostPointerCapture, opt);
-	superficie.addEventListener('pointerleave', onPointerLeave, opt);
-	superficie.addEventListener('wheel', onWheel, { passive: false, signal: ac.signal });
-	window.addEventListener('pointerup', onPointerUp, opt);
-	window.addEventListener('pointercancel', onPointerCancel, opt);
-	window.addEventListener('blur', onWindowBlur, opt);
+	let ac: AbortController | null = null;
+	let destruido = false;
+
+	const anexar = (): void => {
+		if (destruido || ac) return;
+		ac = new AbortController();
+		const opt = { signal: ac.signal };
+		superficie.addEventListener('pointerdown', onPointerDown, opt);
+		superficie.addEventListener('pointermove', onPointerMove, opt);
+		superficie.addEventListener('pointerup', onPointerUp, opt);
+		superficie.addEventListener('pointercancel', onPointerCancel, opt);
+		superficie.addEventListener('lostpointercapture', onLostPointerCapture, opt);
+		superficie.addEventListener('pointerleave', onPointerLeave, opt);
+		superficie.addEventListener('wheel', onWheel, { passive: false, signal: ac.signal });
+		window.addEventListener('pointerup', onPointerUp, opt);
+		window.addEventListener('pointercancel', onPointerCancel, opt);
+		window.addEventListener('blur', onWindowBlur, opt);
+	};
+
+	const pausar = (): void => {
+		ac?.abort();
+		ac = null;
+		const estavaArrastando = arrastoId !== null;
+		if (arrastoId !== null) {
+			liberarCaptura(arrastoId);
+			arrastoId = null;
+		}
+		arrastoMoveu = false;
+		pincaEmAndamento = false;
+		gestoRodaAtivo = false;
+		ponteirosAtivos.clear();
+		if (estavaArrastando) cb.aoSoltarArrasto();
+		superficie.style.cursor = '';
+	};
+
+	const retomar = (): void => {
+		if (destruido) return;
+		anexar();
+		atualizarCursor(null);
+	};
+
+	anexar();
 
 	return {
 		assentou() {
 			bloqueioRodaAteMs = Math.max(bloqueioRodaAteMs, performance.now() + 200);
-			atualizarCursor(null);
+			if (ac) atualizarCursor(null);
 		},
+		pausar,
+		retomar,
 		destruir() {
-			if (arrastoId !== null) {
-				liberarCaptura(arrastoId);
-				arrastoId = null;
-			}
-			ac.abort();
-			ponteirosAtivos.clear();
+			destruido = true;
+			pausar();
 		},
 	};
 }

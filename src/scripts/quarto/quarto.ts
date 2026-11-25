@@ -93,6 +93,7 @@ export interface InstanciaQuarto {
 	definirOuvintePosSincronizacao: (
 		ouvinte: ((largura: number, altura: number, dpr: number) => void) | null,
 	) => void;
+	registrarAoDestruir: (ouvinte: () => void) => () => void;
 	destruir: () => void;
 }
 
@@ -281,6 +282,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	let ultimoEstado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 	let ouvintePosSincronizacao: ((largura: number, altura: number, dpr: number) => void) | null =
 		null;
+	const ouvintesDestruir = new Set<() => void>();
 
 	const sincronizarCena = (
 		estado: EstadoCameraQuarto,
@@ -586,6 +588,15 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	const destruir = (): void => {
 		if (destruida) return;
 		destruida = true;
+		const cbs = [...ouvintesDestruir];
+		ouvintesDestruir.clear();
+		for (const cb of cbs) {
+			try {
+				cb();
+			} catch {
+				// ignora falha de ouvinte ao destruir o Quarto
+			}
+		}
 		descartarMateriaisSplashPendentes();
 
 		if (palco.obterCenaAtiva() === cenaPalco) {
@@ -703,6 +714,12 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		renderizarComCamera,
 		definirOuvintePosSincronizacao: (ouvinte) => {
 			ouvintePosSincronizacao = ouvinte;
+		},
+		registrarAoDestruir: (ouvinte) => {
+			ouvintesDestruir.add(ouvinte);
+			return () => {
+				ouvintesDestruir.delete(ouvinte);
+			};
 		},
 		destruir,
 	};

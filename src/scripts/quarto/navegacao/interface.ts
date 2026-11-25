@@ -31,6 +31,8 @@ export interface ControladorInterfaceQuarto {
 	anunciar: (mensagem: string) => void;
 	esmaecer: (canvas: HTMLCanvasElement, duracaoS: number, aoTrocar: () => void) => Promise<void>;
 	cancelarFade: (canvas: HTMLCanvasElement) => void;
+	pausar: () => void;
+	retomar: () => void;
 	destruir: () => void;
 }
 
@@ -97,10 +99,38 @@ export function criarControladorInterface(
 		cb.aoViewport();
 	};
 
-	const ac = new AbortController();
-	const opt = { signal: ac.signal };
-	window.visualViewport?.addEventListener('resize', onVisualViewport, opt);
-	window.visualViewport?.addEventListener('scroll', onVisualViewport, opt);
+	let ac: AbortController | null = null;
+	let destruido = false;
+	let voltarPorTeclado = false;
+
+	const anexarOuvintes = (): void => {
+		if (destruido || ac) return;
+		ac = new AbortController();
+		const opt = { signal: ac.signal };
+		window.visualViewport?.addEventListener('resize', onVisualViewport, opt);
+		window.visualViewport?.addEventListener('scroll', onVisualViewport, opt);
+		btnVoltar?.addEventListener(
+			'keydown',
+			(ev) => {
+				if (ev.key === 'Enter' || ev.key === ' ' || ev.code === 'Space') voltarPorTeclado = true;
+			},
+			opt,
+		);
+		btnVoltar?.addEventListener(
+			'click',
+			(ev) => {
+				const porTeclado = ev.detail === 0 || voltarPorTeclado;
+				voltarPorTeclado = false;
+				cb.aoVoltar(porTeclado);
+			},
+			opt,
+		);
+		btnAnt?.addEventListener('click', () => cb.aoTrocar(-1), opt);
+		btnProx?.addEventListener('click', () => cb.aoTrocar(1), opt);
+		btnNomeMovel?.addEventListener('click', () => cb.aoNome(), opt);
+	};
+
+	anexarOuvintes();
 
 	const medirTopoReservadoPx = (): number => {
 		if (cacheTopoReservadoPx !== null) return cacheTopoReservadoPx;
@@ -137,27 +167,6 @@ export function criarControladorInterface(
 		cacheAreaUtil = calcularAreaUtil(largura, altura, topo, base);
 		return cacheAreaUtil;
 	};
-
-	let voltarPorTeclado = false;
-	btnVoltar?.addEventListener(
-		'keydown',
-		(ev) => {
-			if (ev.key === 'Enter' || ev.key === ' ' || ev.code === 'Space') voltarPorTeclado = true;
-		},
-		opt,
-	);
-	btnVoltar?.addEventListener(
-		'click',
-		(ev) => {
-			const porTeclado = ev.detail === 0 || voltarPorTeclado;
-			voltarPorTeclado = false;
-			cb.aoVoltar(porTeclado);
-		},
-		opt,
-	);
-	btnAnt?.addEventListener('click', () => cb.aoTrocar(-1), opt);
-	btnProx?.addEventListener('click', () => cb.aoTrocar(1), opt);
-	btnNomeMovel?.addEventListener('click', () => cb.aoNome(), opt);
 
 	const ativar = (): void => {
 		sincronizarVisualViewport();
@@ -289,14 +298,48 @@ export function criarControladorInterface(
 		});
 	};
 
-	const destruir = (): void => {
-		ac.abort();
+	const pausar = (): void => {
+		ac?.abort();
+		ac = null;
+		voltarPorTeclado = false;
 		if (rafFade !== 0) {
 			window.cancelAnimationFrame(rafFade);
 			rafFade = 0;
 		}
+		cancelarFadeAtual = null;
 		raiz.hidden = true;
 		delete raiz.dataset.navAtiva;
+		superficie.style.cursor = '';
+		if (btnVoltar) {
+			btnVoltar.dataset.visivel = '0';
+			btnVoltar.tabIndex = -1;
+			btnVoltar.setAttribute('aria-hidden', 'true');
+		}
+		if (etiquetaEl) {
+			etiquetaEl.hidden = true;
+			etiquetaEl.dataset.foco = '0';
+		}
+		if (barraMovel) {
+			barraMovel.hidden = true;
+		}
+	};
+
+	const retomar = (): void => {
+		if (destruido) return;
+		anexarOuvintes();
+		invalidarMedidas();
+		ativar();
+	};
+
+	const destruir = (): void => {
+		destruido = true;
+		pausar();
+		delete raiz.dataset.navNivel;
+		delete raiz.dataset.navModo;
+		raiz.style.removeProperty('--vv-t');
+		raiz.style.removeProperty('--vv-b');
+		if (liveEl) liveEl.textContent = '';
+		ultimoAnuncio = '';
 	};
 
 	return {
@@ -310,6 +353,8 @@ export function criarControladorInterface(
 		anunciar,
 		esmaecer,
 		cancelarFade,
+		pausar,
+		retomar,
 		destruir,
 	};
 }

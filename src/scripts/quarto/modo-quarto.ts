@@ -35,7 +35,23 @@ export interface OpcoesIniciarModoQuarto {
 	overlayEl?: HTMLElement | null;
 	reduzido?: boolean;
 	pularImediato?: boolean;
+	aoEntrar?: (obra: IdObra) => void;
+	aoEnquadrar?: (obra: IdObra) => void;
 	aoConcluir?: (info: InfoConclusaoQuarto) => void;
+}
+
+export interface ControladorModoQuarto {
+	readonly quarto: InstanciaQuarto;
+	pausar: () => void;
+	retomar: (listaObras?: HTMLElement | null) => void;
+	destruir: () => void;
+	obterNavegacao: () => ControladorNavegacaoQuarto | null;
+}
+
+let modoQuartoAtivo: ControladorModoQuarto | null = null;
+
+export function obterModoQuartoAtivo(): ControladorModoQuarto | null {
+	return modoQuartoAtivo;
 }
 
 function deveCarregarTelemetria(): boolean {
@@ -120,7 +136,10 @@ function animarOpacidade(
  * Monta o Quarto em `/?quarto` (pose final parada) ou `/?quarto=entrada` (após a montagem da splash, sem voo),
  * carregado exclusivamente sob demanda via `import()` quando a URL pede `?quarto`.
  */
-export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
+export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorModoQuarto {
+	if (modoQuartoAtivo) {
+		modoQuartoAtivo.destruir();
+	}
 	const root = document.documentElement;
 	const palco = obterPalco();
 	const canvas = palco.canvas;
@@ -182,6 +201,8 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	let promessaModuloNavegacao: Promise<ModuloNavegacao | null> | null = null;
 	let falhaNavegacao = false;
 	let navegacaoSolicitada = false;
+	let pausado = false;
+	let destruido = false;
 	let gestoPendente: GestoPendentePreCarga | null = null;
 	const ponteirosPre = new Set<number>();
 	let pincaPre = false;
@@ -296,8 +317,12 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	};
 
 	const ativarNavegacaoComModulo = (): void => {
-		if (navegacaoAtual || !quartoAtual || tempoUrl !== null || !moduloNavegacao) return;
-		navegacaoAtual = moduloNavegacao.criarNavegacaoQuarto(quartoAtual, { movimentoReduzido });
+		if (destruido || pausado || navegacaoAtual || !quartoAtual || tempoUrl !== null || !moduloNavegacao) return;
+		navegacaoAtual = moduloNavegacao.criarNavegacaoQuarto(quartoAtual, {
+			movimentoReduzido,
+			aoEntrar: opcoes.aoEntrar,
+			aoEnquadrar: opcoes.aoEnquadrar,
+		});
 		root.dataset.navEstado = navegacaoAtual ? 'pronta' : 'indisponivel';
 		const pendente = gestoPendente;
 		gestoPendente = null;
@@ -306,15 +331,17 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	};
 
 	const garantirCarregamentoNavegacao = (): void => {
-		if (tempoUrl !== null || moduloNavegacao || falhaNavegacao || promessaModuloNavegacao) return;
+		if (destruido || tempoUrl !== null || moduloNavegacao || falhaNavegacao || promessaModuloNavegacao) return;
 		root.dataset.navEstado = 'carregando';
 		promessaModuloNavegacao = import('./navegacao/navegacao')
 			.then((mod) => {
+				if (destruido) return null;
 				moduloNavegacao = mod;
-				if (navegacaoSolicitada) ativarNavegacaoComModulo();
+				if (navegacaoSolicitada && !pausado) ativarNavegacaoComModulo();
 				return mod;
 			})
 			.catch(() => {
+				if (destruido) return null;
 				falhaNavegacao = true;
 				gestoPendente = null;
 				desarmarBufferPreCarga(true);
@@ -324,7 +351,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	};
 
 	const iniciarNavegacaoSePronta = (): void => {
-		if (navegacaoAtual || !quartoAtual || tempoUrl !== null || falhaNavegacao) return;
+		if (destruido || pausado || navegacaoAtual || !quartoAtual || tempoUrl !== null || falhaNavegacao) return;
 		navegacaoSolicitada = true;
 		if (moduloNavegacao) {
 			ativarNavegacaoComModulo();
@@ -620,6 +647,71 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		}
 	}
 
+	let desregistrarDestruirQuarto: (() => void) | null = null;
+	const limparModo = (destruirQuarto: boolean): void => {
+		if (destruido) return;
+		destruido = true;
+		pausado = false;
+		desregistrarDestruirQuarto?.();
+		desregistrarDestruirQuarto = null;
+		removerListenersEntrada();
+		limparBloqueioClick();
+		cancelarAnimacao();
+		gestoPendente = null;
+		desarmarBufferPreCarga(true);
+		navegacaoAtual?.destruir();
+		navegacaoAtual = null;
+		delete root.dataset.navEstado;
+		if (modoQuartoAtivo === controladorModo) {
+			modoQuartoAtivo = null;
+		}
+		if (destruirQuarto && quartoAtual) {
+			const q = quartoAtual;
+			quartoAtual = null;
+			q.destruir();
+		} else {
+			quartoAtual = null;
+		}
+	};
+
+	const vincularDestruicaoQuarto = (q: InstanciaQuarto | null): void => {
+		desregistrarDestruirQuarto?.();
+		desregistrarDestruirQuarto = q ? q.registrarAoDestruir(() => limparModo(false)) : null;
+	};
+	vincularDestruicaoQuarto(quartoAtual);
+
+	const controladorModo: ControladorModoQuarto = {
+		get quarto() {
+			return quartoAtual!;
+		},
+		pausar() {
+			if (destruido || pausado) return;
+			pausado = true;
+			desarmarBufferPreCarga(true);
+			gestoPendente = null;
+			navegacaoAtual?.pausar();
+			if (navegacaoAtual) root.dataset.navEstado = 'pausada';
+		},
+		retomar(listaObras?: HTMLElement | null) {
+			if (destruido) return;
+			pausado = false;
+			quartoAtual?.vitrines?.reconectarListaObras(listaObras);
+			if (navegacaoAtual) {
+				navegacaoAtual.retomar(listaObras);
+				root.dataset.navEstado = 'pronta';
+			} else if (concluida && tempoUrl === null) {
+				iniciarNavegacaoSePronta();
+			}
+		},
+		destruir() {
+			limparModo(true);
+		},
+		obterNavegacao() {
+			return navegacaoAtual;
+		},
+	};
+	modoQuartoAtivo = controladorModo;
+
 	if (deveCarregarTelemetria()) {
 		void Promise.all([import('./telemetria'), import('./vitrines/telemetria')]).then(
 			([{ anexarTelemetriaQuarto }, { anexarTelemetriaVitrines }]) => {
@@ -631,7 +723,8 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 						gestoPendente = null;
 						desarmarBufferPreCarga(true);
 						quartoAtual = novo;
-						if (concluida && tempoUrl === null) {
+						vincularDestruicaoQuarto(novo);
+						if (concluida && tempoUrl === null && !pausado && !destruido) {
 							iniciarNavegacaoSePronta();
 						}
 					},
@@ -660,6 +753,19 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 					anexarTelemetriaNavegacao({
 						obterQuarto: () => quartoAtual,
 						obterNavegacao: () => navegacaoAtual,
+						obterModoQuarto: () => controladorModo,
+						remontarNavegacao: () => {
+							if (destruido || !quartoAtual) return false;
+							navegacaoAtual?.destruir();
+							navegacaoAtual = null;
+							pausado = false;
+							if (moduloNavegacao) {
+								ativarNavegacaoComModulo();
+								return Boolean(navegacaoAtual);
+							}
+							iniciarNavegacaoSePronta();
+							return true;
+						},
 					});
 				})
 				.catch(() => {
@@ -669,4 +775,6 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	} else {
 		document.documentElement.dataset.quartoPronto = '1';
 	}
+
+	return controladorModo;
 }

@@ -11,8 +11,12 @@ export interface ControladorHistoricoQuarto {
 	marcarObra: (obra: IdObra) => void;
 	voltar: (pularNivelSabotagem?: boolean) => boolean;
 	temEntrada: () => boolean;
+	pausar: () => void;
+	retomar: () => void;
 	destruir: () => void;
 }
+
+let sessaoHistoricoIniciada = false;
 
 interface EnvelopeEstadoHistorico {
 	wr?: Partial<EstadoHistoricoWr>;
@@ -43,6 +47,9 @@ export function criarControladorHistorico(opts: {
 }): ControladorHistoricoQuarto {
 	let entradaEmpilhada = false;
 	let voltarEmCurso = false;
+	let pausado = false;
+	let destruido = false;
+	let ouvinteAtivo = false;
 	let timerFallbackVoltar: number | null = null;
 
 	const limparFallback = (): void => {
@@ -53,6 +60,7 @@ export function criarControladorHistorico(opts: {
 	};
 
 	const onPopState = (ev: PopStateEvent): void => {
+		if (pausado || destruido) return;
 		voltarEmCurso = false;
 		limparFallback();
 		const wr = lerEstadoWr(ev.state);
@@ -65,36 +73,61 @@ export function criarControladorHistorico(opts: {
 		}
 	};
 
-	window.addEventListener('popstate', onPopState);
+	const anexarOuvinte = (): void => {
+		if (destruido || ouvinteAtivo) return;
+		ouvinteAtivo = true;
+		window.addEventListener('popstate', onPopState);
+	};
+
+	const removerOuvinte = (): void => {
+		if (!ouvinteAtivo) return;
+		ouvinteAtivo = false;
+		window.removeEventListener('popstate', onPopState);
+	};
 
 	const sincronizarInicial = (): void => {
+		anexarOuvinte();
 		try {
 			const wrAtual = lerEstadoWr(window.history.state);
-			// Se recarregou com uma entrada de Obra empilhada, volta 1 entrada na mesma URL
-			// para descartar o estado empilhado e manter o Voltar do navegador saindo do site.
-			if (wrAtual?.nivel === 'obra') {
-				window.history.replaceState(
-					montarEnvelope({ nivel: 'quarto', obra: null }),
-					'',
-					window.location.href,
-				);
-				if (window.history.length > 1) {
-					window.history.back();
+			if (!sessaoHistoricoIniciada) {
+				sessaoHistoricoIniciada = true;
+				// Se recarregou com uma entrada de Obra empilhada, volta 1 entrada na mesma URL
+				// para descartar o estado empilhado e manter o Voltar do navegador saindo do site.
+				if (wrAtual?.nivel === 'obra') {
+					window.history.replaceState(
+						montarEnvelope({ nivel: 'quarto', obra: null }),
+						'',
+						window.location.href,
+					);
+					if (window.history.length > 1) {
+						window.history.back();
+					}
+				} else if (!wrAtual) {
+					window.history.replaceState(
+						montarEnvelope({ nivel: 'quarto', obra: null }),
+						'',
+						window.location.href,
+					);
 				}
-			} else if (!wrAtual) {
-				window.history.replaceState(
-					montarEnvelope({ nivel: 'quarto', obra: null }),
-					'',
-					window.location.href,
-				);
+				entradaEmpilhada = false;
+			} else {
+				// Remontagem intra-sessão: não dispara history.back() surpresa
+				if (!wrAtual) {
+					window.history.replaceState(
+						montarEnvelope({ nivel: 'quarto', obra: null }),
+						'',
+						window.location.href,
+					);
+				}
+				entradaEmpilhada = wrAtual?.nivel === 'obra';
 			}
-			entradaEmpilhada = false;
 		} catch {
 			entradaEmpilhada = false;
 		}
 	};
 
 	const marcarObra = (obra: IdObra): void => {
+		if (pausado || destruido) return;
 		try {
 			const env = montarEnvelope({ nivel: 'obra', obra });
 			if (entradaEmpilhada) {
@@ -109,7 +142,7 @@ export function criarControladorHistorico(opts: {
 	};
 
 	const voltar = (pularNivelSabotagem = false): boolean => {
-		if (!entradaEmpilhada) return false;
+		if (pausado || destruido || !entradaEmpilhada) return false;
 		if (voltarEmCurso) return true;
 		voltarEmCurso = true;
 		entradaEmpilhada = false;
@@ -122,7 +155,7 @@ export function criarControladorHistorico(opts: {
 			return false;
 		}
 		timerFallbackVoltar = window.setTimeout(() => {
-			if (!voltarEmCurso) return;
+			if (!voltarEmCurso || pausado || destruido) return;
 			voltarEmCurso = false;
 			timerFallbackVoltar = null;
 			opts.aoPopState({ nivel: 'quarto', obra: null });
@@ -130,9 +163,27 @@ export function criarControladorHistorico(opts: {
 		return true;
 	};
 
-	const destruir = (): void => {
+	const pausar = (): void => {
+		pausado = true;
+		voltarEmCurso = false;
 		limparFallback();
-		window.removeEventListener('popstate', onPopState);
+		removerOuvinte();
+	};
+
+	const retomar = (): void => {
+		if (destruido) return;
+		pausado = false;
+		anexarOuvinte();
+		try {
+			entradaEmpilhada = lerEstadoWr(window.history.state)?.nivel === 'obra';
+		} catch {
+			// mantém estado atual
+		}
+	};
+
+	const destruir = (): void => {
+		destruido = true;
+		pausar();
 	};
 
 	return {
@@ -140,6 +191,8 @@ export function criarControladorHistorico(opts: {
 		marcarObra,
 		voltar,
 		temEntrada: () => entradaEmpilhada,
+		pausar,
+		retomar,
 		destruir,
 	};
 }

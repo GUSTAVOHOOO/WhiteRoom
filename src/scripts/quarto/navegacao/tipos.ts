@@ -68,6 +68,7 @@ export interface ResumoViagemCamera {
 
 export interface EstadoNavegacaoQuarto {
 	ativa: boolean;
+	pausada: boolean;
 	nivel: NivelQuarto;
 	obraAtual: IdObra | null;
 	obraEnquadrada: IdObra | null;
@@ -85,6 +86,8 @@ export interface EstadoNavegacaoQuarto {
 export interface OpcoesNavegacaoQuarto {
 	/** Gancho da Q5: chamado ao clicar de novo ou pressionar Enter com a Obra já aproximada. */
 	aoEntrar?: (obra: IdObra) => void;
+	/** Gancho opcional da Q5: chamado ao enquadrar/destacar uma Obra (ex.: prebuscarObra). */
+	aoEnquadrar?: (obra: IdObra) => void;
 	movimentoReduzido?: boolean;
 }
 
@@ -114,5 +117,7 @@ export interface ControladorNavegacaoQuarto {
 		fovGraus: number;
 	};
 	definirAoEntrar: (cb: ((obra: IdObra) => void) | undefined) => void;
+	pausar: () => void;
+	retomar: (listaObras?: HTMLElement | null) => void;
 	destruir: () => void;
 }

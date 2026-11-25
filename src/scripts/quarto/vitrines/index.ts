@@ -62,6 +62,7 @@ export interface ConjuntoVitrinesQuarto {
 		direcaoSol: THREE.Vector3;
 	}) => boolean;
 	atualizarQuadroMiniMundos: (tempoSeg: number, obraEmFoco: IdObra | null) => void;
+	reconectarListaObras: (novaLista?: HTMLElement | null) => HTMLElement | null;
 	destruir: () => void;
 }
 
@@ -85,12 +86,12 @@ const PASSAPORTE_SOMBRA_FRACAO = 0.55;
 
 export const DURACAO_ENTRADA_VITRINES_S = PASSAPORTE_POUSO_FIM_S;
 
-function obterListaHtmlObras(): HTMLUListElement | null {
+function obterListaHtmlObras(): HTMLElement | null {
 	if (typeof document === 'undefined') return null;
-	return document.querySelector<HTMLUListElement>('main [data-quarto-obras]');
+	return document.querySelector<HTMLElement>('main [data-quarto-obras]');
 }
 
-function limparItensDinamicosListaObras(lista: HTMLUListElement | null): void {
+function limparItensDinamicosListaObras(lista: HTMLElement | null): void {
 	if (!lista) return;
 	for (const item of lista.querySelectorAll('li[data-obra-dinamica="1"]')) {
 		item.remove();
@@ -98,7 +99,7 @@ function limparItensDinamicosListaObras(lista: HTMLUListElement | null): void {
 }
 
 function sincronizarListaHtmlObras(
-	lista: HTMLUListElement | null,
+	lista: HTMLElement | null,
 	ativas: readonly InstanciaVitrine[],
 ): void {
 	if (!lista) return;
@@ -219,7 +220,7 @@ export function criarConjuntoVitrinesQuarto(
 		garantirInstancia(pos);
 	}
 
-	const elementoHtmlObras = obterListaHtmlObras();
+	let elementoHtmlObras: HTMLElement | null = obterListaHtmlObras();
 
 	const aplicarLuzEmTodas = (): void => {
 		const escala = estadoLuzVitrines.ativo ? estadoLuzVitrines.escalaGlobal : 0.0;
@@ -249,12 +250,35 @@ export function criarConjuntoVitrinesQuarto(
 	};
 
 	const sincronizarHtmlSeMudou = (): void => {
+		if (elementoHtmlObras && !elementoHtmlObras.isConnected) {
+			elementoHtmlObras = obterListaHtmlObras();
+			ultimaAssinaturaHtml = '';
+		}
 		const ativas = obterAtivas();
 		const assinatura = ativas.map((a) => `${a.spec.id}:${a.spec.nome}`).join('|');
 		if (assinatura !== ultimaAssinaturaHtml) {
 			ultimaAssinaturaHtml = assinatura;
 			sincronizarListaHtmlObras(elementoHtmlObras, ativas);
 		}
+	};
+
+	const reconectarListaObras = (novaLista?: HTMLElement | null): HTMLElement | null => {
+		const candidata =
+			novaLista && novaLista.isConnected
+				? novaLista.matches('[data-quarto-obras]')
+					? novaLista
+					: novaLista.querySelector<HTMLElement>('[data-quarto-obras]')
+				: obterListaHtmlObras();
+		const alvo = candidata ?? null;
+		const mudou =
+			alvo !== elementoHtmlObras ||
+			Boolean(alvo && alvo.querySelectorAll('li[data-obra-id]').length === 0 && obterAtivas().length > 0);
+		if (mudou) {
+			elementoHtmlObras = alvo;
+			ultimaAssinaturaHtml = '';
+			sincronizarHtmlSeMudou();
+		}
+		return elementoHtmlObras;
 	};
 
 	const aquecerShaders: ConjuntoVitrinesQuarto['aquecerShaders'] = (
@@ -560,13 +584,16 @@ export function criarConjuntoVitrinesQuarto(
 		compartilhados.barras.dispose();
 		compartilhados.vidro.dispose();
 		limparItensDinamicosListaObras(elementoHtmlObras);
+		elementoHtmlObras = null;
 	};
 
 	return {
 		grupo,
 		instancias,
 		uniformesLuz,
-		elementoHtmlObras,
+		get elementoHtmlObras() {
+			return elementoHtmlObras;
+		},
 		obterAtivas,
 		definirFuturas,
 		obterFuturas: () => futurasAtivas,
@@ -577,6 +604,7 @@ export function criarConjuntoVitrinesQuarto(
 		aquecerShaders,
 		atualizarEntrada,
 		atualizarQuadroMiniMundos,
+		reconectarListaObras,
 		destruir,
 	};
 }
