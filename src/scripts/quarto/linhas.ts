@@ -371,7 +371,7 @@ function extrairSegmentosPorPeca(pecas: PecasCubo): {
 interface UniformesLinhaAA {
 	uAaPadPx: { value: number };
 	uDpr: { value: number };
-	uBiasProf: { value: number };
+	uBiasMundo: { value: number };
 	uMascaraDireitaR: { value: number };
 	uEscalaR: { value: number };
 	uRazaoProjYX: { value: number };
@@ -396,7 +396,7 @@ function criarCamadaLine2(
 	const uniformesAA: UniformesLinhaAA = {
 		uAaPadPx: { value: 0 },
 		uDpr: { value: 1 },
-		uBiasProf: { value: 0 },
+		uBiasMundo: { value: 0 },
 		uMascaraDireitaR: { value: comMascaraDireitaR ? 1 : 0 },
 		uEscalaR: { value: 1 },
 		uRazaoProjYX: { value: RAZAO_PROJECAO_Y_SOBRE_X },
@@ -426,8 +426,18 @@ function criarCamadaLine2(
 			.replace(
 				'uniform float linewidth;',
 				comMascaraDireitaR
-					? 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasProf;\nvarying vec3 vWrWorldPos;'
-					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasProf;',
+					? 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;\nvarying vec3 vWrWorldPos;'
+					: 'uniform float linewidth;\nuniform float uAaPadPx;\nuniform float uBiasMundo;',
+			)
+			.replace(
+				'vec4 clipStart = projectionMatrix * start;',
+				/* glsl */ `if ( uBiasMundo > 0.0 ) {
+				float wrLenS = length( start.xyz );
+				float wrLenE = length( end.xyz );
+				if ( wrLenS > 0.05 ) start.xyz += ( -start.xyz / wrLenS ) * min( uBiasMundo, wrLenS * 0.15 );
+				if ( wrLenE > 0.05 ) end.xyz += ( -end.xyz / wrLenE ) * min( uBiasMundo, wrLenE * 0.15 );
+			}
+			vec4 clipStart = projectionMatrix * start;`,
 			)
 			.replace(
 				'offset *= linewidth;',
@@ -439,9 +449,8 @@ function criarCamadaLine2(
 					? /* glsl */ `vec3 wrWStart = ( modelMatrix * vec4( instanceStart, 1.0 ) ).xyz;
 				vec3 wrWEnd = ( modelMatrix * vec4( instanceEnd, 1.0 ) ).xyz;
 				vWrWorldPos = ( position.y < 0.5 ) ? wrWStart : wrWEnd;
-				clip.z -= uBiasProf * clip.w;
 				gl_Position = clip;`
-					: 'clip.z -= uBiasProf * clip.w;\n\t\t\tgl_Position = clip;',
+					: 'gl_Position = clip;',
 			);
 		shader.fragmentShader = shader.fragmentShader
 			.replace(
@@ -659,7 +668,10 @@ function criarCamadaMiters(
 			varying float vValido;
 
 			void main() {
-				vec4 clipV = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
+				vec4 mvV = modelViewMatrix * vec4( position, 1.0 );
+				float wrLenV = length( mvV.xyz );
+				if ( wrLenV > 0.05 ) mvV.xyz += ( -mvV.xyz / wrLenV ) * min( 0.024, wrLenV * 0.15 );
+				vec4 clipV = projectionMatrix * mvV;
 				vec4 clipA = projectionMatrix * modelViewMatrix * vec4( aVizA, 1.0 );
 				vec4 clipB = projectionMatrix * modelViewMatrix * vec4( aVizB, 1.0 );
 
@@ -713,7 +725,6 @@ function criarCamadaMiters(
 							vValido = 1.0;
 
 							clipV.xy += ( offPx / pxScale ) * clipV.w;
-							clipV.z -= 0.0025 * clipV.w;
 						}
 					}
 				}
@@ -942,7 +953,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 		const usarStencil = suavizacaoCor > 0.02;
 		const pesoAaAnalitico = Math.max(0, 1 - suavizacaoCor * 1.4);
 		const aaPadPx = pesoAaAnalitico > 0.01 ? (1.25 / dprSeguro) * pesoAaAnalitico : 0;
-		const biasProf = 0.0025 * fatorEspessura;
+		const biasMundo = 0.024 * fatorEspessura;
 
 		for (const c of todasPrincipais) {
 			c.mat.linewidth = espAtual;
@@ -951,7 +962,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			c.mat.stencilWrite = usarStencil;
 			c.mat.stencilFunc = usarStencil ? THREE.NotEqualStencilFunc : THREE.AlwaysStencilFunc;
 			c.uniformesAA.uAaPadPx.value = aaPadPx;
-			c.uniformesAA.uBiasProf.value = biasProf;
+			c.uniformesAA.uBiasMundo.value = biasMundo;
 			c.obj.visible = opacidadeContorno > 0.004;
 		}
 
@@ -964,7 +975,7 @@ export function criarLinhas3DQuarto(pecas: PecasCubo): Linhas3DQuarto {
 			? THREE.NotEqualStencilFunc
 			: THREE.AlwaysStencilFunc;
 		camPortaSplash.uniformesAA.uAaPadPx.value = aaPadPx;
-		camPortaSplash.uniformesAA.uBiasProf.value = biasProf;
+		camPortaSplash.uniformesAA.uBiasMundo.value = biasMundo;
 		camPortaSplash.obj.visible = opPortaSplash > 0.004 && origPortaSplash.length >= 6;
 
 		// Miters visíveis enquanto o traço é opaco/grosso (t <= 0,72), dissolvendo antes da expansão e do stencil
