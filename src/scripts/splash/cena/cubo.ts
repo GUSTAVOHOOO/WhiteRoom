@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { obterPalco, type CenaPalco, type Palco } from '../../palco';
 import { atualizarEnquadramentoCamera, criarCameraCubo } from './camera';
 import { criarLinhasHLR, type LinhasHLR } from './linhas';
 import { criarLuzCena, type LuzCena } from './luz';
@@ -8,7 +9,12 @@ export type { LinhasHLR } from './linhas';
 export type { LuzCena } from './luz';
 export type { PecasCubo } from './pecas';
 
+export interface OpcoesCriarCena {
+	registrarNoPalco?: boolean;
+}
+
 export interface CenaCubo {
+	palco: Palco;
 	renderer: THREE.WebGLRenderer;
 	scene: THREE.Scene;
 	camera: THREE.OrthographicCamera;
@@ -17,23 +23,22 @@ export interface CenaCubo {
 	linhas: LinhasHLR;
 	renderizar: () => void;
 	redimensionar: (largura: number, altura: number, dpr?: number) => void;
+	transferirPecas: () => {
+		pecas: PecasCubo;
+		geometrias: THREE.BufferGeometry[];
+		materiaisSplash: THREE.Material[];
+	};
 	destruir: () => void;
 }
 
-export function criarCena(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement): CenaCubo {
-	const renderer = new THREE.WebGLRenderer({
-		canvas,
-		antialias: true,
-		alpha: true,
-		powerPreference: 'high-performance',
-	});
-
-	renderer.outputColorSpace = THREE.SRGBColorSpace;
-	renderer.toneMapping = THREE.NoToneMapping;
-	renderer.setClearColor(0x000000, 0);
-	renderer.shadowMap.enabled = true;
-	// Shadow map sem PCFSoft para sombra dura de desenho técnico (dois tons, sem borrão)
-	renderer.shadowMap.type = THREE.BasicShadowMap;
+export function criarCena(
+	canvas: HTMLCanvasElement,
+	svgLinhas: SVGSVGElement,
+	opcoes?: OpcoesCriarCena,
+): CenaCubo {
+	const palco = obterPalco(canvas);
+	const { renderer } = palco;
+	renderer.shadowMap.autoUpdate = true;
 
 	const scene = new THREE.Scene();
 	const camera = criarCameraCubo();
@@ -50,42 +55,95 @@ export function criarCena(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement): 
 	const linhas = criarLinhasHLR(construcao.pecas, camera, svgLinhas);
 
 	let destruida = false;
+	let pecasTransferidas = false;
 
-	const renderizar = (): void => {
-		if (destruida) return;
+	const desenharInterno = (): void => {
+		if (destruida || palco.estaContextoPerdido()) return;
+		renderer.shadowMap.autoUpdate = true;
 		renderer.render(scene, camera);
 		linhas.atualizar();
 	};
 
-	const redimensionar = (largura: number, altura: number, dpr?: number): void => {
+	const aplicarDimensoesInterno = (largura: number, altura: number, dpr?: number): void => {
 		if (destruida) return;
 		const w = Math.max(1, Math.round(largura));
 		const h = Math.max(1, Math.round(altura));
 		const ratio = Math.min(dpr ?? (window.devicePixelRatio || 1), 3);
 
-		renderer.setPixelRatio(ratio);
-		renderer.setSize(w, h, false);
-
+		palco.aplicarTamanho(w, h, ratio);
 		atualizarEnquadramentoCamera(camera, w, h);
 		linhas.definirDimensoes(w, h);
-		renderizar();
+		desenharInterno();
+	};
+
+	let cenaPalco: CenaPalco | null = null;
+	if (opcoes?.registrarNoPalco !== false) {
+		cenaPalco = {
+			nome: 'splash-estatica',
+			quadro: () => {
+				desenharInterno();
+			},
+			redimensionar: (w, h) => {
+				if (destruida) return;
+				atualizarEnquadramentoCamera(camera, w, h);
+				linhas.definirDimensoes(w, h);
+				desenharInterno();
+			},
+			aoRestaurarContexto: () => {
+				renderer.shadowMap.autoUpdate = true;
+				renderer.shadowMap.needsUpdate = true;
+			},
+			destruir: () => {
+				destruir();
+			},
+		};
+		palco.definirCena(cenaPalco, { redimensionar: false });
+	}
+
+	const renderizar = (): void => {
+		if (destruida) return;
+		if (cenaPalco && palco.obterCenaAtiva() === cenaPalco) {
+			palco.desenharAgora();
+		} else {
+			desenharInterno();
+		}
+	};
+
+	const redimensionar = (largura: number, altura: number, dpr?: number): void => {
+		aplicarDimensoesInterno(largura, altura, dpr);
+	};
+
+	const transferirPecas = () => {
+		pecasTransferidas = true;
+		return {
+			pecas: construcao.pecas,
+			geometrias: construcao.descartaveis.geometrias,
+			materiaisSplash: construcao.descartaveis.materiais,
+		};
 	};
 
 	const destruir = (): void => {
 		if (destruida) return;
 		destruida = true;
 
+		if (cenaPalco && palco.obterCenaAtiva() === cenaPalco) {
+			palco.definirCena(null, { destruirAnterior: false });
+		}
+
 		linhas.destruir();
-		for (const geom of construcao.descartaveis.geometrias) {
-			geom.dispose();
+		if (!pecasTransferidas) {
+			for (const geom of construcao.descartaveis.geometrias) {
+				geom.dispose();
+			}
+			for (const mat of construcao.descartaveis.materiais) {
+				mat.dispose();
+			}
 		}
-		for (const mat of construcao.descartaveis.materiais) {
-			mat.dispose();
-		}
-		renderer.dispose();
+		// Nunca libera o renderer compartilhado do palco
 	};
 
 	return {
+		palco,
 		renderer,
 		scene,
 		camera,
@@ -94,6 +152,7 @@ export function criarCena(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement): 
 		linhas,
 		renderizar,
 		redimensionar,
+		transferirPecas,
 		destruir,
 	};
 }
