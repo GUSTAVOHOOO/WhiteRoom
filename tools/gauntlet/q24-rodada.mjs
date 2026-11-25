@@ -1665,8 +1665,8 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 				timeout: 25000,
 				polling: 'raf',
 			});
-			// Trava o relógio assim que `animando` começar (+400 ms evita corrida de IPC com pauseAt)
-			const nowMs = await page.evaluate(() => Date.now() + 400);
+			// Trava o relógio assim que `animando` começar (+120 ms evita corrida de IPC sem estourar a troca)
+			const nowMs = await page.evaluate(() => Date.now() + 120);
 			await page.clock.pauseAt(nowMs);
 			const lerEstadoClock = () =>
 				page.evaluate(() => {
@@ -1678,9 +1678,9 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 
 			let stPre = await lerEstadoClock();
 			let preAvancado = 0;
-			// Para sempre ~180 ms antes do fim da splash (2,60 s) mesmo com latência de setup antes de pauseAt
-			while (preAvancado < 2050 && stPre.tReal < 2420 && stPre.fase !== 'finalizada') {
-				const passo = Math.min(34, 2050 - preAvancado);
+			// Para sempre ~200 ms antes do fim da splash (2,60 s) garantindo idxTroca > 0
+			while (preAvancado < 2000 && stPre.tReal < 2380 && stPre.fase === 'animando') {
+				const passo = Math.min(17, 2000 - preAvancado);
 				await page.clock.runFor(passo);
 				preAvancado += passo;
 				stPre = await lerEstadoClock();
@@ -1754,11 +1754,11 @@ async function rodarSuiteNaUrl(browser, urlBase, tag, workDir, opts = {}) {
 					seriesReg[nome].push(rect ? mediaRegiao(raw, rect) : null);
 				}
 				// Sonda o piso interno livre na transição do tom da sala (pisoTomSalaInicioS = 0,95..1,38 s)
-				// sem ser ocluído pela passagem do topo de W/R (t=0,82 s) nem pelas Vitrines.
-				if (tQuarto >= 0.98 && tQuarto <= 1.42) {
+				// em área aberta do corredor (longe do batente da porta e das Vitrines).
+				if (tQuarto >= 1.02 && tQuarto <= 1.42) {
 					const bMin = -BORDA_INTERNA - cam.expansao;
 					const zPorta = 0.025 - 0.56 * cam.expansao;
-					const rectSala = caixaRegiaoProjetada(cam, [bMin + 0.18, -0.5, zPorta], vp.width < 500 ? 18 : 28, W, H);
+					const rectSala = caixaRegiaoProjetada(cam, [bMin + 0.34, -0.5, zPorta], vp.width < 500 ? 18 : 28, W, H);
 					seriesReg.pisoDentroSala.push(rectSala ? mediaRegiao(raw, rectSala) : null);
 				} else {
 					seriesReg.pisoDentroSala.push(null);
@@ -2446,8 +2446,8 @@ async function executarSabotagens(browser) {
 		{
 			id: 'seloDeVolta',
 			arquivo: path.join(ROOT_DIR, 'src', 'scripts', 'quarto', 'geometria.ts'),
-			alvo: `const atualizar: ControladorGeometriaQuarto['atualizar'] = ({ expansao, opacidadePiso }) => {`,
-			troca: `const atualizar: ControladorGeometriaQuarto['atualizar'] = ({ t, expansao, opacidadePiso }) => {`,
+			alvo: `const atualizar: ControladorGeometriaQuarto['atualizar'] = ({ expansao, opacidadePiso, tomSalaPiso = 0 }) => {`,
+			troca: `const atualizar: ControladorGeometriaQuarto['atualizar'] = ({ t, expansao, opacidadePiso, tomSalaPiso = 0 }) => {`,
 			extraArquivo: null,
 			esperaFalhar: 'criterio2ContornoETopo',
 		},

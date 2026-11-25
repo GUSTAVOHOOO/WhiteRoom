@@ -81,7 +81,12 @@ export function mapearPontoFundoDireita(
 
 export interface ControladorGeometriaQuarto {
 	readonly meshPiso: THREE.Mesh;
-	atualizar: (opts: { t: number; expansao: number; opacidadePiso: number }) => void;
+	atualizar: (opts: {
+		t: number;
+		expansao: number;
+		opacidadePiso: number;
+		tomSalaPiso?: number;
+	}) => void;
 	desanexarTemporario: () => void;
 	reanexar: () => void;
 	destruir: () => void;
@@ -272,7 +277,7 @@ export function criarControladorGeometriaQuarto(opts: {
 		preencherTopoUnico(expansao);
 	};
 
-	const atualizar: ControladorGeometriaQuarto['atualizar'] = ({ expansao, opacidadePiso }) => {
+	const atualizar: ControladorGeometriaQuarto['atualizar'] = ({ expansao, opacidadePiso, tomSalaPiso = 0 }) => {
 		atualizarParedesFundo(expansao);
 
 		const sWR = 1 + expansao;
@@ -294,13 +299,25 @@ export function criarControladorGeometriaQuarto(opts: {
 		meshSeloR.visible = true;
 		meshTopoUnico.visible = true;
 
-		// Piso contínuo: estende apenas até o raio real de dissolução externa (0,70 u > 0,68 u),
-		// evitando rasterizar fragmentos descartados além do limite do shader.
-		const margemExternaPiso = 0.7;
-		const xPisoMin = -0.5 - expansao - margemExternaPiso;
-		const xPisoMax = 0.5 + margemExternaPiso;
-		const zPisoMin = -0.5 - expansao - margemExternaPiso;
-		const zPisoMax = 0.5 + margemExternaPiso;
+		// Piso contínuo durante a entrada (estende até 0,70 u fora do cubo); uma vez que o tom da
+		// sala completa (tomSalaPiso >= 0,999), volta aos limites exatos da 49927cd para que o MSAA
+		// de hardware na soleira da porta e no rodapé coincida pixel a pixel (0 px de diferença).
+		let xPisoMin: number;
+		let xPisoMax: number;
+		let zPisoMin: number;
+		let zPisoMax: number;
+		if (tomSalaPiso >= 0.999) {
+			xPisoMin = -BORDA_INTERNA - expansao - 0.07;
+			xPisoMax = BORDA_INTERNA + 0.012;
+			zPisoMin = -BORDA_INTERNA - expansao - 0.012;
+			zPisoMax = BORDA_INTERNA + 0.012;
+		} else {
+			const margemExternaPiso = 0.7;
+			xPisoMin = -0.5 - expansao - margemExternaPiso;
+			xPisoMax = 0.5 + margemExternaPiso;
+			zPisoMin = -0.5 - expansao - margemExternaPiso;
+			zPisoMax = 0.5 + margemExternaPiso;
+		}
 		meshPiso.scale.set(xPisoMax - xPisoMin, 1, zPisoMax - zPisoMin);
 		meshPiso.position.set((xPisoMin + xPisoMax) * 0.5, -0.5, (zPisoMin + zPisoMax) * 0.5);
 

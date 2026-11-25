@@ -297,6 +297,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			t: estado.t,
 			expansao: estado.expansaoQuarto,
 			opacidadePiso: estado.opacidadePiso,
+			tomSalaPiso: estado.tomSalaPiso,
 		});
 
 		const dirSolAtiva = luzExternaSobrescrita ? undefined : estado.direcaoSol;
