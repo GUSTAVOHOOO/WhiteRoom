@@ -43,6 +43,11 @@ const VIEWPORTS_4 = [
 	{ id: '390x844-dpr3', label: '390×844 dpr 3', width: 390, height: 844, dpr: 3, isMobile: true, hasTouch: true },
 	{ id: '844x390-dpr3', label: '844×390 dpr 3', width: 844, height: 390, dpr: 3, isMobile: true, hasTouch: true },
 ];
+const VIEWPORTS_6 = [
+	...VIEWPORTS_4,
+	{ id: '720x450', label: '720×450 (zoom 200%)', width: 720, height: 450, dpr: 1, isMobile: false, hasTouch: false, extraR3: true },
+	{ id: '320x568', label: '320×568 dpr 2', width: 320, height: 568, dpr: 2, isMobile: true, hasTouch: true, extraR3: true },
+];
 
 const TEMPOS_DESCIDA_CONTRASTE = [1.14, 1.28, 1.5, 1.74];
 const OBRAS_ESPERADAS = [
@@ -500,24 +505,44 @@ function medirDeltaRegiaoSrgb(rawA, rawB, rectCss, dpr) {
 	const x1 = Math.min(w, Math.ceil(rectCss.maxX * dpr));
 	const y0 = Math.max(0, Math.floor(rectCss.minY * dpr));
 	const y1 = Math.min(h, Math.ceil(rectCss.maxY * dpr));
-	if (x1 <= x0 || y1 <= y0) return { maxDelta: 0, p95Delta: 0, mediaDelta: 0, pixelsAlterados: 0, total: 0 };
+	if (x1 <= x0 || y1 <= y0) {
+		return {
+			maxDelta: 0,
+			p95Delta: 0,
+			mediaDelta: 0,
+			pixelsAlterados: 0,
+			total: 0,
+			pctAlterados: 0,
+			warmShiftMedia: 0,
+			quentePixelsAlterados: 0,
+		};
+	}
 
 	const deltas = [];
 	let soma = 0;
 	let maxD = 0;
 	let alterados = 0;
+	let somaWarmShift = 0;
+	let somaWarmAlterados = 0;
 	for (let y = y0; y < y1; y++) {
 		for (let x = x0; x < x1; x++) {
 			const o = (y * w + x) * 4;
-			const d = Math.max(
-				Math.abs(rawA.data[o] - rawB.data[o]),
-				Math.abs(rawA.data[o + 1] - rawB.data[o + 1]),
-				Math.abs(rawA.data[o + 2] - rawB.data[o + 2]),
-			);
+			const rA = rawA.data[o];
+			const gA = rawA.data[o + 1];
+			const bA = rawA.data[o + 2];
+			const rB = rawB.data[o];
+			const gB = rawB.data[o + 1];
+			const bB = rawB.data[o + 2];
+			const d = Math.max(Math.abs(rA - rB), Math.abs(gA - gB), Math.abs(bA - bB));
+			const warmShift = (rB - bB) - (rA - bA);
 			deltas.push(d);
 			soma += d;
+			somaWarmShift += warmShift;
 			if (d > maxD) maxD = d;
-			if (d > 2) alterados++;
+			if (d > 2) {
+				alterados++;
+				somaWarmAlterados += rB - bB;
+			}
 		}
 	}
 	deltas.sort((a, b) => a - b);
@@ -529,6 +554,8 @@ function medirDeltaRegiaoSrgb(rawA, rawB, rectCss, dpr) {
 		pixelsAlterados: alterados,
 		total: deltas.length,
 		pctAlterados: Number(((alterados / Math.max(1, deltas.length)) * 100).toFixed(4)),
+		warmShiftMedia: Number((somaWarmShift / Math.max(1, deltas.length)).toFixed(2)),
+		quentePixelsAlterados: Number((somaWarmAlterados / Math.max(1, alterados)).toFixed(2)),
 	};
 }
 
@@ -752,12 +779,12 @@ try {
 
 	// =========================================================================
 	// 3. HEADER TRANSPARENTE, CONTRASTE >= 7:1, CLS=0, LOGO 0 PX, CONVIVÊNCIA REAL COM Q4
-	//    (Voltar real, Barra Móvel real vs Frase, Menu aberto 844x390) + CAPTURAS 4×4
+	//    (6 tamanhos × 4 Obras: Voltar, Barra Móvel vs Frase, Frase oculta na Obra, Menu 844x390)
 	// =========================================================================
-	console.log(`[Q6 rodada ${rodada}] 3/8 Convivência real com Q4 (itens a/d), contraste 7:1 e capturas nos 4 tamanhos...`);
+	console.log(`[Q6 rodada ${rodada}] 3/9 Convivência real com Q4 (6 tamanhos × 4 Obras), contraste 7:1 e capturas...`);
 	const porViewport = {};
 	let temFraseNoBuild = false;
-	for (const vp of VIEWPORTS_4) {
+	for (const vp of VIEWPORTS_6) {
 		const ctx = await browser.newContext({
 			viewport: { width: vp.width, height: vp.height },
 			deviceScaleFactor: vp.dpr,
@@ -837,18 +864,20 @@ try {
 		});
 		if (infoParado.fraseExiste) temFraseNoBuild = true;
 
-		const ref = refLogoPos[vp.id];
-		const maxDeltaLogoPx = Number(
-			Math.max(
-				Math.abs(infoParado.link.x - ref.link.x),
-				Math.abs(infoParado.link.y - ref.link.y),
-				Math.abs(infoParado.alvo.x - ref.alvo.x),
-				Math.abs(infoParado.alvo.y - ref.alvo.y),
-				Math.abs(infoParado.nome.x - ref.nome.x),
-				Math.abs(infoParado.nome.y - ref.nome.y),
-			).toFixed(3),
-		);
-		const svgIdentico = infoParado.svgHtml === ref.svgHtml;
+		const ref = refLogoPos[vp.id] ?? null;
+		const maxDeltaLogoPx = ref
+			? Number(
+					Math.max(
+						Math.abs(infoParado.link.x - ref.link.x),
+						Math.abs(infoParado.link.y - ref.link.y),
+						Math.abs(infoParado.alvo.x - ref.alvo.x),
+						Math.abs(infoParado.alvo.y - ref.alvo.y),
+						Math.abs(infoParado.nome.x - ref.nome.x),
+						Math.abs(infoParado.nome.y - ref.nome.y),
+					).toFixed(3),
+				)
+			: 0;
+		const svgIdentico = ref ? infoParado.svgHtml === ref.svgHtml : true;
 
 		let sobreposicaoVitrinesPx2 = 0;
 		for (const o of infoParado.vitrinesBboxes) {
@@ -862,180 +891,253 @@ try {
 				? areaIntersecao(infoParado.fraseRect, infoParado.barraMovelRect)
 				: 0;
 
-		// Contraste 7:1 no pixel real (parado)
-		await page.evaluate(() => {
-			const h = document.querySelector('header');
-			const f = document.querySelector('[data-frase-inicial]');
-			const n = document.querySelector('[data-quarto-nav]');
-			if (h) h.style.visibility = 'hidden';
-			if (f) f.style.visibility = 'hidden';
-			if (n) n.style.visibility = 'hidden';
-		});
-		await aguardar2Raf(page);
-		const rawSemParado = await decodificarRawRgba(await page.screenshot());
-		await page.evaluate(() => {
-			const h = document.querySelector('header');
-			const f = document.querySelector('[data-frase-inicial]');
-			const n = document.querySelector('[data-quarto-nav]');
-			if (h) h.style.removeProperty('visibility');
-			if (f) f.style.removeProperty('visibility');
-			if (n) n.style.removeProperty('visibility');
-		});
-		await aguardar2Raf(page);
-
-		const cObrasTexto = await medirContrasteElementoPixelsReais(page, '[data-menu-obras-gatilho] span', rawSemParado, vp.dpr);
-		const cObrasIcone = await medirContrasteElementoPixelsReais(page, '[data-menu-obras-gatilho] svg', rawSemParado, vp.dpr);
-		const cContato = await medirContrasteElementoPixelsReais(page, '[data-navbar-contato]', rawSemParado, vp.dpr);
-		const cFrase = infoParado.fraseVisivel
-			? await medirContrasteElementoPixelsReais(page, '[data-frase-inicial] p', rawSemParado, vp.dpr)
-			: null;
-
-		const medidasParado = [cObrasTexto, cObrasIcone, cContato, ...(cFrase ? [cFrase] : [])].filter((m) => m.visivel);
-		const piorContrasteParado = Math.min(...medidasParado.map((m) => m.piorContraste));
-		const semFundoNemSombraParado = medidasParado.every((m) => m.semFundoNemSombra);
-
-		// Captura 2/4: menu ABERTO + verificação 844×390 (item d: sem cobrir TraceFarm e Clipes)
-		await page.click('[data-menu-obras-gatilho]');
-		await page.waitForTimeout(220);
-		await aguardar2Raf(page);
-		await page.screenshot({ path: path.join(outIdeiasDir, `menu-aberto-${vp.id}.png`) });
-		const menuAbertoInfo = await page.evaluate(() => {
-			const painel = document.querySelector('[data-menu-obras-painel]');
-			const r = painel?.getBoundingClientRect();
-			const painelRect = r ? { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height } : null;
-			const vitrines = window.__wrVitrines?.medirChegada()?.obras ?? [];
-			const tf = vitrines.find((o) => o.id === 'tracefarm')?.bboxTela ?? null;
-			const cl = vitrines.find((o) => o.id === 'clipes')?.bboxTela ?? null;
-			return {
-				painelRect,
-				tf,
-				cl,
-				overflowX: document.documentElement.scrollWidth > window.innerWidth,
-			};
-		});
-		const menu844CobreObrasPx2 =
-			vp.id === '844x390-dpr3'
-				? areaIntersecao(menuAbertoInfo.painelRect, menuAbertoInfo.tf) +
-					areaIntersecao(menuAbertoInfo.painelRect, menuAbertoInfo.cl)
-				: 0;
-		await page.keyboard.press('Escape');
-		await aguardar2Raf(page);
-
-		// Captura 3/4: porta no tamanho atual (hover ou foco para 4 tamanhos)
-		const alvosVp = await page.evaluate(() => window.__wrPorta?.medirAlvos() ?? null);
-		if (alvosVp?.porta?.visivel) {
-			if (!vp.hasTouch) {
-				await page.mouse.move(alvosVp.porta.centroX, alvosVp.porta.centroY);
-			} else {
-				await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.focus());
-			}
-			await page.waitForTimeout(380);
-			await aguardar2Raf(page);
-			await page.screenshot({ path: path.join(outIdeiasDir, `porta-${vp.id}.png`) });
-			if (!vp.hasTouch) {
-				await page.mouse.move(10, Math.min(vp.height - 10, 880));
-			} else {
-				await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.blur());
-			}
-			await page.waitForTimeout(320);
-		}
-
-		// Captura 4/4: Obra APROXIMADA via Q4 real -> checa [data-nav-voltar] real (item a)
-		await page.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', true));
-		await aguardar2Raf(page);
-		await page.screenshot({ path: path.join(outIdeiasDir, `obra-aproximada-${vp.id}.png`) });
-
-		const voltarInfo = await page.evaluate(() => {
-			const btn = document.querySelector('[data-nav-voltar]');
-			const header = document.querySelector('header');
-			const logoA = header?.querySelector('a');
-			const nav = header?.querySelector('nav');
-			const obrasBtn = header?.querySelector('[data-menu-obras-gatilho]');
-			const contatoA = header?.querySelector('[data-navbar-contato]');
-			const barra = document.querySelector('[data-nav-barra-movel]');
-			const pick = (el) => {
-				if (!el) return null;
-				const r = el.getBoundingClientRect();
-				if (r.width === 0 && r.height === 0) return null;
-				return { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height, x: r.x, y: r.y };
-			};
-			const rb = pick(btn);
-			const cx = rb ? rb.minX + rb.w * 0.5 : -1;
-			const cy = rb ? rb.minY + rb.h * 0.5 : -1;
-			const hit = rb ? document.elementFromPoint(cx, cy) : null;
-			const clicavel = Boolean(btn && hit && (hit === btn || btn.contains(hit)));
-			const cs = btn ? getComputedStyle(btn) : null;
-			const tf = window.__wrVitrines?.medirChegada()?.obras?.find((o) => o.id === 'tracefarm')?.bboxTela ?? null;
-			return {
-				visivel: Boolean(
-					btn &&
-						btn.dataset.visivel === '1' &&
-						cs &&
-						cs.visibility !== 'hidden' &&
-						parseFloat(cs.opacity) >= 0.99,
-				),
-				clicavel,
-				hitTag: hit ? `${hit.tagName}${hit.getAttribute('data-nav-voltar') !== null ? '[voltar]' : ''}` : null,
-				voltarRect: rb,
-				headerRect: pick(header),
-				logoRect: pick(logoA),
-				navRect: pick(nav),
-				obrasRect: pick(obrasBtn),
-				contatoRect: pick(contatoA),
-				barraRect: barra && !barra.hidden ? pick(barra) : null,
-				tfRect: tf,
-			};
-		});
-
-		const sobreposicaoVoltarHeaderPx2 =
-			areaIntersecao(voltarInfo.voltarRect, voltarInfo.headerRect) +
-			areaIntersecao(voltarInfo.voltarRect, voltarInfo.navRect) +
-			areaIntersecao(voltarInfo.voltarRect, voltarInfo.obrasRect) +
-			areaIntersecao(voltarInfo.voltarRect, voltarInfo.contatoRect) +
-			areaIntersecao(voltarInfo.voltarRect, voltarInfo.logoRect);
-		const sobreposicaoVoltarVitrinePx2 = areaIntersecao(voltarInfo.voltarRect, voltarInfo.tfRect);
-		const sobreposicaoVoltarBarraPx2 = areaIntersecao(voltarInfo.voltarRect, voltarInfo.barraRect);
-		const voltarOk =
-			voltarInfo.visivel &&
-			voltarInfo.clicavel &&
-			voltarInfo.voltarRect.w >= 44 &&
-			voltarInfo.voltarRect.h >= 44 &&
-			sobreposicaoVoltarHeaderPx2 === 0 &&
-			sobreposicaoVoltarVitrinePx2 === 0 &&
-			sobreposicaoVoltarBarraPx2 === 0;
-
-		// Contraste 7:1 durante a DESCIDA (t = 1,14 .. 1,74 s)
-		await page.goto(`${URL_BASE}/?quarto=entrada&t=0`, { waitUntil: 'load' });
-		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
-		let piorContrasteDescida = Infinity;
+		let piorContrasteParado = META_CONTRASTE_MIN;
+		let semFundoNemSombraParado = true;
+		let piorContrasteDescida = META_CONTRASTE_MIN;
 		let descidaSemFundoOk = true;
-		for (const tQ of TEMPOS_DESCIDA_CONTRASTE) {
-			await page.evaluate((t) => window.__wrQuarto?.seek(t), tQ);
-			await aguardar2Raf(page);
-			const opPrev = await page.evaluate(() => {
+		let menu844CobreObrasPx2 = 0;
+		let overflowXMenu = false;
+
+		if (!vp.extraR3) {
+			// Contraste 7:1 no pixel real (parado)
+			await page.evaluate(() => {
 				const h = document.querySelector('header');
-				const prev = h?.style.opacity ?? '';
-				if (h) h.style.opacity = '0';
-				return prev;
+				const f = document.querySelector('[data-frase-inicial]');
+				const n = document.querySelector('[data-quarto-nav]');
+				if (h) h.style.visibility = 'hidden';
+				if (f) f.style.visibility = 'hidden';
+				if (n) n.style.visibility = 'hidden';
 			});
 			await aguardar2Raf(page);
-			const rawSemD = await decodificarRawRgba(
-				await page.screenshot({ clip: { x: 0, y: 0, width: vp.width, height: 72 } }),
-			);
-			await page.evaluate((prev) => {
+			const rawSemParado = await decodificarRawRgba(await page.screenshot());
+			await page.evaluate(() => {
 				const h = document.querySelector('header');
-				if (h) {
-					if (prev) h.style.opacity = prev;
-					else h.style.removeProperty('opacity');
-				}
-			}, opPrev);
+				const f = document.querySelector('[data-frase-inicial]');
+				const n = document.querySelector('[data-quarto-nav]');
+				if (h) h.style.removeProperty('visibility');
+				if (f) f.style.removeProperty('visibility');
+				if (n) n.style.removeProperty('visibility');
+			});
 			await aguardar2Raf(page);
 
-			for (const sel of ['[data-menu-obras-gatilho] span', '[data-menu-obras-gatilho] svg', '[data-navbar-contato]']) {
-				const m = await medirContrasteElementoPixelsReais(page, sel, rawSemD, vp.dpr);
-				if (m.visivel) {
-					if (m.piorContraste < piorContrasteDescida) piorContrasteDescida = m.piorContraste;
-					if (!m.semFundoNemSombra) descidaSemFundoOk = false;
+			const cObrasTexto = await medirContrasteElementoPixelsReais(page, '[data-menu-obras-gatilho] span', rawSemParado, vp.dpr);
+			const cObrasIcone = await medirContrasteElementoPixelsReais(page, '[data-menu-obras-gatilho] svg', rawSemParado, vp.dpr);
+			const cContato = await medirContrasteElementoPixelsReais(page, '[data-navbar-contato]', rawSemParado, vp.dpr);
+			const cFrase = infoParado.fraseVisivel
+				? await medirContrasteElementoPixelsReais(page, '[data-frase-inicial] p', rawSemParado, vp.dpr)
+				: null;
+
+			const medidasParado = [cObrasTexto, cObrasIcone, cContato, ...(cFrase ? [cFrase] : [])].filter((m) => m.visivel);
+			piorContrasteParado = Math.min(...medidasParado.map((m) => m.piorContraste));
+			semFundoNemSombraParado = medidasParado.every((m) => m.semFundoNemSombra);
+
+			// Captura 2/4: menu ABERTO + verificação 844×390 (item d: sem cobrir TraceFarm e Clipes)
+			await page.click('[data-menu-obras-gatilho]');
+			await page.waitForTimeout(220);
+			await aguardar2Raf(page);
+			await page.screenshot({ path: path.join(outIdeiasDir, `menu-aberto-${vp.id}.png`) });
+			const menuAbertoInfo = await page.evaluate(() => {
+				const painel = document.querySelector('[data-menu-obras-painel]');
+				const r = painel?.getBoundingClientRect();
+				const painelRect = r ? { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height } : null;
+				const vitrines = window.__wrVitrines?.medirChegada()?.obras ?? [];
+				const tf = vitrines.find((o) => o.id === 'tracefarm')?.bboxTela ?? null;
+				const cl = vitrines.find((o) => o.id === 'clipes')?.bboxTela ?? null;
+				return {
+					painelRect,
+					tf,
+					cl,
+					overflowX: document.documentElement.scrollWidth > window.innerWidth,
+				};
+			});
+			overflowXMenu = menuAbertoInfo.overflowX;
+			menu844CobreObrasPx2 =
+				vp.id === '844x390-dpr3'
+					? areaIntersecao(menuAbertoInfo.painelRect, menuAbertoInfo.tf) +
+						areaIntersecao(menuAbertoInfo.painelRect, menuAbertoInfo.cl)
+					: 0;
+			await page.keyboard.press('Escape');
+			await aguardar2Raf(page);
+
+			// Captura 3/4: porta no tamanho atual (hover ou foco para 4 tamanhos)
+			const alvosVp = await page.evaluate(() => window.__wrPorta?.medirAlvos() ?? null);
+			if (alvosVp?.porta?.visivel) {
+				if (!vp.hasTouch) {
+					await page.mouse.move(alvosVp.porta.centroX, alvosVp.porta.centroY);
+				} else {
+					await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.focus());
+				}
+				await page.waitForTimeout(380);
+				await aguardar2Raf(page);
+				await page.screenshot({ path: path.join(outIdeiasDir, `porta-${vp.id}.png`) });
+				if (!vp.hasTouch) {
+					await page.mouse.move(10, Math.min(vp.height - 10, 880));
+				} else {
+					await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.blur());
+				}
+				await page.waitForTimeout(320);
+			}
+		}
+
+		// Captura e medição das 4 OBRAS APROXIMADAS via Q4 real em TODOS os 6 tamanhos (item 1 R3)
+		// Recarrega limpo para testar que a aproximação em si (sem gesto prévio no menu) oculta a frase!
+		await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
+		await aguardarQuartoPronto(page, true);
+		const porObraAprox = {};
+		for (const obraSpec of OBRAS_ESPERADAS) {
+			await page.evaluate((id) => window.__wrNavegacao?.aproximarObra(id, true), obraSpec.id);
+			await page.waitForTimeout(320);
+			await aguardar2Raf(page);
+			if (vp.id === '390x844-dpr3') {
+				await page.screenshot({ path: path.join(outIdeiasDir, `obra-aproximada-${obraSpec.id}-390x844.png`) });
+			}
+			if (!vp.extraR3 && obraSpec.id === 'tracefarm') {
+				await page.screenshot({ path: path.join(outIdeiasDir, `obra-aproximada-${vp.id}.png`) });
+			}
+
+			const obraInfo = await page.evaluate((id) => {
+				const btn = document.querySelector('[data-nav-voltar]');
+				const header = document.querySelector('header');
+				const logoA = header?.querySelector('a');
+				const nav = header?.querySelector('nav');
+				const obrasBtn = header?.querySelector('[data-menu-obras-gatilho]');
+				const contatoA = header?.querySelector('[data-navbar-contato]');
+				const barra = document.querySelector('[data-nav-barra-movel]');
+				const frase = document.querySelector('[data-frase-inicial]');
+				const pick = (el) => {
+					if (!el) return null;
+					const r = el.getBoundingClientRect();
+					if (r.width === 0 && r.height === 0) return null;
+					return { minX: r.left, maxX: r.right, minY: r.top, maxY: r.bottom, w: r.width, h: r.height, x: r.x, y: r.y };
+				};
+				const rb = pick(btn);
+				const cx = rb ? rb.minX + rb.w * 0.5 : -1;
+				const cy = rb ? rb.minY + rb.h * 0.5 : -1;
+				const hit = rb ? document.elementFromPoint(cx, cy) : null;
+				const clicavel = Boolean(btn && hit && (hit === btn || btn.contains(hit)));
+				const cs = btn ? getComputedStyle(btn) : null;
+				const csF = frase ? getComputedStyle(frase) : null;
+				const fraseVisivel = Boolean(
+					frase &&
+						csF &&
+						csF.display !== 'none' &&
+						csF.visibility !== 'hidden' &&
+						parseFloat(csF.opacity) > 0.01,
+				);
+				const obraMed = window.__wrVitrines?.medirChegada()?.obras?.find((o) => o.id === id) ?? null;
+				const detalhado = window.__wrPorta?.medirPecaEPlaqueta?.(id) ?? null;
+				const pontosOpacosSobVoltar =
+					rb && obraMed?.pontosAmostraTela
+						? obraMed.pontosAmostraTela.filter(
+								([px, py]) => px >= rb.minX && px <= rb.maxX && py >= rb.minY && py <= rb.maxY,
+							).length
+						: 0;
+				return {
+					visivel: Boolean(
+						btn &&
+							btn.dataset.visivel === '1' &&
+							cs &&
+							cs.visibility !== 'hidden' &&
+							parseFloat(cs.opacity) >= 0.99,
+					),
+					clicavel,
+					hitTag: hit ? `${hit.tagName}${hit.getAttribute('data-nav-voltar') !== null ? '[voltar]' : ''}` : null,
+					voltarRect: rb,
+					headerRect: pick(header),
+					logoRect: pick(logoA),
+					navRect: pick(nav),
+					obrasRect: pick(obrasBtn),
+					contatoRect: pick(contatoA),
+					barraRect: barra && !barra.hidden ? pick(barra) : null,
+					fraseVisivel,
+					vitrineRect: obraMed?.bboxTela ?? null,
+					pecaRect: detalhado?.bboxPeca ?? null,
+					plaquetaRect: detalhado?.bboxPlaqueta ?? null,
+					baseRect: detalhado?.bboxBase ?? null,
+					pontosOpacosSobVoltar,
+				};
+			}, obraSpec.id);
+
+			const ovHeader =
+				areaIntersecao(obraInfo.voltarRect, obraInfo.headerRect) +
+				areaIntersecao(obraInfo.voltarRect, obraInfo.navRect) +
+				areaIntersecao(obraInfo.voltarRect, obraInfo.obrasRect) +
+				areaIntersecao(obraInfo.voltarRect, obraInfo.contatoRect) +
+				areaIntersecao(obraInfo.voltarRect, obraInfo.logoRect);
+			const ovBarra = areaIntersecao(obraInfo.voltarRect, obraInfo.barraRect);
+			const ovVitrine = areaIntersecao(obraInfo.voltarRect, obraInfo.vitrineRect);
+			const ovPeca = obraInfo.pecaRect ? areaIntersecao(obraInfo.voltarRect, obraInfo.pecaRect) : null;
+			const ovPlaqueta = obraInfo.plaquetaRect ? areaIntersecao(obraInfo.voltarRect, obraInfo.plaquetaRect) : null;
+			const ovBase = obraInfo.baseRect ? areaIntersecao(obraInfo.voltarRect, obraInfo.baseRect) : null;
+			const semPecaNemPlaqueta =
+				ovPeca !== null && ovPlaqueta !== null && ovBase !== null
+					? ovPeca === 0 && ovPlaqueta === 0 && ovBase === 0
+					: obraInfo.pontosOpacosSobVoltar === 0 && ovVitrine === 0;
+			// Em 320x568 encostar só no vidro vazio é aceitável se não houver espaço; nos outros 5 tamanhos exige 0 px² na vitrine inteira
+			const vitrineLivreOk = vp.id === '320x568' ? semPecaNemPlaqueta : ovVitrine === 0 && semPecaNemPlaqueta;
+			const okObra =
+				obraInfo.visivel &&
+				obraInfo.clicavel &&
+				obraInfo.voltarRect.w >= 44 &&
+				obraInfo.voltarRect.h >= 44 &&
+				ovHeader === 0 &&
+				ovBarra === 0 &&
+				!obraInfo.fraseVisivel &&
+				vitrineLivreOk;
+
+			porObraAprox[obraSpec.id] = {
+				ok: okObra,
+				visivel: obraInfo.visivel,
+				clicavel: obraInfo.clicavel,
+				hitTag: obraInfo.hitTag,
+				fraseVisivel: obraInfo.fraseVisivel,
+				ovHeader,
+				ovBarra,
+				ovVitrine,
+				ovPeca,
+				ovPlaqueta,
+				ovBase,
+				pontosOpacosSobVoltar: obraInfo.pontosOpacosSobVoltar,
+			};
+		}
+
+		const voltarOk = Object.values(porObraAprox).every((o) => o.ok);
+		const voltarDetalhes = porObraAprox;
+
+		if (!vp.extraR3) {
+			// Contraste 7:1 durante a DESCIDA (t = 1,14 .. 1,74 s)
+			await page.goto(`${URL_BASE}/?quarto=entrada&t=0`, { waitUntil: 'load' });
+			await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 20000 });
+			piorContrasteDescida = Infinity;
+			descidaSemFundoOk = true;
+			for (const tQ of TEMPOS_DESCIDA_CONTRASTE) {
+				await page.evaluate((t) => window.__wrQuarto?.seek(t), tQ);
+				await aguardar2Raf(page);
+				const opPrev = await page.evaluate(() => {
+					const h = document.querySelector('header');
+					const prev = h?.style.opacity ?? '';
+					if (h) h.style.opacity = '0';
+					return prev;
+				});
+				await aguardar2Raf(page);
+				const rawSemD = await decodificarRawRgba(
+					await page.screenshot({ clip: { x: 0, y: 0, width: vp.width, height: 72 } }),
+				);
+				await page.evaluate((prev) => {
+					const h = document.querySelector('header');
+					if (h) {
+						if (prev) h.style.opacity = prev;
+						else h.style.removeProperty('opacity');
+					}
+				}, opPrev);
+				await aguardar2Raf(page);
+
+				for (const sel of ['[data-menu-obras-gatilho] span', '[data-menu-obras-gatilho] svg', '[data-navbar-contato]']) {
+					const m = await medirContrasteElementoPixelsReais(page, sel, rawSemD, vp.dpr);
+					if (m.visivel) {
+						if (m.piorContraste < piorContrasteDescida) piorContrasteDescida = m.piorContraste;
+						if (!m.semFundoNemSombra) descidaSemFundoOk = false;
+					}
 				}
 			}
 		}
@@ -1054,12 +1156,15 @@ try {
 			sobreposicaoBarraMovelFrasePx2 === 0 &&
 			voltarOk &&
 			menu844CobreObrasPx2 === 0 &&
-			!menuAbertoInfo.overflowX &&
+			!overflowXMenu &&
 			piorContrasteParado >= META_CONTRASTE_MIN &&
 			semFundoNemSombraParado &&
 			piorContrasteDescida >= META_CONTRASTE_MIN &&
 			descidaSemFundoOk;
 
+		const resumoObras = OBRAS_ESPERADAS.map(
+			(o) => `${o.id}:${porObraAprox[o.id].ovVitrine}${porObraAprox[o.id].fraseVisivel ? '!F' : ''}`,
+		).join(',');
 		porViewport[vp.id] = {
 			ok: okVp,
 			navAtiva: infoParado.navAtiva,
@@ -1070,21 +1175,14 @@ try {
 			sobreposicaoVitrinesPx2,
 			sobreposicaoBarraMovelFrasePx2,
 			voltarOk,
-			voltarDetalhes: {
-				visivel: voltarInfo.visivel,
-				clicavel: voltarInfo.clicavel,
-				hitTag: voltarInfo.hitTag,
-				sobreposicaoHeaderPx2: sobreposicaoVoltarHeaderPx2,
-				sobreposicaoVitrinePx2: sobreposicaoVoltarVitrinePx2,
-				sobreposicaoBarraPx2: sobreposicaoVoltarBarraPx2,
-			},
+			voltarDetalhes,
 			menu844CobreObrasPx2,
 			piorContrasteParado,
 			piorContrasteDescida: Number.isFinite(piorContrasteDescida) ? Number(piorContrasteDescida.toFixed(2)) : 0,
 			fraseVisivelParado: infoParado.fraseVisivel,
 		};
 		console.log(
-			`  ${vp.id}: ${okVp ? 'PASS' : 'FAIL'} · deltaLogo=${maxDeltaLogoPx}px · CLS=${infoParado.cls} · voltarOk=${voltarOk} (hit=${voltarInfo.hitTag}, ovHdr=${sobreposicaoVoltarHeaderPx2}) · fraseVsBarra=${sobreposicaoBarraMovelFrasePx2}px² · menu844Ov=${menu844CobreObrasPx2}px² · contraste=${piorContrasteParado}/${porViewport[vp.id].piorContrasteDescida}:1`,
+			`  ${vp.id}: ${okVp ? 'PASS' : 'FAIL'} · deltaLogo=${maxDeltaLogoPx}px · CLS=${infoParado.cls} · fraseVsBarra=${sobreposicaoBarraMovelFrasePx2}px² · fraseVsVit=${sobreposicaoVitrinesPx2}px² · voltar4Obras=${voltarOk} [${resumoObras}] · contraste=${piorContrasteParado}/${porViewport[vp.id].piorContrasteDescida}:1`,
 		);
 	}
 	resultados.headerContrasteEPosicao = {
@@ -1527,77 +1625,155 @@ try {
 	}
 
 	// =========================================================================
-	// 6. VISIBILIDADE DA FRASE INICIAL (INVISÍVEL SPLASH/DESCIDA, VISÍVEL >4,34 s, SOME NO 1º GESTO)
+	// 6. VISIBILIDADE DA FRASE INICIAL (TIMING + TODOS OS CAMINHOS + <180 MS + NÃO VOLTA)
 	// =========================================================================
-	console.log(`[Q6 rodada ${rodada}] 6/8 Frase inicial (timing + 1º gesto)...`);
+	console.log(`[Q6 rodada ${rodada}] 6/9 Frase inicial (timing, todos os caminhos, <180ms, link direto)...`);
 	{
+		const lerFraseVis = (page) =>
+			page.evaluate(() => {
+				const f = document.querySelector('[data-frase-inicial]');
+				if (!f) return { existe: false, visivel: false, dispensada: document.documentElement.dataset.fraseDispensada ?? null, op: 0 };
+				const cs = getComputedStyle(f);
+				const op = parseFloat(cs.opacity);
+				return {
+					existe: true,
+					visivel: cs.display !== 'none' && cs.visibility !== 'hidden' && op > 0.01,
+					dispensada: document.documentElement.dataset.fraseDispensada ?? null,
+					op,
+				};
+			});
+
 		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const page = await ctx.newPage();
 		anexarConsole(page, 'frase-inicial');
 
 		await page.goto(`${URL_BASE}/?debug=t4&t=2.59`, { waitUntil: 'load' });
 		await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-		const visEm259 = await page.evaluate(() => {
-			const f = document.querySelector('[data-frase-inicial]');
-			if (!f) return false;
-			const cs = getComputedStyle(f);
-			return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.01;
-		});
+		const visEm259 = (await lerFraseVis(page)).visivel;
 
 		await page.goto(`${URL_BASE}/?quarto=entrada&t=1.2`, { waitUntil: 'load' });
 		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, { timeout: 15000 });
-		const visNaDescida = await page.evaluate(() => {
-			const f = document.querySelector('[data-frase-inicial]');
-			if (!f) return false;
-			const cs = getComputedStyle(f);
-			return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.01;
-		});
+		const visNaDescida = (await lerFraseVis(page)).visivel;
 
+		// Caminho A: chegada + clique em < 180 ms após headerLogoPronta='1' (não pode ser engolido!)
 		await page.goto(`${URL_BASE}/`, { waitUntil: 'load' });
-		await aguardarQuartoPronto(page, true);
+		await page.waitForFunction(
+			() =>
+				!document.querySelector('[data-splash-overlay]') &&
+				document.documentElement.dataset.headerLogoPronta === '1' &&
+				document.documentElement.classList.contains('quarto-ativo') &&
+				!document.documentElement.classList.contains('quarto-entrada-header'),
+			undefined,
+			{ timeout: 20000 },
+		);
 		const estadoAposChegada = await page.evaluate(() => {
 			const f = document.querySelector('[data-frase-inicial]');
-			if (!f) return { existe: false, visivel: false, texto: '' };
-			const cs = getComputedStyle(f);
 			return {
-				existe: true,
-				visivel: cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) >= 0.99,
-				texto: f.textContent?.trim() ?? '',
+				existe: Boolean(f),
+				texto: f?.textContent?.trim() ?? '',
 			};
 		});
-
-		await page.mouse.wheel(0, 40);
+		// Clica imediatamente (< 100 ms após chegada)
+		await page.mouse.click(720, 450);
 		await page.waitForTimeout(350);
-		const visAposGesto = await page.evaluate(() => {
-			const f = document.querySelector('[data-frase-inicial]');
-			if (!f) return false;
-			const cs = getComputedStyle(f);
-			return cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0.01;
-		});
+		const aposCliqueRapido = await lerFraseVis(page);
+
+		// Caminho B: teclado (ArrowDown aproxima Obra -> frase some -> Esc volta ao Quarto -> frase NÃO volta)
+		await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
+		await aguardarQuartoPronto(page, true);
+		const visChegadaLimpa = (await lerFraseVis(page)).visivel;
+		await page.keyboard.press('ArrowDown');
+		await page.waitForFunction(() => window.__wrNavegacao?.obterEstado()?.nivel === 'obra', undefined, { timeout: 5000 }).catch(() => {});
+		await page.waitForTimeout(350);
+		const aposTecladoObra = await lerFraseVis(page);
+		await page.keyboard.press('Escape');
+		await page.waitForFunction(() => window.__wrNavegacao?.obterEstado()?.nivel === 'quarto', undefined, { timeout: 5000 }).catch(() => {});
+		await page.waitForTimeout(350);
+		const aposTecladoVolta = await lerFraseVis(page);
+
+		// Caminho C: Menu de Obras -> /obras/tracefarm/ -> Voltar ao Quarto -> frase NÃO volta
+		await page.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
+		await aguardarQuartoPronto(page, true);
+		await page.click('[data-menu-obras-gatilho]');
+		await page.click('[data-menu-obra="tracefarm"]');
+		await aguardarNavegacaoFim(page, '/obras/tracefarm/');
+		await page.click('main a[data-voltar-quarto]');
+		await aguardarNavegacaoFim(page, '/');
+		await page.waitForTimeout(350);
+		const aposMenuEVolta = await lerFraseVis(page);
 		await ctx.close();
+
+		// Caminho D: link direto em /obras/tracefarm/ -> Voltar ao Quarto -> frase NÃO aparece
+		const ctxDir = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const pDir = await ctxDir.newPage();
+		anexarConsole(pDir, 'frase-link-direto');
+		await pDir.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
+		await pDir.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
+		await aguardar2Raf(pDir);
+		await pDir.click('main a[data-voltar-quarto]');
+		await aguardarNavegacaoFim(pDir, '/');
+		await pDir.waitForTimeout(450);
+		const aposLinkDiretoVolta = await lerFraseVis(pDir);
+		await ctxDir.close();
+
+		// Caminho E: toque no celular (390x844 tap na barra móvel -> Obra -> Voltar -> frase NÃO volta)
+		const ctxMobF = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const pMobF = await ctxMobF.newPage();
+		anexarConsole(pMobF, 'frase-toque');
+		await pMobF.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
+		await aguardarQuartoPronto(pMobF, true);
+		await pMobF.tap('[data-nav-nome-movel]');
+		await pMobF.waitForFunction(() => window.__wrNavegacao?.obterEstado()?.nivel === 'obra', undefined, { timeout: 5000 }).catch(() => {});
+		await pMobF.waitForTimeout(350);
+		const aposToqueObra = await lerFraseVis(pMobF);
+		await pMobF.tap('[data-nav-voltar]');
+		await pMobF.waitForFunction(() => window.__wrNavegacao?.obterEstado()?.nivel === 'quarto', undefined, { timeout: 5000 }).catch(() => {});
+		await pMobF.waitForTimeout(350);
+		const aposToqueVolta = await lerFraseVis(pMobF);
+		await ctxMobF.close();
 
 		const fraseOk =
 			!visEm259 &&
 			!visNaDescida &&
-			(!temFraseNoBuild || (estadoAposChegada.existe && estadoAposChegada.visivel && !visAposGesto));
+			(!temFraseNoBuild ||
+				(estadoAposChegada.existe &&
+					visChegadaLimpa &&
+					!aposCliqueRapido.visivel &&
+					!aposTecladoObra.visivel &&
+					!aposTecladoVolta.visivel &&
+					!aposMenuEVolta.visivel &&
+					!aposLinkDiretoVolta.visivel &&
+					!aposToqueObra.visivel &&
+					!aposToqueVolta.visivel));
 
 		resultados.fraseInicial = {
 			ok: fraseOk,
 			temFraseNoBuild,
 			visEm259,
 			visNaDescida,
-			estadoAposChegada,
-			visAposGesto,
+			estadoAposChegada: { ...estadoAposChegada, visivel: visChegadaLimpa },
+			aposCliqueRapido,
+			aposTecladoObra,
+			aposTecladoVolta,
+			aposMenuEVolta,
+			aposLinkDiretoVolta,
+			aposToqueObra,
+			aposToqueVolta,
 		};
 		console.log(
-			`  frase inicial: ${fraseOk ? 'PASS' : 'FAIL'} · presente=${temFraseNoBuild} · t2.59=${visEm259} · descida=${visNaDescida} · aposChegada=${estadoAposChegada.visivel} · aposGesto=${visAposGesto}`,
+			`  frase inicial: ${fraseOk ? 'PASS' : 'FAIL'} · chegada=${visChegadaLimpa} · <180ms=${!aposCliqueRapido.visivel} · tec=${!aposTecladoObra.visivel}/${!aposTecladoVolta.visivel} · menu=${!aposMenuEVolta.visivel} · direto=${!aposLinkDiretoVolta.visivel} · toque=${!aposToqueObra.visivel}/${!aposToqueVolta.visivel}`,
 		);
 	}
 
 	// =========================================================================
-	// 7. PORTA "CONTATO" UNIFICADA NA Q4 (ITEM c) E GEOMETRIA SEM ATRAVESSAR (ITEM e)
+	// 7. PORTA "CONTATO" UNIFICADA NA Q4, FRESTA QUENTE + FEIXE PISO, SEM FOLHA BEGE CHAPADA
 	// =========================================================================
-	console.log(`[Q6 rodada ${rodada}] 7/8 Porta Contato unificada na Q4 (item c) e geometria folha/fresta (item e)...`);
+	console.log(`[Q6 rodada ${rodada}] 7/9 Porta Contato (fresta quente, folha neutra, feixe piso, hover/foco/toque)...`);
 	{
 		const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const page = await ctx.newPage();
@@ -1656,10 +1832,43 @@ try {
 			q4Hover: window.__wrNavegacao?.obterEstado()?.obraHover ?? null,
 		}));
 		const bufHover = await page.screenshot();
+		fs.writeFileSync(path.join(outIdeiasDir, 'porta-hover-1440x900.png'), bufHover);
 		const rawHover = await decodificarRawRgba(bufHover);
-		const deltaHover = medirDeltaRegiaoSrgb(rawRepouso, rawHover, alvos.porta, 1);
 
-		await montarComparacaoPorta(bufRepouso, bufHover, alvos.porta, path.join(outIdeiasDir, 'porta-repouso-vs-hover.png'), 1);
+		// Região ampliada (porta + fresta + feixe no piso)
+		const pw = alvos.porta.maxX - alvos.porta.minX;
+		const ph = alvos.porta.maxY - alvos.porta.minY;
+		const rectFolhaCentro = {
+			minX: alvos.porta.minX + pw * 0.25,
+			maxX: alvos.porta.minX + pw * 0.65,
+			minY: alvos.porta.minY + ph * 0.45,
+			maxY: alvos.porta.minY + ph * 0.72,
+		};
+		const rectFrestaBorda = {
+			minX: alvos.porta.minX + pw * 0.76,
+			maxX: alvos.porta.maxX + 8,
+			minY: alvos.porta.minY + ph * 0.04,
+			maxY: alvos.porta.maxY,
+		};
+		const rectFeixePiso = {
+			minX: alvos.porta.minX + pw * 0.2,
+			maxX: alvos.porta.maxX + 100,
+			minY: alvos.porta.maxY + 2,
+			maxY: alvos.porta.maxY + 68,
+		};
+		const rectPortaComFeixe = {
+			minX: alvos.porta.minX - 6,
+			maxX: alvos.porta.maxX + 95,
+			minY: alvos.porta.minY - 6,
+			maxY: alvos.porta.maxY + 65,
+		};
+
+		const deltaHover = medirDeltaRegiaoSrgb(rawRepouso, rawHover, rectPortaComFeixe, 1);
+		const deltaCentroFolha = medirDeltaRegiaoSrgb(rawRepouso, rawHover, rectFolhaCentro, 1);
+		const deltaFrestaBorda = medirDeltaRegiaoSrgb(rawRepouso, rawHover, rectFrestaBorda, 1);
+		const deltaFeixePiso = medirDeltaRegiaoSrgb(rawRepouso, rawHover, rectFeixePiso, 1);
+
+		await montarComparacaoPorta(bufRepouso, bufHover, rectPortaComFeixe, path.join(outIdeiasDir, 'porta-repouso-vs-hover.png'), 1);
 
 		// Arrasto começando SOBRE a porta -> gira a câmera da Q4 sem abrir /contato/ (prova ponto único!)
 		await page.mouse.down();
@@ -1687,8 +1896,11 @@ try {
 		// Foco por teclado no link da porta (via teclado.ts da Q4) -> >= 8 sRGB
 		await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.focus());
 		await page.waitForTimeout(420);
-		const rawFoco = await decodificarRawRgba(await page.screenshot());
-		const deltaFoco = medirDeltaRegiaoSrgb(rawRepouso2, rawFoco, alvos.porta, 1);
+		const bufFoco = await page.screenshot();
+		fs.writeFileSync(path.join(outIdeiasDir, 'porta-foco-1440x900.png'), bufFoco);
+		const rawFoco = await decodificarRawRgba(bufFoco);
+		const deltaFoco = medirDeltaRegiaoSrgb(rawRepouso2, rawFoco, rectPortaComFeixe, 1);
+		const deltaFocoFresta = medirDeltaRegiaoSrgb(rawRepouso2, rawFoco, rectFrestaBorda, 1);
 		await page.evaluate(() => document.querySelector('[data-porta-contato-link]')?.blur());
 		await page.waitForTimeout(380);
 
@@ -1707,6 +1919,37 @@ try {
 		}));
 		await ctx.close();
 
+		// Celular 390×844: fresta visível no foco e toque
+		const ctxPortaMob = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const pPortaMob = await ctxPortaMob.newPage();
+		anexarConsole(pPortaMob, 'porta-mob');
+		await pPortaMob.goto(`${URL_BASE}/?gate=1`, { waitUntil: 'load' });
+		await aguardarQuartoPronto(pPortaMob, true);
+		const alvosMob = await pPortaMob.evaluate(() => window.__wrPorta?.medirAlvos() ?? null);
+		const rawMobRep = await decodificarRawRgba(await pPortaMob.screenshot());
+		await pPortaMob.evaluate(() => document.querySelector('[data-porta-contato-link]')?.focus());
+		await pPortaMob.waitForTimeout(420);
+		const bufMobFoco = await pPortaMob.screenshot();
+		fs.writeFileSync(path.join(outIdeiasDir, 'porta-foco-390x844.png'), bufMobFoco);
+		const rawMobFoco = await decodificarRawRgba(bufMobFoco);
+		const rectMobPorta = alvosMob?.porta
+			? {
+					minX: alvosMob.porta.minX,
+					maxX: Math.min(390, alvosMob.porta.maxX + 60),
+					minY: alvosMob.porta.minY,
+					maxY: Math.min(844, alvosMob.porta.maxY + 60),
+				}
+			: { minX: 0, maxX: 120, minY: 200, maxY: 600 };
+		const deltaMobFoco = medirDeltaRegiaoSrgb(rawMobRep, rawMobFoco, rectMobPorta, 3);
+		await pPortaMob.evaluate(() => document.querySelector('[data-porta-contato-link]')?.blur());
+		await pPortaMob.waitForTimeout(420);
+		await ctxPortaMob.close();
+
 		const portaUnificadaOk =
 			cursorPorta.cursor === 'pointer' &&
 			cursorPorta.isSup &&
@@ -1714,15 +1957,32 @@ try {
 			aposArrastoNaPorta.path === '/' &&
 			Math.abs(aposArrastoNaPorta.yaw) > 1.5;
 
+		const folhaCorDaParedeOk =
+			deltaCentroFolha.p95Delta <= 5.0 &&
+			deltaCentroFolha.mediaDelta <= 3.5 &&
+			Math.abs(deltaCentroFolha.warmShiftMedia) <= 4.0;
+		const frestaQuenteOk =
+			deltaFrestaBorda.maxDelta >= 18.0 &&
+			deltaFrestaBorda.p95Delta >= 8.0 &&
+			deltaFrestaBorda.quentePixelsAlterados > 4.0 &&
+			deltaFocoFresta.maxDelta >= 18.0;
+		const feixePisoOk =
+			deltaFeixePiso.maxDelta >= 5.0 &&
+			deltaFeixePiso.pixelsAlterados >= 40 &&
+			deltaFeixePiso.quentePixelsAlterados > 0;
+		const portaMobOk = deltaMobFoco.maxDelta >= 14.0;
+
 		const portaOk =
 			Boolean(geomPorta?.ok) &&
 			portaUnificadaOk &&
 			estadoHover.porta?.ativa === true &&
 			estadoHover.q4Hover === null &&
+			folhaCorDaParedeOk &&
+			frestaQuenteOk &&
+			feixePisoOk &&
+			portaMobOk &&
 			deltaHover.maxDelta >= META_PORTA_DELTA_SRGB &&
-			deltaHover.p95Delta >= META_PORTA_DELTA_SRGB &&
 			deltaFoco.maxDelta >= META_PORTA_DELTA_SRGB &&
-			deltaFoco.p95Delta >= META_PORTA_DELTA_SRGB &&
 			cursorJanela.cursor !== 'pointer' &&
 			diffJanela === 0 &&
 			cursorW.cursor !== 'pointer' &&
@@ -1740,10 +2000,19 @@ try {
 			ok: portaOk,
 			geomPorta,
 			portaUnificadaOk,
+			folhaCorDaParedeOk,
+			frestaQuenteOk,
+			feixePisoOk,
+			portaMobOk,
 			cursorPorta,
 			aposArrastoNaPorta,
 			deltaHover,
+			deltaCentroFolha,
+			deltaFrestaBorda,
+			deltaFeixePiso,
 			deltaFoco,
+			deltaFocoFresta,
+			deltaMobFoco,
 			janela: { cursor: cursorJanela.cursor, diffPixels: diffJanela },
 			paredeW: { cursor: cursorW.cursor, diffPixels: diffW },
 			paredeR: { cursor: cursorR.cursor, diffPixels: diffR },
@@ -1751,14 +2020,143 @@ try {
 			cliquePortaRes,
 		};
 		console.log(
-			`  porta Contato: ${portaOk ? 'PASS' : 'FAIL'} · geomSemAtravessar=${geomPorta?.ok} · unificadaQ4=${portaUnificadaOk} (yaw=${aposArrastoNaPorta.yaw.toFixed(1)}°) · hover p95=${deltaHover.p95Delta}/max=${deltaHover.maxDelta} · foco p95=${deltaFoco.p95Delta} · janela/W/R=${diffJanela}/${diffW}/${diffR}px · parado=${paradoAposHover?.renders}`,
+			`  porta Contato: ${portaOk ? 'PASS' : 'FAIL'} · geom=${geomPorta?.ok} · folhaNeutra=${folhaCorDaParedeOk} (ctrMax=${deltaCentroFolha.maxDelta}, warm=${deltaCentroFolha.warmShiftMedia}) · fresta=${frestaQuenteOk} (max=${deltaFrestaBorda.maxDelta}/p95=${deltaFrestaBorda.p95Delta}) · feixePiso=${feixePisoOk} (max=${deltaFeixePiso.maxDelta}, px=${deltaFeixePiso.pixelsAlterados}) · mob=${portaMobOk} (max=${deltaMobFoco.maxDelta}) · parado=${paradoAposHover?.renders}`,
+		);
+	}
+
+	// =========================================================================
+	// 8. 3G ANTES DE navbar.*.js CARREGAR + ARIA-CURRENT/MARCADOR NA TROCA DO DOM (ITEM 3 R3)
+	// =========================================================================
+	console.log(`[Q6 rodada ${rodada}] 8/9 3G antes de navbar.*.js (Esc + origem menu-obras) e marcador na troca do DOM...`);
+	{
+		// 8a. Bloqueia navbar.*.js simulando 3G lento em /obras/tracefarm/
+		const ctx3g = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const p3g = await ctx3g.newPage();
+		anexarConsole(p3g, '3g-pre-navbar');
+		let liberarNavbar = null;
+		const promNavbar = new Promise((r) => {
+			liberarNavbar = r;
+		});
+		let interceptouNavbar = false;
+		await p3g.route('**/_astro/navbar*.js', async (route) => {
+			interceptouNavbar = true;
+			await promNavbar;
+			await route.continue().catch(() => {});
+		});
+		await p3g.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
+		await p3g.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
+		await aguardar2Raf(p3g);
+
+		// Abre <details> nativo e aperta Esc ANTES de navbar.*.js carregar
+		await p3g.click('[data-menu-obras-gatilho]');
+		await aguardar2Raf(p3g);
+		await p3g.keyboard.press('Escape');
+		await p3g.waitForTimeout(300);
+		const escAntesNavbar = await p3g.evaluate(() => ({
+			path: window.location.pathname,
+			menuFechado: !document.querySelector('[data-menu-obras]')?.hasAttribute('open'),
+		}));
+
+		// Se ainda estiver em /obras/tracefarm/, abre menu de novo e clica em PDE ANTES de navbar.*.js carregar
+		let cliqueAntesNavbar = { path: '', origem: '', menuFechado: false };
+		if (escAntesNavbar.path === '/obras/tracefarm/') {
+			await p3g.click('[data-menu-obras-gatilho]');
+			await aguardar2Raf(p3g);
+			await p3g.click('[data-menu-obra="pde"]');
+			await aguardarNavegacaoFim(p3g, '/obras/pde/');
+			await aguardar2Raf(p3g);
+			cliqueAntesNavbar = await p3g.evaluate(() => ({
+				path: window.location.pathname,
+				origem: document.documentElement.dataset.wrOrigemNavegacao ?? '',
+				menuFechado: !document.querySelector('[data-menu-obras]')?.hasAttribute('open'),
+			}));
+		}
+		liberarNavbar?.();
+		await ctx3g.close();
+
+		// 8b. aria-current e marcador '●' mudam NA TROCA DO DOM (antes de wr:navegacao-fim)
+		const ctxDom = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+		const pDom = await ctxDom.newPage();
+		anexarConsole(pDom, 'marcador-troca-dom');
+		await pDom.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
+		await pDom.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
+		await pDom.waitForTimeout(250);
+
+		await pDom.evaluate(() => {
+			window.__wrTrocaDomEstado = { fimAntes: false, capturado: false };
+			let fimVisto = false;
+			window.addEventListener(
+				'wr:navegacao-fim',
+				() => {
+					fimVisto = true;
+				},
+				{ once: true },
+			);
+			const obs = new MutationObserver((muts) => {
+				for (const m of muts) {
+					for (const n of m.addedNodes) {
+						if (n instanceof HTMLElement && n.tagName === 'MAIN') {
+							obs.disconnect();
+							const registrar = () => {
+								const pde = document.querySelector('[data-menu-obra="pde"]');
+								const tf = document.querySelector('[data-menu-obra="tracefarm"]');
+								window.__wrTrocaDomEstado = {
+									capturado: true,
+									antesDeNavFim: !fimVisto,
+									pdeAria: pde?.getAttribute('aria-current') ?? null,
+									pdeInd: pde?.querySelector('.wr-menu-ind')?.textContent?.trim() ?? '',
+									tfAria: tf?.getAttribute('aria-current') ?? null,
+									tfInd: tf?.querySelector('.wr-menu-ind')?.textContent?.trim() ?? '',
+								};
+							};
+							// Microtask permite listeners síncronos disparados logo após replaceWith rodarem no mesmo turno
+							queueMicrotask(registrar);
+							return;
+						}
+					}
+				}
+			});
+			obs.observe(document.body, { childList: true });
+		});
+
+		await pDom.click('[data-menu-obras-gatilho]');
+		await aguardar2Raf(pDom);
+		await pDom.click('[data-menu-obra="pde"]');
+		await aguardarNavegacaoFim(pDom, '/obras/pde/');
+		await aguardar2Raf(pDom);
+		const trocaDom = await pDom.evaluate(() => window.__wrTrocaDomEstado);
+		await ctxDom.close();
+
+		const ok3gETroca =
+			interceptouNavbar &&
+			escAntesNavbar.path === '/obras/tracefarm/' &&
+			escAntesNavbar.menuFechado &&
+			cliqueAntesNavbar.path === '/obras/pde/' &&
+			cliqueAntesNavbar.origem === 'menu-obras' &&
+			cliqueAntesNavbar.menuFechado &&
+			Boolean(trocaDom?.capturado) &&
+			Boolean(trocaDom?.antesDeNavFim) &&
+			trocaDom?.pdeAria === 'page' &&
+			trocaDom?.pdeInd === '●' &&
+			trocaDom?.tfAria === null &&
+			trocaDom?.tfInd === '→';
+
+		resultados.corrida3gETrocaDom = {
+			ok: ok3gETroca,
+			interceptouNavbar,
+			escAntesNavbar,
+			cliqueAntesNavbar,
+			trocaDom,
+		};
+		console.log(
+			`  3G + troca DOM: ${ok3gETroca ? 'PASS' : 'FAIL'} · escPreNav=${escAntesNavbar.path}/fechou=${escAntesNavbar.menuFechado} · cliquePreNav=${cliqueAntesNavbar.origem}/fechou=${cliqueAntesNavbar.menuFechado} · marcadorNaTroca=${trocaDom?.pdeAria}/${trocaDom?.pdeInd} (antesFim=${trocaDom?.antesDeNavFim})`,
 		);
 	}
 
 	// =========================================================================
 	// 8. SABOTAGENS REAIS FORTES (5/5 DEVEM REPROVAR PELO PRÓPRIO MEDIDOR DO GATE)
 	// =========================================================================
-	console.log(`[Q6 rodada ${rodada}] 8/8 Sabotagens reais fortes (5/5 devem reprovar)...`);
+	console.log(`[Q6 rodada ${rodada}] 9/9 Sabotagens reais fortes (5/5 devem reprovar)...`);
 	{
 		// Sabotagem 1 (FORTE): muta CSS real dando fundo ao gatilho E baixando contraste do texto ->
 		// roda o PRÓPRIO medirContrasteElementoPixelsReais do gate e exige reprovação em ambos!
