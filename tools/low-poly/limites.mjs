@@ -136,6 +136,13 @@ export const LIMITES = {
     arestaDegeneradaMin: 1e-7,
   },
 
+  apoioChao: {
+    minYFracaoH: -0.005, // -0,50% H (Pedra R5 = -0,30% H)
+    maxYFracaoH: 0.005, // +0,50% H
+    tiposFlutuantesPermitidos: ['objeto-simbolo'],
+    folgaFlutuanteFracaoH: 0.01, // ±1,00% H em torno de ficha.minYEsperadoFracaoH (Passaporte = -17,00% H)
+  },
+
   chanfro: {
     // Conflito v0 (0,3% vs Regra 6 0,5% H) fechado em A5: faixa única 0,50–0,80% H checada automaticamente
     minFracaoH: 0.005, // 0,50% H (Regras 3 e 6)

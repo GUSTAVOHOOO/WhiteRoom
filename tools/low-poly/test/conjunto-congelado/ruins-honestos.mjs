@@ -513,6 +513,35 @@ export function criarPeca() {
 }
 `,
   },
+  {
+    id: 'erro-06-base-flutuando',
+    descricao: 'Peça estrutural com base flutuando em y = +0,09 H fora do chão',
+    regraEsperada: 'apoio-chao',
+    codigo: `import * as THREE from ${JSON.stringify(THREE_URL)};
+import { PALETA_FASE4, criarPrismaChanfrado } from ${JSON.stringify(BASE_URL)};
+export const ficha = {
+  id: 'congelado/erro-06',
+  nome: 'Colmeia flutuando em y = +0,09 H',
+  tipo: 'colmeia',
+  categoria: 'fabricado',
+  fechada: true,
+  alturaH: 1.0,
+  fraseMinima: 'colmeia chanfrada esquecida flutuando a 9% H acima do chão',
+  decisaoManual: 'erro honesto: esquecer de assentar a base em y=0',
+};
+export const paleta = PALETA_FASE4;
+export function criarPeca() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: paleta.familias[2].degraus[1], flatShading: false });
+  const a = new THREE.Mesh(criarPrismaChanfrado(0.24, 0.14, 0.18, 0.006), mat);
+  a.position.y = 0.09 + 0.07;
+  const b = new THREE.Mesh(criarPrismaChanfrado(0.20, 0.10, 0.16, 0.006), mat);
+  b.position.y = 0.09 + 0.19;
+  g.add(a, b);
+  return g;
+}
+`,
+  },
 ];
 
 void COR_URL;

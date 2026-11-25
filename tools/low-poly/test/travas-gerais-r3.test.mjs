@@ -61,6 +61,7 @@ function base(comLetras) {
   const capa = new THREE.Mesh(juntarPartesColoridas(partesCapa), matCapa);
   capa.name = 'capa';
   g.add(corpo, capa);
+  g.position.y = 0.15;
   return g;
 }
 export function criarPeca() { return base(true); }
@@ -128,10 +129,11 @@ export const paleta = PALETA_FASE4;
 export function criarPeca() {
   const g = new THREE.Group();
   const mat = ${matExpr};
-  g.add(new THREE.Mesh(criarPrismaChanfrado(0.24, 0.14, 0.18, 0.006), mat));
+  const a = new THREE.Mesh(criarPrismaChanfrado(0.24, 0.14, 0.18, 0.006), mat);
+  a.position.y = 0.07;
   const t = new THREE.Mesh(criarPrismaChanfrado(0.20, 0.08, 0.16, 0.006), mat);
-  t.position.y = 0.12;
-  g.add(t);
+  t.position.y = 0.19;
+  g.add(a, t);
   return g;
 }
 `;
@@ -182,11 +184,11 @@ export function criarPeca() {
   const mat = new THREE.MeshStandardMaterial({ color: paleta.familias[2].degraus[1], flatShading: false });
   for (let i = 0; i < 4; i++) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14).toNonIndexed(), mat);
-    m.position.set((i % 2) * 0.16, Math.floor(i / 2) * 0.16, 0);
+    m.position.set((i % 2) * 0.16, Math.floor(i / 2) * 0.16 + 0.07, 0);
     g.add(m);
   }
   const ch = new THREE.Mesh(criarPrismaChanfrado(0.14, 0.14, 0.14, 0.006), mat);
-  ch.position.set(0.32, 0, 0);
+  ch.position.set(0.32, 0.07, 0);
   g.add(ch);
   return g;
 }
@@ -264,6 +266,7 @@ export function criarPeca() {
   );
   tela.position.set(0, 0.02, 0.095);
   g.add(tela);
+  g.position.y = 0.16;
   return g;
 }
 `,
@@ -300,6 +303,7 @@ export function criarPeca() {
   );
   tela.position.set(0, 0.02, 0.095);
   g.add(tela);
+  g.position.y = 0.16;
   return g;
 }
 `,

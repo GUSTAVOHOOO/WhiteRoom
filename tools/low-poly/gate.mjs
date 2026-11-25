@@ -285,6 +285,66 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
     },
   });
 
+  // b1.4. Apoio no chão (minY entre -0,50% e +0,50% H; flutuante restrito a objeto-simbolo com faixa declarada ±1% H)
+  const limApoio = limites.apoioChao ?? {
+    minYFracaoH: -0.005,
+    maxYFracaoH: 0.005,
+    tiposFlutuantesPermitidos: ['objeto-simbolo'],
+    folgaFlutuanteFracaoH: 0.01,
+  };
+  const avaliarApoioGeom = (gAlvo, prefixo = '') => {
+    const probs = [];
+    const minYFrac = gAlvo.caixaMundo.min[1] / alturaH;
+    const modoApoio = ficha.apoio ?? 'chao';
+    if (modoApoio === 'flutuante') {
+      const permitidos = limApoio.tiposFlutuantesPermitidos ?? ['objeto-simbolo'];
+      if (!permitidos.includes(ficha.tipo)) {
+        probs.push(
+          `${prefixo}apoio "flutuante" só é permitido para ${permitidos.join('/')} (recebido: "${ficha.tipo}")`,
+        );
+      }
+      if (typeof ficha.minYEsperadoFracaoH !== 'number' || !Number.isFinite(ficha.minYEsperadoFracaoH)) {
+        probs.push(`${prefixo}peça flutuante deve declarar ficha.minYEsperadoFracaoH numérico`);
+      } else {
+        const folga = limApoio.folgaFlutuanteFracaoH ?? 0.01;
+        if (Math.abs(minYFrac - ficha.minYEsperadoFracaoH) > folga + 1e-6) {
+          probs.push(
+            `${prefixo}minY medido (${formatarNum(minYFrac * 100, 2)}% H) fora da faixa flutuante declarada ${formatarNum(ficha.minYEsperadoFracaoH * 100, 2)}% H ± ${formatarNum(folga * 100, 2)}% H`,
+          );
+        }
+      }
+    } else if (modoApoio !== 'chao') {
+      probs.push(`${prefixo}ficha.apoio inválido: "${modoApoio}" (use "chao" ou "flutuante")`);
+    } else {
+      if (minYFrac < limApoio.minYFracaoH - 1e-6 || minYFrac > limApoio.maxYFracaoH + 1e-6) {
+        probs.push(
+          `${prefixo}base fora do chão: minY = ${formatarNum(minYFrac * 100, 2)}% H (permitido ${formatarNum(limApoio.minYFracaoH * 100, 2)}% a +${formatarNum(limApoio.maxYFracaoH * 100, 2)}% H)`,
+        );
+      }
+    }
+    return { probs, minYFrac, modoApoio };
+  };
+  const apoioRes = avaliarApoioGeom(geom);
+  regras.push({
+    id: 'apoio-chao',
+    regra: 'Base apoiada no chão (y = 0) ou flutuante declarado em objeto-símbolo',
+    status: apoioRes.probs.length > 0 ? 'FAIL' : 'PASS',
+    medido:
+      apoioRes.probs.length === 0
+        ? `minY = ${formatarNum(apoioRes.minYFrac * 100, 2)}% H (${apoioRes.modoApoio})`
+        : apoioRes.probs.join('; '),
+    limite:
+      apoioRes.modoApoio === 'flutuante'
+        ? `flutuante só em objeto-simbolo com minY dentro de minYEsperadoFracaoH ± ${formatarNum((limApoio.folgaFlutuanteFracaoH ?? 0.01) * 100, 2)}% H`
+        : `${formatarNum(limApoio.minYFracaoH * 100, 2)}% H ≤ minY ≤ +${formatarNum(limApoio.maxYFracaoH * 100, 2)}% H`,
+    detalhes: {
+      apoio: apoioRes.modoApoio,
+      minYFracaoH: Number(apoioRes.minYFrac.toFixed(5)),
+      minYEsperadoFracaoH: ficha.minYEsperadoFracaoH ?? null,
+      problemas: apoioRes.probs,
+    },
+  });
+
   // b1.5. Sombreamento facetado em natureza (Regra 3)
   const falhaSombreamento = ficha.categoria === 'natureza' && geom.malhasSemSombreamentoFacetado > 0;
   regras.push({
@@ -673,12 +733,16 @@ export async function avaliarModuloPeca(caminhoModulo, opcoes = {}) {
       );
     }
 
-    // 7) Chanfro distribuído (quando fabricado fechado)
+    // 7) Chanfro distribuído (quando fabricado fechado) e apoio no chão
     if (ficha.categoria === 'fabricado' && fechada) {
       const probChSimp = avaliarChanfroDistribuido(geomSimpRef.chanfros, limChanfro);
       for (const p of probChSimp) {
         probLod.push(`LOD simplificada chanfro: ${p}`);
       }
+    }
+    const apoioSimp = avaliarApoioGeom(geomSimpRef, 'LOD simplificada ');
+    for (const p of apoioSimp.probs) {
+      probLod.push(p);
     }
 
     regras.push({

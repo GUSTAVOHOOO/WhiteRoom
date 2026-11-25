@@ -65,7 +65,7 @@ export function criarPeca() {
   const posTodos = Array.from({ length: ${chamadasSeparadas} }, () => []);
   for (let i = 0; i < n; i++) {
     const g = ${usarCubos ? 'new THREE.BoxGeometry(0.08, 0.08, 0.08).toNonIndexed()' : `criarGeometriaCaixaChanfrada(0.10, 0.07, 0.09, ${chanfro})`};
-    g.translate((i % 6) * 0.12 - 0.30, Math.floor(i / 6) * 0.09 - 0.18, 0);
+    g.translate((i % 6) * 0.12 - 0.30, Math.floor(i / 6) * 0.09 + ${usarCubos ? '0.04' : '0.035'}, 0);
     const arr = g.attributes.position.array;
     const dst = posTodos[i % ${chamadasSeparadas}];
     for (let k = 0; k < arr.length; k++) dst.push(arr[k]);
@@ -343,6 +343,7 @@ export function criarPeca() {
     mesh.name = 'bloco-' + m;
     grupo.add(mesh);
   }
+  grupo.position.y = 0.15;
   return grupo;
 }
 export function criarPecaSimplificada() {
@@ -352,6 +353,7 @@ export function criarPecaSimplificada() {
   corpo.name = 'corpo-lod';
   corpo.position.z = -0.050;
   grupo.add(corpo);
+  grupo.position.y = 0.15;
   return grupo;
 }
 `;
@@ -473,6 +475,8 @@ export const paleta = PALETA_TESTE;
 export function criarPeca(semente = ficha.id) {
   const geo = new THREE.IcosahedronGeometry(0.22, 1);
   geo.scale(1.85, 0.52, 1.0);
+  geo.computeBoundingBox();
+  geo.translate(0, -geo.boundingBox.min.y, 0);
   geo.deleteAttribute('uv');
   geo.deleteAttribute('normal');
   aplicarCorPorGrupos(geo, paleta.familias[0].degraus[1], semente);

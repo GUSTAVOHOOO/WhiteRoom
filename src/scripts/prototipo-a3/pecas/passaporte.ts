@@ -45,6 +45,8 @@ export const ficha = {
 	excecoesMaterial: ['texto-vetorial'],
 	malhaTipografica: 'passaporte-capa-frontal',
 	excecoesLuminosidade: [{ hex: PALETA_V0.luz, motivo: 'nucleo-luz' }],
+	apoio: 'flutuante',
+	minYEsperadoFracaoH: -0.17,
 } as const;
 
 export const paleta = {

@@ -125,6 +125,7 @@ function construirBase(incluirRelevo) {
   const meshCapa = new THREE.Mesh(juntarGeos(partesCapa), matCapa);
   meshCapa.name = 'capa-frontal';
   grupo.add(meshCapa);
+  grupo.position.y = 0.16;
   return grupo;
 }
 
@@ -721,13 +722,14 @@ export function criarPeca() {
   const g = new THREE.Group();
   const matCorpo = new THREE.MeshStandardMaterial({ color: paleta.familias[2].degraus[2], flatShading: true });
   const corpo = new THREE.Mesh(criarGeometriaCaixaChanfrada(0.24, 0.18, 0.20, 0.006), matCorpo);
+  corpo.position.y = 0.09;
   const tampa = new THREE.Mesh(criarGeometriaCaixaChanfrada(0.22, 0.08, 0.18, 0.006), matCorpo);
-  tampa.position.y = 0.14;
+  tampa.position.y = 0.22;
   const fenda = new THREE.Mesh(
     new THREE.BoxGeometry(0.05, 0.015, 0.008).toNonIndexed(),
     new THREE.MeshStandardMaterial({ color: ${JSON.stringify(fendaAgua)}, flatShading: true }),
   );
-  fenda.position.set(0, 0, 0.10 + 0.0005 + 0.004);
+  fenda.position.set(0, 0.09, 0.10 + 0.0005 + 0.004);
   g.add(corpo, tampa, fenda);
   return g;
 }
@@ -969,7 +971,7 @@ export function criarPeca() {
   const mat = new THREE.MeshStandardMaterial({ color: paleta.familias[3].degraus[1], flatShading: true });
   for (let i = 0; i < 7; i++) {
     const m = new THREE.Mesh(criarGeometriaCaixaChanfrada(0.12, 0.08, 0.10, 0.006), mat);
-    m.position.set((i % 4) * 0.14 - 0.2, Math.floor(i / 4) * 0.10, 0);
+    m.position.set((i % 4) * 0.14 - 0.2, Math.floor(i / 4) * 0.10 + 0.04, 0);
     g.add(m);
   }
   return g;
@@ -1032,7 +1034,7 @@ export function criarPeca() {
   const mat = new THREE.MeshStandardMaterial({ color: paleta.familias[3].degraus[1], flatShading: true });
   for (let i = 0; i < 6; i++) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.10).toNonIndexed(), mat);
-    m.position.set((i % 3) * 0.14 - 0.14, Math.floor(i / 3) * 0.10, 0);
+    m.position.set((i % 3) * 0.14 - 0.14, Math.floor(i / 3) * 0.10 + 0.04, 0);
     g.add(m);
   }
   return g;
@@ -1091,10 +1093,11 @@ export const paleta = PALETA_TESTE;
 export function criarPeca() {
   const g = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ color: paleta.familias[3].degraus[1], flatShading: true });
-  g.add(new THREE.Mesh(criarGeometriaCaixaChanfrada(0.24, 0.14, 0.18, 0.015), mat));
+  const a = new THREE.Mesh(criarGeometriaCaixaChanfrada(0.24, 0.14, 0.18, 0.015), mat);
+  a.position.y = 0.07;
   const b = new THREE.Mesh(criarGeometriaCaixaChanfrada(0.20, 0.10, 0.16, 0.015), mat);
-  b.position.y = 0.13;
-  g.add(b);
+  b.position.y = 0.20;
+  g.add(a, b);
   return g;
 }
 `,
