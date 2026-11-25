@@ -24,7 +24,7 @@ const PORTA = 4416;
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
 
-const argRodada = process.argv[2] ?? '3';
+const argRodada = process.argv[2] ?? '4';
 if (!/^\d+$/.test(argRodada)) {
 	console.error('Uso: node tools/gauntlet/a4-pedra-rodada.mjs [numero-da-rodada]');
 	process.exit(1);
@@ -472,10 +472,12 @@ function rasterizarMapaFacetas(geomInfo, projScreen, w, h) {
 }
 
 /**
- * Medida nova 2 (briefing-r3.md):
- * Na vista 3/4 real renderizada, o corte principal manda sozinho:
- * - é a faceta MAIS CLARA dentre todas as facetas visíveis;
- * - tem área projetada em tela de pelo menos 1,4× a da 2ª maior faceta visível.
+ * Medida R4-1 (atualiza Medida 2 R3):
+ * Na vista 3/4 real renderizada, o corte principal e a faixa do alto dividem o topo como no estudo B:
+ * - o corte é a maior e MAIS CLARA faceta visível;
+ * - razão de área projetada corte / 2ª maior faceta entre 1,6 e 3,0 (5351062 dava 6,34×);
+ * - a aresta inferior do corte SOBE da esquerda para a direita na tela (sobePx > 0);
+ * - a faixa do alto (acima/esquerda do corte) ocupa de 18% a 28% da área visível da pedra.
  */
 async function avaliarTomEDominioDoCorte34(obj, arqPng34, H) {
 	const g = analisarGeometria(obj, { alturaH: H });
@@ -486,15 +488,31 @@ async function avaliarTomEDominioDoCorte34(obj, arqPng34, H) {
 	const facBuf = rasterizarMapaFacetas(g, proj, w, h);
 
 	const contagem = new Map();
+	const somaXY = new Map();
 	const lumsInterior = new Map();
 	const margem = 3;
+	let areaVisTotal = 0;
+	let cutMinX = w, cutMaxX = -1;
+	const fidCorte = corteInfo.indiceFacetaCorte;
 
 	for (let y = 0; y < h; y++) {
 		const row = y * w;
 		for (let x = 0; x < w; x++) {
 			const fid = facBuf[row + x];
 			if (fid < 0) continue;
+			areaVisTotal++;
 			contagem.set(fid, (contagem.get(fid) || 0) + 1);
+			let acc = somaXY.get(fid);
+			if (!acc) {
+				acc = { sx: 0, sy: 0 };
+				somaXY.set(fid, acc);
+			}
+			acc.sx += x;
+			acc.sy += y;
+			if (fid === fidCorte) {
+				if (x < cutMinX) cutMinX = x;
+				if (x > cutMaxX) cutMaxX = x;
+			}
 			if (x < margem || x >= w - margem || y < margem || y >= h - margem) continue;
 			if (
 				facBuf[row + x - margem] === fid &&
@@ -521,9 +539,13 @@ async function avaliarTomEDominioDoCorte34(obj, arqPng34, H) {
 		arr.sort((a, b) => a - b);
 		const lumMed = arr.length > 0 ? arr[Math.floor(arr.length / 2)] : 0;
 		const f = g.facetas[fid];
+		const acc = somaXY.get(fid);
 		facetasVis.push({
 			fid,
 			areaPx,
+			areaPct: Number(((areaPx / Math.max(1, areaVisTotal)) * 100).toFixed(1)),
+			cx: acc.sx / areaPx,
+			cy: acc.sy / areaPx,
 			lumMed: Number(lumMed.toFixed(1)),
 			tris: f.triangulos.length,
 			normal: f.normal.map((v) => Number(v.toFixed(2))),
@@ -532,35 +554,139 @@ async function avaliarTomEDominioDoCorte34(obj, arqPng34, H) {
 	facetasVis.sort((a, b) => b.areaPx - a.areaPx);
 
 	const porBrilho = [...facetasVis].sort((a, b) => b.lumMed - a.lumMed);
-	const fidCorte = corteInfo.indiceFacetaCorte;
 	const recCorte = facetasVis.find((f) => f.fid === fidCorte) ?? null;
 	const maior = facetasVis[0] ?? null;
 	const segunda = facetasVis[1] ?? null;
 	const maisClara = porBrilho[0] ?? null;
 	const segundaClara = porBrilho[1] ?? null;
 
+	// Faixa do alto: maior faceta superior (normal.y > 0.10) acima e à esquerda do corte
+	const recFaixaAlto = recCorte
+		? facetasVis.find((f) => f.fid !== fidCorte && f.normal[1] > 0.10 && f.cy < recCorte.cy && f.cx < recCorte.cx) ?? null
+		: null;
+	const faixaAltoPct = recFaixaAlto ? Number(((recFaixaAlto.areaPx / Math.max(1, areaVisTotal)) * 100).toFixed(1)) : 0;
+	const faixaAltoOk = faixaAltoPct >= 18.0 && faixaAltoPct <= 28.0;
+
+	// Inclinação da borda inferior do corte (da esquerda para a direita na tela: Y diminui = SOBE!)
+	let sobePx = 0;
+	if (cutMaxX > cutMinX + 20) {
+		const span = cutMaxX - cutMinX;
+		const xL0 = Math.round(cutMinX + span * 0.15);
+		const xL1 = Math.round(cutMinX + span * 0.40);
+		const xR0 = Math.round(cutMinX + span * 0.60);
+		const xR1 = Math.round(cutMinX + span * 0.85);
+		let sumYL = 0, nL = 0, sumYR = 0, nR = 0;
+		for (let x = xL0; x <= xR1; x++) {
+			let maxY = -1;
+			for (let y = h - 1; y >= 0; y--) {
+				if (facBuf[y * w + x] === fidCorte) {
+					maxY = y;
+					break;
+				}
+			}
+			if (maxY < 0) continue;
+			if (x <= xL1) { sumYL += maxY; nL++; }
+			else if (x >= xR0) { sumYR += maxY; nR++; }
+		}
+		if (nL > 0 && nR > 0) {
+			sobePx = Number((((sumYL / nL) - (sumYR / nR)) * (768 / h)).toFixed(1));
+		}
+	}
+	const diagonalSobe = sobePx > 0;
+
 	const corteEhMaior = Boolean(recCorte && maior && recCorte.fid === maior.fid);
 	const razaoArea34 = recCorte && segunda && segunda.areaPx > 0 ? recCorte.areaPx / segunda.areaPx : 0;
+	const razaoR4Ok = razaoArea34 >= 1.60 && razaoArea34 <= 3.00;
 	const corteEhMaisClaro = Boolean(recCorte && maisClara && recCorte.fid === maisClara.fid && (segundaClara ? recCorte.lumMed - segundaClara.lumMed >= 1.5 : true));
-	const ok = corteEhMaior && razaoArea34 >= 1.40 && corteEhMaisClaro;
+	const okR3 = corteEhMaior && razaoArea34 >= 1.40 && corteEhMaisClaro;
+	const ok = corteEhMaior && razaoR4Ok && corteEhMaisClaro && diagonalSobe && faixaAltoOk;
 
 	return {
 		ok,
+		okR3,
 		corteEhMaior,
 		corteEhMaisClaro,
 		razaoArea34: Number(razaoArea34.toFixed(2)),
+		razaoR4Ok,
+		faixaAltoPct,
+		faixaAltoOk,
+		sobePx,
+		diagonalSobe,
 		lumCorte: recCorte?.lumMed ?? 0,
 		lumMaisClara: maisClara?.lumMed ?? 0,
 		lumSegundaClara: segundaClara?.lumMed ?? 0,
 		deltaBrilhoCorte: recCorte && segundaClara ? Number((recCorte.lumMed - (recCorte.fid === maisClara.fid ? segundaClara.lumMed : maisClara.lumMed)).toFixed(1)) : 0,
-		topFacetas34: facetasVis.slice(0, 6),
+		topFacetas34: facetasVis.slice(0, 6).map(({ cx, cy, ...rest }) => rest),
 	};
 }
 
 /**
- * Medida nova 4 (briefing-r3.md):
+ * Medida R4-5:
+ * Nenhuma faceta visível (ou faixa conexa de faceta com área >= 6 px) com menos de 2 px de largura média
+ * na vista de três quartos a 768 px (detecta lascas/frestas finas como o risco branco em apoio-1 e apoio-3 da R3).
+ */
+function avaliarLascas34(obj, H, W = 768) {
+	const g = analisarGeometria(obj, { alturaH: H });
+	const proj = criarCameraEstudioNode(obj, 32, 20, 34, 0.78, 0.05);
+	const facBuf = rasterizarMapaFacetas(g, proj, W, W);
+	const visited = new Uint8Array(W * W);
+	const qx = new Int32Array(W * W);
+	const qy = new Int32Array(W * W);
+	const lascas = [];
+	let minLarguraPx = 999;
+
+	for (let y0 = 0; y0 < W; y0++) {
+		for (let x0 = 0; x0 < W; x0++) {
+			const i0 = y0 * W + x0;
+			const fid = facBuf[i0];
+			if (fid < 0 || visited[i0]) continue;
+			let head = 0, tail = 0;
+			qx[tail] = x0; qy[tail] = y0; tail++; visited[i0] = 1;
+			let sx = 0, sy = 0;
+			while (head < tail) {
+				const cx = qx[head], cy = qy[head]; head++;
+				sx += cx; sy += cy;
+				if (cx > 0) { const ni = cy * W + (cx - 1); if (!visited[ni] && facBuf[ni] === fid) { visited[ni] = 1; qx[tail] = cx - 1; qy[tail] = cy; tail++; } }
+				if (cx + 1 < W) { const ni = cy * W + (cx + 1); if (!visited[ni] && facBuf[ni] === fid) { visited[ni] = 1; qx[tail] = cx + 1; qy[tail] = cy; tail++; } }
+				if (cy > 0) { const ni = (cy - 1) * W + cx; if (!visited[ni] && facBuf[ni] === fid) { visited[ni] = 1; qx[tail] = cx; qy[tail] = cy - 1; tail++; } }
+				if (cy + 1 < W) { const ni = (cy + 1) * W + cx; if (!visited[ni] && facBuf[ni] === fid) { visited[ni] = 1; qx[tail] = cx; qy[tail] = cy + 1; tail++; } }
+			}
+			const area = tail;
+			if (area < 6) continue;
+			const mx = sx / area, my = sy / area;
+			let cxx = 0, cyy = 0, cxy = 0;
+			for (let k = 0; k < area; k++) {
+				const dx = qx[k] - mx, dy = qy[k] - my;
+				cxx += dx * dx; cyy += dy * dy; cxy += dx * dy;
+			}
+			const theta = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+			const ux = Math.cos(theta), uy = Math.sin(theta);
+			let uMin = Infinity, uMax = -Infinity;
+			for (let k = 0; k < area; k++) {
+				const pu = (qx[k] - mx) * ux + (qy[k] - my) * uy;
+				if (pu < uMin) uMin = pu;
+				if (pu > uMax) uMax = pu;
+			}
+			const comp = Math.max(1, uMax - uMin + 1);
+			const largMediaPx = area / comp;
+			if (largMediaPx < minLarguraPx) minLarguraPx = largMediaPx;
+			if (largMediaPx < 2.0) {
+				lascas.push({ fid, area, compPx: Number(comp.toFixed(1)), largMediaPx: Number(largMediaPx.toFixed(2)) });
+			}
+		}
+	}
+
+	return {
+		ok: lascas.length === 0,
+		minLarguraPx: Number(minLarguraPx.toFixed(2)),
+		lascas,
+	};
+}
+
+/**
+ * Medida nova 4 (briefing-r3.md + extensão R4):
  * Nenhum pixel isolado a mais de 4 níveis do vizinho dentro de uma faceta
- * (elimina auto-sombra serrilhada / pontinhos sob a cintura em 3/4, frente e perfil).
+ * (elimina auto-sombra serrilhada / pontinhos nas 5 sementes em uso × 4 azimutes + vistas 1536px).
  */
 async function avaliarPontinhosDentroFacetas(obj, vistas, H) {
 	const g = analisarGeometria(obj, { alturaH: H });
@@ -569,7 +695,7 @@ async function avaliarPontinhosDentroFacetas(obj, vistas, H) {
 	let maxDiffGlobal = 0;
 
 	for (const v of vistas) {
-		const { data, info } = await sharp(v.arquivo).raw().toBuffer({ resolveWithObject: true });
+		const { data, info } = await sharp(v.buffer ?? v.arquivo).raw().toBuffer({ resolveWithObject: true });
 		const w = info.width, h = info.height, ch = info.channels;
 		const proj = criarCameraEstudioNode(obj, v.az, v.el, 34, v.fill, v.distMin ?? 0.05);
 		const facBuf = rasterizarMapaFacetas(g, proj, w, h);
@@ -964,10 +1090,11 @@ function construirHtmlEstudio(urlThreeVite) {
 <canvas id="c"></canvas>
 <script type="module">
 import * as THREE from 'three';
-import { criarPedra } from '/src/scripts/prototipo-a3/pecas/pedra.ts';
 import { criarLuzEPalco } from '/src/scripts/prototipo-a3/luz.ts';
 
 const params = new URLSearchParams(location.search);
+const modParam = params.get('mod') || 'atual';
+const { criarPedra } = await import(modParam === 'r3' ? '/__a4-pedra-r3.mjs' : '/src/scripts/prototipo-a3/pecas/pedra.ts');
 const cor = params.get('cor') || 'v0';
 const ang = params.get('ang') || 'tres-quartos';
 const semente = params.get('semente') || 'tracefarm/pedra-grande-1';
@@ -1358,9 +1485,64 @@ let carregamentosIdenticos = { ok: false, pixelsDiferentes: -1 };
 let silhuetaVsEstudoB = null;
 let sabotagemRodada1 = null;
 let sabotagemRodada2 = null;
+let sabotagemRodada3 = null;
 let vitrine5PedrasWH = null;
+let largurasPequenasA3 = null;
 let tomDominioCorte34 = null;
 let pontinhosRes = null;
+let lascasRes = null;
+
+// Prepara bundle da R3 (5351062) e da A3 (972fc67) antes de abrir o navegador (usados em Medida 3 e Sabotagem R3)
+function empacotarPedraCommit(hashCommit, nomeArquivo) {
+	const src = spawnSync(`git show ${hashCommit}:src/scripts/prototipo-a3/pecas/pedra.ts`, {
+		cwd: ROOT_DIR,
+		encoding: 'utf8',
+		shell: true,
+	});
+	if (src.status !== 0 || !src.stdout) return null;
+	const tsTmp = path.join(ROOT_DIR, 'src', 'scripts', 'prototipo-a3', 'pecas', `.tmp-${nomeArquivo}.ts`);
+	const mjsDest = path.join(cacheDir, `${nomeArquivo}.mjs`);
+	const mjsRel = `node_modules/.cache/a4-pedra-gate/${nomeArquivo}.mjs`;
+	try {
+		fs.writeFileSync(tsTmp, src.stdout, 'utf8');
+		const b = rodarComandoRaiz('npx', [
+			'rolldown',
+			`src/scripts/prototipo-a3/pecas/.tmp-${nomeArquivo}.ts`,
+			'--format',
+			'esm',
+			'--external',
+			'three',
+			'--file',
+			mjsRel,
+		]);
+		return b.ok ? mjsDest : null;
+	} finally {
+		fs.rmSync(tsTmp, { force: true });
+	}
+}
+
+const bundleA3Path = empacotarPedraCommit('972fc67', 'pedra-a3');
+const bundleR3Path = empacotarPedraCommit('5351062', 'pedra-r3');
+const modA3 = bundleA3Path ? await import(pathToFileURL(bundleA3Path).href) : null;
+const modR3 = bundleR3Path ? await import(pathToFileURL(bundleR3Path).href) : null;
+
+// Medida R4-5: zero lasca (< 2 px a 768 px em 3/4) nas 5 sementes em uso
+const sementesVitrineLista = SEMENTES_12.filter((s) => s.vitrine);
+const lascasPorSemente = [];
+for (const s of sementesVitrineLista) {
+	const m = a3.criarPedra({ modoCor: 'v0', escala: s.escala, semente: s.semente, nome: s.id });
+	const rL = avaliarLascas34(m, a3.H, 768);
+	lascasPorSemente.push({ id: s.id, ...rL });
+}
+lascasRes = {
+	ok: lascasPorSemente.every((r) => r.ok),
+	minLarguraPx: Number(Math.min(...lascasPorSemente.map((r) => r.minLarguraPx)).toFixed(2)),
+	porSemente: lascasPorSemente,
+};
+console.log(`  Medida R4-5 (lascas >=2,0 px a 768 px em 3/4, 5 sementes): min=${lascasRes.minLarguraPx}px -> ${lascasRes.ok ? 'PASS' : 'FAIL'}`);
+for (const r of lascasPorSemente) {
+	if (!r.ok) console.log(`    FAIL lasca ${r.id}: ${JSON.stringify(r.lascas)}`);
+}
 
 try {
 	const jaRodando = await servidorRespondendo(`${URL_BASE}/prototipo-a3`);
@@ -1394,6 +1576,12 @@ try {
 			await ctx.route(`${URL_BASE}/__a4-pedra-estudio*`, (route) => {
 				route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: htmlEstudio });
 			});
+			if (bundleR3Path && fs.existsSync(bundleR3Path)) {
+				const jsR3Body = fs.readFileSync(bundleR3Path, 'utf8');
+				await ctx.route(`${URL_BASE}/__a4-pedra-r3.mjs`, (route) => {
+					route.fulfill({ status: 200, contentType: 'application/javascript; charset=utf-8', body: jsR3Body });
+				});
+			}
 		}
 
 		async function esperarA3(page) {
@@ -1512,26 +1700,76 @@ try {
 		await montarGradeComRotulos('Pedra Noguchi A4 — 5 sementes em uso na Vitrine (lado a lado)', celVitrine, 5, 280, 280, path.join(outDir, 'sementes-vitrine.png'), true);
 		await montarGradeComRotulos('Pedra Noguchi A4 — 12 sementes testadas (grandes ≤34t · pequenas ≤20t)', cel12, 4, 300, 300, path.join(outDir, 'sementes-12.png'), true);
 
+		// 4.2b) Capturas 768×768 em memória das 5 sementes da Vitrine × 4 azimutes (Medida R4-4: zero pontinhos em todas!)
+		//       + capturas idênticas da R3 (5351062) para Sabotagem R3 na Medida 4!
+		await page1536.setViewportSize({ width: 768, height: 768 });
+		const azPontinhos4 = [32, 122, 212, 302];
+		const pontinhosMultiAtual = [];
+		for (const s of sementesVitrineLista) {
+			const objS = a3.criarPedra({ modoCor: 'v0', escala: s.escala, semente: s.semente, nome: s.id });
+			const vistasS = [];
+			for (const az of azPontinhos4) {
+				await page1536.goto(
+					`${URL_BASE}/__a4-pedra-estudio?ang=custom&az=${az}&el=20&cor=v0&semente=${encodeURIComponent(s.semente)}&escala=${s.escala}`,
+					{ waitUntil: 'networkidle' },
+				);
+				await esperarEstudio(page1536);
+				vistasS.push({ nome: `${s.id}@${az}°`, buffer: await page1536.screenshot(), az, el: 20, fill: 0.78, distMin: 0.05 });
+			}
+			const resS = await avaliarPontinhosDentroFacetas(objS, vistasS, a3.H);
+			pontinhosMultiAtual.push({ id: s.id, ...resS });
+		}
+
+		const pontinhosMultiR3 = [];
+		if (modR3) {
+			for (const s of sementesVitrineLista) {
+				const objS = modR3.criarPedra({ modoCor: 'v0', escala: s.escala, semente: s.semente, nome: s.id });
+				const vistasS = [];
+				for (const az of azPontinhos4) {
+					await page1536.goto(
+						`${URL_BASE}/__a4-pedra-estudio?mod=r3&ang=custom&az=${az}&el=20&cor=v0&semente=${encodeURIComponent(s.semente)}&escala=${s.escala}`,
+						{ waitUntil: 'networkidle' },
+					);
+					await esperarEstudio(page1536);
+					vistasS.push({ nome: `${s.id}@${az}°`, buffer: await page1536.screenshot(), az, el: 20, fill: 0.78, distMin: 0.05 });
+				}
+				const resS = await avaliarPontinhosDentroFacetas(objS, vistasS, a3.H);
+				pontinhosMultiR3.push({ id: s.id, ...resS });
+			}
+		}
+
 		await ctx1536.close();
 
-		// Avalia Medida Nova 2 (tom e domínio do corte em 3/4) e Medida Nova 4 (zero pontinhos) nas capturas reais!
+		// Avalia Medida R4-1 (tom, proporção 1,6–3,0×, diagonal subindo, faixa do alto 18–28%) e Medida R4-4 (zero pontinhos)!
 		tomDominioCorte34 = await avaliarTomEDominioDoCorte34(
 			pedraPrincipal,
 			path.join(outDir, 'isolada-tres-quartos-cor.png'),
 			a3.H,
 		);
-		console.log(`  Medida 2 (corte 3/4): maior=${tomDominioCorte34.corteEhMaior}, área=${tomDominioCorte34.razaoArea34}x (>=1,4x), maisClaro=${tomDominioCorte34.corteEhMaisClaro} (Δ=${tomDominioCorte34.deltaBrilhoCorte}) -> ${tomDominioCorte34.ok ? 'PASS' : 'FAIL'}`);
+		console.log(`  Medida R4-1 (corte 3/4): razão=${tomDominioCorte34.razaoArea34}x (1,6–3,0x), maisClaro=${tomDominioCorte34.corteEhMaisClaro} (Δ=${tomDominioCorte34.deltaBrilhoCorte}), diagSobe=${tomDominioCorte34.diagonalSobe} (${tomDominioCorte34.sobePx}px), faixaAlto=${tomDominioCorte34.faixaAltoPct}% (18–28%) -> ${tomDominioCorte34.ok ? 'PASS' : 'FAIL'}`);
 
-		pontinhosRes = await avaliarPontinhosDentroFacetas(
+		const pontinhosPrincipais = await avaliarPontinhosDentroFacetas(
 			pedraPrincipal,
 			[
-				{ nome: 'tres-quartos', arquivo: path.join(outDir, 'isolada-tres-quartos-cor.png'), az: 32, el: 20, fill: 0.8, distMin: 0.5 },
-				{ nome: 'frente', arquivo: path.join(outDir, 'isolada-frente-cor.png'), az: 0, el: 14, fill: 0.78, distMin: 0.05 },
-				{ nome: 'perfil', arquivo: path.join(outDir, 'isolada-perfil-cor.png'), az: 90, el: 14, fill: 0.78, distMin: 0.05 },
+				{ nome: 'tres-quartos-1536', arquivo: path.join(outDir, 'isolada-tres-quartos-cor.png'), az: 32, el: 20, fill: 0.8, distMin: 0.5 },
+				{ nome: 'frente-1536', arquivo: path.join(outDir, 'isolada-frente-cor.png'), az: 0, el: 14, fill: 0.78, distMin: 0.05 },
+				{ nome: 'perfil-1536', arquivo: path.join(outDir, 'isolada-perfil-cor.png'), az: 90, el: 14, fill: 0.78, distMin: 0.05 },
 			],
 			a3.H,
 		);
-		console.log(`  Medida 4 (pontinhos <=4 níveis): ${pontinhosRes.totalPxAcima4} px >4 (max=${pontinhosRes.maxDiffNiveis}) -> ${pontinhosRes.ok ? 'PASS' : 'FAIL'}`);
+		const totalPxMulti = pontinhosMultiAtual.reduce((s, r) => s + r.totalPxAcima4, 0);
+		const maxDiffMulti = Math.max(pontinhosPrincipais.maxDiffNiveis, ...pontinhosMultiAtual.map((r) => r.maxDiffNiveis));
+		pontinhosRes = {
+			ok: pontinhosPrincipais.ok && pontinhosMultiAtual.every((r) => r.ok),
+			totalPxAcima4: pontinhosPrincipais.totalPxAcima4 + totalPxMulti,
+			maxDiffNiveis: Number(maxDiffMulti.toFixed(1)),
+			principais1536: pontinhosPrincipais,
+			cincoSementes4Az: pontinhosMultiAtual,
+		};
+		console.log(`  Medida R4-4 (pontinhos <=4 níveis, 3 vistas 1536 + 5 sementes × 4 az): ${pontinhosRes.totalPxAcima4} px >4 (max=${pontinhosRes.maxDiffNiveis}) -> ${pontinhosRes.ok ? 'PASS' : 'FAIL'}`);
+		for (const r of pontinhosMultiAtual) {
+			if (!r.ok) console.log(`    FAIL pontinhos ${r.id}: ${r.totalPxAcima4} px >4 (${r.porVista.filter((v) => !v.ok).map((v) => `${v.vista}:${v.pxAcima4}px/max=${v.maxDiff}`).join(', ')})`);
+		}
 
 		// 4.3) Vitrine 1440×900: aproximação e perto (cinza e cor), determinismo web, regressão e Medida 1d (5 pedras W/H >= 1,2)
 		const ctxDesk = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
@@ -1610,6 +1848,55 @@ try {
 		console.log(`  Medida 1d (5 pedras × 2 câmeras Vitrine >=1,2): min=${vitrine5PedrasWH.minWH} -> ${vitrine5PedrasWH.ok ? 'PASS' : 'FAIL'}`);
 		for (const it of vitrine5PedrasWH.itens) {
 			if (!it.ok) console.log(`    FAIL ${it.camera}/${it.pedra}: W/H=${it.wh} (${it.larguraPx}×${it.alturaPx}px)`);
+		}
+
+		function construirVitrineFake(modPedra) {
+			const vitFake = { raiz: new THREE.Group(), pedras: [] };
+			for (const pPos of a3.PEDRAS_POS_FRAC) {
+				const pr = modPedra.criarPedra({ modoCor: 'v0', escala: pPos.escala, semente: `tracefarm/${pPos.id}`, nome: pPos.id });
+				const px = pPos.x * a3.H, pz = pPos.z * a3.H;
+				pr.position.set(px, vitA.yTopoBase + a3.alturaTerreno(px, pz), pz);
+				pr.rotation.y = pPos.rotY;
+				vitFake.raiz.add(pr);
+				vitFake.pedras.push(pr);
+			}
+			return vitFake;
+		}
+
+		// Medida R4-3: largura em pixels das 3 pequenas na Vitrine vs A3 (85% a 110% do que eram em A3)
+		function compararLargurasPequenasComA3(vit5Candidata, vit5A3) {
+			const pequenasIds = ['pedra-apoio-1', 'pedra-apoio-2', 'pedra-apoio-3'];
+			const itens = [];
+			for (const camNome of ['aproximacao', 'perto']) {
+				for (const id of pequenasIds) {
+					const rA3 = vit5A3.itens.find((i) => i.camera === camNome && i.pedra === id);
+					const rC = vit5Candidata.itens.find((i) => i.camera === camNome && i.pedra === id);
+					const pct = rA3 && rA3.larguraPx > 0 ? (rC.larguraPx / rA3.larguraPx) * 100 : 0;
+					itens.push({
+						camera: camNome,
+						pedra: id,
+						larguraA3Px: rA3?.larguraPx ?? 0,
+						larguraAtualPx: rC?.larguraPx ?? 0,
+						pctA3: Number(pct.toFixed(1)),
+						ok: pct >= 85.0 && pct <= 110.0,
+					});
+				}
+			}
+			return {
+				ok: itens.every((i) => i.ok),
+				minPct: Number(Math.min(...itens.map((i) => i.pctA3)).toFixed(1)),
+				maxPct: Number(Math.max(...itens.map((i) => i.pctA3)).toFixed(1)),
+				itens,
+			};
+		}
+
+		const vit5A3 = modA3 ? medir5PedrasNaVitrine(construirVitrineFake(modA3)) : null;
+		if (vit5A3) {
+			largurasPequenasA3 = compararLargurasPequenasComA3(vitrine5PedrasWH, vit5A3);
+			console.log(`  Medida R4-3 (largura px das 3 pequenas vs A3, 85–110%): faixa=${largurasPequenasA3.minPct}%–${largurasPequenasA3.maxPct}% (${largurasPequenasA3.itens.filter((i) => i.ok).length}/6 OK) -> ${largurasPequenasA3.ok ? 'PASS' : 'FAIL'}`);
+			for (const it of largurasPequenasA3.itens) {
+				console.log(`    ${it.camera}/${it.pedra}: A3=${it.larguraA3Px}px -> Atual=${it.larguraAtualPx}px (${it.pctA3}%) ${it.ok ? 'OK' : 'FAIL'}`);
+			}
 		}
 
 		function projetarMascaraPedrasESombra(camObj) {
@@ -1815,7 +2102,7 @@ try {
 						);
 
 						const r2Medida1Fail = !r2BaseG.ok || !r2Az12G.ok || !r2Az12P.ok || !r2Vit5.ok;
-						const r2Medida2Fail = !r2TomCorte.ok;
+						const r2Medida2Fail = !r2TomCorte.okR3;
 						const r2Medida4Fail = !r2Pontinhos.ok;
 						sabotagemRodada2 = {
 							detectouFail124: r2Medida1Fail && r2Medida2Fail && r2Medida4Fail,
@@ -1830,7 +2117,7 @@ try {
 								minWHVitrine5: r2Vit5.minWH,
 							},
 							medida2: {
-								ok: r2TomCorte.ok,
+								ok: r2TomCorte.okR3,
 								corteEhMaisClaro: r2TomCorte.corteEhMaisClaro,
 								razaoArea34: r2TomCorte.razaoArea34,
 								deltaBrilhoCorte: r2TomCorte.deltaBrilhoCorte,
@@ -1847,6 +2134,56 @@ try {
 				} finally {
 					fs.rmSync(r2TsTmp, { force: true });
 				}
+			}
+
+			// Sabotagem Rodada 3 (5351062): TEM DE REPROVAR nas medidas novas 1, 3, 4 e 5!
+			if (modR3 && vit5A3) {
+				const dirR3 = path.join(ROOT_DIR, 'docs', 'gauntlet', 'a4', 'pedra', 'rodada-3');
+				const pR3G = modR3.criarPeca();
+				const r3M1 = await avaliarTomEDominioDoCorte34(pR3G, path.join(dirR3, 'isolada-tres-quartos-cor.png'), a3.H);
+				const r3Vit5 = medir5PedrasNaVitrine(construirVitrineFake(modR3));
+				const r3M3 = compararLargurasPequenasComA3(r3Vit5, vit5A3);
+				const r3M4TotalPx = pontinhosMultiR3.reduce((s, r) => s + r.totalPxAcima4, 0);
+				const r3M4MaxDiff = pontinhosMultiR3.length > 0 ? Math.max(...pontinhosMultiR3.map((r) => r.maxDiffNiveis)) : 0;
+				const r3M4Ok = pontinhosMultiR3.length > 0 && pontinhosMultiR3.every((r) => r.ok);
+				const r3M5PorSemente = sementesVitrineLista.map((s) => ({
+					id: s.id,
+					...avaliarLascas34(modR3.criarPedra({ modoCor: 'v0', escala: s.escala, semente: s.semente, nome: s.id }), a3.H, 768),
+				}));
+				const r3M5Ok = r3M5PorSemente.every((r) => r.ok);
+
+				const m1Fail = !r3M1.ok;
+				const m3Fail = !r3M3.ok;
+				const m4Fail = !r3M4Ok;
+				const m5Fail = !r3M5Ok;
+				sabotagemRodada3 = {
+					detectouFail1345: m1Fail && m3Fail && m4Fail && m5Fail,
+					medida1Reprovou: m1Fail,
+					medida3Reprovou: m3Fail,
+					medida4Reprovou: m4Fail,
+					medida5Reprovou: m5Fail,
+					medida1: {
+						razaoArea34: r3M1.razaoArea34,
+						faixaAltoPct: r3M1.faixaAltoPct,
+						sobePx: r3M1.sobePx,
+						diagonalSobe: r3M1.diagonalSobe,
+					},
+					medida3: {
+						minPct: r3M3.minPct,
+						maxPct: r3M3.maxPct,
+						itens: r3M3.itens,
+					},
+					medida4: {
+						totalPxAcima4: r3M4TotalPx,
+						maxDiffNiveis: Number(r3M4MaxDiff.toFixed(1)),
+						sementesComFalha: pontinhosMultiR3.filter((r) => !r.ok).map((r) => ({ id: r.id, px: r.totalPxAcima4, max: r.maxDiffNiveis })),
+					},
+					medida5: {
+						minLarguraPx: Number(Math.min(...r3M5PorSemente.map((r) => r.minLarguraPx)).toFixed(2)),
+						sementesComFalha: r3M5PorSemente.filter((r) => !r.ok).map((r) => ({ id: r.id, minLarguraPx: r.minLarguraPx, lascas: r.lascas })),
+					},
+				};
+				console.log(`  sabotagem Rodada 3 (5351062): M1_FAIL=${m1Fail} (razão=${r3M1.razaoArea34}x, faixa=${r3M1.faixaAltoPct}%, sobe=${r3M1.sobePx}px), M3_FAIL=${m3Fail} (${r3M3.minPct}%–${r3M3.maxPct}%), M4_FAIL=${m4Fail} (${r3M4TotalPx}px, max=${r3M4MaxDiff.toFixed(1)}), M5_FAIL=${m5Fail} (min=${sabotagemRodada3.medida5.minLarguraPx}px) -> ${sabotagemRodada3.detectouFail1345 ? 'PASS' : 'FAIL'}`);
 			}
 
 			await montarGradeComRotulos(
@@ -1897,13 +2234,16 @@ const tabela = [
 	{ criterio: 'Medida 1a/1b: Base >= 75% do topo e avanço <= 12% da largura', ok: baseAvGrande.ok && baseAvPequena.ok, medido: `G: base=${baseAvGrande.baseAreaPct}%, avanço=${baseAvGrande.avancoPctLargura}% | P: base=${baseAvPequena.baseAreaPct}%, avanço=${baseAvPequena.avancoPctLargura}%` },
 	{ criterio: 'Medida 1c: 12 azimutes (20° el): G >= 1,2 e P >= 1,3', ok: az12Grande.ok && az12Pequena.ok, medido: `G min=${az12Grande.minWH}@${az12Grande.piorAz}° | P min=${az12Pequena.minWH}@${az12Pequena.piorAz}°` },
 	{ criterio: 'Medida 1d: 5 pedras nas 2 câmeras da Vitrine (máscara >= 1,2)', ok: Boolean(vitrine5PedrasWH?.ok), medido: vitrine5PedrasWH ? `min=${vitrine5PedrasWH.minWH} (${vitrine5PedrasWH.itens.filter((i) => i.ok).length}/10 OK)` : 'N/A' },
-	{ criterio: 'Medida 2: Corte 3/4 mais claro e >= 1,4× área da 2ª faceta', ok: Boolean(tomDominioCorte34?.ok), medido: tomDominioCorte34 ? `área=${tomDominioCorte34.razaoArea34}x, maisClaro=${tomDominioCorte34.corteEhMaisClaro} (lum=${tomDominioCorte34.lumCorte} vs ${tomDominioCorte34.lumSegundaClara}, Δ=${tomDominioCorte34.deltaBrilhoCorte})` : 'N/A' },
-	{ criterio: 'Medida 4: Zero pontinhos (> 4 níveis do vizinho dentro da faceta)', ok: Boolean(pontinhosRes?.ok), medido: pontinhosRes ? `${pontinhosRes.totalPxAcima4} px >4 (max=${pontinhosRes.maxDiffNiveis} níveis)` : 'N/A' },
+	{ criterio: 'Medida R4-1: Corte 3/4 mais claro, razão 1,6–3,0×, diagonal sobe e faixa do alto 18–28%', ok: Boolean(tomDominioCorte34?.ok), medido: tomDominioCorte34 ? `razão=${tomDominioCorte34.razaoArea34}x, maisClaro=${tomDominioCorte34.corteEhMaisClaro} (Δ=${tomDominioCorte34.deltaBrilhoCorte}), diagSobe=${tomDominioCorte34.diagonalSobe} (${tomDominioCorte34.sobePx}px), faixa=${tomDominioCorte34.faixaAltoPct}%` : 'N/A' },
+	{ criterio: 'Medida R4-3: 3 pequenas na Vitrine com 85–110% da largura em px da A3', ok: Boolean(largurasPequenasA3?.ok), medido: largurasPequenasA3 ? `${largurasPequenasA3.minPct}%–${largurasPequenasA3.maxPct}% (${largurasPequenasA3.itens.filter((i) => i.ok).length}/6 OK)` : 'N/A' },
+	{ criterio: 'Medida R4-4: Zero pontinhos (> 4 níveis) nas 5 sementes × 4 azimutes + vistas 1536', ok: Boolean(pontinhosRes?.ok), medido: pontinhosRes ? `${pontinhosRes.totalPxAcima4} px >4 (max=${pontinhosRes.maxDiffNiveis} níveis)` : 'N/A' },
+	{ criterio: 'Medida R4-5: Nenhuma faceta visível < 2 px de largura a 768 px em 3/4 (5 sementes)', ok: Boolean(lascasRes?.ok), medido: lascasRes ? `min=${lascasRes.minLarguraPx}px (${lascasRes.porSemente.filter((r) => r.ok).length}/5 OK)` : 'N/A' },
 	{ criterio: '12 sementes válidas (R1: corte >=13% & >=1,25x, 3–12° <=5%; R3: base/avanço/12az)', ok: sementesOk, medido: `${relSementes.filter((r) => r.ok).length}/12 OK` },
 	{ criterio: 'Assentamento na Vitrine (base entra 0,1–0,4% H, 0 fresta)', ok: assentamentoVitrine.ok, medido: assentamentoVitrine.itens.map((i) => `${i.nome}:${i.deltaPctH}%H`).join(', ') },
 	{ criterio: 'Zero interpenetração nova das pedras na Vitrine', ok: interpenetracaoPedras.ok, medido: `${interpenetracaoPedras.violacoes.length} violações` },
 	{ criterio: 'Regressão de cor na Vitrine fora da máscara pedra+sombra', ok: Boolean(regressaoVitrine?.ok), medido: regressaoVitrine ? regressaoVitrine.vistas.map((v) => `${v.id}: μ=${v.mediaFora}, p99=${v.p99Fora}`).join(' | ') : 'N/A' },
 	{ criterio: 'Determinismo (Node hash + 2 carregamentos web)', ok: determinismoNodeOk && carregamentosIdenticos.ok, medido: `hash=${hashPedrasA.hash}, diff=${carregamentosIdenticos.pixelsDiferentes}px` },
+	{ criterio: 'Sabotagem R3 (5351062): reprova nas medidas novas 1, 3, 4 e 5', ok: Boolean(sabotagemRodada3?.detectouFail1345), medido: sabotagemRodada3 ? `M1_FAIL=${sabotagemRodada3.medida1Reprovou} (${sabotagemRodada3.medida1.razaoArea34}x, faixa=${sabotagemRodada3.medida1.faixaAltoPct}%, sobe=${sabotagemRodada3.medida1.sobePx}px), M3_FAIL=${sabotagemRodada3.medida3Reprovou} (${sabotagemRodada3.medida3.minPct}%–${sabotagemRodada3.medida3.maxPct}%), M4_FAIL=${sabotagemRodada3.medida4Reprovou} (${sabotagemRodada3.medida4.totalPxAcima4}px), M5_FAIL=${sabotagemRodada3.medida5Reprovou} (min=${sabotagemRodada3.medida5.minLarguraPx}px)` : 'N/A' },
 	{ criterio: 'Sabotagem R2 (6c2a78b): reprova nas medidas novas 1, 2 e 4', ok: Boolean(sabotagemRodada2?.detectouFail124), medido: sabotagemRodada2 ? `M1_FAIL=${sabotagemRodada2.medida1Reprovou} (base=${sabotagemRodada2.medida1.baseAreaPctG}%, ov=${sabotagemRodada2.medida1.avancoPctLarguraG}%, 12azG=${sabotagemRodada2.medida1.minWH12G}, vit=${sabotagemRodada2.medida1.minWHVitrine5}), M2_FAIL=${sabotagemRodada2.medida2Reprovou}, M4_FAIL=${sabotagemRodada2.medida4Reprovou} (${sabotagemRodada2.medida4.totalPxAcima4}px)` : 'N/A' },
 	{ criterio: 'Sabotagem R1 (f8854d3): reprova em IoU e facetas visíveis', ok: Boolean(sabotagemRodada1?.detectouFailNasDuas), medido: sabotagemRodada1 ? `IoU=${sabotagemRodada1.iouR1} (FAIL), vis3/4=${sabotagemRodada1.visiveis34R1} (FAIL)` : 'N/A' },
 	{ criterio: 'Sabotagem sem corte (deve dar FAIL)', ok: !sabSemCorteRes.ok, medido: `FAIL comprovado (corte=${sabSemCorteRes.fracAreaTotalPct}%, razão=${sabSemCorteRes.razaoSobreSegunda}x)` },
@@ -1923,15 +2263,17 @@ const metricas = {
 	medida1BaseAvanco: { grande: baseAvGrande, pequena: baseAvPequena },
 	medida1Azimutes12: { grande: az12Grande, pequena: az12Pequena },
 	medida1Vitrine5Pedras: vitrine5PedrasWH,
-	medida2Corte34: tomDominioCorte34,
-	medida4Pontinhos: pontinhosRes,
+	medidaR4_1Corte34: tomDominioCorte34,
+	medidaR4_3LargurasPequenasA3: largurasPequenasA3,
+	medidaR4_4Pontinhos: pontinhosRes,
+	medidaR4_5Lascas: lascasRes,
 	relLowPolyResumo: relLowPoly.resumo,
 	relSementes,
 	assentamentoVitrine,
 	interpenetracaoPedras,
 	regressaoVitrine,
 	carregamentosIdenticos,
-	sabotagens: { rodada2: sabotagemRodada2, rodada1: sabotagemRodada1, semCorte: sabSemCorteRes, erguida: sabErguidaRes },
+	sabotagens: { rodada3: sabotagemRodada3, rodada2: sabotagemRodada2, rodada1: sabotagemRodada1, semCorte: sabSemCorteRes, erguida: sabErguidaRes },
 	console: consoleMsgs,
 	tamanhoTotalMB: totalMB,
 };
