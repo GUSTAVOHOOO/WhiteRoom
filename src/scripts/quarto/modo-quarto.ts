@@ -51,6 +51,8 @@ export interface InfoConclusaoQuarto {
 	tamanhoMapaSombra: number;
 	momentosAtivos: boolean;
 	dprWebgl: number;
+	dprMovimento: number;
+	degrauQualidade: string;
 }
 
 export interface OpcoesIniciarModoQuarto {
@@ -183,12 +185,14 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 	const iniciarNaPoseFinal =
 		(opcoes.modo === 'parado' && tempoUrl === null) ||
 		(opcoes.modo === 'entrada' && (movimentoReduzido || pularDireto));
+	const entradaAnimada = tempoUrl === null && opcoes.modo === 'entrada' && !iniciarNaPoseFinal;
 
 	let quartoAtual: InstanciaQuarto | null;
 	if (opcoes.quartoPreaquecido && opcoes.pecasReaproveitadas) {
 		quartoAtual = opcoes.quartoPreaquecido;
 		quartoAtual.ativar(opcoes.pecasReaproveitadas, {
 			iniciarNaPoseFinal,
+			iniciarEmMovimento: entradaAnimada,
 			svgLinhasHlr: svgHlr,
 			linhasHlrReaproveitadas: opcoes.linhasHlrReaproveitadas,
 		});
@@ -200,6 +204,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 			linhasHlrReaproveitadas: opcoes.linhasHlrReaproveitadas,
 			opcoesSombra: opcoes.opcoesSombra,
 			iniciarNaPoseFinal,
+			iniciarEmMovimento: entradaAnimada,
 		});
 	}
 	quartoAtivoGlobal = quartoAtual;
@@ -212,13 +217,25 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		conclusaoNotificada = true;
 		const infoSombra = quartoAtual.luz.obterInfoSombra();
 		const dims = palco.obterDimensoes();
+		const qual = palco.obterQualidade();
 		opcoes.aoConcluir({
 			renderer: palco.renderer,
 			canvas,
 			tamanhoMapaSombra: infoSombra.tamanhoMapa,
 			momentosAtivos: infoSombra.momentosAtivos,
 			dprWebgl: dims.dpr,
+			dprMovimento: qual.dprMovimento,
+			degrauQualidade: qual.degrau,
 		});
+	};
+	const encerrarMovimentoEntrada = (chamarConclusao: boolean): void => {
+		if (quartoAtual) {
+			quartoAtual.sinalizarMovimento(false, {
+				aoAssentarParado: chamarConclusao ? notificarConclusao : undefined,
+			});
+		} else if (chamarConclusao) {
+			notificarConclusao();
+		}
 	};
 	let cameraPousou = iniciarNaPoseFinal;
 	let cameraMoveuEmReduzido = false;
@@ -238,6 +255,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 		}
 		canvas.style.opacity = '1';
 		limparOverlaySplash();
+		quartoAtual?.sinalizarMovimento(false);
 		if (resolverPularAtual) {
 			const r = resolverPularAtual;
 			resolverPularAtual = null;
@@ -273,7 +291,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 			pulando = false;
 			concluida = true;
 			removerListenersEntrada();
-			notificarConclusao();
+			encerrarMovimentoEntrada(true);
 			return Promise.resolve(0);
 		}
 
@@ -293,7 +311,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 					pulando = false;
 					concluida = true;
 					removerListenersEntrada();
-					notificarConclusao();
+					encerrarMovimentoEntrada(true);
 					const decorrido = Math.round(performance.now() - inicioMs);
 					const r = resolverPularAtual;
 					resolverPularAtual = null;
@@ -465,7 +483,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): void {
 				logoHeader.concluirImediatamente();
 				concluida = true;
 				removerListenersEntrada();
-				notificarConclusao();
+				encerrarMovimentoEntrada(true);
 			}
 		};
 

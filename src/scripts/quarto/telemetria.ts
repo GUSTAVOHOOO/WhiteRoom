@@ -93,6 +93,24 @@ export interface ApiTelemetriaQuarto {
 	};
 	forcarPerdaContexto: () => Promise<boolean>;
 	pular: () => Promise<number>;
+	sinalizarMovimento: (
+		ativo: boolean,
+		opcoes?: { travarDegrau?: boolean; semDesenhoInicial?: boolean },
+	) => void;
+	obterQualidade: () => ReturnType<InstanciaQuarto['obterQualidade']>;
+	obterInfoSombra: () => { tamanhoMapa: number; momentosAtivos: boolean };
+	desenharComTempo: (tempoMs: number) => void;
+	obterCamera: () => {
+		posicao: [number, number, number];
+		quaternion: [number, number, number, number];
+		fov: number;
+		aspect: number;
+		near: number;
+		far: number;
+	};
+	obterEstatisticasPalco: () => ReturnType<InstanciaQuarto['palco']['obterEstatisticas']>;
+	fixarDimensoes: (largura: number, altura: number, dpr: number) => void;
+	liberarDimensoes: () => void;
 }
 
 declare global {
@@ -600,6 +618,60 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 
 		pular() {
 			return ctx.pularAnimacao();
+		},
+
+		sinalizarMovimento(ativo, opcoes) {
+			const q = ctx.obterQuarto();
+			q?.sinalizarMovimento(ativo, opcoes);
+		},
+
+		obterQualidade() {
+			const q = ctx.obterQuarto();
+			return q ? q.obterQualidade() : palco.obterQualidade();
+		},
+
+		obterInfoSombra() {
+			const q = ctx.obterQuarto();
+			return q ? q.luz.obterInfoSombra() : { tamanhoMapa: 0, momentosAtivos: false };
+		},
+
+		desenharComTempo(tempoMs: number) {
+			palco.desenharAgora(tempoMs);
+		},
+
+		obterCamera() {
+			const q = ctx.obterQuarto();
+			if (!q) {
+				return {
+					posicao: [0, 0, 0],
+					quaternion: [0, 0, 0, 1],
+					fov: 0,
+					aspect: 1,
+					near: 0,
+					far: 0,
+				};
+			}
+			const c = q.camera;
+			return {
+				posicao: [c.position.x, c.position.y, c.position.z],
+				quaternion: [c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w],
+				fov: c.fov,
+				aspect: c.aspect,
+				near: c.near,
+				far: c.far,
+			};
+		},
+
+		obterEstatisticasPalco() {
+			return palco.obterEstatisticas();
+		},
+
+		fixarDimensoes(largura: number, altura: number, dpr: number) {
+			palco.fixarDimensoes(largura, altura, dpr);
+		},
+
+		liberarDimensoes() {
+			palco.liberarDimensoes();
 		},
 	};
 

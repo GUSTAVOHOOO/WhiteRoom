@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import { obterPalco, POLITICA_DPR_PADRAO, type CenaPalco, type Palco } from '../palco';
+import {
+	obterPalco,
+	POLITICA_DPR_PADRAO,
+	type CenaPalco,
+	type EstadoQualidade,
+	type OpcoesMovimentoPalco,
+	type Palco,
+} from '../palco';
 import { atualizarEnquadramentoCamera, calcularEscalaEnquadramento, criarCameraCubo } from '../splash/cena/camera';
 import { CORES } from '../splash/cena/constantes';
 import { criarLinhasHLR, type LinhasHLR } from '../splash/cena/linhas';
@@ -55,6 +62,7 @@ export interface OpcoesCriarQuarto {
 	estadoLuzVitrines?: EstadoLuzVitrines;
 	opcoesSombra?: OpcoesSombraQuarto;
 	iniciarNaPoseFinal?: boolean;
+	iniciarEmMovimento?: boolean;
 	preaquecer?: boolean;
 	vitrines?: boolean;
 	futuras?: boolean;
@@ -62,6 +70,7 @@ export interface OpcoesCriarQuarto {
 
 export interface OpcoesAtivarQuarto {
 	iniciarNaPoseFinal?: boolean;
+	iniciarEmMovimento?: boolean;
 	svgLinhasHlr?: SVGSVGElement | null;
 	linhasHlrReaproveitadas?: LinhasHlrReaproveitadas;
 }
@@ -79,6 +88,8 @@ export interface InstanciaQuarto {
 	ativar: (pecasTransferidas: PecasReaproveitadas, opcoesAtivar?: OpcoesAtivarQuarto) => void;
 	aplicarEntrada: (tSeg: number, renderizar?: boolean) => EstadoCameraQuarto;
 	aplicarPoseFinal: (renderizar?: boolean) => EstadoCameraQuarto;
+	sinalizarMovimento: (ativo: boolean, opcoes?: OpcoesMovimentoPalco) => void;
+	obterQualidade: () => EstadoQualidade;
 	definirLuz: (novoEstado: EstadoLuz, renderizar?: boolean) => void;
 	obterLuz: () => EstadoLuz;
 	obterEstado: () => {
@@ -461,6 +472,12 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 			sincronizarCena(estado, tempoAtual);
 		},
+		aoMudarQualidade: (estadoQualidade) => {
+			if (destruida || !estadoQualidade.sombraLeve) return;
+			if (luz.aplicarOpcoesSombra({ tamanhoMapa: 2048, desativarMomentos: true })) {
+				sincronizarCena(ultimoEstado, tempoAtual);
+			}
+		},
 		destruir: () => {
 			destruir();
 		},
@@ -535,10 +552,17 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		palco.definirCena(cenaPalco, {
 			redimensionar: false,
 			politicaDpr: POLITICA_DPR_PADRAO,
+			qualidadeAdaptativa: true,
 		});
+		if (opcoesAtivar?.iniciarEmMovimento) {
+			palco.sinalizarMovimento(true, { travarDegrau: true, semDesenhoInicial: true });
+		}
+		if (palco.obterQualidade().sombraLeve) {
+			luz.aplicarOpcoesSombra({ tamanhoMapa: 2048, desativarMomentos: true });
+		}
 		const cw = Math.max(1, Math.round(palco.canvas.clientWidth || window.innerWidth || larguraAtual));
 		const ch = Math.max(1, Math.round(palco.canvas.clientHeight || window.innerHeight || alturaAtual));
-		const novoDpr = POLITICA_DPR_PADRAO(cw, ch, window.devicePixelRatio || 1);
+		const novoDpr = palco.resolverDpr(cw, ch);
 		if (cw !== larguraAtual || ch !== alturaAtual) {
 			hlrSujo = true;
 			if (cameraOrthoHlr && linhasHlr) {
@@ -666,7 +690,14 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		palco.definirCena(cenaPalco, {
 			redimensionar: false,
 			politicaDpr: POLITICA_DPR_PADRAO,
+			qualidadeAdaptativa: true,
 		});
+		if (opcoes?.iniciarEmMovimento) {
+			palco.sinalizarMovimento(true, { travarDegrau: true, semDesenhoInicial: true });
+		}
+		if (palco.obterQualidade().sombraLeve) {
+			luz.aplicarOpcoesSombra({ tamanhoMapa: 2048, desativarMomentos: true });
+		}
 		// Inicializa dimensões, aquece shaders/texturas das Vitrines (0 compilações na descida) e desenha pose inicial
 		palco.redimensionarAgora();
 		if (vitrines && !palco.estaContextoPerdido()) {
@@ -696,6 +727,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		ativar,
 		aplicarEntrada,
 		aplicarPoseFinal,
+		sinalizarMovimento: (ativo, opcoesMov) => palco.sinalizarMovimento(ativo, opcoesMov),
+		obterQualidade: () => palco.obterQualidade(),
 		definirLuz,
 		obterLuz: () => clonarEstadoLuz(luz.estado),
 		obterEstado: () => ({

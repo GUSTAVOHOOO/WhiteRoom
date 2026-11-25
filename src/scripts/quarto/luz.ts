@@ -53,6 +53,7 @@ export interface ControladorLuzQuarto {
 		camera: THREE.Camera,
 	) => void;
 	marcarSombraSuja: () => void;
+	aplicarOpcoesSombra: (opcoes: OpcoesSombraQuarto) => boolean;
 	aoRestaurarContexto: () => void;
 	obterContadorAtualizacoesSombra: () => number;
 	obterInfoSombra: () => InfoSombraQuarto;
@@ -245,8 +246,8 @@ export function criarControladorLuzQuarto(
 	estadoInicial?: EstadoLuz,
 	opcoesSombra?: OpcoesSombraQuarto,
 ): ControladorLuzQuarto {
-	const tamanhoMapaSombra = opcoesSombra?.tamanhoMapa ?? 4096;
-	const desativarMomentos = opcoesSombra?.desativarMomentos === true;
+	let tamanhoMapaSombra = opcoesSombra?.tamanhoMapa ?? 4096;
+	let desativarMomentos = opcoesSombra?.desativarMomentos === true;
 	const estado = estadoInicial ? clonarEstadoLuz(estadoInicial) : criarEstadoLuzAprovado();
 	const direcaoNormalizada = estado.direcaoSol.clone().normalize();
 
@@ -273,7 +274,9 @@ export function criarControladorLuzQuarto(
 	direcional.shadow.normalBias = 0.002;
 	direcional.shadow.camera.updateProjectionMatrix();
 
-	const mapaMomentos = desativarMomentos ? null : criarMapaMomentosSombra(tamanhoMapaSombra);
+	let mapaMomentos: MapaMomentosSombra | null = desativarMomentos
+		? null
+		: criarMapaMomentosSombra(tamanhoMapaSombra);
 
 	let sombraSuja = true;
 	let momentosPendentes = !desativarMomentos;
@@ -296,6 +299,37 @@ export function criarControladorLuzQuarto(
 		sombraSuja = true;
 		momentosPendentes = !desativarMomentos;
 		ultimaAssinatura = '';
+	};
+
+	const aplicarOpcoesSombra = (novasOpcoes: OpcoesSombraQuarto): boolean => {
+		const novoTamanho = novasOpcoes.tamanhoMapa ?? tamanhoMapaSombra;
+		const novoDesativar =
+			novasOpcoes.desativarMomentos !== undefined
+				? novasOpcoes.desativarMomentos === true
+				: desativarMomentos;
+		if (novoTamanho === tamanhoMapaSombra && novoDesativar === desativarMomentos) {
+			return false;
+		}
+		if (novoTamanho !== tamanhoMapaSombra) {
+			tamanhoMapaSombra = novoTamanho;
+			if (direcional.shadow.map) {
+				direcional.shadow.map.dispose();
+				direcional.shadow.map = null;
+			}
+			direcional.shadow.mapSize.set(tamanhoMapaSombra, tamanhoMapaSombra);
+		}
+		if (novoDesativar && !desativarMomentos) {
+			desativarMomentos = true;
+			mapaMomentos?.destruir();
+			mapaMomentos = null;
+			momentosPendentes = false;
+		} else if (!novoDesativar && desativarMomentos) {
+			desativarMomentos = false;
+			mapaMomentos = criarMapaMomentosSombra(tamanhoMapaSombra);
+			momentosPendentes = true;
+		}
+		marcarSombraSuja();
+		return true;
 	};
 
 	const aoRestaurarContexto = (): void => {
@@ -424,6 +458,7 @@ export function criarControladorLuzQuarto(
 		precisaAtualizarMomentos: () => momentosPendentes,
 		atualizarPiramideMomentos,
 		marcarSombraSuja,
+		aplicarOpcoesSombra,
 		aoRestaurarContexto,
 		obterContadorAtualizacoesSombra: () => atualizacoesSombra,
 		obterInfoSombra: () => ({
