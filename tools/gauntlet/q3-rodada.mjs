@@ -51,7 +51,15 @@ const META_CHAMADAS_4_MAX = 60;
 const META_CUSTO_EXTRA_PCT = 30.0;
 const META_FORA_SOMBRA_DIFF_PCT = 0.05;
 const META_ARTEFATOS_MAX_BYTES = 8 * 1024 * 1024;
-const OBRAS_LANCAMENTO = ['tracefarm', 'pde', 'clipes', 'setac2'];
+const OBRAS_LANCAMENTO = (() => {
+	const compTxt = fs.readFileSync(path.join(ROOT_DIR, 'src', 'scripts', 'quarto', 'vitrines', 'composicao.ts'), 'utf8');
+	const medTxt = fs.readFileSync(path.join(ROOT_DIR, 'src', 'scripts', 'quarto', 'vitrines', 'medidas.ts'), 'utf8');
+	const lancIds = new Set(
+		[...medTxt.matchAll(/id:\s*'([a-z0-9]+)'[\s\S]{0,160}?tipo:\s*'obra'[\s\S]{0,80}?futura:\s*false/g)].map((m) => m[1]),
+	);
+	const bloco = compTxt.slice(compTxt.indexOf('export const COMPOSICAO_C'));
+	return [...bloco.matchAll(/obraId:\s*'([a-z0-9]+)'/g)].map((m) => m[1]).filter((id) => lancIds.has(id));
+})();
 
 function rodarComandoRaiz(comando, args) {
 	const inicio = Date.now();

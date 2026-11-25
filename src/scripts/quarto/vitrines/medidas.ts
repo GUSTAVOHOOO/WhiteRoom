@@ -92,6 +92,19 @@ export const ESPECIFICACOES_OBRAS: readonly EspecificacaoObra[] = [
 		},
 	},
 	{
+		id: 'clipes',
+		nome: 'Clipes',
+		subtitulo: 'Tira de timeline com cursor',
+		tipo: 'obra',
+		principal: false,
+		futura: false,
+		escalaH: 1.05,
+		larguraVidroM: 1.38,
+		alturaVidroM: 1.05,
+		profundidadeVidroM: 0.78,
+		alturaBaseBrancaM: 0.126,
+	},
+	{
 		id: 'pde',
 		nome: 'PDE Solver Studio',
 		subtitulo: 'Superfície ondulada em malha',
@@ -116,19 +129,6 @@ export const ESPECIFICACOES_OBRAS: readonly EspecificacaoObra[] = [
 		alturaVidroM: 1.24,
 		profundidadeVidroM: 0.86,
 		alturaBaseBrancaM: 0.14,
-	},
-	{
-		id: 'clipes',
-		nome: 'Clipes',
-		subtitulo: 'Tira de timeline com cursor',
-		tipo: 'obra',
-		principal: false,
-		futura: false,
-		escalaH: 1.05,
-		larguraVidroM: 1.38,
-		alturaVidroM: 1.05,
-		profundidadeVidroM: 0.78,
-		alturaBaseBrancaM: 0.126,
 	},
 	{
 		id: 'rastreabilidade',
@@ -175,7 +175,9 @@ export const MAPA_ESPECIFICACOES_OBRAS: Record<IdObra, EspecificacaoObra> = Obje
 	ESPECIFICACOES_OBRAS.map((o) => [o.id, o]),
 ) as Record<IdObra, EspecificacaoObra>;
 
-export const IDS_OBRAS_LANCAMENTO: readonly IdObra[] = ['tracefarm', 'pde', 'clipes', 'setac2'];
+export const IDS_OBRAS_LANCAMENTO: readonly IdObra[] = ESPECIFICACOES_OBRAS.filter(
+	(o) => !o.futura && o.tipo === 'obra',
+).map((o) => o.id);
 
 export function metrosParaMundo(uM: number, hM: number, vM: number): THREE.Vector3 {
 	return new THREE.Vector3(
