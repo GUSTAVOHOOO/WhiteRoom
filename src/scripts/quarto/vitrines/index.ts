@@ -83,39 +83,39 @@ const PASSAPORTE_SOMBRA_FRACAO = 0.55;
 
 export const DURACAO_ENTRADA_VITRINES_S = PASSAPORTE_POUSO_FIM_S;
 
-function criarListaHtmlObras(): HTMLElement | null {
-	if (typeof document === 'undefined' || !document.body) return null;
-	const existente = document.querySelector<HTMLElement>('[data-quarto-obras]');
-	if (existente) existente.remove();
-
-	const nav = document.createElement('nav');
-	nav.setAttribute('data-quarto-obras', '1');
-	nav.setAttribute('aria-label', 'Obras no Quarto');
-	nav.style.position = 'fixed';
-	nav.style.width = '1px';
-	nav.style.height = '1px';
-	nav.style.overflow = 'hidden';
-	nav.style.clipPath = 'inset(50%)';
-	nav.style.whiteSpace = 'nowrap';
-	nav.style.pointerEvents = 'none';
-
-	const ul = document.createElement('ul');
-	nav.appendChild(ul);
-	document.body.appendChild(nav);
-	return nav;
+function obterListaHtmlObras(): HTMLUListElement | null {
+	if (typeof document === 'undefined') return null;
+	return document.querySelector<HTMLUListElement>('main [data-quarto-obras]');
 }
 
-function sincronizarListaHtmlObras(nav: HTMLElement | null, ativas: readonly InstanciaVitrine[]): void {
-	if (!nav) return;
-	const ul = nav.querySelector('ul');
-	if (!ul) return;
-	ul.innerHTML = '';
+function limparItensDinamicosListaObras(lista: HTMLUListElement | null): void {
+	if (!lista) return;
+	for (const item of lista.querySelectorAll('li[data-obra-dinamica="1"]')) {
+		item.remove();
+	}
+}
+
+function sincronizarListaHtmlObras(
+	lista: HTMLUListElement | null,
+	ativas: readonly InstanciaVitrine[],
+): void {
+	if (!lista) return;
+	limparItensDinamicosListaObras(lista);
+
+	const estaticas = new Set<string>();
+	for (const li of lista.querySelectorAll<HTMLLIElement>('li[data-obra-estatica="1"]')) {
+		const titulo = (li.querySelector('h2')?.textContent ?? li.textContent ?? '').trim().toLowerCase();
+		if (titulo) estaticas.add(titulo);
+	}
+
 	for (const inst of ativas) {
+		if (estaticas.has(inst.spec.nome.trim().toLowerCase())) continue;
 		const li = document.createElement('li');
+		li.dataset.obraDinamica = '1';
 		li.dataset.obraId = inst.spec.id;
 		li.dataset.tipo = inst.spec.tipo;
 		li.textContent = inst.spec.nome;
-		ul.appendChild(li);
+		lista.appendChild(li);
 	}
 }
 
@@ -177,7 +177,7 @@ export function criarConjuntoVitrinesQuarto(
 		garantirInstancia(pos);
 	}
 
-	const elementoHtmlObras = criarListaHtmlObras();
+	const elementoHtmlObras = obterListaHtmlObras();
 
 	const aplicarLuzEmTodas = (): void => {
 		const escala = estadoLuzVitrines.ativo ? estadoLuzVitrines.escalaGlobal : 0.0;
@@ -445,7 +445,7 @@ export function criarConjuntoVitrinesQuarto(
 		uniformesLuz.length = 0;
 		compartilhados.barras.dispose();
 		compartilhados.vidro.dispose();
-		elementoHtmlObras?.remove();
+		limparItensDinamicosListaObras(elementoHtmlObras);
 	};
 
 	return {

@@ -1000,12 +1000,12 @@ export function anexarTelemetriaVitrines(obterQuarto: () => InstanciaQuarto | nu
 
 		obterHtmlObras() {
 			const q = obterQuarto();
-			const nav = q?.vitrines?.elementoHtmlObras;
-			if (!nav) return [];
-			return Array.from(nav.querySelectorAll('li')).map((li) => ({
+			const lista = q?.vitrines?.elementoHtmlObras;
+			if (!lista) return [];
+			return Array.from(lista.querySelectorAll('li')).map((li) => ({
 				id: li.dataset.obraId ?? '',
-				nome: li.textContent ?? '',
-				tipo: li.dataset.tipo ?? '',
+				nome: (li.querySelector('h2')?.textContent ?? li.textContent ?? '').trim(),
+				tipo: li.dataset.tipo ?? 'obra',
 			}));
 		},
 	};

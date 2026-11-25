@@ -68,10 +68,10 @@ const projetos = (await getCollection('projetos')).sort((a, b) => a.data.ordem -
 		<h1 class="text-5xl font-bold">WhiteRoom</h1>
 		<p class="mt-2 text-ocre">Software House</p>
 
-		<ul class="mt-16 grid gap-8 sm:grid-cols-2">
+		<ul data-quarto-obras="1" aria-label="Obras no Quarto" class="mt-16 grid gap-8 sm:grid-cols-2">
 			{
 				projetos.map(({ data }) => (
-					<li>
+					<li data-obra-estatica="1">
 						<a href={data.link} target="_blank" rel="noopener">
 							<Image src={data.capa} alt={data.capaAlt} widths={[480, 960]} sizes="(min-width: 640px) 50vw, 100vw" />
 							<h2 class="mt-4 text-xl font-semibold">{data.titulo}</h2>
