@@ -38,7 +38,7 @@ const META_PIOR_QUADRO_4X_MS = 50.0;
 const LIMITE_VOLTA_DIRETA_1X_MS = 50.0;
 const LIMITE_ARTEFATOS_BYTES = 5 * 1024 * 1024;
 const TIMEOUT_GLOBAL_MS = 5 * 60 * 1000;
-const OBRAS_SLUGS = ['tracefarm', 'pde', 'setac2', 'clipes'];
+const OBRAS_SLUGS = ['tracefarm', 'clipes', 'pde', 'setac2'];
 
 const MIME_TYPES = {
 	'.html': 'text/html; charset=utf-8',
@@ -308,11 +308,27 @@ function scriptInstrumentarWebGL() {
 }
 
 function medirBytesDist() {
+	const coletarImportsEstaticos = (relAstro, visitados) => {
+		if (visitados.has(relAstro)) return;
+		visitados.add(relAstro);
+		if (!relAstro.endsWith('.js')) return;
+		const full = path.join(DIST_DIR, relAstro);
+		if (!fs.existsSync(full)) return;
+		const txt = fs.readFileSync(full, 'utf8');
+		const baseDir = path.posix.dirname(relAstro);
+		for (const m of txt.matchAll(/(?:from|import)\s*["'](\.[^"']+\.js)["']/g)) {
+			const alvo = path.posix.normalize(path.posix.join(baseDir, m[1]));
+			coletarImportsEstaticos(alvo, visitados);
+		}
+	};
+
 	const medirPagina = (relPath) => {
 		const html = fs.readFileSync(path.join(DIST_DIR, relPath), 'utf8');
 		const scripts = [...html.matchAll(/src="(\/_astro\/[^"]+\.js)"/g)].map((m) => m[1]);
 		const links = [...html.matchAll(/href="(\/_astro\/[^"]+\.(?:js|css))"/g)].map((m) => m[1]);
-		const files = [...new Set([...scripts, ...links])];
+		const visitados = new Set();
+		for (const f of [...scripts, ...links]) coletarImportsEstaticos(f, visitados);
+		const files = [...visitados];
 		let assetsGz = 0;
 		let temThree = false;
 		const detalhes = [];
@@ -659,7 +675,7 @@ try {
 			});
 			const scrollAntes = await page.evaluate(() => window.scrollY);
 			await page.click('a[data-proxima-obra]');
-			await aguardarNavegacaoFim(page, '/obras/pde/');
+			await aguardarNavegacaoFim(page, '/obras/clipes/');
 			await page.goBack();
 			await aguardarNavegacaoFim(page, '/obras/tracefarm/');
 			await page.waitForTimeout(80);
@@ -825,9 +841,9 @@ try {
 		const vivaAvancar = await verificarPaginaViva('/obras/setac2/');
 		const avancarOk = Object.values(vivaAvancar).every(Boolean);
 
-		// 3d. Voltar duas vezes rápido (de /obras/setac2/ -> /obras/clipes/ -> 2x back rápido -> /)
+		// 3d. Voltar duas vezes rápido (de /obras/setac2/ -> /obras/tracefarm/ -> 2x back rápido -> /)
 		await page.click('a[data-proxima-obra]');
-		await aguardarNavegacaoFim(page, '/obras/clipes/');
+		await aguardarNavegacaoFim(page, '/obras/tracefarm/');
 		const pB1 = page.goBack();
 		await page.waitForTimeout(90);
 		const pB2 = page.goBack();
@@ -926,7 +942,7 @@ try {
 			document.querySelector('a[data-proxima-obra]')?.click();
 			return Math.round(await fim);
 		});
-		await aguardarNavegacaoFim(page, '/obras/pde/');
+		await aguardarNavegacaoFim(page, '/obras/clipes/');
 		const reduzidoOk = durRedMs < 350;
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
 
@@ -1434,22 +1450,38 @@ try {
 		await page.waitForTimeout(1800);
 
 		const capturarCanvas = async () => page.locator('[data-palco]').screenshot();
-		// Captura referência nativa em 900×600 (para validar rotação mantida na volta) e depois 1440×900
+		const capturarRefComFoco = async (slug) => {
+			await page.evaluate((id) => {
+				const link = document.querySelector(`[data-quarto-obras] a[data-obra-link="${id}"]`);
+				if (link instanceof HTMLElement) link.focus({ preventScroll: true });
+			}, slug);
+			await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+			return capturarCanvas();
+		};
+		const focoNaObra = async (slug) =>
+			page.evaluate(
+				(id) => document.activeElement instanceof HTMLElement && document.activeElement.dataset.obraLink === id,
+				slug,
+			);
+
+		// Captura referência nativa em 900×600 com foco em setac2 (para validar rotação mantida na volta) e depois 1440×900 por Obra (foco igual dos dois lados, sem máscara)
 		await page.setViewportSize({ width: 900, height: 600 });
 		await page.waitForTimeout(250);
-		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-		const refRotacionado = await capturarCanvas();
+		const refRotacionado = await capturarRefComFoco('setac2');
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.waitForTimeout(250);
-		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-		const refAntes = await capturarCanvas();
+		const refTracefarm = await capturarRefComFoco('tracefarm');
+		const refPde = await capturarRefComFoco('pde');
+		const refClipes = await capturarRefComFoco('clipes');
 
 		// 6a. Volta normal
 		await page.evaluate(() => window.__wrRotas.entrarNaObra('tracefarm'));
 		await aguardarNavegacaoFim(page, '/obras/tracefarm/');
 		await page.goBack();
 		await aguardarNavegacaoFim(page, '/');
-		const diffNormal = compararPngBuffers(refAntes, await capturarCanvas());
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+		const focoNormalOk = await focoNaObra('tracefarm');
+		const diffNormal = compararPngBuffers(refTracefarm, await capturarCanvas());
 
 		// 6b. Aba oculta real (tentativa via 2ª aba + CDP Browser.setWindowBounds minimized + CDP Page.setWebLifecycleState frozen→active; nunca redefine document.hidden)
 		await page.evaluate(() => window.__wrRotas.entrarNaObra('pde'));
@@ -1489,7 +1521,9 @@ try {
 			: 'Chromium headless não emite visibilitychange real para hidden (nem 2ª aba, nem Browser.setWindowBounds minimized, nem Page.setWebLifecycleState); ciclo CDP frozen→active + 0,0% diff validado, mas visibilitychange real ficou sem prova em headless';
 		await page.goBack();
 		await aguardarNavegacaoFim(page, '/');
-		const diffAbaOculta = compararPngBuffers(refAntes, await capturarCanvas());
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+		const focoAbaOcultaOk = await focoNaObra('pde');
+		const diffAbaOculta = compararPngBuffers(refPde, await capturarCanvas());
 
 		// 6c. Rotação mantida na volta (redimensiona para 900×600 enquanto pausado na Exposição e VOLTA mantendo 900×600)
 		await page.evaluate(() => window.__wrRotas.entrarNaObra('setac2'));
@@ -1498,13 +1532,15 @@ try {
 		await page.waitForTimeout(150);
 		await page.goBack();
 		await aguardarNavegacaoFim(page, '/');
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 		const dimsRotacao = await page.evaluate(() => {
 			const c = document.querySelector('[data-palco]');
 			return c ? { w: c.width, h: c.height, cw: c.clientWidth, ch: c.clientHeight } : null;
 		});
+		const focoRotacaoOk = await focoNaObra('setac2');
 		const diffRotacao = compararPngBuffers(refRotacionado, await capturarCanvas());
 		const rotacaoMantidaOk = Boolean(
-			diffRotacao.ok && dimsRotacao && dimsRotacao.w === 900 && dimsRotacao.h === 600,
+			focoRotacaoOk && diffRotacao.ok && dimsRotacao && dimsRotacao.w === 900 && dimsRotacao.h === 600,
 		);
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await page.waitForTimeout(200);
@@ -1525,14 +1561,19 @@ try {
 		});
 		await page.goBack();
 		await aguardarNavegacaoFim(page, '/');
-		const diffContextoPerdido = compararPngBuffers(refAntes, await capturarCanvas());
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+		const focoPerdaOk = await focoNaObra('clipes');
+		const diffContextoPerdido = compararPngBuffers(refClipes, await capturarCanvas());
 
 		resultados.canvasDepoisDaVolta = {
 			ok:
+				focoNormalOk &&
 				diffNormal.ok &&
+				focoAbaOcultaOk &&
 				diffAbaOculta.ok &&
 				rotacaoMantidaOk &&
 				perdaSimulada &&
+				focoPerdaOk &&
 				diffContextoPerdido.ok,
 			diffNormalPct: diffNormal.pct,
 			diffAbaOcultaPct: diffAbaOculta.pct,
@@ -1640,7 +1681,7 @@ try {
 		await pageNoJs.click('[data-quarto-obras] a[data-obra-link="tracefarm"]');
 		const foiTf = new URL(pageNoJs.url()).pathname === '/obras/tracefarm/';
 		await pageNoJs.click('a[data-proxima-obra]');
-		const foiPde = new URL(pageNoJs.url()).pathname === '/obras/pde/';
+		const foiProxima = new URL(pageNoJs.url()).pathname === '/obras/clipes/';
 		await pageNoJs.click('a[data-voltar-quarto]');
 		const voltouHomeNoJs = new URL(pageNoJs.url()).pathname === '/';
 		await ctxNoJs.close();
@@ -1650,7 +1691,7 @@ try {
 			titulos.size === urls.length &&
 			descricoes.size === urls.length &&
 			foiTf &&
-			foiPde &&
+			foiProxima &&
 			voltouHomeNoJs;
 
 		// 8b. Sem WebGL
@@ -1798,7 +1839,7 @@ try {
 			const page = await ctx.newPage();
 			if (!sabotarAntes) anexarConsole(page, `header-passagem-${vp.id}`);
 			if (sabotarAntes) {
-				await page.route('**/_astro/Base*.js', async (route) => {
+				await page.route('**/_astro/rotas*.js', async (route) => {
 					const res = await route.fetch();
 					let body = await res.text();
 					const reHdr = /document\.querySelector\(["'`]header["'`]\):null/;
@@ -1825,7 +1866,7 @@ try {
 			if (!sabotarAntes) {
 				await iniciarGravacaoHeader(page);
 				await page.click('a[data-proxima-obra]');
-				await aguardarNavegacaoFim(page, '/obras/pde/');
+				await aguardarNavegacaoFim(page, '/obras/clipes/');
 				const qEntre = await page.evaluate(() => window.__wrPararGravHeader());
 				entreObrasIntocado = qEntre.every(
 					(q) => q.hOpacity === 1 && q.hStyle === null && q.bg === 'rgb(250, 250, 248)' && q.border === 'rgb(235, 234, 230)',
@@ -1886,7 +1927,7 @@ try {
 		{
 			const ctxS1 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 			const pS1 = await ctxS1.newPage();
-			await pS1.route('**/_astro/Base*.js', async (route) => {
+			await pS1.route('**/_astro/rotas*.js', async (route) => {
 				const res = await route.fetch();
 				let body = await res.text();
 				const reSwap = /([A-Za-z_$][\w$]*)\?\1\.replaceWith\(([A-Za-z_$][\w$]*)\):document\.body\.append\(\2\)/;
@@ -1958,7 +1999,7 @@ try {
 		{
 			const ctxS3 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 			const pS3 = await ctxS3.newPage();
-			await pS3.route('**/_astro/Base*.js', async (route) => {
+			await pS3.route('**/_astro/rotas*.js', async (route) => {
 				const res = await route.fetch();
 				let body = await res.text();
 				const mCiclo = /([A-Za-z_$][\w$]*)\.desmontarAtual\(\)/.exec(body);
@@ -1987,7 +2028,7 @@ try {
 		{
 			const ctxS4 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 			const pS4 = await ctxS4.newPage();
-			await pS4.route('**/_astro/Base*.js', async (route) => {
+			await pS4.route('**/_astro/rotas*.js', async (route) => {
 				const res = await route.fetch();
 				let body = await res.text();
 				const re404 = /(\[data-wr-caminho-404\][\s\S]{0,160}?)\.textContent=([A-Za-z_$][\w$]*)/;

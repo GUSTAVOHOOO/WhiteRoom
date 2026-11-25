@@ -434,7 +434,7 @@ async function rodarCasosCriticoR2(browser, distDir, rotulo, consoleBucketOpt) {
 		// Foco de teclado no item da Obra já aproximada
 		await page.mouse.move(10, 10);
 		await page.evaluate(() => {
-			const btn = document.querySelector('main [data-quarto-obras] [data-obra-botao="tracefarm"]');
+			const btn = document.querySelector('main [data-quarto-obras] [data-obra-link="tracefarm"], main [data-quarto-obras] [data-obra-botao="tracefarm"]');
 			if (btn instanceof HTMLElement) btn.focus();
 		});
 		await aguardar2Raf(page);
@@ -503,7 +503,7 @@ async function rodarCasosCriticoR2(browser, distDir, rotulo, consoleBucketOpt) {
 		await aguardarNavegacaoPronta(page);
 
 		await page.evaluate(() => {
-			const btn = document.querySelector('main [data-quarto-obras] [data-obra-botao="setac2"]');
+			const btn = document.querySelector('main [data-quarto-obras] [data-obra-link="setac2"], main [data-quarto-obras] [data-obra-botao="setac2"]');
 			if (btn instanceof HTMLElement) btn.focus();
 		});
 		await page.keyboard.press('Enter');
@@ -523,7 +523,7 @@ async function rodarCasosCriticoR2(browser, distDir, rotulo, consoleBucketOpt) {
 			return {
 				nivel: window.__wrNavegacao.obterEstado().nivel,
 				tag: el?.tagName ?? '',
-				obraFocada: el instanceof HTMLElement ? (el.dataset.obraBotao ?? el.closest('[data-obra-id]')?.getAttribute('data-obra-id') ?? null) : null,
+				obraFocada: el instanceof HTMLElement ? (el.dataset.obraLink ?? el.dataset.obraBotao ?? el.closest('[data-obra-id]')?.getAttribute('data-obra-id') ?? null) : null,
 				etiquetaVisivel: Boolean(et && !et.hasAttribute('hidden') && et.getAttribute('data-foco') === '1'),
 				etiquetaTexto: et?.textContent?.trim() ?? '',
 			};
@@ -552,7 +552,7 @@ async function rodarCasosCriticoR2(browser, distDir, rotulo, consoleBucketOpt) {
 		await aguardarNavegacaoPronta(page);
 
 		await page.evaluate(() => {
-			const btn = document.querySelector('main [data-quarto-obras] [data-obra-botao="pde"]');
+			const btn = document.querySelector('main [data-quarto-obras] [data-obra-link="pde"], main [data-quarto-obras] [data-obra-botao="pde"]');
 			if (btn instanceof HTMLElement) btn.focus();
 		});
 		await aguardar2Raf(page);
@@ -564,7 +564,7 @@ async function rodarCasosCriticoR2(browser, distDir, rotulo, consoleBucketOpt) {
 		// Dirige arrasto contínuo ao longo de 70 quadros reais (rAF) com foco ativo
 		await page.evaluate(async () => {
 			const sup = document.querySelector('[data-nav-superficie]');
-			const btn = document.querySelector('main [data-quarto-obras] [data-obra-botao="pde"]');
+			const btn = document.querySelector('main [data-quarto-obras] [data-obra-link="pde"], main [data-quarto-obras] [data-obra-botao="pde"]');
 			if (btn instanceof HTMLElement) btn.focus();
 			sup?.dispatchEvent(
 				new PointerEvent('pointerdown', {
@@ -878,11 +878,11 @@ async function rodarCasosCriticoR3(browser, rotulo, consoleBucketOpt, salvarCapt
 			await aguardarAssentar(page);
 			const aposEscNovoMain = await page.evaluate(() => ({
 				nivel: window.__wrNavegacao.obterEstado().nivel,
-				foco: document.activeElement instanceof HTMLElement ? document.activeElement.dataset.obraBotao ?? null : null,
+				foco: document.activeElement instanceof HTMLElement ? (document.activeElement.dataset.obraLink ?? document.activeElement.dataset.obraBotao ?? document.activeElement.closest('[data-obra-id]')?.getAttribute('data-obra-id') ?? null) : null,
 				focoNoMainAtual: Boolean(document.querySelector('main')?.contains(document.activeElement)),
 			}));
 			await page.evaluate(() => {
-				const btn = document.querySelector('main [data-quarto-obras] [data-obra-botao="pde"]');
+				const btn = document.querySelector('main [data-quarto-obras] [data-obra-link="pde"], main [data-quarto-obras] [data-obra-botao="pde"]');
 				if (btn instanceof HTMLElement) btn.click();
 			});
 			await aguardarAssentar(page);
@@ -1464,7 +1464,7 @@ try {
 				}
 
 				await page.evaluate(() => {
-					const btn = document.querySelector('main [data-quarto-obras] [data-obra-botao="pde"]');
+					const btn = document.querySelector('main [data-quarto-obras] [data-obra-link="pde"], main [data-quarto-obras] [data-obra-botao="pde"]');
 					if (btn instanceof HTMLElement) btn.focus();
 				});
 				await aguardar2Raf(page);
@@ -2040,7 +2040,7 @@ try {
 			await page.keyboard.press('Tab');
 			const info = await page.evaluate(() => {
 				const el = document.activeElement;
-				const obraId = el instanceof HTMLElement ? el.dataset.obraBotao ?? null : null;
+				const obraId = el instanceof HTMLElement ? (el.dataset.obraLink ?? el.dataset.obraBotao ?? el.closest('[data-obra-id]')?.getAttribute('data-obra-id') ?? null) : null;
 				const et = document.querySelector('[data-nav-etiqueta]');
 				const etVisivel = Boolean(et && !et.hasAttribute('hidden') && et.getAttribute('data-foco') === '1');
 				const live = document.querySelector('[data-nav-live]')?.textContent?.trim() ?? '';
@@ -2065,7 +2065,7 @@ try {
 		await aguardarAssentar(page);
 		const focoAposEsc = await page.evaluate(() => {
 			const el = document.activeElement;
-			return el instanceof HTMLElement ? el.dataset.obraBotao ?? null : null;
+			return el instanceof HTMLElement ? (el.dataset.obraLink ?? el.dataset.obraBotao ?? el.closest('[data-obra-id]')?.getAttribute('data-obra-id') ?? null) : null;
 		});
 
 		const listaUnicaOk = await page.evaluate(

@@ -902,10 +902,11 @@ async function testarItemC(browser, bucket) {
 		anexarConsole(page, 'c8-aba-oculta', bucket);
 		const ocultarAba = async () => {
 			await cdp.send('Page.setWebLifecycleState', { state: 'hidden' }).catch(() => {});
-			await page.evaluate(() => {
+			return page.evaluate(() => {
 				Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
 				Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
 				document.dispatchEvent(new Event('visibilitychange'));
+				return window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1;
 			});
 		};
 		const mostrarAba = async () => {
@@ -927,8 +928,7 @@ async function testarItemC(browser, bucket) {
 				return q0;
 			});
 			await dormir(160);
-			const qQuartoAtivo = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
-			await ocultarAba();
+			const qQuartoAtivo = await ocultarAba();
 			await dormir(350);
 			const qQuartoOculto = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
 			await mostrarAba();
@@ -937,8 +937,7 @@ async function testarItemC(browser, bucket) {
 
 			// 2. Exposição: entra em /obras/pde/, oculta aba -> 0 desenhos -> volta ao Quarto intacto
 			await entrarViaLista(page, 'pde');
-			const qExpAntes = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
-			await ocultarAba();
+			const qExpAntes = await ocultarAba();
 			await dormir(350);
 			const qExpOculta = await page.evaluate(() => window.__wrRotas?.obterEstatisticasPalco()?.quadrosDesenhados ?? -1);
 			await mostrarAba();
