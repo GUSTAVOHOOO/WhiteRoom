@@ -464,6 +464,16 @@ try {
 		// Verifica pré-busca da Obra enquadrada + contrato Q4 (history.state.wr)
 		const preCheck = await page.evaluate(async () => {
 			window.__canvasInicial = document.querySelector('[data-palco]');
+			window.__listaObrasInicial = document.querySelector('[data-quarto-obras]');
+			window.__wrRemontagens = [];
+			window.addEventListener('wr:quarto-remontado', (e) => {
+				const lista = e.detail?.listaObras ?? null;
+				window.__wrRemontagens.push({
+					conectada: Boolean(lista?.isConnected),
+					ehAtual: lista !== null && lista === document.querySelector('[data-quarto-obras]'),
+					novoNo: lista !== window.__listaObrasInicial,
+				});
+			});
 			window.__anunciosCount = 0;
 			const anuncioEl = document.getElementById('wr-anuncio');
 			if (anuncioEl) {
@@ -629,6 +639,10 @@ try {
 				statsFim: window.__wrRotas.obterEstatisticasPalco(),
 				telemetria: window.__wrRotas.obterTelemetria(),
 				glFim: { ...window.__wrGlStats },
+				q4RemontagensOk:
+					Array.isArray(window.__wrRemontagens) &&
+					window.__wrRemontagens.length === 20 &&
+					window.__wrRemontagens.every((r) => r.conectada && r.ehAtual && r.novoNo),
 			};
 		});
 
@@ -675,6 +689,7 @@ try {
 				anuncioUnicoOk &&
 				drawsNaExposicao === 0 &&
 				preCheck.q4StatePreservado &&
+				fim.q4RemontagensOk &&
 				preCheck.obrasPrebuscadas.includes('tracefarm') &&
 				fim.statsFim.contextoId === preCheck.statsIni.contextoId &&
 				fim.statsFim.perdasContexto === 0 &&
@@ -700,6 +715,7 @@ try {
 			memEstavel,
 			recursosAtivos: fim.telemetria.recursosAtivos,
 			q4StatePreservado: preCheck.q4StatePreservado,
+			q4RemontagensOk: fim.q4RemontagensOk,
 			obrasPrebuscadas: preCheck.obrasPrebuscadas,
 			splashExecucoes: fim.telemetria.splash.execucoesNaPagina,
 			focoOkTodas,

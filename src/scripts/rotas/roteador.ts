@@ -15,6 +15,7 @@ import {
 	cancelarPreloadOciosoPendente,
 	foiQuartoPrecarregadoOcioso,
 	garantirERetomarQuarto,
+	notificarRetomadaQuarto,
 	obterPalcoAtivo,
 	pausarQuarto,
 	restaurarVisualQuartoAposCancelamento,
@@ -488,10 +489,11 @@ export function criarRoteador(): Roteador {
 		const metaDesc = document.querySelector('meta[name="description"]');
 		if (pagina.descricao != null && metaDesc) metaDesc.setAttribute('content', pagina.descricao);
 
-		// 4. Monta a nova página e libera a fase 2; foca e anuncia no próximo quadro para desacoplar da primeira pintura
+		// 4. Monta a nova página, notifica remontagem do Quarto (Q4) e libera fase 2
 		caminhoAtual = destinoCaminho;
 		searchAtual = destino.search;
 		cicloPagina.montarPaginaAtual(clonado, destino.pathname);
+		if (indoParaQuarto) notificarRetomadaQuarto(clonado);
 
 		const msg = statusResposta === 404 ? `Página não encontrada: ${novoTitulo}` : `Página aberta: ${novoTitulo}`;
 
@@ -678,7 +680,9 @@ export function criarRoteador(): Roteador {
 			encerrarSplashAtivaSeHouver();
 			const ac = new AbortController();
 			abortAtual = ac;
-			void garantirERetomarQuarto(false, ac.signal);
+			void garantirERetomarQuarto(false, ac.signal).then((ok) => {
+				if (ok && !ac.signal.aborted) notificarRetomadaQuarto(obterMainDom());
+			});
 		} else {
 			pausarQuarto();
 		}

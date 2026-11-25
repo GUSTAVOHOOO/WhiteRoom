@@ -180,15 +180,29 @@ export async function garantirERetomarQuarto(
 		palco.desenharAgora();
 	}
 
+	return true;
+}
+
+/**
+ * Contrato com a Q4: chamado SOMENTE após `replaceWith(<main>)` na remontagem do Quarto,
+ * entregando a nova lista `[data-quarto-obras]` já conectada ao DOM (via `retomar(listaObras)`
+ * e pelo evento `wr:quarto-remontado`).
+ */
+export function notificarRetomadaQuarto(mainEl?: HTMLElement | null): void {
+	const raiz = mainEl ?? document.getElementById('wr-conteudo') ?? document.querySelector<HTMLElement>('main');
+	const listaObras = raiz?.querySelector<HTMLElement>('[data-quarto-obras]') ?? null;
 	for (const ctrl of controlaveisExtras) {
 		try {
-			ctrl.retomar();
+			ctrl.retomar(listaObras);
 		} catch {
 			// protege retomada contra falha em assinante externo
 		}
 	}
-
-	return true;
+	window.dispatchEvent(
+		new CustomEvent('wr:quarto-remontado', {
+			detail: { main: raiz, listaObras },
+		}),
+	);
 }
 
 export function restaurarVisualQuartoAposCancelamento(noQuarto: boolean): void {

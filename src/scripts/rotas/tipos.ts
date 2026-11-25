@@ -12,7 +12,7 @@ export type TipoPagina = 'quarto' | 'exposicao' | '404';
  */
 export interface ControlavelQuarto {
 	pausar: () => void;
-	retomar: () => void;
+	retomar: (listaObras?: HTMLElement | null) => void;
 }
 
 export interface ContextoPassagem {
