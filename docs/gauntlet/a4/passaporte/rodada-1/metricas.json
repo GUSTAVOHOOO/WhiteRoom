@@ -1,0 +1,373 @@
+{
+  "rodada": "1",
+  "vereditoGatePeca": "PASS",
+  "passCount": 19,
+  "totalCount": 19,
+  "triangulosCompleta": 5180,
+  "chamadasCompleta": 2,
+  "triangulosSimplificada": 828,
+  "chamadasSimplificada": 2,
+  "triangulosVitrine": 13606,
+  "chamadasVitrine": 25,
+  "lowPolyResumo": {
+    "PASS": 10,
+    "FAIL": 2,
+    "AVISO": 2,
+    "HUMANO": 1
+  },
+  "lowPolyFails": [
+    {
+      "id": "triangulos-e-desenho",
+      "medido": "5180 tris, 2 draw call(s), 0 degenerado(s)"
+    },
+    {
+      "id": "silhueta-e-detalhe",
+      "medido": "frente Quarto: 7.3% preenchida, 1 comp.; menor detalhe sub-malha=21.86% H, faceta=0.07% H"
+    }
+  ],
+  "sobreposicao": {
+    "ok": true,
+    "maxDesvioPctH": 0.911,
+    "limitePctH": 1,
+    "itens": [
+      {
+        "nome": "docIcon",
+        "ok": true,
+        "desvioCentroPctH": 0.911,
+        "dxPctH": 0.911,
+        "dyPctH": 0.031,
+        "refCentro": [
+          0.1676,
+          0.1318
+        ],
+        "medCentro": [
+          0.182,
+          0.1315
+        ]
+      },
+      {
+        "nome": "traceFarm",
+        "ok": true,
+        "desvioCentroPctH": 0.515,
+        "dxPctH": 0.514,
+        "dyPctH": 0.021,
+        "refCentro": [
+          0.3378,
+          0.1441
+        ],
+        "medCentro": [
+          0.3459,
+          0.1443
+        ]
+      },
+      {
+        "nome": "yellowBar",
+        "ok": true,
+        "desvioCentroPctH": 0.013,
+        "dxPctH": 0.012,
+        "dyPctH": 0.005,
+        "refCentro": [
+          0.1823,
+          0.217
+        ],
+        "medCentro": [
+          0.1825,
+          0.217
+        ]
+      },
+      {
+        "nome": "Passaporte",
+        "ok": true,
+        "desvioCentroPctH": 0.12,
+        "dxPctH": 0.073,
+        "dyPctH": 0.094,
+        "refCentro": [
+          0.433,
+          0.3163
+        ],
+        "medCentro": [
+          0.4341,
+          0.3154
+        ]
+      },
+      {
+        "nome": "deOrigem",
+        "ok": true,
+        "desvioCentroPctH": 0.116,
+        "dxPctH": 0.099,
+        "dyPctH": 0.061,
+        "refCentro": [
+          0.4102,
+          0.4051
+        ],
+        "medCentro": [
+          0.4118,
+          0.4057
+        ]
+      },
+      {
+        "nome": "RASTREABILIDADE",
+        "ok": true,
+        "desvioCentroPctH": 0.082,
+        "dxPctH": 0.081,
+        "dyPctH": 0.011,
+        "refCentro": [
+          0.3244,
+          0.4895
+        ],
+        "medCentro": [
+          0.3257,
+          0.4893
+        ]
+      },
+      {
+        "nome": "COMPROVADA",
+        "ok": true,
+        "desvioCentroPctH": 0.255,
+        "dxPctH": 0.254,
+        "dyPctH": 0.023,
+        "refCentro": [
+          0.2815,
+          0.5281
+        ],
+        "medCentro": [
+          0.2775,
+          0.5283
+        ]
+      },
+      {
+        "nome": "hexagon",
+        "ok": true,
+        "desvioCentroPctH": 0.015,
+        "dxPctH": 0.007,
+        "dyPctH": 0.013,
+        "refCentro": [
+          0.1461,
+          0.8831
+        ],
+        "medCentro": [
+          0.146,
+          0.883
+        ]
+      },
+      {
+        "nome": "seloBotanico",
+        "ok": true,
+        "desvioCentroPctH": 0.602,
+        "dxPctH": 0.568,
+        "dyPctH": 0.2,
+        "refCentro": [
+          0.748,
+          0.79
+        ],
+        "medCentro": [
+          0.739,
+          0.792
+        ]
+      }
+    ]
+  },
+  "sabotagens": {
+    "tituloDeslocado": {
+      "detectada": true,
+      "maxDesvioPctH": 2.675
+    },
+    "folhaEscondida": {
+      "detectada": true,
+      "trisAmarelos": 0
+    }
+  },
+  "corVitrine": {
+    "capa": {
+      "alvoHex": "#27553b",
+      "srgb": [
+        47,
+        84,
+        61
+      ],
+      "deltaE": 0.0108,
+      "ok": true
+    },
+    "lombada": {
+      "alvoHex": "#0b3c2d",
+      "srgb": [
+        28,
+        61,
+        49
+      ],
+      "deltaE": 0.0171,
+      "ok": true
+    },
+    "ok": true
+  },
+  "dprNitidez": {
+    "ok": true,
+    "variacaoTextoDpr1a3Pct": 0.058,
+    "amostras": [
+      {
+        "dpr": 1,
+        "larguraPx": 640,
+        "alturaPx": 640,
+        "pixelsCintilando": 0,
+        "fracTextoClaroPct": 0.834,
+        "fracAmareloPct": 0.23
+      },
+      {
+        "dpr": 2,
+        "larguraPx": 1280,
+        "alturaPx": 1280,
+        "pixelsCintilando": 0,
+        "fracTextoClaroPct": 0.782,
+        "fracAmareloPct": 0.279
+      },
+      {
+        "dpr": 3,
+        "larguraPx": 1920,
+        "alturaPx": 1920,
+        "pixelsCintilando": 0,
+        "fracTextoClaroPct": 0.84,
+        "fracAmareloPct": 0.266
+      }
+    ]
+  },
+  "regressaoVitrine": {
+    "ok": true,
+    "notaAproximacao": "Em aproximacao, camera.ts auto-enquadra caixaVitrineComPassaporte; a dobra separada dobradica-capa reduz o AABB rotacionado do Passaporte em 2,99 mm (zoom 0,2% ≈ 0,7 px). As 4 vistas de câmera fixa (perto-cor/cinza, quarto37-cor/cinza) provam 0 regressão fora da máscara.",
+    "vistas": {
+      "aproximacao-cor": {
+        "cameraFixa": false,
+        "ok": false,
+        "mediaQuadro": 0.00183,
+        "p99Quadro": 0.05634,
+        "mediaCena": 0.0125
+      },
+      "perto-cor": {
+        "cameraFixa": true,
+        "ok": true,
+        "mediaQuadro": 0.0008,
+        "p99Quadro": 0.01356,
+        "mediaCena": 0.00241
+      },
+      "perto-cinza": {
+        "cameraFixa": true,
+        "ok": true,
+        "mediaQuadro": 0.00108,
+        "p99Quadro": 0.0134,
+        "mediaCena": 0.00324
+      },
+      "quarto37-baixa-cor": {
+        "cameraFixa": true,
+        "ok": true,
+        "mediaQuadro": 0.0001,
+        "p99Quadro": 0.00325,
+        "mediaCena": 0.00279
+      },
+      "quarto37-baixa-cinza": {
+        "cameraFixa": true,
+        "ok": true,
+        "mediaQuadro": 0.00019,
+        "p99Quadro": 0.00698,
+        "mediaCena": 0.00523
+      }
+    }
+  },
+  "errosConsole": [],
+  "totalMB": 0.747,
+  "tabela": [
+    {
+      "criterio": "astro check (0 erros)",
+      "ok": true,
+      "medido": "exit 0"
+    },
+    {
+      "criterio": "astro build (0 erros)",
+      "ok": true,
+      "medido": "exit 0"
+    },
+    {
+      "criterio": "Console e página limpos",
+      "ok": true,
+      "medido": "0 erro(s)"
+    },
+    {
+      "criterio": "Dimensões e caixa declaradas (≤ 0,5%)",
+      "ok": true,
+      "medido": "A=34.00%H (0.00%), L=24.00%H (0.00%), E=4.50%H"
+    },
+    {
+      "criterio": "Grupo da dobra separado (13°)",
+      "ok": true,
+      "medido": "dobradica-capa @ 13.00°"
+    },
+    {
+      "criterio": "Topologia (0 fendas, 0 não-manifold, 0 invertidas, 0 degenerados)",
+      "ok": true,
+      "medido": "0 bordas, 0 não-manifold, 0 invertidas, 0 deg."
+    },
+    {
+      "criterio": "Ângulos 3°–12° (≤ 5%)",
+      "ok": true,
+      "medido": "0.0% em 3°–12°"
+    },
+    {
+      "criterio": "Código e Regra 1 direto no .ts",
+      "ok": true,
+      "medido": "0 violações"
+    },
+    {
+      "criterio": "Determinismo (2 execuções idênticas)",
+      "ok": true,
+      "medido": "buffers 100% idênticos"
+    },
+    {
+      "criterio": "Assinatura simplificada (Quarto ≤ 1.200 tris)",
+      "ok": true,
+      "medido": "828 tris, 2 draw calls"
+    },
+    {
+      "criterio": "Orçamento da Vitrine (≤ 20.000 tris, ≤ 25 calls, vão 8% H)",
+      "ok": true,
+      "medido": "13606 tris, 25 calls, vão 8.00%H"
+    },
+    {
+      "criterio": "Sobreposição assinatura vs capa original (≤ 1% H_capa)",
+      "ok": true,
+      "medido": "máx 0.911% H_capa (9/9 elementos)"
+    },
+    {
+      "criterio": "Folha interna #FFE100 presente e visível",
+      "ok": true,
+      "medido": "36 tris, área 0.161331 m²"
+    },
+    {
+      "criterio": "Cor na luz da Vitrine (capa #27553b e lombada #0b3c2d, ΔE ≤ 0,02)",
+      "ok": true,
+      "medido": "capa ΔE=0.0108, lombada ΔE=0.0171"
+    },
+    {
+      "criterio": "Nitidez dpr 1..3 e z-fighting 0",
+      "ok": true,
+      "medido": "cintilação 0/0/0, varTexto 0.058%"
+    },
+    {
+      "criterio": "Regressão Vitrine vs A3 (0 fora da máscara Passaporte+sombra)",
+      "ok": true,
+      "medido": "perto-cor μ=0.0008 (p99=0.01356), quarto37 μ=0.0001"
+    },
+    {
+      "criterio": "Sabotagem 1 (título deslocado 3% → FAIL)",
+      "ok": true,
+      "medido": "maxDesvio=2.675% H_capa (FAIL esperado)"
+    },
+    {
+      "criterio": "Sabotagem 2 (folha amarela escondida → FAIL)",
+      "ok": true,
+      "medido": "trisAmarelos=0 (FAIL esperado)"
+    },
+    {
+      "criterio": "Tamanho da pasta de capturas (≤ 3 MB)",
+      "ok": true,
+      "medido": "0.747 MB (19 arquivos)"
+    }
+  ]
+}

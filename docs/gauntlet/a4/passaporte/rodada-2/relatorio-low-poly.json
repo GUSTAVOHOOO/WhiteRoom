@@ -1,0 +1,6906 @@
+{
+  "versaoLimites": "v0",
+  "modulo": "node_modules/.cache/a4-passaporte-gate/passaporte-bundle.mjs",
+  "ficha": {
+    "id": "tracefarm/passaporte",
+    "nome": "Passaporte de origem",
+    "tipo": "objeto-simbolo",
+    "categoria": "fabricado",
+    "fechada": true,
+    "alturaH": 1.05,
+    "fraseMinima": "passaporte = capa verde-mata dobrada em lombada vincada + miolo aparente + assinatura vetorial",
+    "decisaoManual": "Corte diagonal em bisel (CORTE_CANTO_BISEL = 3,6% H) no canto superior da abertura com o mesmo chanfro de 0,50% H da capa, revelando a folha interna #FFE100 sobre o miolo creme recuado e contracapa reta lógica; capa frontal no grupo dobradica-capa (13°) pronta para a Passagem; assinatura vetorial em relevo chapado redesenhada em zoom 8x sobre a capa original com texto claro #FFF4D2, curvas lisas e selo botânico contínuo.",
+    "excecoesMaterial": [
+      "texto-vetorial"
+    ],
+    "excecoesLuminosidade": [
+      {
+        "hex": "#FFF4D2",
+        "motivo": "nucleo-luz"
+      }
+    ]
+  },
+  "semente": "tracefarm/passaporte",
+  "veredito": "FAIL",
+  "resumo": {
+    "PASS": 8,
+    "FAIL": 4,
+    "AVISO": 2,
+    "HUMANO": 1
+  },
+  "regras": [
+    {
+      "id": "ficha-contrato",
+      "regra": "Contrato e Regra 18 (ficha da peça)",
+      "status": "PASS",
+      "medido": "objeto-simbolo (fabricado)",
+      "limite": "id, tipo válido, categoria, fraseMinima, decisaoManual, paleta, criarPeca",
+      "detalhes": {
+        "problemas": []
+      }
+    },
+    {
+      "id": "triangulos-e-desenho",
+      "regra": "Orçamento de triângulos, chamadas de desenho e degenerados (6.2)",
+      "status": "FAIL",
+      "medido": "6796 tris, 2 draw call(s), 0 degenerado(s)",
+      "limite": "150–1200 tris (objeto-simbolo); ≤ 25 draw calls; 0 degenerados",
+      "detalhes": {
+        "triangulos": 6796,
+        "chamadasDesenho": 2,
+        "triangulosDegenerados": 0,
+        "problemas": [
+          "triângulos (6796) fora da faixa 150–1200 para objeto-simbolo"
+        ]
+      }
+    },
+    {
+      "id": "topologia-fechamento",
+      "regra": "Soldagem, fendas (bordas), não-manifold e orientação de faces",
+      "status": "PASS",
+      "medido": "0 borda(s), 0 não-manifold, 0 winding inconsistente, 0 casca(s) invertida(s), 1976 facetas",
+      "limite": "0 bordas (fechada); 0 não-manifold; 0 winding inconsistente; 0 cascas com volume negativo",
+      "detalhes": {
+        "fechada": true,
+        "abertaDoubleSide": false,
+        "arestasBorda": 0,
+        "arestasNaoManifold": 0,
+        "arestasWindingInconsistente": 0,
+        "cascasInvertidas": 0,
+        "facetas": 1976,
+        "notas": []
+      }
+    },
+    {
+      "id": "sombreamento-natureza",
+      "regra": "Sombreamento facetado em natureza (Regra 3)",
+      "status": "PASS",
+      "medido": "não aplicável a fabricado (Regra 3: fabricado é liso com 1 chanfro)",
+      "limite": "fabricado não exige flatShading",
+      "detalhes": {
+        "categoria": "fabricado",
+        "malhasSemSombreamentoFacetado": 0,
+        "triangulosComNormalSuave": 0
+      }
+    },
+    {
+      "id": "angulos",
+      "regra": "Ângulos entre facetas vizinhas (Regra 4)",
+      "status": "FAIL",
+      "medido": "5.5% em 3°–12°; mediana 90.0° (5292 arestas)",
+      "limite": "≤ 5% em 3°–12° (mediana só para natureza)",
+      "detalhes": {
+        "arestasEntreFacetas": 5292,
+        "medianaGraus": 89.99999999999994,
+        "minGraus": 3.006621379840901,
+        "maxGraus": 159.12017067289287,
+        "contagemFaixaProibida": 290,
+        "porcentagemFaixaProibida": 5.479969765684052,
+        "histograma": [
+          {
+            "faixa": "0°–3°",
+            "de": 0,
+            "ate": 3,
+            "contagem": 0
+          },
+          {
+            "faixa": "3°–12°",
+            "de": 3,
+            "ate": 12,
+            "contagem": 290
+          },
+          {
+            "faixa": "12°–20°",
+            "de": 12,
+            "ate": 20,
+            "contagem": 269
+          },
+          {
+            "faixa": "20°–30°",
+            "de": 20,
+            "ate": 30,
+            "contagem": 359
+          },
+          {
+            "faixa": "30°–45°",
+            "de": 30,
+            "ate": 45,
+            "contagem": 246
+          },
+          {
+            "faixa": "45°–60°",
+            "de": 45,
+            "ate": 60,
+            "contagem": 133
+          },
+          {
+            "faixa": "60°–90°",
+            "de": 60,
+            "ate": 90,
+            "contagem": 1746
+          },
+          {
+            "faixa": "90°–180°",
+            "de": 90,
+            "ate": 180,
+            "contagem": 2249
+          }
+        ],
+        "problemas": [
+          "5.5% das arestas entre 3° e 12° (limite ≤ 5%)"
+        ]
+      }
+    },
+    {
+      "id": "tamanhos-facetas",
+      "regra": "Distribuição G/M/P (60/30/10) e razão maior/menor (Regra 5)",
+      "status": "AVISO",
+      "medido": "G/M/P 99.0/0.1/0.9%; razão 119439.06x (1976 facetas)",
+      "limite": "60/30/10% em AVISO até A5; razão ≥ 2.5x (FAIL em natureza com ≥ 24 facetas)",
+      "detalhes": {
+        "totalFacetas": 1976,
+        "areaTotal": 0.8953527178476367,
+        "areaMin": 6.463874478932689e-7,
+        "areaMax": 0.07720390921240805,
+        "areaRefP95": 0.00015435772255839394,
+        "razaoMaiorMenor": 119439.06006224909,
+        "razaoP95P05": 139.70915710667904,
+        "porcentagemArea": {
+          "G": 98.97757784535155,
+          "M": 0.11895189905774368,
+          "P": 0.9034702555901379
+        },
+        "contagemFacetas": {
+          "G": 153,
+          "M": 32,
+          "P": 1791
+        },
+        "problemas": [],
+        "avisos": [
+          "Distribuição G/M/P (99/0/1%) fora da banda v0 de 60/30/10 — mantida como AVISO até calibração em A5"
+        ]
+      }
+    },
+    {
+      "id": "paleta-contagem",
+      "regra": "Contagem de cores-base, famílias e degraus (Regra 7)",
+      "status": "PASS",
+      "medido": "20 cores-base, 6 famílias",
+      "limite": "5–7 famílias × 3 degraus; ≤ 24 cores-base",
+      "detalhes": {
+        "status": "PASS",
+        "totalCoresBase": 20,
+        "totalFamilias": 6,
+        "degrausPorFamilia": [
+          {
+            "nome": "folhagem-oliva",
+            "degraus": 3
+          },
+          {
+            "nome": "passaporte-mata",
+            "degraus": 3
+          },
+          {
+            "nome": "mel-madeira",
+            "degraus": 3
+          },
+          {
+            "nome": "terra-corte",
+            "degraus": 3
+          },
+          {
+            "nome": "pedra-abrigo",
+            "degraus": 3
+          },
+          {
+            "nome": "agua-nascente",
+            "degraus": 3
+          }
+        ],
+        "problemas": [],
+        "avisos": []
+      }
+    },
+    {
+      "id": "paleta-degraus",
+      "regra": "ΔL e Δmatiz entre degraus (Regra 8)",
+      "status": "PASS",
+      "medido": "12 pares dentro da faixa",
+      "limite": "ΔL 0.06–0.12; Δmatiz 6–20° (AVISO se croma < 0.01)",
+      "detalhes": {
+        "status": "PASS",
+        "pares": [
+          {
+            "familia": "folhagem-oliva",
+            "par": "#bcbe63 -> #8fa255",
+            "deltaL": 0.1008,
+            "deltaHGraus": 10.75,
+            "cromaMin": 0.1049,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "folhagem-oliva",
+            "par": "#8fa255 -> #658649",
+            "deltaL": 0.1001,
+            "deltaHGraus": 11.32,
+            "cromaMin": 0.095,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "passaporte-mata",
+            "par": "#466f49 -> #27553b",
+            "deltaL": 0.0916,
+            "deltaHGraus": 10.77,
+            "cromaMin": 0.0675,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "passaporte-mata",
+            "par": "#27553b -> #0b3c2d",
+            "deltaL": 0.0892,
+            "deltaHGraus": 11.15,
+            "cromaMin": 0.0578,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "mel-madeira",
+            "par": "#eecb4e -> #dca833",
+            "deltaL": 0.0893,
+            "deltaHGraus": 10.1,
+            "cromaMin": 0.1402,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "mel-madeira",
+            "par": "#dca833 -> #c1842b",
+            "deltaL": 0.1004,
+            "deltaHGraus": 11.28,
+            "cromaMin": 0.1251,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "terra-corte",
+            "par": "#c39965 -> #ab7649",
+            "deltaL": 0.0999,
+            "deltaHGraus": 11.45,
+            "cromaMin": 0.0851,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "terra-corte",
+            "par": "#ab7649 -> #8d5639",
+            "deltaL": 0.1015,
+            "deltaHGraus": 12.3,
+            "cromaMin": 0.0846,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "pedra-abrigo",
+            "par": "#d8d0c1 -> #b5b1a3",
+            "deltaL": 0.1002,
+            "deltaHGraus": 10.46,
+            "cromaMin": 0.0201,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "pedra-abrigo",
+            "par": "#b5b1a3 -> #939386",
+            "deltaL": 0.1003,
+            "deltaHGraus": 13.18,
+            "cromaMin": 0.0188,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "agua-nascente",
+            "par": "#9bc6d1 -> #7aaabd",
+            "deltaL": 0.0888,
+            "deltaHGraus": 9.37,
+            "cromaMin": 0.048,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          },
+          {
+            "familia": "agua-nascente",
+            "par": "#7aaabd -> #5d89a5",
+            "deltaL": 0.1016,
+            "deltaHGraus": 12.7,
+            "cromaMin": 0.0581,
+            "cromaQuaseZero": false,
+            "okL": true,
+            "okH": true
+          }
+        ],
+        "problemas": [],
+        "avisos": []
+      }
+    },
+    {
+      "id": "luminosidade",
+      "regra": "Luminosidade OKLCH dos materiais (Regra 11)",
+      "status": "PASS",
+      "medido": "L em [0.320, 0.967] (0 violação/ões)",
+      "limite": "0.28 ≤ L ≤ 0.94 (salvo exceção declarada: fresta, tela, nucleo-luz)",
+      "detalhes": {
+        "status": "PASS",
+        "minL": 0.3197,
+        "maxL": 0.9671,
+        "violacoes": [],
+        "excecoesUsadas": [
+          {
+            "origem": "faceta:104",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:105",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:106",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:107",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:108",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:109",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:110",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:111",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:112",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:113",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:114",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:115",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:116",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:117",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:118",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:119",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:120",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:121",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:122",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:123",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:124",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:125",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:126",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:127",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:128",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:129",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:130",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:131",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:132",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:133",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:134",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:135",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:136",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:137",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:138",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:139",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:140",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:141",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:142",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:143",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:144",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:145",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:146",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:147",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:148",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:149",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:150",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:151",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:152",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:153",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:154",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:155",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:156",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:157",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:158",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:159",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:160",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:161",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:162",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:163",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:164",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:165",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:166",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:167",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:168",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:169",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:170",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:171",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:172",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:173",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:174",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:175",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:176",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:177",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:178",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:179",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:180",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:181",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:182",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:183",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:184",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:185",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:186",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:187",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:188",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:189",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:190",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:191",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:192",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:193",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:194",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:195",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:196",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:197",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:198",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:199",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:200",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:201",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:202",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:203",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:204",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:205",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:206",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:207",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:208",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:209",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:210",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:211",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:212",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:213",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:214",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:215",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:216",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:217",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:218",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:219",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:220",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:221",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:222",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:223",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:224",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:225",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:226",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:227",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:228",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:229",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:230",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:231",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:232",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:233",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:234",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:235",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:236",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:237",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:238",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:239",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:240",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:241",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:242",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:243",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:244",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:245",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:246",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:247",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:248",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:249",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:250",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:251",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:252",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:253",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:254",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:255",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:256",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:257",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:258",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:259",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:260",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:261",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:262",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:263",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:264",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:265",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:266",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:267",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:268",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:269",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:270",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:271",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:272",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:273",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:274",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:275",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:276",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:277",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:278",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:279",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:280",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:281",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:282",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:283",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:284",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:285",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:286",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:287",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:288",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:289",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:290",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:291",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:292",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:293",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:294",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:295",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:296",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:297",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:298",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:299",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:300",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:301",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:302",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:303",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:304",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:305",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:306",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:307",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:308",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:309",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:310",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:311",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:312",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:313",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:314",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:315",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:316",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:317",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:318",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:319",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:320",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:321",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:322",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:323",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:324",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:325",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:326",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:327",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:328",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:329",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:330",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:331",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:332",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:333",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:334",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:335",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:336",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:337",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:338",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:339",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:340",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:341",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:342",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:343",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:344",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:345",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:346",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:347",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:348",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:349",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:350",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:351",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:352",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:353",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:354",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:355",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:356",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:357",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:358",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:359",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:360",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:361",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:362",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:363",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:364",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:365",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:366",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:367",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:368",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:369",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:370",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:371",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:372",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:373",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:374",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:375",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:376",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:377",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:378",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:379",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:380",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:381",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:388",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:389",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:390",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:391",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:392",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:393",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:394",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:395",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:396",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:397",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:398",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:399",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:400",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:401",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:402",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:403",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:404",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:405",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:406",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:407",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:408",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:409",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:410",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:411",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:412",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:413",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:414",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:415",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:416",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:417",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:418",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:419",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:420",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:421",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:422",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:423",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:424",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:425",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:426",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:427",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:428",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:429",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:430",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:431",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:432",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:433",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:434",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:435",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:436",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:437",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:438",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:439",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:440",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:441",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:442",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:443",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:444",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:445",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:446",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:447",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:448",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:449",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:450",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:451",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:452",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:453",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:454",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:455",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:456",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:457",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:458",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:459",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:460",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:461",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:462",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:463",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:464",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:465",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:466",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:467",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:468",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:469",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:470",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:471",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:472",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:473",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:474",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:475",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:476",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:477",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:478",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:479",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:480",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:481",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:482",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:483",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:484",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:485",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:486",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:487",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:488",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:489",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:490",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:491",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:492",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:493",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:494",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:495",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:496",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:497",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:498",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:499",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:500",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:501",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:502",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:503",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:504",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:505",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:506",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:507",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:508",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:509",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:510",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:511",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:512",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:513",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:514",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:515",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:516",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:517",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:518",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:519",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:520",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:521",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:522",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:523",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:524",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:525",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:526",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:527",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:528",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:529",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:530",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:531",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:532",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:533",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:534",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:535",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:536",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:537",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:538",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:539",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:540",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:541",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:542",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:543",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:544",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:545",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:546",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:547",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:548",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:549",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:550",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:551",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:552",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:553",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:554",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:555",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:556",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:557",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:558",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:559",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:560",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:561",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:562",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:563",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:564",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:565",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:566",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:567",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:568",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:569",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:570",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:571",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:572",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:573",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:574",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:575",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:576",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:577",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:578",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:579",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:580",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:581",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:582",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:583",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:584",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:585",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:586",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:587",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:588",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:589",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:590",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:591",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:592",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:593",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:594",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:595",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:596",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:597",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:598",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:599",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:600",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:601",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:602",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:603",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:604",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:605",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:606",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:607",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:608",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:609",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:610",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:611",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:612",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:613",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:614",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:615",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:616",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:617",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:618",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:619",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:620",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:621",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:622",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:623",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:624",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:625",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:626",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:627",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:628",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:629",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:630",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:631",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:632",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:633",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:634",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:635",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:636",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:637",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:638",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:639",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:640",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:641",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:642",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:643",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:644",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:645",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:646",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:647",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:648",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:649",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:650",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:651",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:652",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:653",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:654",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:655",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:656",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:657",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:658",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:659",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:660",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:661",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:662",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:663",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:664",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:665",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:666",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:667",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:668",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:669",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:670",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:671",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:672",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:673",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:674",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:675",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:676",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:677",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:678",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:679",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:680",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:681",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:682",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:683",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:684",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:685",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:686",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:687",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:688",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:689",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:690",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:691",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:692",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:693",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:694",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:695",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:696",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:697",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:698",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:699",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:700",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:701",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:702",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:703",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:704",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:705",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:706",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:707",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:708",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:709",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:710",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:711",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:712",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:713",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:714",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:715",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:716",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:717",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:718",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:719",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:720",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:721",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:722",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:723",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:724",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:725",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:726",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:727",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:728",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:729",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:730",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:731",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:732",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:733",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:734",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:735",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:736",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:737",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:738",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:739",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:740",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:741",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:742",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:743",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:744",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:745",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:746",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:747",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:748",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:749",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:750",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:751",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:752",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:753",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:754",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:755",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:756",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:757",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:758",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:759",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:760",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:761",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:762",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:763",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:764",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:765",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:766",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:767",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:768",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:769",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:770",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:771",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:772",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:773",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:774",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:775",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:776",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:777",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:778",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:779",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:780",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:781",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:782",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:783",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:784",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:785",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:786",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:787",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:788",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:789",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:790",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:791",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:792",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:793",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:794",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:795",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:796",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:797",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:798",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:799",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:800",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:801",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:802",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:803",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:804",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:805",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:806",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:807",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:808",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:809",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:810",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:811",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:812",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:813",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:814",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:815",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:816",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:817",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:818",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:819",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:820",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:821",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:822",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:823",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:824",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:825",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:826",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:827",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:828",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:829",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:830",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:831",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:832",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:833",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:834",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:835",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:836",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:837",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:838",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:839",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:840",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:841",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:842",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:843",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:844",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:845",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:846",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:847",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:848",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:849",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:850",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:851",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:852",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:853",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:854",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:855",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:856",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:857",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:858",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:859",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:860",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:861",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:862",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:863",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:864",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:865",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:866",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:867",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:868",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:869",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:870",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:871",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:872",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:873",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:874",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:875",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:876",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:877",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:878",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:879",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:880",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:881",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:882",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:883",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:884",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:885",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:886",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:887",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:888",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:889",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:890",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:891",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:892",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:893",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:894",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:895",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:896",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:897",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:898",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:899",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:900",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:901",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:902",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:903",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:904",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:905",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:906",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:907",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:908",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:909",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:910",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:911",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:912",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:913",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:914",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:915",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:916",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:917",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:918",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:919",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:920",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:921",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:922",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:923",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:924",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:925",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:926",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:927",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:928",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:929",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:930",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:931",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:932",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:933",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:934",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:935",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:936",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:937",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:938",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:939",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:940",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:941",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:942",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:943",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:944",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:945",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:946",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:947",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:948",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:949",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:950",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:951",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:952",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:953",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:954",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:955",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:956",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:957",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:958",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:959",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:960",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:961",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:962",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:963",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:964",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:965",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:966",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:967",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:968",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:969",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:970",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:971",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:972",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:973",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:974",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:975",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:976",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:977",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:978",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:979",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:980",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:981",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:982",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:983",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:984",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:985",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:986",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:987",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:988",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:989",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:990",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:991",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:992",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:993",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:994",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:995",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:996",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:997",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:998",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:999",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1000",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1001",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1002",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1003",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1004",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1005",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1006",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1007",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1008",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1009",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1010",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1011",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1012",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1013",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1014",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1015",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1016",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1017",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1018",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1019",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1020",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1021",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1022",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1023",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1024",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1025",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1026",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1027",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1028",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1029",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1030",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1031",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1032",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1033",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1034",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1035",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1036",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1037",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1038",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1039",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1040",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1041",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1042",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1043",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1044",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1045",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1046",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1047",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1048",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1049",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1050",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1051",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1052",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1053",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1054",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1055",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1056",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1057",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1058",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1059",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1060",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1061",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1062",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1063",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1064",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1065",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1066",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1067",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1068",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1069",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1070",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1071",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1072",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1073",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1074",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1075",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1076",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1077",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1078",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1079",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1080",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1081",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1082",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1083",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1084",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1085",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1086",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1087",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1088",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1089",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1090",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1091",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1092",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1093",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1094",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1095",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1096",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1097",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1098",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1099",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1100",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1101",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1102",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1103",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1104",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1105",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1106",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1107",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1108",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1109",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1110",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1111",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1112",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1113",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1114",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1115",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1116",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1117",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1118",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1119",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1120",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1121",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1122",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1123",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1124",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1125",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1126",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1127",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1128",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1129",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1130",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1131",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1132",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          },
+          {
+            "origem": "faceta:1133",
+            "hex": "#fff4d2",
+            "L": 0.9671,
+            "motivo": "nucleo-luz"
+          }
+        ]
+      }
+    },
+    {
+      "id": "variacao-cor-face",
+      "regra": "Variação por face em grupos de 2–4 faces (Regra 9)",
+      "status": "FAIL",
+      "medido": "ΔL≤0.1072, ΔH≤8.92°, 96 ilhas (unitárias: 0.0%, mediana=14)",
+      "limite": "ΔL ±0.02–0.035; ΔH ±4–8°; grupos 2–4 faces (unitárias ≤ 35%)",
+      "detalhes": {
+        "status": "FAIL",
+        "variacaoDetectada": true,
+        "facetasVariadas": 1024,
+        "facetasComCorDividida": 0,
+        "maxDeltaL": 0.1072,
+        "maxDeltaHGraus": 8.92,
+        "maxDeltaC": 0.0236,
+        "totalIlhasCor": 96,
+        "ilhasUnitarias": 0,
+        "fracaoIlhasUnitarias": 0,
+        "medianaTamanhoIlha": 14,
+        "problemas": [
+          "ΔL máximo por face (0.1072) excede limite ±0.035",
+          "Δmatiz máximo por face (8.9°) excede limite ±8°",
+          "Δcroma máximo por face (0.0236) excede limite ±0.012"
+        ],
+        "avisos": []
+      }
+    },
+    {
+      "id": "contraste-faces-vizinhas",
+      "regra": "ΔE OKLab entre faces vizinhas — modelo Anexo A (Regra 10)",
+      "status": "AVISO",
+      "medido": "claro: 87.2% ≥ 0,02 (mediana 0.1144); sombra: 80.4% ≥ 0,015 (mediana 0.0691)",
+      "limite": "≥ 0.02 (claro) e ≥ 0.015 (sombra) em ≥ 90% das arestas",
+      "detalhes": {
+        "status": "AVISO",
+        "arestasClaro": 1461,
+        "pctClaroAcimaLimiar": 87.2,
+        "medianaDeltaEClaro": 0.1144,
+        "arestasSombra": 1523,
+        "pctSombraAcimaLimiar": 80.4,
+        "medianaDeltaESombra": 0.0691,
+        "arestasTransicao": 2308,
+        "medianaDeltaETransicao": 0.2392,
+        "avisos": [
+          "Lado claro (modelo Anexo A): 87.2% das arestas >= 0.02 (meta >= 90%)",
+          "Sombra (modelo Anexo A, sem luzes locais): 80.4% das arestas >= 0.015 (meta >= 90%)"
+        ],
+        "notaModelo": "Calculado com modelo Lambert simplificado do Anexo A (direcional 0,65 + hemisférica 0,35); confirmar na captura da cena real."
+      }
+    },
+    {
+      "id": "silhueta-e-detalhe",
+      "regra": "Silhueta (preenchimento, componentes) e detalhe mínimo ≥ 0,5% H (Regra 6)",
+      "status": "FAIL",
+      "medido": "frente Quarto: 7.3% preenchida, 1 comp.; menor detalhe sub-malha=21.86% H, faceta=0.07% H",
+      "limite": "preenchimento ≥ 0.5%; nenhum detalhe < 0.5% H",
+      "detalhes": {
+        "problemas": [],
+        "avisos": [],
+        "detalheMinimo": {
+          "status": "FAIL",
+          "menorSubMalhaFracaoH": 0.21855,
+          "menorFacetaFrontalFracaoH": 0.0007,
+          "limiarMinimoAbsolutoFracaoH": 0.005,
+          "violacoes": [
+            {
+              "tipo": "micro-faceta",
+              "quantidade": 687,
+              "menorSpanFracaoH": 0.0007,
+              "menorSpanDesktopPx": 0.53,
+              "limiarFracaoH": 0.005
+            }
+          ]
+        },
+        "vistas": [
+          {
+            "camera": "quarto",
+            "tela": "desktop",
+            "angulo": "frente",
+            "arquivo": "silhueta-quarto-desktop-frente.png",
+            "larguraPx": 264,
+            "alturaPx": 240,
+            "alturaHPx": 240,
+            "fracaoPreenchida": 0.0727,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 102,
+              "minY": 78,
+              "maxX": 160,
+              "maxY": 160,
+              "larguraPx": 59,
+              "alturaPx": 83
+            },
+            "caixaFracaoH": {
+              "largura": 0.2458,
+              "altura": 0.3458
+            }
+          },
+          {
+            "camera": "quarto",
+            "tela": "desktop",
+            "angulo": "tres-quartos",
+            "arquivo": "silhueta-quarto-desktop-tres-quartos.png",
+            "larguraPx": 264,
+            "alturaPx": 240,
+            "alturaHPx": 240,
+            "fracaoPreenchida": 0.0599,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 113,
+              "minY": 73,
+              "maxX": 161,
+              "maxY": 168,
+              "larguraPx": 49,
+              "alturaPx": 96
+            },
+            "caixaFracaoH": {
+              "largura": 0.2042,
+              "altura": 0.4
+            }
+          },
+          {
+            "camera": "quarto",
+            "tela": "desktop",
+            "angulo": "lateral",
+            "arquivo": "silhueta-quarto-desktop-lateral.png",
+            "larguraPx": 264,
+            "alturaPx": 240,
+            "alturaHPx": 240,
+            "fracaoPreenchida": 0.0322,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 120,
+              "minY": 74,
+              "maxX": 144,
+              "maxY": 169,
+              "larguraPx": 25,
+              "alturaPx": 96
+            },
+            "caixaFracaoH": {
+              "largura": 0.1042,
+              "altura": 0.4
+            }
+          },
+          {
+            "camera": "quarto",
+            "tela": "celular",
+            "angulo": "frente",
+            "arquivo": "silhueta-quarto-celular-frente.png",
+            "larguraPx": 132,
+            "alturaPx": 120,
+            "alturaHPx": 120,
+            "fracaoPreenchida": 0.0725,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 51,
+              "minY": 39,
+              "maxX": 80,
+              "maxY": 80,
+              "larguraPx": 30,
+              "alturaPx": 42
+            },
+            "caixaFracaoH": {
+              "largura": 0.25,
+              "altura": 0.35
+            }
+          },
+          {
+            "camera": "quarto",
+            "tela": "celular",
+            "angulo": "tres-quartos",
+            "arquivo": "silhueta-quarto-celular-tres-quartos.png",
+            "larguraPx": 132,
+            "alturaPx": 120,
+            "alturaHPx": 120,
+            "fracaoPreenchida": 0.0597,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 57,
+              "minY": 37,
+              "maxX": 80,
+              "maxY": 83,
+              "larguraPx": 24,
+              "alturaPx": 47
+            },
+            "caixaFracaoH": {
+              "largura": 0.2,
+              "altura": 0.3917
+            }
+          },
+          {
+            "camera": "quarto",
+            "tela": "celular",
+            "angulo": "lateral",
+            "arquivo": "silhueta-quarto-celular-lateral.png",
+            "larguraPx": 132,
+            "alturaPx": 120,
+            "alturaHPx": 120,
+            "fracaoPreenchida": 0.0326,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 60,
+              "minY": 37,
+              "maxX": 71,
+              "maxY": 84,
+              "larguraPx": 12,
+              "alturaPx": 48
+            },
+            "caixaFracaoH": {
+              "largura": 0.1,
+              "altura": 0.4
+            }
+          },
+          {
+            "camera": "aproximacao",
+            "tela": "desktop",
+            "angulo": "frente",
+            "arquivo": "silhueta-aproximacao-desktop-frente.png",
+            "larguraPx": 825,
+            "alturaPx": 750,
+            "alturaHPx": 750,
+            "fracaoPreenchida": 0.0729,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 320,
+              "minY": 243,
+              "maxX": 502,
+              "maxY": 504,
+              "larguraPx": 183,
+              "alturaPx": 262
+            },
+            "caixaFracaoH": {
+              "largura": 0.244,
+              "altura": 0.3493
+            }
+          },
+          {
+            "camera": "aproximacao",
+            "tela": "desktop",
+            "angulo": "tres-quartos",
+            "arquivo": "silhueta-aproximacao-desktop-tres-quartos.png",
+            "larguraPx": 825,
+            "alturaPx": 750,
+            "alturaHPx": 750,
+            "fracaoPreenchida": 0.0598,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 354,
+              "minY": 229,
+              "maxX": 504,
+              "maxY": 527,
+              "larguraPx": 151,
+              "alturaPx": 299
+            },
+            "caixaFracaoH": {
+              "largura": 0.2013,
+              "altura": 0.3987
+            }
+          },
+          {
+            "camera": "aproximacao",
+            "tela": "desktop",
+            "angulo": "lateral",
+            "arquivo": "silhueta-aproximacao-desktop-lateral.png",
+            "larguraPx": 825,
+            "alturaPx": 750,
+            "alturaHPx": 750,
+            "fracaoPreenchida": 0.0323,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 376,
+              "minY": 232,
+              "maxX": 451,
+              "maxY": 529,
+              "larguraPx": 76,
+              "alturaPx": 298
+            },
+            "caixaFracaoH": {
+              "largura": 0.1013,
+              "altura": 0.3973
+            }
+          },
+          {
+            "camera": "aproximacao",
+            "tela": "celular",
+            "angulo": "frente",
+            "arquivo": "silhueta-aproximacao-celular-frente.png",
+            "larguraPx": 341,
+            "alturaPx": 310,
+            "alturaHPx": 310,
+            "fracaoPreenchida": 0.0733,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 132,
+              "minY": 100,
+              "maxX": 207,
+              "maxY": 208,
+              "larguraPx": 76,
+              "alturaPx": 109
+            },
+            "caixaFracaoH": {
+              "largura": 0.2452,
+              "altura": 0.3516
+            }
+          },
+          {
+            "camera": "aproximacao",
+            "tela": "celular",
+            "angulo": "tres-quartos",
+            "arquivo": "silhueta-aproximacao-celular-tres-quartos.png",
+            "larguraPx": 341,
+            "alturaPx": 310,
+            "alturaHPx": 310,
+            "fracaoPreenchida": 0.0598,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 146,
+              "minY": 95,
+              "maxX": 208,
+              "maxY": 217,
+              "larguraPx": 63,
+              "alturaPx": 123
+            },
+            "caixaFracaoH": {
+              "largura": 0.2032,
+              "altura": 0.3968
+            }
+          },
+          {
+            "camera": "aproximacao",
+            "tela": "celular",
+            "angulo": "lateral",
+            "arquivo": "silhueta-aproximacao-celular-lateral.png",
+            "larguraPx": 341,
+            "alturaPx": 310,
+            "alturaHPx": 310,
+            "fracaoPreenchida": 0.0323,
+            "componentesConexos": 1,
+            "caixaProjetadaPx": {
+              "minX": 155,
+              "minY": 96,
+              "maxX": 186,
+              "maxY": 218,
+              "larguraPx": 32,
+              "alturaPx": 123
+            },
+            "caixaFracaoH": {
+              "largura": 0.1032,
+              "altura": 0.3968
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "silhueta-reconhecimento",
+      "regra": "Reconhecimento da silhueta em preto em 3 ângulos (Regras 2 e 19)",
+      "status": "HUMANO",
+      "medido": "12 vistas geradas (Quarto e Aproximação, desktop e celular)",
+      "limite": "4 de 5 pessoas descrevem o assunto em preto chapado",
+      "detalhes": {
+        "status": "HUMANO",
+        "nota": "Reconhecimento da silhueta em preto (4 de 5 pessoas descrevem o assunto) é avaliação humana; o gate entrega os PNGs."
+      }
+    },
+    {
+      "id": "material-e-codigo",
+      "regra": "Sem contorno (Line*), textura (map), gradiente ou transparência não declarada (Regra 1)",
+      "status": "PASS",
+      "medido": "0 violações",
+      "limite": "0 violações (exceções permitidas: texto-vetorial, tela-pixel)",
+      "detalhes": {
+        "status": "PASS",
+        "violacoes": []
+      }
+    },
+    {
+      "id": "determinismo",
+      "regra": "Determinismo e independência de ordem (Regra 15)",
+      "status": "PASS",
+      "medido": "buffers idênticos em 2 execuções e independentes da ordem",
+      "limite": "0 divergências; sem MathUtils.seededRandom global nem Math.random()",
+      "detalhes": {
+        "status": "PASS",
+        "identicoDuasVezes": true,
+        "independenteOrdem": true,
+        "violacoes": []
+      }
+    }
+  ]
+}

@@ -1,56 +1,984 @@
 import * as THREE from 'three';
-import { CHANFRO_FABRICADO, PASSAPORTE, h } from '../medidas';
+import { CHANFRO_FABRICADO, H, PASSAPORTE, h } from '../medidas';
 import { CORES_ID, PALETA_V0, criarMaterialFabricado, type ModoCor } from '../paleta';
-import {
-	criarCaixaChanfrada,
-	mesclarGeometrias,
-	pintarConstante,
-	transformarGeometria,
-} from '../geometria-utils';
+import { mesclarGeometrias, pintarConstante, transformarGeometria } from '../geometria-utils';
+
+/** Espessura útil de cada capa rígida chanfrada (permite chanfro de 0,50% H conforme Regras 3 e 6) */
+const ESPESSURA_CAPA = h(0.0114);
+const CHANFRO_CAPA = h(0.005); // 0,50% H (dentro de 0,5–0,8% H)
+const LARGURA_LOMBADA = h(0.0235);
+const FOLGA_VINCO = h(0.0016); // folga > (ESPESSURA_CAPA/2)*sin(13°) = 0,128% H -> zero interpenetração na dobradiça!
+const PROFUNDIDADE_ASSINATURA = h(0.0014); // relevo chapado fino (<= 0,2% H)
+const FOLGA_Z_ASSINATURA = h(0.00055); // > tolerância de solda (1e-4) e zero z-fighting em dpr 1..3
+
+export type QualidadeAssinatura = 'completa' | 'simplificada';
+export type SabotagemPassaporte = 'titulo-deslocado' | 'folha-escondida' | 'selo-rodada-1';
 
 export interface OpcoesPassaporte {
 	modoCor: ModoCor;
+	/** Qualidade da assinatura vetorial: 'completa' na aproximação (padrão) e 'simplificada' no Quarto */
+	detalhe?: QualidadeAssinatura;
+	/** Uso exclusivo do gate para provar detecção de defeitos */
+	sabotagem?: SabotagemPassaporte;
+}
+
+/** Contrato da seção 4 do guia-low-poly.md */
+export const ficha = {
+	id: 'tracefarm/passaporte',
+	nome: 'Passaporte de origem',
+	tipo: 'objeto-simbolo',
+	categoria: 'fabricado',
+	fechada: true,
+	alturaH: H,
+	fraseMinima:
+		'passaporte = capa verde-mata dobrada em lombada vincada + miolo aparente + assinatura vetorial',
+	decisaoManual:
+		'Capa em canto reto como na capa real (quatro cantos iguais com o mesmo chanfro fino de 0,50% H), folha interna #FFE100 dobrada a 7,8° lida como fita limpa pela abertura de 13° e pela aresta superior em degraus claros sobre o miolo creme recuado e a contracapa reta lógica; capa frontal no grupo dobradica-capa (13°) pronta para a Passagem; assinatura vetorial em relevo chapado redesenhada em zoom 8x sobre a capa original com texto claro #FFF4D2, curvas lisas e selo botânico contínuo.',
+	excecoesMaterial: ['texto-vetorial'],
+	excecoesLuminosidade: [{ hex: PALETA_V0.luz, motivo: 'nucleo-luz' }],
+} as const;
+
+export const paleta = {
+	familias: [
+		{ nome: 'folhagem-oliva', degraus: [...PALETA_V0.folhagemOliva] },
+		{ nome: 'passaporte-mata', degraus: [...PALETA_V0.passaporteMata] },
+		{ nome: 'mel-madeira', degraus: [...PALETA_V0.melMadeira] },
+		{ nome: 'terra-corte', degraus: [...PALETA_V0.terraCorte] },
+		{ nome: 'pedra-abrigo', degraus: [...PALETA_V0.pedraAbrigo] },
+		{ nome: 'agua-nascente', degraus: [...PALETA_V0.aguaNascente] },
+	],
+	acento: PALETA_V0.acento,
+	luz: PALETA_V0.luz,
+} as const;
+
+export const semente = 'tracefarm/passaporte';
+
+// ============================================================================
+// 1. PRIMITIVA DE PLACA CONVEXA CHANFRADA (LIVRO — INTACTO DA RODADA 1)
+// ============================================================================
+
+type Pt2 = readonly [number, number];
+
+function areaAssinada2D(pts: readonly Pt2[]): number {
+	let s = 0;
+	for (let i = 0; i < pts.length; i++) {
+		const [x0, y0] = pts[i];
+		const [x1, y1] = pts[(i + 1) % pts.length];
+		s += x0 * y1 - x1 * y0;
+	}
+	return 0.5 * s;
+}
+
+function recuarPoligonoConvexoCCW(ptsCCW: readonly Pt2[], c: number): Pt2[] {
+	const n = ptsCCW.length;
+	const normais: [number, number][] = [];
+	for (let i = 0; i < n; i++) {
+		const [x0, y0] = ptsCCW[i];
+		const [x1, y1] = ptsCCW[(i + 1) % n];
+		const dx = x1 - x0;
+		const dy = y1 - y0;
+		const len = Math.hypot(dx, dy) || 1;
+		normais.push([-dy / len, dx / len]);
+	}
+
+	const recuado: Pt2[] = [];
+	for (let i = 0; i < n; i++) {
+		const nPrev = normais[(i - 1 + n) % n];
+		const nNext = normais[i];
+		const dot = nPrev[0] * nNext[0] + nPrev[1] * nNext[1];
+		const denom = Math.max(0.25, 1 + dot);
+		const escala = c / denom;
+		const ox = (nPrev[0] + nNext[0]) * escala;
+		const oy = (nPrev[1] + nNext[1]) * escala;
+		recuado.push([ptsCCW[i][0] + ox, ptsCCW[i][1] + oy]);
+	}
+	return recuado;
+}
+
+function criarPlacaChanfrada(
+	contornoXY: readonly Pt2[],
+	espessuraZ: number,
+	chanfroDesejado: number,
+): THREE.BufferGeometry {
+	const ptsCCW: Pt2[] =
+		areaAssinada2D(contornoXY) >= 0 ? [...contornoXY] : [...contornoXY].reverse();
+	const n = ptsCCW.length;
+	const hz = espessuraZ * 0.5;
+	const c = Math.min(chanfroDesejado, hz * 0.86);
+	const inner = recuarPoligonoConvexoCCW(ptsCCW, c);
+
+	const verts: number[] = [];
+	for (const [x, y] of inner) verts.push(x, y, hz);
+	for (const [x, y] of ptsCCW) verts.push(x, y, hz - c);
+	for (const [x, y] of ptsCCW) verts.push(x, y, -(hz - c));
+	for (const [x, y] of inner) verts.push(x, y, -hz);
+
+	const idx: number[] = [];
+	for (let i = 1; i < n - 1; i++) idx.push(0, i, i + 1);
+	for (let i = 0; i < n; i++) {
+		const j = (i + 1) % n;
+		idx.push(i, n + i, n + j, i, n + j, j);
+	}
+	for (let i = 0; i < n; i++) {
+		const j = (i + 1) % n;
+		idx.push(n + i, 2 * n + i, 2 * n + j, n + i, 2 * n + j, n + j);
+	}
+	for (let i = 0; i < n; i++) {
+		const j = (i + 1) % n;
+		idx.push(2 * n + i, 3 * n + i, 3 * n + j, 2 * n + i, 3 * n + j, 2 * n + j);
+	}
+	const offTras = 3 * n;
+	for (let i = 1; i < n - 1; i++) idx.push(offTras, offTras + i + 1, offTras + i);
+
+	const geo = new THREE.BufferGeometry();
+	geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+	geo.setIndex(idx);
+	const out = geo.toNonIndexed();
+	out.computeVertexNormals();
+	return out;
+}
+
+function criarContornoRetangular(x0: number, x1: number, y0: number, y1: number): Pt2[] {
+	return [
+		[x0, y0],
+		[x1, y0],
+		[x1, y1],
+		[x0, y1],
+	];
+}
+
+// ============================================================================
+// 2. MOTOR VETORIAL SVG -> THREE.SHAPE -> EXTRUSÃO MANIFOLD COM CURVAS LISAS
+// ============================================================================
+
+/**
+ * Remove apenas vértices duplicados e pontos estritamente colineares (< 1°),
+ * preservando integralmente as curvas lisas das letras e do selo botânico.
+ */
+function limparPoligono2D(pts: readonly THREE.Vector2[], tolDist = 1e-5): THREE.Vector2[] {
+	const limpos: THREE.Vector2[] = [];
+	for (const p of pts) {
+		const ult = limpos[limpos.length - 1];
+		if (!ult || ult.distanceToSquared(p) > tolDist * tolDist) {
+			limpos.push(p.clone());
+		}
+	}
+	if (limpos.length > 1 && limpos[0].distanceToSquared(limpos[limpos.length - 1]) <= tolDist * tolDist) {
+		limpos.pop();
+	}
+	if (limpos.length <= 3) return limpos;
+
+	const prox: THREE.Vector2[] = [];
+	const n = limpos.length;
+	for (let i = 0; i < n; i++) {
+		const prev = limpos[(i - 1 + n) % n];
+		const cur = limpos[i];
+		const next = limpos[(i + 1) % n];
+		const dx1 = cur.x - prev.x;
+		const dy1 = cur.y - prev.y;
+		const dx2 = next.x - cur.x;
+		const dy2 = next.y - cur.y;
+		const l1 = Math.hypot(dx1, dy1);
+		const l2 = Math.hypot(dx2, dy2);
+		if (l1 <= tolDist || l2 <= tolDist) continue;
+		const dot = Math.max(-1, Math.min(1, (dx1 * dx2 + dy1 * dy2) / (l1 * l2)));
+		const angGraus = (Math.acos(dot) * 180) / Math.PI;
+		if (angGraus < 2.6 && n > 3) continue;
+		prox.push(cur);
+	}
+	return prox.length >= 3 ? prox : limpos;
+}
+
+function areaPoligonoVec2(pts: readonly THREE.Vector2[]): number {
+	let s = 0;
+	for (let i = 0; i < pts.length; i++) {
+		const a = pts[i];
+		const b = pts[(i + 1) % pts.length];
+		s += a.x * b.y - b.x * a.y;
+	}
+	return 0.5 * s;
+}
+
+function pontoNoPoligono2D(p: THREE.Vector2, poly: readonly THREE.Vector2[]): boolean {
+	let dentro = false;
+	for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+		const xi = poly[i].x;
+		const yi = poly[i].y;
+		const xj = poly[j].x;
+		const yj = poly[j].y;
+		const cruza = yi > p.y !== yj > p.y && p.x < ((xj - xi) * (p.y - yi)) / (yj - yi + 1e-18) + xi;
+		if (cruza) dentro = !dentro;
+	}
+	return dentro;
+}
+
+function montarShapesDeContornos(
+	contornosBrutos: readonly THREE.Vector2[][],
+	tolDist = 1e-5,
+): THREE.Shape[] {
+	const polis: { pts: THREE.Vector2[]; area: number }[] = [];
+	for (const raw of contornosBrutos) {
+		const pts = limparPoligono2D(raw, tolDist);
+		if (pts.length < 3) continue;
+		const area = areaPoligonoVec2(pts);
+		if (Math.abs(area) < tolDist * tolDist * 2) continue;
+		polis.push({ pts, area });
+	}
+
+	const profundidade = polis.map((_, i) => {
+		let d = 0;
+		const amostra = polis[i].pts[0];
+		for (let j = 0; j < polis.length; j++) {
+			if (i === j) continue;
+			if (Math.abs(polis[j].area) > Math.abs(polis[i].area) && pontoNoPoligono2D(amostra, polis[j].pts)) {
+				d++;
+			}
+		}
+		return d;
+	});
+
+	const externos: { idx: number; shape: THREE.Shape; poly: THREE.Vector2[]; absArea: number }[] = [];
+	for (let i = 0; i < polis.length; i++) {
+		if (profundidade[i] % 2 === 0) {
+			const ptsCCW = polis[i].area > 0 ? polis[i].pts : [...polis[i].pts].reverse();
+			const sh = new THREE.Shape();
+			sh.moveTo(ptsCCW[0].x, ptsCCW[0].y);
+			for (let k = 1; k < ptsCCW.length; k++) sh.lineTo(ptsCCW[k].x, ptsCCW[k].y);
+			sh.closePath();
+			externos.push({ idx: i, shape: sh, poly: ptsCCW, absArea: Math.abs(polis[i].area) });
+		}
+	}
+
+	for (let i = 0; i < polis.length; i++) {
+		if (profundidade[i] % 2 === 1) {
+			const amostra = polis[i].pts[0];
+			let pai: (typeof externos)[number] | null = null;
+			for (const ext of externos) {
+				if (ext.absArea > Math.abs(polis[i].area) && pontoNoPoligono2D(amostra, ext.poly)) {
+					if (!pai || ext.absArea < pai.absArea) pai = ext;
+				}
+			}
+			if (pai) {
+				const ptsCW = polis[i].area < 0 ? polis[i].pts : [...polis[i].pts].reverse();
+				const furo = new THREE.Path();
+				furo.moveTo(ptsCW[0].x, ptsCW[0].y);
+				for (let k = 1; k < ptsCW.length; k++) furo.lineTo(ptsCW[k].x, ptsCW[k].y);
+				furo.closePath();
+				pai.shape.holes.push(furo);
+			}
+		}
+	}
+
+	return externos.map((e) => e.shape);
+}
+
+function parseSvgParaShapes(
+	d: string,
+	sx: number,
+	sy: number,
+	xOff: number,
+	yOff: number,
+	curveSegs = 6,
+): THREE.Shape[] {
+	const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g);
+	if (!tokens) return [];
+
+	const contornos: THREE.Vector2[][] = [];
+	let atual: THREE.Vector2[] | null = null;
+	let cx = 0;
+	let cy = 0;
+	let startX = 0;
+	let startY = 0;
+	let cmd = '';
+	let i = 0;
+
+	const num = (): number => Number(tokens[i++]);
+	const ehLetra = (s: string | undefined): boolean => Boolean(s && /^[a-zA-Z]$/.test(s));
+	const pt = (x: number, y: number): THREE.Vector2 => new THREE.Vector2(xOff + x * sx, yOff + y * sy);
+
+	const amostrarQuad = (x0: number, y0: number, x1: number, y1: number, x2: number, y2: number) => {
+		for (let k = 1; k <= curveSegs; k++) {
+			const t = k / curveSegs;
+			const mt = 1 - t;
+			atual!.push(
+				pt(
+					mt * mt * x0 + 2 * mt * t * x1 + t * t * x2,
+					mt * mt * y0 + 2 * mt * t * y1 + t * t * y2,
+				),
+			);
+		}
+	};
+
+	const amostrarCubic = (
+		x0: number,
+		y0: number,
+		x1: number,
+		y1: number,
+		x2: number,
+		y2: number,
+		x3: number,
+		y3: number,
+	) => {
+		for (let k = 1; k <= curveSegs; k++) {
+			const t = k / curveSegs;
+			const mt = 1 - t;
+			atual!.push(
+				pt(
+					mt * mt * mt * x0 + 3 * mt * mt * t * x1 + 3 * mt * t * t * x2 + t * t * t * x3,
+					mt * mt * mt * y0 + 3 * mt * mt * t * y1 + 3 * mt * t * t * y2 + t * t * t * y3,
+				),
+			);
+		}
+	};
+
+	while (i < tokens.length) {
+		if (ehLetra(tokens[i])) cmd = tokens[i++];
+		switch (cmd) {
+			case 'M': {
+				const x = num();
+				const y = num();
+				atual = [pt(x, y)];
+				contornos.push(atual);
+				cx = startX = x;
+				cy = startY = y;
+				cmd = 'L';
+				break;
+			}
+			case 'm': {
+				const x = cx + num();
+				const y = cy + num();
+				atual = [pt(x, y)];
+				contornos.push(atual);
+				cx = startX = x;
+				cy = startY = y;
+				cmd = 'l';
+				break;
+			}
+			case 'L': {
+				const x = num();
+				const y = num();
+				atual?.push(pt(x, y));
+				cx = x;
+				cy = y;
+				break;
+			}
+			case 'l': {
+				const x = cx + num();
+				const y = cy + num();
+				atual?.push(pt(x, y));
+				cx = x;
+				cy = y;
+				break;
+			}
+			case 'H': {
+				const x = num();
+				atual?.push(pt(x, cy));
+				cx = x;
+				break;
+			}
+			case 'h': {
+				const x = cx + num();
+				atual?.push(pt(x, cy));
+				cx = x;
+				break;
+			}
+			case 'V': {
+				const y = num();
+				atual?.push(pt(cx, y));
+				cy = y;
+				break;
+			}
+			case 'v': {
+				const y = cy + num();
+				atual?.push(pt(cx, y));
+				cy = y;
+				break;
+			}
+			case 'Q': {
+				const x1 = num();
+				const y1 = num();
+				const x2 = num();
+				const y2 = num();
+				if (atual) amostrarQuad(cx, cy, x1, y1, x2, y2);
+				cx = x2;
+				cy = y2;
+				break;
+			}
+			case 'q': {
+				const x1 = cx + num();
+				const y1 = cy + num();
+				const x2 = cx + num();
+				const y2 = cy + num();
+				if (atual) amostrarQuad(cx, cy, x1, y1, x2, y2);
+				cx = x2;
+				cy = y2;
+				break;
+			}
+			case 'C': {
+				const x1 = num();
+				const y1 = num();
+				const x2 = num();
+				const y2 = num();
+				const x3 = num();
+				const y3 = num();
+				if (atual) amostrarCubic(cx, cy, x1, y1, x2, y2, x3, y3);
+				cx = x3;
+				cy = y3;
+				break;
+			}
+			case 'c': {
+				const x1 = cx + num();
+				const y1 = cy + num();
+				const x2 = cx + num();
+				const y2 = cy + num();
+				const x3 = cx + num();
+				const y3 = cy + num();
+				if (atual) amostrarCubic(cx, cy, x1, y1, x2, y2, x3, y3);
+				cx = x3;
+				cy = y3;
+				break;
+			}
+			case 'Z':
+			case 'z': {
+				cx = startX;
+				cy = startY;
+				cmd = '';
+				break;
+			}
+			default:
+				i++;
+				break;
+		}
+	}
+
+	return montarShapesDeContornos(contornos, Math.min(Math.abs(sx), Math.abs(sy)) * 0.2);
+}
+
+/** Amostra curva Bézier cúbica em `segs` segmentos (incluindo início e fim). */
+function amostrarCubicaPts(p0: Pt2, p1: Pt2, p2: Pt2, p3: Pt2, segs: number): Pt2[] {
+	const out: Pt2[] = [];
+	for (let k = 0; k <= segs; k++) {
+		const t = k / segs;
+		const mt = 1 - t;
+		out.push([
+			mt * mt * mt * p0[0] + 3 * mt * mt * t * p1[0] + 3 * mt * t * t * p2[0] + t * t * t * p3[0],
+			mt * mt * mt * p0[1] + 3 * mt * mt * t * p1[1] + 3 * mt * t * t * p2[1] + t * t * t * p3[1],
+		]);
+	}
+	return out;
+}
+
+/** Amostra curva Bézier quadrática em `segs` segmentos (incluindo início e fim). */
+function amostrarQuadraticaPts(p0: Pt2, p1: Pt2, p2: Pt2, segs: number): Pt2[] {
+	const out: Pt2[] = [];
+	for (let k = 0; k <= segs; k++) {
+		const t = k / segs;
+		const mt = 1 - t;
+		out.push([
+			mt * mt * p0[0] + 2 * mt * t * p1[0] + t * t * p2[0],
+			mt * mt * p0[1] + 2 * mt * t * p1[1] + t * t * p2[1],
+		]);
+	}
+	return out;
 }
 
 /**
- * Extruda um THREE.Shape (com ou sem furo) em sólido fechado manifold sem chanfro,
- * garantindo anéis contínuos (hexágono, selo botânico) e contornos orgânicos de folha.
+ * Recorta uma polilinha aberta contra o limite direito `xMax`, devolvendo um ou mais sub-trechos
+ * válidos inteiramente dentro de `x <= xMax` (evita esmagar vértices sobrepostos -> 0 bordas abertas!).
  */
-function criarExtrusaoPlana(
-	shape: THREE.Shape,
+function recortarPolilinhaXMax(pontos: readonly Pt2[], xMax: number): Pt2[][] {
+	const trechos: Pt2[][] = [];
+	let atual: Pt2[] = [];
+	for (let i = 0; i < pontos.length; i++) {
+		const p = pontos[i];
+		const dentro = p[0] <= xMax;
+		if (i > 0) {
+			const prev = pontos[i - 1];
+			const prevDentro = prev[0] <= xMax;
+			if (prevDentro !== dentro) {
+				const t = (xMax - prev[0]) / (p[0] - prev[0] || 1e-9);
+				const inter: Pt2 = [xMax, prev[1] + (p[1] - prev[1]) * t];
+				if (prevDentro) {
+					atual.push(inter);
+					if (atual.length >= 2) trechos.push(atual);
+					atual = [];
+				} else {
+					atual = [inter];
+				}
+			}
+		}
+		if (dentro) atual.push(p);
+	}
+	if (atual.length >= 2) trechos.push(atual);
+	const limparTrecho = (pts: Pt2[]): Pt2[] => {
+		const out: Pt2[] = [];
+		for (const p of pts) {
+			const ult = out[out.length - 1];
+			if (!ult || Math.hypot(p[0] - ult[0], p[1] - ult[1]) > 0.0006) {
+				out.push(p);
+			} else if (out.length >= 2) {
+				// Substitui o último ponto se o ponto de corte está colado nele, preservando o recorte exato em xMax
+				out[out.length - 1] = p;
+			}
+		}
+		return out;
+	};
+	return trechos.map(limparTrecho).filter((t) => t.length >= 2);
+}
+
+/**
+ * Converte uma polilinha aberta em fita sólida fechada de espessura uniforme `espessura`.
+ */
+function criarShapeFitaAberta(pontos: readonly Pt2[], espessura: number): THREE.Shape | null {
+	if (pontos.length < 2) return null;
+	const meia = espessura * 0.5;
+	const esq: THREE.Vector2[] = [];
+	const dir: THREE.Vector2[] = [];
+
+	const segs: [number, number][] = [];
+	for (let i = 0; i < pontos.length - 1; i++) {
+		const dx = pontos[i + 1][0] - pontos[i][0];
+		const dy = pontos[i + 1][1] - pontos[i][1];
+		const l = Math.hypot(dx, dy) || 1;
+		segs.push([-dy / l, dx / l]);
+	}
+
+	for (let i = 0; i < pontos.length; i++) {
+		const [x, y] = pontos[i];
+		let nx: number;
+		let ny: number;
+		let escala = meia;
+		if (i === 0) {
+			[nx, ny] = segs[0];
+		} else if (i === pontos.length - 1) {
+			[nx, ny] = segs[segs.length - 1];
+		} else {
+			const n0 = segs[i - 1];
+			const n1 = segs[i];
+			const sx = n0[0] + n1[0];
+			const sy = n0[1] + n1[1];
+			const sl = Math.hypot(sx, sy);
+			if (sl < 0.2) {
+				[nx, ny] = n1;
+			} else {
+				nx = sx / sl;
+				ny = sy / sl;
+				const cosMeio = Math.max(0.5, nx * n1[0] + ny * n1[1]);
+				escala = Math.min(meia * 1.6, meia / cosMeio);
+			}
+		}
+		esq.push(new THREE.Vector2(x + nx * escala, y + ny * escala));
+		dir.push(new THREE.Vector2(x - nx * escala, y - ny * escala));
+	}
+
+	const contorno = [...esq, ...dir.reverse()];
+	const shapes = montarShapesDeContornos([contorno], espessura * 0.04);
+	return shapes[0] ?? null;
+}
+
+/**
+ * Converte um contorno fechado simples (ex.: folha botânica) em anel contínuo de espessura constante
+ * (exterior CCW + furo CW), sem auto-interseção nem arestas não-manifold.
+ */
+function criarShapeContornoFechado(
+	pontosCCW: readonly Pt2[],
+	espessura: number,
+): THREE.Shape | null {
+	const pts: Pt2[] = areaAssinada2D(pontosCCW) >= 0 ? [...pontosCCW] : [...pontosCCW].reverse();
+	const n = pts.length;
+	if (n < 3) return null;
+	const meia = espessura * 0.5;
+
+	const normaisOut: [number, number][] = [];
+	for (let i = 0; i < n; i++) {
+		const [x0, y0] = pts[i];
+		const [x1, y1] = pts[(i + 1) % n];
+		const dx = x1 - x0;
+		const dy = y1 - y0;
+		const l = Math.hypot(dx, dy) || 1;
+		// Para polígono CCW, normal para fora é (dy/l, -dx/l)
+		normaisOut.push([dy / l, -dx / l]);
+	}
+
+	const ext: THREE.Vector2[] = [];
+	const int: THREE.Vector2[] = [];
+	for (let i = 0; i < n; i++) {
+		const n0 = normaisOut[(i - 1 + n) % n];
+		const n1 = normaisOut[i];
+		const sx = n0[0] + n1[0];
+		const sy = n0[1] + n1[1];
+		const sl = Math.hypot(sx, sy);
+		const nx = sl > 0.15 ? sx / sl : n1[0];
+		const ny = sl > 0.15 ? sy / sl : n1[1];
+		const cosM = Math.max(0.45, nx * n1[0] + ny * n1[1]);
+		const off = Math.min(meia * 1.65, meia / cosM);
+		ext.push(new THREE.Vector2(pts[i][0] + nx * off, pts[i][1] + ny * off));
+		int.push(new THREE.Vector2(pts[i][0] - nx * off, pts[i][1] - ny * off));
+	}
+
+	const shapes = montarShapesDeContornos([ext, int], espessura * 0.04);
+	return shapes[0] ?? null;
+}
+
+function extrudarShapes(
+	shapes: readonly THREE.Shape[],
 	profundidade: number,
 	corHex: string,
-	curveSegments = 12,
-): THREE.BufferGeometry {
-	const geo = new THREE.ExtrudeGeometry(shape, {
-		depth: profundidade,
-		bevelEnabled: false,
-		curveSegments,
-		steps: 1,
-	});
-	return pintarConstante(geo, corHex);
+): THREE.BufferGeometry[] {
+	const out: THREE.BufferGeometry[] = [];
+	for (const s of shapes) {
+		const geo = new THREE.ExtrudeGeometry(s, {
+			depth: profundidade,
+			bevelEnabled: false,
+			curveSegments: 1,
+			steps: 1,
+		});
+		out.push(pintarConstante(geo, corHex));
+	}
+	return out;
+}
+
+function criarRetanguloShape(x0: number, y0: number, w: number, hRect: number): THREE.Shape {
+	const s = new THREE.Shape();
+	s.moveTo(x0, y0);
+	s.lineTo(x0 + w, y0);
+	s.lineTo(x0 + w, y0 + hRect);
+	s.lineTo(x0, y0 + hRect);
+	s.closePath();
+	return s;
+}
+
+// ============================================================================
+// 3. GLIFOS VETORIAIS AUTORAIS COM CURVAS LISAS (>= 12 SEGS POR BOJO NO TÍTULO,
+//    >= 8 NO RESTO, LARGURA NATURAL SEM CONDENSAR)
+// ============================================================================
+
+interface GlifoSvg {
+	readonly avanco: number;
+	readonly d: string;
 }
 
 /**
- * Constrói um hexágono vazado contínuo (um único Shape com furo).
+ * Glifos serifados transicionais redesenhados da capa original ("Passaporte / de origem").
+ * Bojos compostos por arcos contínuos subdivididos em >= 12 segmentos (sem quinas visíveis).
  */
-function criarShapeHexagonoVazado(rExt: number, rInt: number): THREE.Shape {
+const GLIFOS_SERIFA: Record<string, GlifoSvg> = {
+	P: {
+		avanco: 66,
+		d:
+			'M 4 0 L 4 6 L 14 8 L 14 92 L 4 94 L 4 100 L 40 100 ' +
+			'C 54 100 63 93 65 82 C 66 75 66 70 65 64 C 63 53 54 46 39 46 L 26 46 L 26 8 L 37 6 L 37 0 Z ' +
+			'M 26 54 L 37 54 C 46 54 51 59 52 68 C 52 72 52 74 52 78 C 51 87 46 92 37 92 L 26 92 Z',
+	},
+	a: {
+		avanco: 56,
+		d:
+			'M 10 56 C 10 68 18 74 30 74 C 42 74 47 67 47 54 L 47 8 L 53 6 L 53 1 ' +
+			'Q 44 -1 37 5 C 32 0 26 -1 20 -1 C 10 -1 5 6 5 17 C 5 31 15 37 28 40 ' +
+			'L 36 42 L 36 53 C 36 62 32 66 26 66 C 21 66 18 62 18 55 Z ' +
+			'M 36 35 L 28 33 C 20 31 17 26 17 17 C 17 10 21 6 26 6 C 31 6 34 9 36 13 Z',
+	},
+	s: {
+		avanco: 48,
+		d:
+			'M 7 19 L 13 19 C 15 10 19 6 25 6 C 32 6 35 10 35 16 C 35 23 30 26 22 29 ' +
+			'C 11 34 7 40 7 52 C 7 66 15 74 26 74 C 33 74 37 72 41 68 L 41 54 L 35 54 ' +
+			'C 33 62 30 66 24 66 C 19 66 16 62 16 56 C 16 50 20 47 29 43 ' +
+			'C 41 38 46 31 46 19 C 46 5 37 -1 25 -1 C 17 -1 11 1 7 5 Z',
+	},
+	p: {
+		avanco: 64,
+		d:
+			'M 4 -30 L 4 -24 L 13 -22 L 13 62 L 5 64 L 5 70 L 23 73 L 24 64 ' +
+			'C 29 71 34 74 41 74 C 54 74 60 58 60 36 C 60 13 53 -1 39 -1 ' +
+			'C 32 -1 28 1 24 5 L 24 -22 L 34 -24 L 34 -30 Z ' +
+			'M 24 12 C 28 8 32 6 37 6 C 44 6 47 18 47 36 C 47 55 44 65 37 65 C 31 65 27 62 24 57 Z',
+	},
+	o: {
+		avanco: 56,
+		d:
+			'M 28 -1 C 46 -1 54 14 54 36 C 54 59 46 74 28 74 C 10 74 2 59 2 36 C 2 14 10 -1 28 -1 Z ' +
+			'M 28 7 C 19 7 15 18 15 36 C 15 55 19 66 28 66 C 37 66 41 55 41 36 C 41 18 37 7 28 7 Z',
+	},
+	r: {
+		avanco: 43,
+		d:
+			'M 4 0 L 4 6 L 13 8 L 13 62 L 5 64 L 5 70 L 23 73 L 24 59 ' +
+			'C 28 69 32 74 38 74 C 42 74 44 71 44 66 C 44 61 41 58 36 58 ' +
+			'C 32 58 30 60 28 61 C 25 57 24 52 24 47 L 24 8 L 35 6 L 35 0 Z',
+	},
+	t: {
+		avanco: 39,
+		d:
+			'M 3 63 L 3 71 L 12 71 L 12 85 L 23 92 L 23 71 L 36 71 L 36 63 L 23 63 L 23 16 ' +
+			'C 23 10 26 7 31 7 L 37 9 L 38 3 C 33 0 29 -1 24 -1 C 15 -1 12 5 12 16 L 12 63 Z',
+	},
+	e: {
+		avanco: 52,
+		d:
+			'M 49 16 L 44 11 C 39 8 35 7 30 7 C 20 7 16 17 16 34 L 50 34 ' +
+			'C 51 59 43 74 28 74 C 11 74 3 59 3 36 C 3 13 12 -1 29 -1 C 39 -1 45 3 49 10 Z ' +
+			'M 16 42 C 17 58 21 66 28 66 C 35 66 39 58 39 42 Z',
+	},
+	d: {
+		avanco: 61,
+		d:
+			'M 35 100 L 53 103 L 53 8 L 60 6 L 60 0 L 43 0 L 42 8 ' +
+			'C 37 2 32 -1 25 -1 C 10 -1 3 14 3 36 C 3 59 11 74 26 74 ' +
+			'C 33 74 38 71 42 66 L 42 93 L 35 95 Z ' +
+			'M 42 58 C 38 63 34 65 29 65 C 20 65 16 55 16 36 C 16 18 20 7 29 7 C 35 7 39 10 42 15 Z',
+	},
+	i: {
+		avanco: 32,
+		d:
+			'M 4 0 L 4 6 L 11 8 L 11 62 L 4 64 L 4 70 L 22 73 L 22 8 L 29 6 L 29 0 Z ' +
+			'M 16 84 C 21 84 23 87 23 92 C 23 97 21 100 16 100 C 11 100 9 97 9 92 C 9 87 11 84 16 84 Z',
+	},
+	g: {
+		avanco: 57,
+		d:
+			'M 27 25 C 41 25 48 34 48 49 C 48 54 47 59 45 62 L 55 62 L 55 71 L 40 70 ' +
+			'C 36 73 32 74 27 74 C 13 74 7 64 7 49 C 7 39 11 33 16 29 ' +
+			'C 11 25 9 20 9 14 C 9 9 11 5 16 3 C 8 -1 4 -6 4 -15 ' +
+			'C 4 -26 14 -31 28 -31 C 45 -31 54 -24 54 -12 C 54 0 46 6 33 6 L 22 6 ' +
+			'C 18 6 17 8 17 12 C 17 16 19 19 22 21 L 27 25 Z ' +
+			'M 27 33 C 21 33 18 39 18 49 C 18 59 21 66 27 66 C 34 66 37 59 37 49 C 37 39 34 33 27 33 Z ' +
+			'M 29 -4 C 39 -4 43 -7 43 -13 C 43 -20 38 -23 28 -23 C 19 -23 15 -20 15 -14 C 15 -8 18 -4 23 -4 Z',
+	},
+	m: {
+		avanco: 90,
+		d:
+			'M 4 0 L 4 6 L 11 8 L 11 62 L 4 64 L 4 70 L 21 73 L 22 62 ' +
+			'C 26 70 32 74 39 74 C 46 74 51 70 53 62 C 58 70 64 74 71 74 ' +
+			'C 80 74 83 67 83 55 L 83 8 L 89 6 L 89 0 L 65 0 L 65 6 L 72 8 L 72 52 ' +
+			'C 72 60 69 65 64 65 C 59 65 56 61 53 55 L 53 8 L 59 6 L 59 0 ' +
+			'L 36 0 L 36 6 L 42 8 L 42 52 C 42 60 39 65 34 65 C 29 65 25 61 22 54 L 22 8 L 28 6 L 28 0 Z',
+	},
+	' ': { avanco: 26, d: '' },
+};
+
+/**
+ * Glifos sem serifa geométricos com proporção aberta e traço leve fiel à capa original:
+ * - "traceFarm": sem condensar, largura total natural u=[0.214..0.468]
+ * - "RASTREABILIDADE COMPROVADA": caixas largas, traço leve (~11 un.), tracking generoso.
+ */
+const GLIFOS_SANS: Record<string, GlifoSvg> = {
+	// Minúsculas abertas para "traceFarm" (traço ~10 un., proporção geométrica larga)
+	t: {
+		avanco: 44,
+		d: 'M 4 61 L 4 70 L 14 70 L 14 91 L 24 91 L 24 70 L 39 70 L 39 61 L 24 61 L 24 18 C 24 11 28 9 34 9 L 39 9 L 39 0 L 32 0 C 19 0 14 6 14 19 L 14 61 Z',
+	},
+	r: {
+		avanco: 42,
+		d: 'M 8 0 L 8 70 L 18 70 L 19 59 C 23 68 30 71 39 71 L 39 61 C 26 61 19 54 19 41 L 19 0 Z',
+	},
+	a: {
+		avanco: 66,
+		d:
+			'M 32 -1 C 43 -1 50 4 54 10 L 55 0 L 64 0 L 64 70 L 54 70 L 54 60 ' +
+			'C 49 67 42 71 32 71 C 14 71 4 57 4 35 C 4 13 14 -1 32 -1 Z ' +
+			'M 34 9 C 21 9 14 19 14 35 C 14 51 21 62 34 62 C 47 62 54 51 54 35 C 54 19 47 9 34 9 Z',
+	},
+	c: {
+		avanco: 61,
+		d:
+			'M 35 -1 C 48 -1 56 5 60 16 L 51 20 C 48 12 42 9 35 9 C 22 9 14 19 14 35 ' +
+			'C 14 51 22 62 35 62 C 43 62 48 58 51 50 L 60 54 C 56 65 48 71 35 71 ' +
+			'C 15 71 4 57 4 35 C 4 13 15 -1 35 -1 Z',
+	},
+	e: {
+		avanco: 65,
+		d:
+			'M 35 -1 C 48 -1 56 4 61 13 L 52 17 C 48 11 43 9 35 9 C 22 9 15 17 14 31 L 62 31 ' +
+			'C 63 57 52 71 34 71 C 14 71 4 57 4 35 C 4 13 14 -1 35 -1 Z ' +
+			'M 15 40 C 17 54 23 62 34 62 C 45 62 51 54 52 40 Z',
+	},
+	m: {
+		avanco: 98,
+		d:
+			'M 7 0 L 7 70 L 17 70 L 18 60 C 23 68 30 71 40 71 C 50 71 56 66 59 58 ' +
+			'C 64 67 71 71 81 71 C 94 71 97 61 97 48 L 97 0 L 87 0 L 87 46 ' +
+			'C 87 57 83 62 75 62 C 66 62 60 55 60 44 L 60 0 L 50 0 L 50 46 ' +
+			'C 50 57 46 62 38 62 C 28 62 18 55 18 44 L 18 0 Z',
+	},
+	F: {
+		avanco: 62,
+		d: 'M 8 0 L 8 100 L 59 100 L 59 90 L 19 90 L 19 55 L 54 55 L 54 45 L 19 45 L 19 0 Z',
+	},
+	// Maiúsculas abertas para "RASTREABILIDADE COMPROVADA" (traço ~11 un., sem condensar)
+	R: {
+		avanco: 72,
+		d:
+			'M 8 0 L 8 100 L 44 100 C 61 100 68 89 68 72 C 68 57 61 48 49 45 L 69 0 L 56 0 L 38 43 L 19 43 L 19 0 Z ' +
+			'M 19 53 L 42 53 C 52 53 56 60 56 72 C 56 84 52 90 42 90 L 19 90 Z',
+	},
+	A: {
+		avanco: 76,
+		d:
+			'M 3 0 L 32 100 L 44 100 L 73 0 L 61 0 L 53 26 L 23 26 L 15 0 Z ' +
+			'M 26 36 L 50 36 L 38 82 Z',
+	},
+	S: {
+		avanco: 68,
+		d:
+			'M 6 22 L 17 22 C 19 13 25 9 35 9 C 47 9 53 15 53 25 C 53 35 46 40 31 45 ' +
+			'C 15 50 8 59 8 75 C 8 92 19 101 35 101 C 51 101 60 93 63 79 L 52 79 ' +
+			'C 49 87 44 91 35 91 C 25 91 19 85 19 76 C 19 67 25 62 39 57 ' +
+			'C 56 51 64 43 64 26 C 64 8 53 -1 35 -1 C 17 -1 8 7 6 22 Z',
+	},
+	T: {
+		avanco: 66,
+		d: 'M 3 90 L 27 90 L 27 0 L 39 0 L 39 90 L 63 90 L 63 100 L 3 100 Z',
+	},
+	E: {
+		avanco: 64,
+		d: 'M 8 0 L 8 100 L 59 100 L 59 90 L 19 90 L 19 56 L 54 56 L 54 46 L 19 46 L 19 10 L 60 10 L 60 0 Z',
+	},
+	B: {
+		avanco: 70,
+		d:
+			'M 8 0 L 8 100 L 42 100 C 58 100 64 90 64 76 C 64 64 59 56 50 53 ' +
+			'C 61 49 67 41 67 27 C 67 9 58 0 43 0 Z ' +
+			'M 19 57 L 40 57 C 49 57 53 64 53 75 C 53 85 49 90 40 90 L 19 90 Z ' +
+			'M 19 10 L 41 10 C 51 10 56 16 56 28 C 56 40 51 47 40 47 L 19 47 Z',
+	},
+	I: {
+		avanco: 28,
+		d: 'M 8 0 L 8 100 L 20 100 L 20 0 Z',
+	},
+	L: {
+		avanco: 58,
+		d: 'M 8 0 L 8 100 L 19 100 L 19 10 L 55 10 L 55 0 Z',
+	},
+	D: {
+		avanco: 74,
+		d:
+			'M 8 0 L 8 100 L 37 100 C 60 100 71 83 71 50 C 71 17 60 0 37 0 Z ' +
+			'M 19 10 L 36 10 C 52 10 59 23 59 50 C 59 77 52 90 36 90 L 19 90 Z',
+	},
+	C: {
+		avanco: 72,
+		d:
+			'M 41 -1 C 57 -1 66 7 70 22 L 59 25 C 56 14 49 9 41 9 C 24 9 16 24 16 50 ' +
+			'C 16 76 24 91 41 91 C 50 91 56 86 59 75 L 70 78 C 66 93 57 101 41 101 ' +
+			'C 16 101 5 82 5 50 C 5 18 16 -1 41 -1 Z',
+	},
+	O: {
+		avanco: 80,
+		d:
+			'M 40 -1 C 64 -1 76 18 76 50 C 76 82 64 101 40 101 C 16 101 4 82 4 50 C 4 18 16 -1 40 -1 Z ' +
+			'M 40 9 C 23 9 16 24 16 50 C 16 76 23 91 40 91 C 57 91 64 76 64 50 C 64 24 57 9 40 9 Z',
+	},
+	M: {
+		avanco: 88,
+		d:
+			'M 7 0 L 7 100 L 20 100 L 44 30 L 68 100 L 81 100 L 81 0 L 70 0 L 70 76 ' +
+			'L 49 14 L 39 14 L 18 76 L 18 0 Z',
+	},
+	P: {
+		avanco: 68,
+		d:
+			'M 8 0 L 8 100 L 42 100 C 59 100 66 89 66 69 C 66 49 59 38 42 38 L 19 38 L 19 0 Z ' +
+			'M 19 48 L 41 48 C 51 48 55 56 55 69 C 55 82 51 90 41 90 L 19 90 Z',
+	},
+	V: {
+		avanco: 72,
+		d: 'M 2 100 L 14 100 L 36 18 L 58 100 L 70 100 L 42 0 L 30 0 Z',
+	},
+	' ': { avanco: 34, d: '' },
+};
+
+function criarTextoShapes(
+	texto: string,
+	mapa: Record<string, GlifoSvg>,
+	xInicio: number,
+	yBase: number,
+	altCap: number,
+	larguraAlvo: number,
+	tracking = 0,
+	curveSegs = 4,
+	segsPorLetra?: Readonly<Record<string, number>>,
+): THREE.Shape[] {
+	let avancoTotal = 0;
+	for (let i = 0; i < texto.length; i++) {
+		const g = mapa[texto[i]];
+		if (!g) continue;
+		avancoTotal += g.avanco + (i < texto.length - 1 ? tracking : 0);
+	}
+	if (avancoTotal <= 0) return [];
+
+	const sy = altCap / 100;
+	const sx = larguraAlvo / avancoTotal;
+	const shapes: THREE.Shape[] = [];
+
+	let cursor = 0;
+	for (let i = 0; i < texto.length; i++) {
+		const ch = texto[i];
+		const g = mapa[ch];
+		if (!g) continue;
+		if (g.d.length > 0) {
+			const segs = segsPorLetra?.[ch] ?? curveSegs;
+			shapes.push(...parseSvgParaShapes(g.d, sx, sy, xInicio + cursor * sx, yBase, segs));
+		}
+		cursor += g.avanco + tracking;
+	}
+	return shapes;
+}
+
+// ============================================================================
+// 4. SÍMBOLOS DA CAPA: DOCUMENTO, HEXÁGONO PLANO NO TOPO, SELO BOTÂNICO 8X
+// ============================================================================
+
+function criarIconeDocumentoShapes(
+	x0: number,
+	yBase: number,
+	larg: number,
+	alt: number,
+): THREE.Shape[] {
+	const shapes: THREE.Shape[] = [];
+	const sx = larg / 100;
+	const sy = alt / 100;
+	const esp = Math.min(sx, sy) * 6.4;
+	const p = (u: number, v: number): Pt2 => [x0 + u * sx, yBase + v * sy];
+	const addFita = (pts: Pt2[], e = esp) => {
+		const sh = criarShapeFitaAberta(pts, e);
+		if (sh) shapes.push(sh);
+	};
+
+	addFita([p(56, 3), p(5, 3), p(5, 97), p(62, 97), p(87, 74), p(87, 42)]);
+	addFita([p(62, 93), p(62, 74), p(83, 74)]);
+
+	const linhas: [number, number][] = [
+		[84, 38],
+		[74, 34],
+		[62, 54],
+		[50, 74],
+		[38, 66],
+		[26, 40],
+	];
+	for (const [vy, xFim] of linhas) addFita([p(18, vy), p(xFim, vy)], esp * 0.85);
+
+	addFita([p(48, 25), p(66, 9), p(98, 46)], esp * 1.05);
+	addFita([p(87, 17), p(87, 3), p(126, 3)], esp * 0.92);
+	return shapes;
+}
+
+function criarShapeHexagonoTopoPlano(cx: number, cy: number, rExt: number, rInt: number): THREE.Shape {
 	const shape = new THREE.Shape();
 	for (let i = 0; i < 6; i++) {
-		const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
-		const x = Math.cos(ang) * rExt;
-		const y = Math.sin(ang) * rExt;
+		const ang = (i / 6) * Math.PI * 2;
+		const x = cx + Math.cos(ang) * rExt;
+		const y = cy + Math.sin(ang) * rExt;
 		if (i === 0) shape.moveTo(x, y);
 		else shape.lineTo(x, y);
 	}
 	shape.closePath();
 
-	// Furo em sentido horário (CW)
 	const furo = new THREE.Path();
 	for (let i = 5; i >= 0; i--) {
-		const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
-		const x = Math.cos(ang) * rInt;
-		const y = Math.sin(ang) * rInt;
+		const ang = (i / 6) * Math.PI * 2;
+		const x = cx + Math.cos(ang) * rInt;
+		const y = cy + Math.sin(ang) * rInt;
 		if (i === 5) furo.moveTo(x, y);
 		else furo.lineTo(x, y);
 	}
@@ -60,263 +988,484 @@ function criarShapeHexagonoVazado(rExt: number, rInt: number): THREE.Shape {
 }
 
 /**
- * Constrói um anel circular perfeitamente contínuo (um único Shape com furo).
+ * Selo botânico circular redesenhado diretamente sobre o zoom 8x contrastado da capa original
+ * (04-capa-original-tracefarm.png, 381×569, vinco em x=8, painel útil wPan=373):
+ * - Anel circular verdadeiro com 48 segmentos (centro px 287, 458; raio 87,5 px), recortado rente à borda direita
+ * - Caule central ligando a base do anel às duas folhas grandes no alto
+ * - Duas folhas grandes superiores com 10 segmentos por lado e nervuras até o caule
+ * - Ramos inferiores em S, folhas laterais com nervuras, base em curva e pequeno traço no topo
+ * - Traço fino contínuo (~2,3 px = 0,40% H_capa) com encontros limpos e zero sobras
  */
-function criarShapeAnelCircular(rExt: number, rInt: number): THREE.Shape {
-	const shape = new THREE.Shape();
-	shape.absarc(0, 0, rExt, 0, Math.PI * 2, false);
-	const furo = new THREE.Path();
-	furo.absarc(0, 0, rInt, 0, Math.PI * 2, true);
-	shape.holes.push(furo);
-	return shape;
+function criarSeloBotanicoFielShapes(
+	wPainel: number,
+	hLivro: number,
+	simplificado: boolean,
+): THREE.Shape[] {
+	const meiaH = hLivro * 0.5;
+	const espFino = (2.25 / 569) * hLivro; // traço fino contínuo (~0,40% H_capa)
+	const xMaxPlano = wPainel - CHANFRO_CAPA - espFino * 0.7;
+	// Deslocamento fino +3,0 px em X alinhado exatamente ao relevo da capa original no zoom 4x/8x
+	const dxRef = 3.0;
+	const pxParaLocal = (px: number, py: number): Pt2 => [
+		((px + dxRef - 8) / 373) * wPainel,
+		meiaH - (py / 569) * hLivro,
+	];
+
+	const shapes: THREE.Shape[] = [];
+	const addFitaPx = (ptsPx: readonly Pt2[], fatorEsp = 1.0) => {
+		const ptsLoc = ptsPx.map(([x, y]) => pxParaLocal(x, y));
+		const trechos = recortarPolilinhaXMax(ptsLoc, xMaxPlano);
+		for (const tr of trechos) {
+			const sh = criarShapeFitaAberta(tr, espFino * fatorEsp);
+			if (sh) shapes.push(sh);
+		}
+	};
+
+	// 1) Anel circular externo (48 segmentos na completa, 24 na simplificada), aberto na base para os caules
+	// Centro e raio ajustados diretamente ao ajuste circular do relevo da capa original (288,94; 457,07; r=86,53 px)
+	const cxPx = 286.0;
+	const cyPx = 457.1;
+	const rPx = 86.6;
+	const segsAnel = simplificado ? 24 : 48;
+	const angIni = (85.2 * Math.PI) / 180;
+	const angFim = (-265.2 * Math.PI) / 180;
+	const ptsAnel: Pt2[] = [];
+	for (let i = 0; i <= segsAnel; i++) {
+		const a = angIni + (angFim - angIni) * (i / segsAnel);
+		ptsAnel.push([cxPx + Math.cos(a) * rPx, cyPx + Math.sin(a) * rPx]);
+	}
+	addFitaPx(ptsAnel, simplificado ? 1.35 : 1.05);
+
+	// 2) Ramos centrais subindo da abertura inferior em curva em S (formam o caule central unido às folhas!)
+	const segRamo = simplificado ? 4 : 6;
+	const ramoEsq = [
+		...amostrarCubicaPts([278.5, 543.5], [279.0, 514], [278.0, 491], [262, 474], segRamo),
+		...amostrarCubicaPts([262, 474], [246, 463], [231, 452], [223, 424], segRamo).slice(1),
+	];
+	addFitaPx(ramoEsq, simplificado ? 1.18 : 0.96);
+
+	const ramoDir = [
+		...amostrarCubicaPts([291.5, 543.5], [291.0, 514], [293.0, 491], [308, 475], segRamo),
+		...amostrarCubicaPts([308, 475], [327, 463], [346, 450], [350.5, 427], segRamo).slice(1),
+	];
+	addFitaPx(ramoDir, simplificado ? 1.18 : 0.96);
+
+	// 3) Duas folhas grandes no alto nascendo do eixo central (10 segmentos por lado na completa!)
+	const segFolha = simplificado ? 5 : 10;
+
+	const supEsqTop = amostrarCubicaPts([247, 405], [257, 415], [275, 422], [284.5, 442], segFolha);
+	const supEsqBot = amostrarCubicaPts([284.5, 457], [262, 460], [246, 443], [247, 405], segFolha);
+	const shSupEsq = criarShapeContornoFechado(
+		[...supEsqTop, [284.5, 457], ...supEsqBot.slice(1, -1)].map(([x, y]) => pxParaLocal(x, y)),
+		espFino * (simplificado ? 1.2 : 0.98),
+	);
+	if (shSupEsq) shapes.push(shSupEsq);
+
+	const supDirTop = amostrarCubicaPts([287.5, 441], [295, 422], [314, 416], [332.5, 412], segFolha);
+	const supDirBot = amostrarCubicaPts([332.5, 412], [332.5, 443], [314.5, 460], [287.5, 457], segFolha);
+	const shSupDir = criarShapeContornoFechado(
+		[...supDirTop, ...supDirBot.slice(1)].map(([x, y]) => pxParaLocal(x, y)),
+		espFino * (simplificado ? 1.2 : 0.98),
+	);
+	if (shSupDir) shapes.push(shSupDir);
+
+	if (simplificado) {
+		// Versão simplificada para o Quarto: anel, dois ramos centrais e duas folhas grandes (<= 1.200 tris!)
+		return shapes;
+	}
+
+	// 4) Nervuras das duas folhas grandes chegando até o encontro do caule + conector central das folhas
+	addFitaPx([[286.0, 443], [286.0, 460]], 0.92);
+	addFitaPx(amostrarQuadraticaPts([284.5, 455], [273, 443], [262, 431], 2), 0.86);
+	addFitaPx(amostrarQuadraticaPts([287.5, 455], [301, 443], [315, 431], 2), 0.86);
+
+	// 5) Folhas menores nos lados (bordas externas acompanhando o círculo) + base em curva
+	addFitaPx(amostrarCubicaPts([217, 461], [217, 493], [235, 519], [273, 521], 6), 0.92);
+	addFitaPx(amostrarCubicaPts([353, 467], [347, 498], [327, 522], [295, 522], 6), 0.92);
+
+	addFitaPx(amostrarQuadraticaPts([232, 519], [251, 530], [273, 530], 3), 0.86);
+	addFitaPx(amostrarQuadraticaPts([295, 532], [308, 533], [321, 530], 2), 0.86);
+	addFitaPx(amostrarQuadraticaPts([360, 480], [348, 520], [308, 540], 4), 0.84);
+
+	// 6) Nervuras das folhas laterais conectadas aos ramos
+	addFitaPx([[277, 517], [242, 480]], 0.84);
+	addFitaPx([[262, 501], [262, 480]], 0.76);
+	addFitaPx([[256, 496], [235, 494]], 0.76);
+	addFitaPx(amostrarQuadraticaPts([266, 510], [253, 509], [241, 503], 2), 0.76);
+
+	addFitaPx([[293, 518], [325, 484]], 0.84);
+	addFitaPx([[306, 504], [308, 483]], 0.76);
+	addFitaPx([[314, 496], [320, 482]], 0.76);
+	addFitaPx([[312, 502], [338, 500]], 0.76);
+	addFitaPx(amostrarQuadraticaPts([304, 512], [318, 513], [332, 509], 2), 0.76);
+
+	// 7) Pequeno traço em arco no topo (11h)
+	addFitaPx(amostrarQuadraticaPts([256, 396], [270, 391], [284, 389], 3), 0.86);
+
+	return shapes;
 }
 
 /**
- * Constrói uma folha botânica simples com contorno real de folha (ponta dupla em amêndoa via curvas quadráticas).
+ * Selo antigo da Rodada 1 (usado APENAS pela sabotagem 'selo-rodada-1' do gate para provar
+ * que a métrica por contorno reprova o selo deslocado e simplório da R1!).
  */
-function criarShapeFolha(comprimento: number, largura: number): THREE.Shape {
-	const s = new THREE.Shape();
-	s.moveTo(0, 0);
-	s.quadraticCurveTo(largura * 0.65, comprimento * 0.42, 0, comprimento);
-	s.quadraticCurveTo(-largura * 0.65, comprimento * 0.42, 0, 0);
-	s.closePath();
-	return s;
+function criarSeloRodada1SabotagemShapes(cx: number, cy: number, raio: number): THREE.Shape[] {
+	const shapes: THREE.Shape[] = [];
+	const esp = raio * 0.056;
+	const p = (nx: number, ny: number): Pt2 => [cx + nx * raio, cy + ny * raio];
+	const addFita = (pts: Pt2[], e = esp) => {
+		const sh = criarShapeFitaAberta(pts, e);
+		if (sh) shapes.push(sh);
+	};
+	const ptsAnel: Pt2[] = [];
+	for (let i = 0; i <= 16; i++) {
+		const a = ((-81 + 342 * (i / 16)) * Math.PI) / 180;
+		ptsAnel.push([cx + Math.cos(a) * raio, cy + Math.sin(a) * raio]);
+	}
+	addFita(ptsAnel, esp * 1.12);
+	for (const s of [-1, 1] as const) {
+		addFita([p(s * 0.14, -0.97), p(s * 0.11, -0.52), p(s * 0.28, -0.18), p(s * 0.62, 0.02), p(s * 0.82, 0.34)]);
+		const sh = criarShapeContornoFechado(
+			[p(s * 0.06, -0.04), p(s * 0.34, 0.0), p(s * 0.5, 0.25), p(s * 0.5, 0.56), p(s * 0.22, 0.46), p(s * 0.06, 0.22)],
+			esp * 0.9,
+		);
+		if (sh) shapes.push(sh);
+	}
+	return shapes;
 }
 
+// ============================================================================
+// 5. MATERIAL DA CAPA FRONTAL (FOSCO, RECEBE LUZ E MANTÉM CREME #FFF4D2 VIVO)
+// ============================================================================
+
 /**
- * Passaporte de origem — Objeto-símbolo da TraceFarm (R05 Munari + R06 Neue + Item 6 da rodada 2):
- * - Dimensões canônicas do livro: altura 34% H × largura 24% H × espessura fechada 4,5% H
- * - Capa frontal aberta em 12° em torno da dobra da lombada, quebrando o retângulo e revelando o miolo creme!
- * - Folha interna #FFE100 como lâmina FINA (0,22% H) escapando delicadamente do miolo (nunca segunda capa amarela!)
- * - Assinatura vetorial da capa em planos chapados de até 0,2% H (0,18% H), com hexágono e anel do selo
- *   contínuos (Shape com furo) e folhas botânicas com contorno real de folha (sem abelha!).
+ * Material fosco da capa frontal: idêntico a `criarMaterialFabricado`, mas no modo `v0`
+ * adiciona uma compensação difusa suave restrita aos vértices do texto claro (`#FFF4D2`)
+ * para que a tipografia creme não acinzente no ângulo oblíquo da capa, mantendo o verde `#27553b`,
+ * o selo `#466f49` e o amarelo `#FFE100` 100% inalterados e preservando 2 draw calls totais.
  */
+function criarMaterialCapaFrontal(modoCor: ModoCor): THREE.Material {
+	const mat = criarMaterialFabricado({ modoCor, vertexColors: true });
+	mat.userData.excecaoRegra1 = 'texto-vetorial';
+
+	if (modoCor === 'v0' && mat instanceof THREE.MeshStandardMaterial) {
+		mat.onBeforeCompile = (shader) => {
+			shader.fragmentShader = shader.fragmentShader.replace(
+				'#include <emissivemap_fragment>',
+				`#include <emissivemap_fragment>
+				#ifdef USE_COLOR
+					// Compensação fosca exclusiva do texto claro #FFF4D2 (vColor próximo de 1,0 / 0,91 / 0,65 linear)
+					float pesoCreme = smoothstep(0.55, 0.72, vColor.r) * smoothstep(0.45, 0.62, vColor.b);
+					totalEmissiveRadiance += vColor.rgb * (0.14 * pesoCreme);
+				#endif`,
+			);
+		};
+		mat.customProgramCacheKey = () => 'passaporte-capa-creme-r2';
+	}
+	return mat;
+}
+
+// ============================================================================
+// 6. MONTAGEM DO PASSAPORTE DE ORIGEM (OBJETO-SÍMBOLO)
+// ============================================================================
+
 export function criarPassaporte(opcoes: OpcoesPassaporte): THREE.Object3D {
 	const [mataClaro, mataMedio, mataEscuro] = PALETA_V0.passaporteMata;
 	const [pedraClaro] = PALETA_V0.pedraAbrigo;
 
 	const idMode = opcoes.modoCor === 'id';
+	const detalhe: QualidadeAssinatura = opcoes.detalhe ?? 'completa';
+	const sabotagem = opcoes.sabotagem;
+
 	const corBase = (hex: string): string => (idMode ? CORES_ID.passaporte : hex);
 	const corAcento = (): string => (idMode ? CORES_ID.acento : PALETA_V0.acento);
-
-	const partesFixas: THREE.BufferGeometry[] = [];
-	const folga = h(0.0004);
 
 	const H_LIVRO = PASSAPORTE.altura; // 0,34 H
 	const W_LIVRO = PASSAPORTE.largura; // 0,24 H
 	const T_FECHADO = PASSAPORTE.espessura; // 0,045 H
+	const meiaH = H_LIVRO * 0.5;
+	const meiaW = W_LIVRO * 0.5;
+	const meiaT = T_FECHADO * 0.5;
 
-	const espCapa = h(0.0068);
-	const wLombada = h(0.022);
-	const wPainel = W_LIVRO - wLombada - folga;
-	const xDobradica = -W_LIVRO * 0.5 + wLombada; // eixo da dobra da capa frontal
-	const xPainel = xDobradica + folga + wPainel * 0.5;
-	const zTras = -(T_FECHADO - espCapa) * 0.5;
-	const zFrenteFechada = (T_FECHADO - espCapa) * 0.5;
-	const cCapa = CHANFRO_FABRICADO * 0.45;
+	const wLombada = LARGURA_LOMBADA;
+	const xDobradica = -meiaW + wLombada;
+	const wPainel = W_LIVRO - wLombada - FOLGA_VINCO;
+	const zTrasCentro = -meiaT + ESPESSURA_CAPA * 0.5;
+	const zFrenteCentro = meiaT - ESPESSURA_CAPA * 0.5;
 
-	// 1) Lombada vincada à esquerda (-X)
-	const lombada = pintarConstante(
-		criarCaixaChanfrada(wLombada, H_LIVRO, T_FECHADO, h(0.0042)),
+	const zMaxAbertura = zFrenteCentro + ESPESSURA_CAPA * 0.5 + wPainel * Math.sin(PASSAPORTE.aberturaCapaRad);
+	const zCentroOffset = -(zMaxAbertura - meiaT) * 0.5;
+
+	// ------------------------------------------------------------------------
+	// A) CORPO FIXO DO LIVRO (INTACTO DA RODADA 1 APROVADA)
+	// ------------------------------------------------------------------------
+	const partesCorpo: THREE.BufferGeometry[] = [];
+
+	const geoLombada = pintarConstante(
+		criarPlacaChanfrada(criarContornoRetangular(-meiaW, xDobradica, -meiaH, meiaH), T_FECHADO, CHANFRO_FABRICADO),
 		corBase(mataEscuro),
 	);
-	transformarGeometria(lombada, { pos: [-W_LIVRO * 0.5 + wLombada * 0.5, 0, 0] });
-	partesFixas.push(lombada);
+	transformarGeometria(geoLombada, { pos: [0, 0, zCentroOffset] });
+	partesCorpo.push(geoLombada);
 
-	// 2) Contracapa fechada (#0b3c2d)
-	const contraCapa = pintarConstante(
-		criarCaixaChanfrada(wPainel, H_LIVRO, espCapa, cCapa),
+	const zNucleoMin = -meiaT + h(0.0058);
+	const zNucleoMax = zFrenteCentro - ESPESSURA_CAPA * 0.5 - h(0.0018);
+	const espNucleo = zNucleoMax - zNucleoMin;
+	const zNucleoCentro = (zNucleoMin + zNucleoMax) * 0.5;
+	const geoNucleoVinco = pintarConstante(
+		criarPlacaChanfrada(
+			criarContornoRetangular(xDobradica - h(0.0018), xDobradica + FOLGA_VINCO + h(0.004), -(meiaH - h(0.0012)), meiaH - h(0.0012)),
+			espNucleo,
+			h(0.0012),
+		),
 		corBase(mataEscuro),
 	);
-	transformarGeometria(contraCapa, { pos: [xPainel, 0, zTras] });
-	partesFixas.push(contraCapa);
+	transformarGeometria(geoNucleoVinco, { pos: [0, 0, zNucleoCentro + zCentroOffset] });
+	partesCorpo.push(geoNucleoVinco);
 
-	// 3) Miolo de páginas cor de creme visível dentro da abertura (2 blocos sutis de cadernos creme!)
-	const tMioloTotal = T_FECHADO - espCapa * 2 - folga * 2;
-	const wMiolo = wPainel - h(0.01);
-	const hMiolo = H_LIVRO - h(0.014);
+	const geoContraCapa = pintarConstante(
+		criarPlacaChanfrada(criarContornoRetangular(xDobradica + FOLGA_VINCO, meiaW, -meiaH, meiaH), ESPESSURA_CAPA, CHANFRO_CAPA),
+		corBase(mataEscuro),
+	);
+	transformarGeometria(geoContraCapa, { pos: [0, 0, zTrasCentro + zCentroOffset] });
+	partesCorpo.push(geoContraCapa);
 
-	const mioloBase = pintarConstante(
-		criarCaixaChanfrada(wMiolo, hMiolo, tMioloTotal * 0.62, h(0.0014)),
+	const espMioloTotal = T_FECHADO - ESPESSURA_CAPA * 2 - h(0.0024);
+	const recuoBordasMiolo = h(0.0082);
+	const xMioloFim = meiaW - recuoBordasMiolo;
+	const yMioloMeia = meiaH - recuoBordasMiolo;
+
+	const espCadernoTras = espMioloTotal * 0.58;
+	const geoMioloTras = pintarConstante(
+		criarPlacaChanfrada(criarContornoRetangular(xDobradica + FOLGA_VINCO, xMioloFim, -yMioloMeia, yMioloMeia), espCadernoTras, h(0.0022)),
 		corBase(pedraClaro),
 	);
-	transformarGeometria(mioloBase, {
-		pos: [xDobradica + folga + wMiolo * 0.5, 0, zTras + espCapa * 0.5 + folga + tMioloTotal * 0.31],
+	transformarGeometria(geoMioloTras, {
+		pos: [0, 0, -meiaT + ESPESSURA_CAPA + h(0.0012) + espCadernoTras * 0.5 + zCentroOffset],
 	});
-	partesFixas.push(mioloBase);
+	partesCorpo.push(geoMioloTras);
 
-	// Caderno superior creme acompanhando sutilmente a abertura (3,5°)
-	const mioloSup = pintarConstante(
-		criarCaixaChanfrada(wMiolo - h(0.002), hMiolo - h(0.002), tMioloTotal * 0.28, h(0.0012)),
-		corBase(PALETA_V0.luz),
+	const espCadernoFrente = espMioloTotal * 0.34;
+	const geoMioloFrente = pintarConstante(
+		criarPlacaChanfrada(criarContornoRetangular(0, xMioloFim - (xDobradica + FOLGA_VINCO), -yMioloMeia, yMioloMeia), espCadernoFrente, h(0.0016)),
+		corBase(pedraClaro),
 	);
-	transformarGeometria(mioloSup, {
-		pos: [wMiolo * 0.5, 0, 0],
+	transformarGeometria(geoMioloFrente, {
+		rot: [0, -(3.2 * Math.PI) / 180, 0],
+		pos: [
+			xDobradica + FOLGA_VINCO,
+			0,
+			-meiaT + ESPESSURA_CAPA + h(0.0012) + espCadernoTras + espCadernoFrente * 0.5 + zCentroOffset,
+		],
 	});
-	transformarGeometria(mioloSup, {
-		rot: [0, -(3.5 * Math.PI) / 180, 0],
-		pos: [xDobradica + folga * 2, 0, zFrenteFechada - espCapa * 0.5 - tMioloTotal * 0.2],
-	});
-	partesFixas.push(mioloSup);
+	partesCorpo.push(geoMioloFrente);
 
-	// 4) Folha interna #FFE100 como LÂMINA FINA (0,22% H) que escapa levemente no meio da abertura!
-	const espFolhaFina = h(0.0022);
-	const folhaAmarela = pintarConstante(
-		criarCaixaChanfrada(wMiolo + h(0.012), hMiolo + h(0.008), espFolhaFina, h(0.0005)),
-		corAcento(),
-	);
-	// Pivota na dobradiça a ~6,5° (meio da abertura de 12° da capa!)
-	transformarGeometria(folhaAmarela, {
-		pos: [(wMiolo + h(0.012)) * 0.5, h(0.004), 0],
-	});
-	transformarGeometria(folhaAmarela, {
-		rot: [0, -(6.8 * Math.PI) / 180, 0],
-		pos: [xDobradica + folga * 2, 0, zFrenteFechada - espCapa * 0.5 - h(0.0015)],
-	});
-	partesFixas.push(folhaAmarela);
-
-	// === CONJUNTO DA CAPA FRONTAL ABERTA EM 12° (no referencial local da dobradiça x = 0) ===
-	const partesCapa: THREE.BufferGeometry[] = [];
-	const espGrafico = h(0.0018); // <= 0,2% H (planos chapados finos, nunca barras grossas!)
-	const zFaceCapa = espCapa * 0.5 + h(0.0003);
-
-	// Capa frontal verde-mata (#27553b)
-	const capaFrente = pintarConstante(
-		criarCaixaChanfrada(wPainel, H_LIVRO, espCapa, cCapa),
-		corBase(mataMedio),
-	);
-	transformarGeometria(capaFrente, { pos: [wPainel * 0.5, 0, 0] });
-	partesCapa.push(capaFrente);
-
-	const xEsq = h(0.022); // margem esquerda a partir da dobradiça
-
-	// 5) Marca superior minimalista (planos chapados <= 0,2% H)
-	const iconeDoc = pintarConstante(
-		criarCaixaChanfrada(h(0.018), h(0.023), espGrafico, h(0.0003)),
-		corBase(PALETA_V0.luz),
-	);
-	transformarGeometria(iconeDoc, { pos: [xEsq + h(0.009), H_LIVRO * 0.365, zFaceCapa + espGrafico * 0.5] });
-	partesCapa.push(iconeDoc);
-
-	const barraMarca = pintarConstante(
-		criarCaixaChanfrada(h(0.056), h(0.009), espGrafico, h(0.0003)),
-		corBase(PALETA_V0.luz),
-	);
-	transformarGeometria(barraMarca, { pos: [xEsq + h(0.052), H_LIVRO * 0.352, zFaceCapa + espGrafico * 0.5] });
-	partesCapa.push(barraMarca);
-
-	// 6) Linha horizontal amarela (#FFE100)
-	const linhaAmarela = pintarConstante(
-		criarCaixaChanfrada(h(0.036), h(0.0055), espGrafico, h(0.0003)),
-		corAcento(),
-	);
-	transformarGeometria(linhaAmarela, { pos: [xEsq + h(0.018), H_LIVRO * 0.268, zFaceCapa + espGrafico * 0.5] });
-	partesCapa.push(linhaAmarela);
-
-	// 7) Título em DUAS faixas cor de creme chapadas (#FFF4D2 — sem texto ainda)
-	const faixaTit1 = pintarConstante(
-		criarCaixaChanfrada(h(0.132), h(0.02), espGrafico, h(0.0003)),
-		corBase(PALETA_V0.luz),
-	);
-	transformarGeometria(faixaTit1, { pos: [xEsq + h(0.066), H_LIVRO * 0.165, zFaceCapa + espGrafico * 0.5] });
-	partesCapa.push(faixaTit1);
-
-	const faixaTit2 = pintarConstante(
-		criarCaixaChanfrada(h(0.104), h(0.02), espGrafico, h(0.0003)),
-		corBase(PALETA_V0.luz),
-	);
-	transformarGeometria(faixaTit2, { pos: [xEsq + h(0.052), H_LIVRO * 0.078, zFaceCapa + espGrafico * 0.5] });
-	partesCapa.push(faixaTit2);
-
-	// 8) Subtítulo em duas faixas finas amarelas (#FFE100)
-	const sub1 = pintarConstante(
-		criarCaixaChanfrada(h(0.088), h(0.0075), espGrafico, h(0.0003)),
-		corAcento(),
-	);
-	transformarGeometria(sub1, { pos: [xEsq + h(0.044), -H_LIVRO * 0.02, zFaceCapa + espGrafico * 0.5] });
-	partesCapa.push(sub1);
-
-	const sub2 = pintarConstante(
-		criarCaixaChanfrada(h(0.064), h(0.0075), espGrafico, h(0.0003)),
-		corAcento(),
-	);
-	transformarGeometria(sub2, { pos: [xEsq + h(0.032), -H_LIVRO * 0.072, zFaceCapa + espGrafico * 0.5] });
-	partesCapa.push(sub2);
-
-	// 9) Hexágono vazado CONTÍNUO (#FFE100) via Shape com furo (zero emendas, sem abelha!)
-	const hexShape = criarShapeHexagonoVazado(h(0.024), h(0.0185));
-	const geoHex = criarExtrusaoPlana(hexShape, espGrafico, corAcento(), 1);
-	transformarGeometria(geoHex, { pos: [xEsq + h(0.022), -H_LIVRO * 0.34, zFaceCapa] });
-	partesCapa.push(geoHex);
-
-	// 10) Selo botânico circular CONTÍNUO (#466f49) via Shape com furo + folhas com contorno de folha!
-	const seloCx = wPainel - h(0.058);
-	const seloCy = -H_LIVRO * 0.285;
-	const anelShape = criarShapeAnelCircular(h(0.045), h(0.0405));
-	const geoAnel = criarExtrusaoPlana(anelShape, espGrafico * 0.9, corBase(mataClaro), 24);
-	transformarGeometria(geoAnel, { pos: [seloCx, seloCy, zFaceCapa] });
-	partesCapa.push(geoAnel);
-
-	// Haste central fina + 4 folhas orgânicas (contorno de folha via quadraticCurveTo!)
-	const caule = pintarConstante(
-		criarCaixaChanfrada(h(0.0038), h(0.042), espGrafico * 0.9, h(0.0003)),
-		corBase(mataClaro),
-	);
-	transformarGeometria(caule, { pos: [seloCx, seloCy - h(0.011), zFaceCapa + espGrafico * 0.45] });
-	partesCapa.push(caule);
-
-	const folhasSpec: { dx: number; dy: number; rotZ: number; comp: number; larg: number; dz: number }[] = [
-		{ dx: -h(0.003), dy: -h(0.018), rotZ: 0.78, comp: h(0.032), larg: h(0.016), dz: 0 },
-		{ dx: h(0.003), dy: -h(0.018), rotZ: -0.78, comp: h(0.032), larg: h(0.016), dz: h(0.0002) },
-		{ dx: -h(0.0025), dy: h(0.004), rotZ: 0.52, comp: h(0.028), larg: h(0.014), dz: h(0.0004) },
-		{ dx: h(0.0025), dy: h(0.004), rotZ: -0.52, comp: h(0.028), larg: h(0.014), dz: h(0.0006) },
-	];
-	for (const f of folhasSpec) {
-		const geoFolha = criarExtrusaoPlana(
-			criarShapeFolha(f.comp, f.larg),
-			espGrafico * 0.85,
-			corBase(mataClaro),
-			8,
+	if (sabotagem !== 'folha-escondida') {
+		const espFolha = h(0.0046);
+		const recuoFolhaX = -h(0.0022);
+		const recuoFolhaTopo = -h(0.0008);
+		const recuoFolhaBase = h(0.0014);
+		const wFolha = wPainel - recuoFolhaX;
+		const yFolhaTopo = meiaH - recuoFolhaTopo;
+		const yFolhaBase = -meiaH + recuoFolhaBase;
+		const geoFolha = pintarConstante(
+			criarPlacaChanfrada(criarContornoRetangular(0, wFolha, yFolhaBase, yFolhaTopo), espFolha, h(0.0014)),
+			corAcento(),
 		);
 		transformarGeometria(geoFolha, {
-			pos: [seloCx + f.dx, seloCy + f.dy, zFaceCapa + f.dz],
-			rot: [0, 0, f.rotZ],
+			rot: [0, -(7.8 * Math.PI) / 180, 0],
+			pos: [xDobradica + FOLGA_VINCO + h(0.0008), 0, zFrenteCentro - ESPESSURA_CAPA * 0.5 - espFolha * 0.5 - h(0.0016) + zCentroOffset],
 		});
-		partesCapa.push(geoFolha);
+		partesCorpo.push(geoFolha);
 	}
 
-	// Mescla e gira o conjunto da capa frontal em -12° em torno do eixo da dobra (abre para +Z!)
-	const geoCapaAberta = mesclarGeometrias(partesCapa);
-	transformarGeometria(geoCapaAberta, {
-		rot: [0, -PASSAPORTE.aberturaCapaRad, 0],
-		pos: [xDobradica + folga, 0, zFrenteFechada],
-	});
+	// ------------------------------------------------------------------------
+	// B) GRUPO DA DOBRADIÇA (`dobradica-capa`): CAPA FRONTAL + ASSINATURA R2
+	// ------------------------------------------------------------------------
+	const partesCapaFrente: THREE.BufferGeometry[] = [];
 
-	const geoUnida = mesclarGeometrias([...partesFixas, geoCapaAberta]);
+	const geoCapaFrente = pintarConstante(
+		criarPlacaChanfrada(criarContornoRetangular(0, wPainel, -meiaH, meiaH), ESPESSURA_CAPA, CHANFRO_CAPA),
+		corBase(mataMedio),
+	);
+	partesCapaFrente.push(geoCapaFrente);
 
-	// Mantém altura exata = 34% H e largura exata = 24% H sem achatar a abertura de 12° em Z!
-	geoUnida.computeBoundingBox();
-	const box = geoUnida.boundingBox!;
-	const sx = PASSAPORTE.largura / (box.max.x - box.min.x);
-	const sy = PASSAPORTE.altura / (box.max.y - box.min.y);
-	const cx = (box.min.x + box.max.x) * 0.5;
-	const cy = (box.min.y + box.max.y) * 0.5;
-	const cz = (box.min.z + box.max.z) * 0.5;
-	transformarGeometria(geoUnida, {
-		pos: [-cx * sx, -cy * sy, -cz],
-		escala: [sx, sy, 1],
-	});
+	const zAssinatura = ESPESSURA_CAPA * 0.5 + FOLGA_Z_ASSINATURA;
+	const uParaX = (u: number): number => u * wPainel;
+	const vParaY = (v: number): number => meiaH - v * H_LIVRO;
+	const dySabotagemTitulo = sabotagem === 'titulo-deslocado' ? -0.03 * H_LIVRO : 0;
 
-	const mat = criarMaterialFabricado({
-		modoCor: opcoes.modoCor,
-		vertexColors: true,
-	});
+	const adicionarFormas = (shapes: readonly THREE.Shape[], corHex: string, prof = PROFUNDIDADE_ASSINATURA) => {
+		const geos = extrudarShapes(shapes, prof, corHex);
+		for (const g of geos) {
+			transformarGeometria(g, { pos: [0, 0, zAssinatura] });
+			partesCapaFrente.push(g);
+		}
+	};
 
-	const mesh = new THREE.Mesh(geoUnida, mat);
-	mesh.name = 'passaporte';
-	mesh.castShadow = true;
-	mesh.receiveShadow = true;
-	// Guarda espessura fechada canônica da lombada/chassi (4,5% H) para consulta de tabela
-	mesh.userData.espessuraFechada = T_FECHADO;
-	return mesh;
+	// Texto claro em PALETA_V0.luz (#FFF4D2), fiel ao protótipo A3 aprovado e ao creme do estudo B
+	const corTextoClaro = corBase(PALETA_V0.luz);
+	const corSelo = corBase(mataClaro); // #466f49 (relevo chapado sutil legível a 1440x900)
+	const corAmarelo = corAcento(); // #FFE100
+
+	// 5) Logo superior: ícone do documento + "traceFarm" (sem condensar, 8 segs por curva)
+	if (detalhe === 'completa') {
+		const shapesDoc = criarIconeDocumentoShapes(
+			uParaX(0.123),
+			vParaY(0.165),
+			(0.214 - 0.123) * wPainel,
+			(0.165 - 0.098) * H_LIVRO,
+		);
+		adicionarFormas(shapesDoc, corTextoClaro);
+
+		const shapesMarca = criarTextoShapes(
+			'traceFarm',
+			GLIFOS_SANS,
+			uParaX(0.218),
+			vParaY(0.1565),
+			0.0246 * H_LIVRO,
+			(0.468 - 0.218) * wPainel,
+			6,
+			3,
+			{ r: 2, t: 2, m: 2 },
+		);
+		adicionarFormas(shapesMarca, corTextoClaro);
+	} else {
+		adicionarFormas(
+			[
+				criarRetanguloShape(uParaX(0.123), vParaY(0.165), 0.088 * wPainel, 0.067 * H_LIVRO),
+				criarRetanguloShape(uParaX(0.222), vParaY(0.156), 0.246 * wPainel, 0.025 * H_LIVRO),
+			],
+			corTextoClaro,
+		);
+	}
+
+	// 6) Linha horizontal amarela (#FFE100)
+	adicionarFormas(
+		[criarRetanguloShape(uParaX(0.126), vParaY(0.221), (0.239 - 0.126) * wPainel, 0.008 * H_LIVRO)],
+		corAmarelo,
+	);
+
+	// 7) Título em serifa com curvas lisas (>= 12 segmentos por bojo): "Passaporte" / "de origem"
+	if (detalhe === 'completa') {
+		const altCapTitulo = 0.058 * H_LIVRO;
+		const segsTitulo: Record<string, number> = { r: 2, t: 2, i: 2, m: 2 };
+		const shapesTit1 = criarTextoShapes(
+			'Passaporte',
+			GLIFOS_SERIFA,
+			uParaX(0.123),
+			vParaY(0.3357) + dySabotagemTitulo,
+			altCapTitulo,
+			(0.743 - 0.123) * wPainel,
+			2,
+			4,
+			segsTitulo,
+		);
+		adicionarFormas(shapesTit1, corTextoClaro);
+
+		const shapesTit2 = criarTextoShapes(
+			'de origem',
+			GLIFOS_SERIFA,
+			uParaX(0.126),
+			vParaY(0.4271) + dySabotagemTitulo,
+			altCapTitulo,
+			(0.694 - 0.126) * wPainel,
+			2,
+			4,
+			segsTitulo,
+		);
+		adicionarFormas(shapesTit2, corTextoClaro);
+	} else {
+		adicionarFormas(
+			[
+				criarRetanguloShape(uParaX(0.123), vParaY(0.338) + dySabotagemTitulo, (0.743 - 0.123) * wPainel, 0.056 * H_LIVRO),
+				criarRetanguloShape(uParaX(0.126), vParaY(0.43) + dySabotagemTitulo, (0.694 - 0.126) * wPainel, 0.056 * H_LIVRO),
+			],
+			corTextoClaro,
+		);
+	}
+
+	// 8) Subtítulo amarelo: "RASTREABILIDADE" / "COMPROVADA" (largura natural sem condensar, >= 8 segs por bojo)
+	if (detalhe === 'completa') {
+		const altCapSub = 0.0193 * H_LIVRO;
+		const shapesSub1 = criarTextoShapes(
+			'RASTREABILIDADE',
+			GLIFOS_SANS,
+			uParaX(0.126),
+			vParaY(0.499),
+			altCapSub,
+			(0.525 - 0.126) * wPainel,
+			14,
+			3,
+		);
+		adicionarFormas(shapesSub1, corAmarelo);
+
+		const shapesSub2 = criarTextoShapes(
+			'COMPROVADA',
+			GLIFOS_SANS,
+			uParaX(0.128),
+			vParaY(0.538),
+			altCapSub,
+			(0.432 - 0.128) * wPainel,
+			14,
+			3,
+		);
+		adicionarFormas(shapesSub2, corAmarelo);
+	} else {
+		adicionarFormas(
+			[
+				criarRetanguloShape(uParaX(0.126), vParaY(0.499), (0.525 - 0.126) * wPainel, 0.0193 * H_LIVRO),
+				criarRetanguloShape(uParaX(0.128), vParaY(0.538), (0.432 - 0.128) * wPainel, 0.0193 * H_LIVRO),
+			],
+			corAmarelo,
+		);
+	}
+
+	// 9) Hexágono vazado de TOPO PLANO (#FFE100)
+	const rHexExt = 0.0294 * H_LIVRO;
+	adicionarFormas([criarShapeHexagonoTopoPlano(uParaX(0.146), vParaY(0.883), rHexExt, rHexExt * 0.81)], corAmarelo);
+
+	// 10) Selo botânico circular fiel ao zoom 8x da capa original (ou selo R1 para sabotagem do gate)
+	const shapesSelo =
+		sabotagem === 'selo-rodada-1'
+			? criarSeloRodada1SabotagemShapes(uParaX(0.732), vParaY(0.79), 0.154 * H_LIVRO)
+			: criarSeloBotanicoFielShapes(wPainel, H_LIVRO, detalhe === 'simplificada');
+	adicionarFormas(shapesSelo, corSelo, PROFUNDIDADE_ASSINATURA * 0.78);
+
+	// ------------------------------------------------------------------------
+	// C) MONTAGEM FINAL (2 CHAMADAS DE DESENHO: corpo + capa frontal na dobradiça)
+	// ------------------------------------------------------------------------
+	const matCorpo = criarMaterialFabricado({ modoCor: opcoes.modoCor, vertexColors: true });
+	matCorpo.userData.excecaoRegra1 = 'texto-vetorial';
+	const matCapa = criarMaterialCapaFrontal(opcoes.modoCor);
+
+	const meshCorpo = new THREE.Mesh(mesclarGeometrias(partesCorpo), matCorpo);
+	meshCorpo.name = 'passaporte-corpo';
+	meshCorpo.castShadow = true;
+	meshCorpo.receiveShadow = true;
+
+	const meshCapaFrente = new THREE.Mesh(mesclarGeometrias(partesCapaFrente), matCapa);
+	meshCapaFrente.name = 'passaporte-capa-frontal';
+	meshCapaFrente.castShadow = true;
+	meshCapaFrente.receiveShadow = true;
+
+	const dobradicaCapa = new THREE.Group();
+	dobradicaCapa.name = 'dobradica-capa';
+	dobradicaCapa.position.set(xDobradica + FOLGA_VINCO, 0, zFrenteCentro + zCentroOffset);
+	dobradicaCapa.rotation.set(0, -PASSAPORTE.aberturaCapaRad, 0);
+	dobradicaCapa.add(meshCapaFrente);
+
+	const grupo = new THREE.Group();
+	grupo.name = 'passaporte';
+	grupo.add(meshCorpo);
+	grupo.add(dobradicaCapa);
+
+	grupo.userData.espessuraFechada = T_FECHADO;
+	grupo.userData.eixoDobra = dobradicaCapa;
+	grupo.userData.detalheAssinatura = detalhe;
+	return grupo;
+}
+
+export function criarPeca(_semente: string | number = semente): THREE.Object3D {
+	return criarPassaporte({ modoCor: 'v0', detalhe: 'completa' });
 }
