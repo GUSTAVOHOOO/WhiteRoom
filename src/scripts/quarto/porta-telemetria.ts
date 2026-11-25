@@ -202,19 +202,19 @@ export function anexarTelemetriaPorta(
 				const ehPlanoFundoX = bl.maxX - bl.minX < 0.004;
 				const ehPlanoLateralZ = bl.maxZ - bl.minZ < 0.004;
 
-				if (ehPlanoFundoX) {
-					// Plano de luz de fundo (paralelo à parede YZ) deve ficar estritamente atrás da folha (-X)
+				const overlapZ = bl.minZ < bf.maxZ + 0.001 && bl.maxZ > bf.minZ - 0.001;
+				if (ehPlanoFundoX && overlapZ) {
+					// Plano de luz de fundo no vão (paralelo à parede YZ) deve ficar estritamente atrás da folha (-X)
 					if (bl.maxX > bf.minX - 0.002) {
 						conflitos.push(`${nome}:xLuz=${bl.maxX.toFixed(4)}>=xMinFolha=${bf.minX.toFixed(4)}`);
 					}
 				} else if (ehPlanoLateralZ) {
 					// Rebatimento lateral no batente (+Z ou -Z) não pode invadir a faixa Z da folha
-					if (bl.minZ < bf.maxZ + 0.001 && bl.maxZ > bf.minZ - 0.001) {
+					if (overlapZ) {
 						conflitos.push(`${nome}:zLuz=[${bl.minZ.toFixed(4)},${bl.maxZ.toFixed(4)}]invadeFolha`);
 					}
 				} else {
 					const overlapX = bl.minX < bf.maxX + 0.001 && bl.maxX > bf.minX - 0.001;
-					const overlapZ = bl.minZ < bf.maxZ + 0.001 && bl.maxZ > bf.minZ - 0.001;
 					if (overlapX && overlapZ) {
 						conflitos.push(`${nome}:overlapXZ`);
 					}
