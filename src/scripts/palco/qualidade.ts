@@ -70,11 +70,8 @@ const DT_MAX_VALIDO_MS = 500;
 
 export function ehDispositivoCelular(largura: number, altura: number): boolean {
 	if (Math.min(largura, altura) > LARGURA_MAX_CELULAR) return false;
-	if (typeof window === 'undefined') return false;
-	const ponteiroGrosso =
-		typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-	const temToque = typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0;
-	return ponteiroGrosso || temToque;
+	if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+	return window.matchMedia('(pointer: coarse) and (hover: none)').matches;
 }
 
 function normalizarDpr(dprDispositivo: number): number {

@@ -1365,6 +1365,341 @@ async function testarItem2RecuperacaoESombraParado(browser, urlBase, consoleMens
 }
 
 /**
+ * Item 3 (R2):
+ * - contextrestored durante o assentamento (50 ms) não fica preso em dpr 1.5
+ * - pausar() limpa emMovimento e retomar() volta em dpr cheio + sombra cheia
+ * - notebook touch com janela estreita (400x700, hasTouch=true, isMobile=false) NÃO entra no modo celular
+ * - celular deitado (844x390 dpr 3, isMobile=true, hasTouch=true) ENTRA no modo celular
+ * - rotação no meio de um degrau (390x844 -> 844x390 em mov-1.5) mantém degrau e sobe limpo ao parar
+ * - lacunas de 20 a 500 ms (25 ms, 60 ms, 150 ms, 350 ms, 480 ms) do sinal de movimento não causam queda falsa
+ */
+async function testarItem3CorridasELacunas(browser, urlBase, consoleMensagens, tag = 'head') {
+	// 1. contextrestored + pausar() + rotação no meio de um degrau + lacunas de 20 a 500 ms (390x844 dpr 3)
+	let ctxRestoredRes = null;
+	let pausarRes = null;
+	let rotacaoRes = null;
+	let lacunasRes = null;
+	{
+		const ctx = await browser.newContext({
+			viewport: { width: 390, height: 844 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page = await ctx.newPage();
+		if (consoleMensagens) {
+			anexarConsole(page, `item3-corridas-${tag}`, consoleMensagens);
+		}
+		await page.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
+			timeout: 20000,
+		});
+		await aguardar2Raf(page);
+
+		// A. Lacunas reais de 20 a 500 ms no sinal de movimento com GPU livre (antes de qualquer queda)
+		lacunasRes = await page.evaluate(async () => {
+			const q = window.__wrQuarto;
+			const c = document.querySelector('[data-palco]');
+			const palco = c[Symbol.for('wr.palco')];
+			q.sinalizarMovimento(true);
+			const wInicial = c.width;
+			const pausasMs = [
+				25, 25, 25, 25, 25, 25, 25, 25, 25, 25,
+				25, 25, 25, 25, 25, 25, 25, 25, 25, 25,
+				60, 120, 250, 380, 480,
+			];
+			palco.desenharAgora();
+			for (const ms of pausasMs) {
+				await new Promise((r) => setTimeout(r, ms));
+				palco.desenharAgora();
+			}
+			const qualDepois = q.obterQualidade();
+			const sombraDepois = q.obterInfoSombra();
+			const wDepois = c.width;
+			q.sinalizarMovimento(false);
+			await new Promise((r) => setTimeout(r, 150));
+			return {
+				wInicial,
+				wDepois,
+				degrauDepois: qualDepois.degrau,
+				trocasDegrau: qualDepois.trocasDegrau,
+				sombraDepois,
+				ok:
+					wInicial === 780 &&
+					wDepois === 780 &&
+					qualDepois.degrau === 'movimento-2' &&
+					qualDepois.trocasDegrau === 0 &&
+					sombraDepois.tamanhoMapa === 4096 &&
+					sombraDepois.momentosAtivos === true,
+			};
+		});
+
+		// B. Leva a movimento-1.5 + sombra-leve e testa contextrestored durante os 50 ms de assentamento
+		ctxRestoredRes = await page.evaluate(async () => {
+			const q = window.__wrQuarto;
+			const c = document.querySelector('[data-palco]');
+			q.sinalizarMovimento(true);
+			let t = 5000;
+			q.desenharComTempo(t);
+			for (let i = 0; i < 20; i++) {
+				t += 25;
+				q.desenharComTempo(t);
+			}
+			for (let i = 0; i < 20; i++) {
+				t += 35;
+				q.desenharComTempo(t);
+			}
+			const wEmMov15 = c.width;
+			// Para o movimento (arma timerAssentarParado de 50 ms) e perde o contexto dentro da janela de 50 ms
+			q.sinalizarMovimento(false);
+			await new Promise((r) => setTimeout(r, 10));
+			const restaurou = await q.forcarPerdaContexto();
+			await new Promise((r) => setTimeout(r, 150));
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			const qual = q.obterQualidade();
+			const sombra = q.obterInfoSombra();
+			return {
+				wEmMov15,
+				restaurou,
+				wDepois: c.width,
+				dprDepois: q.obterEstado().dpr,
+				degrau: qual.degrau,
+				sombra,
+				ok:
+					wEmMov15 === 585 &&
+					restaurou &&
+					c.width === 1170 &&
+					Math.abs(q.obterEstado().dpr - 3) < 1e-3 &&
+					qual.degrau === 'cheio' &&
+					sombra.tamanhoMapa === 4096 &&
+					sombra.momentosAtivos === true,
+			};
+		});
+
+		// C. pausar() no meio de movimento ativo deve limpar emMovimento; retomar() volta em dpr cheio + sombra cheia
+		pausarRes = await page.evaluate(async () => {
+			const q = window.__wrQuarto;
+			const c = document.querySelector('[data-palco]');
+			const palco = c[Symbol.for('wr.palco')];
+			q.sinalizarMovimento(true);
+			const wEmMov = c.width;
+			palco.pausar();
+			const qualPausado = q.obterQualidade();
+			palco.retomar();
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			const qualRetomado = q.obterQualidade();
+			const sombraRetomado = q.obterInfoSombra();
+			return {
+				wEmMov,
+				emMovPausado: qualPausado.emMovimento,
+				emMovRetomado: qualRetomado.emMovimento,
+				wRetomado: c.width,
+				dprRetomado: q.obterEstado().dpr,
+				sombraRetomado,
+				ok:
+					wEmMov === 585 &&
+					qualPausado.emMovimento === false &&
+					qualRetomado.emMovimento === false &&
+					c.width === 1170 &&
+					Math.abs(q.obterEstado().dpr - 3) < 1e-3 &&
+					sombraRetomado.tamanhoMapa === 4096 &&
+					sombraRetomado.momentosAtivos === true,
+			};
+		});
+
+		// D. Rotação no meio de um degrau (390x844 em mov-1.5 -> 844x390 -> parar)
+		await page.evaluate(() => {
+			window.__wrQuarto.sinalizarMovimento(true);
+		});
+		const wAntesRot = await page.evaluate(() => document.querySelector('[data-palco]').width);
+		await page.setViewportSize({ width: 844, height: 390 });
+		await page.waitForTimeout(120);
+		await aguardar2Raf(page);
+		const aposRotEmMov = await page.evaluate(() => {
+			const c = document.querySelector('[data-palco]');
+			const gl = c.getContext('webgl2');
+			const vp = Array.from(gl.getParameter(gl.VIEWPORT));
+			return {
+				w: c.width,
+				h: c.height,
+				vp,
+				vpMatch: vp[2] === c.width && vp[3] === c.height,
+				qual: window.__wrQuarto.obterQualidade(),
+			};
+		});
+		await page.evaluate(async () => {
+			window.__wrQuarto.sinalizarMovimento(false);
+			await new Promise((r) => setTimeout(r, 180));
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		});
+		const aposRotParado = await page.evaluate(() => {
+			const c = document.querySelector('[data-palco]');
+			const gl = c.getContext('webgl2');
+			const vp = Array.from(gl.getParameter(gl.VIEWPORT));
+			return {
+				w: c.width,
+				h: c.height,
+				vp,
+				vpMatch: vp[2] === c.width && vp[3] === c.height,
+				qual: window.__wrQuarto.obterQualidade(),
+				sombra: window.__wrQuarto.obterInfoSombra(),
+			};
+		});
+		rotacaoRes = {
+			wAntesRot,
+			aposRotEmMov,
+			aposRotParado,
+			ok:
+				wAntesRot === 585 &&
+				aposRotEmMov.w === 1266 &&
+				aposRotEmMov.h === 585 &&
+				aposRotEmMov.vpMatch &&
+				aposRotEmMov.qual.emMovimento === true &&
+				aposRotParado.w === 2532 &&
+				aposRotParado.h === 1170 &&
+				aposRotParado.vpMatch &&
+				aposRotParado.qual.degrau === 'cheio' &&
+				aposRotParado.sombra.tamanhoMapa === 4096 &&
+				aposRotParado.sombra.momentosAtivos === true,
+		};
+
+		await ctx.close();
+	}
+
+	// 2. Notebook com tela de toque e janela estreita (400x700): ponteiro primário fino + hover (mouse/trackpad) com maxTouchPoints > 0 -> NÃO entra no modo celular
+	let notebookTouchRes = null;
+	{
+		const ctx = await browser.newContext({
+			viewport: { width: 400, height: 700 },
+			deviceScaleFactor: 2,
+			isMobile: false,
+			hasTouch: false,
+		});
+		const page = await ctx.newPage();
+		await page.addInitScript(() => {
+			Object.defineProperty(navigator, 'maxTouchPoints', {
+				configurable: true,
+				get: () => 10,
+			});
+		});
+		if (consoleMensagens) {
+			anexarConsole(page, `item3-notebook-touch-${tag}`, consoleMensagens);
+		}
+		await page.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
+			timeout: 20000,
+		});
+		await aguardar2Raf(page);
+
+		notebookTouchRes = await page.evaluate(() => {
+			const q = window.__wrQuarto;
+			const c = document.querySelector('[data-palco]');
+			q.sinalizarMovimento(true);
+			let t = 1000;
+			q.desenharComTempo(t);
+			for (let i = 0; i < 30; i++) {
+				t += 35;
+				q.desenharComTempo(t);
+			}
+			const qual = q.obterQualidade();
+			const wMov = c.width;
+			const dprMov = q.obterEstado().dpr;
+			q.sinalizarMovimento(false);
+			return {
+				maxTouchPoints: navigator.maxTouchPoints,
+				pointerCoarse: window.matchMedia('(pointer: coarse)').matches,
+				hoverNone: window.matchMedia('(hover: none)').matches,
+				ativo: qual.ativo,
+				trocasDegrau: qual.trocasDegrau,
+				trocasDpr: qual.trocasDpr,
+				wMov,
+				dprMov,
+				ok:
+					navigator.maxTouchPoints > 0 &&
+					qual.ativo === false &&
+					qual.trocasDegrau === 0 &&
+					qual.trocasDpr === 0 &&
+					wMov === 800 &&
+					Math.abs(dprMov - 2) < 1e-3,
+			};
+		});
+		await ctx.close();
+	}
+
+	// 3. Celular deitado (844x390 dpr 3, isMobile=true, hasTouch=true): ENTRA no modo celular
+	let celularDeitadoRes = null;
+	{
+		const ctx = await browser.newContext({
+			viewport: { width: 844, height: 390 },
+			deviceScaleFactor: 3,
+			isMobile: true,
+			hasTouch: true,
+		});
+		const page = await ctx.newPage();
+		if (consoleMensagens) {
+			anexarConsole(page, `item3-deitado-${tag}`, consoleMensagens);
+		}
+		await page.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+		await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
+			timeout: 20000,
+		});
+		await aguardar2Raf(page);
+
+		celularDeitadoRes = await page.evaluate(async () => {
+			const q = window.__wrQuarto;
+			const c = document.querySelector('[data-palco]');
+			const wCheio = c.width;
+			q.sinalizarMovimento(true);
+			const wMov2 = c.width;
+			let t = 1000;
+			q.desenharComTempo(t);
+			for (let i = 0; i < 20; i++) {
+				t += 25;
+				q.desenharComTempo(t);
+			}
+			const wMov15 = c.width;
+			const qualMov = q.obterQualidade();
+			q.sinalizarMovimento(false);
+			await new Promise((r) => setTimeout(r, 180));
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			const wVolta = c.width;
+			return {
+				pointerCoarse: window.matchMedia('(pointer: coarse)').matches,
+				hoverNone: window.matchMedia('(hover: none)').matches,
+				ativo: qualMov.ativo,
+				wCheio,
+				wMov2,
+				wMov15,
+				wVolta,
+				ok:
+					qualMov.ativo === true &&
+					wCheio === 2532 &&
+					wMov2 === 1688 &&
+					wMov15 === 1266 &&
+					wVolta === 2532,
+			};
+		});
+		await ctx.close();
+	}
+
+	return {
+		lacunasRes,
+		ctxRestoredRes,
+		pausarRes,
+		rotacaoRes,
+		notebookTouchRes,
+		celularDeitadoRes,
+		ok:
+			lacunasRes.ok &&
+			ctxRestoredRes.ok &&
+			pausarRes.ok &&
+			rotacaoRes.ok &&
+			notebookTouchRes.ok &&
+			celularDeitadoRes.ok,
+	};
+}
+
+/**
  * Testa invariantes extras no HEAD:
  * - Roundtrip puro dpr 3 -> 2 -> 3 (0,0000% diff em 1170x2532)
  * - 20 ciclos movimento <-> parado sem vazamento de memória WebGL nem perda de contexto
@@ -1823,6 +2158,9 @@ async function rodarEtapaIsolada(etapa) {
 				}
 				if (etapa === 'item2') {
 					return await testarItem2RecuperacaoESombraParado(browser, URL_BASE, null, tag);
+				}
+				if (etapa === 'item3') {
+					return await testarItem3CorridasELacunas(browser, URL_BASE, null, tag);
 				}
 				throw new Error(`Etapa desconhecida: ${etapa}`);
 			} finally {

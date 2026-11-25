@@ -80,6 +80,12 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 
 	let rafQuadro = 0;
 	let rafResize = 0;
+	let rafPulso = 0;
+	let ultimoPulsoMs = 0;
+	let ultimoDtPulsoMs = 0;
+	let ultimoDesenhoRealMs = 0;
+	let desenhouDesdePulso = false;
+	let emMovimentoPalco = false;
 	let timerAssentarParado: number | null = null;
 	let modoContinuo = false;
 	let quadroPendente = false;
@@ -126,6 +132,44 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			window.cancelAnimationFrame(rafQuadro);
 			rafQuadro = 0;
 		}
+	};
+
+	const cancelarPulso = (): void => {
+		if (rafPulso !== 0) {
+			window.cancelAnimationFrame(rafPulso);
+			rafPulso = 0;
+		}
+		ultimoPulsoMs = 0;
+		ultimoDtPulsoMs = 0;
+		ultimoDesenhoRealMs = 0;
+		desenhouDesdePulso = false;
+	};
+
+	const onPulso = (agora: number): void => {
+		rafPulso = 0;
+		if (!emMovimentoPalco || !podeDesenhar()) {
+			cancelarPulso();
+			return;
+		}
+		if (ultimoPulsoMs > 0) {
+			ultimoDtPulsoMs = agora - ultimoPulsoMs;
+		}
+		ultimoPulsoMs = agora;
+		if (!desenhouDesdePulso) {
+			// Passou um rAF inteiro sem desenho do chamador: trata como lacuna ociosa, não lentidão da GPU
+			qualidade.reiniciarJanela();
+			ultimoDtPulsoMs = 0;
+			ultimoDesenhoRealMs = 0;
+			return;
+		}
+		desenhouDesdePulso = false;
+		rafPulso = window.requestAnimationFrame(onPulso);
+	};
+
+	const agendarPulso = (agora: number): void => {
+		if (rafPulso !== 0 || !podeDesenhar()) return;
+		ultimoPulsoMs = agora;
+		rafPulso = window.requestAnimationFrame(onPulso);
 	};
 
 	const resolverDpr = (largura?: number, altura?: number): number => {
@@ -194,22 +238,39 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			sinalizarMovimento(ativo, opcoes),
 	};
 
-	const executarQuadro = (tempoMs: number, ignorarAmostraQualidade = false): void => {
+	const executarQuadro = (
+		tempoMs: number,
+		ignorarAmostraQualidade = false,
+		tempoInjetado = false,
+	): void => {
 		if (!cenaAtiva || pausado || contextoPerdido || emPagehide) return;
 		if (qualidadeAdaptativaAtiva && !dimensoesFixas && !ignorarAmostraQualidade) {
-			const amostra = qualidade.registrarQuadro(
-				tempoMs,
-				larguraAtual,
-				alturaAtual,
-				window.devicePixelRatio || 1,
-			);
-			if (amostra.mudouDpr && Math.abs(amostra.dprAlvo - dprAtual) > 1e-4) {
-				aplicarTamanhoRenderer(larguraAtual, alturaAtual, amostra.dprAlvo);
-				qualidade.registrarTrocaDpr();
-				cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
+			let descartarPorLacuna = false;
+			if (!tempoInjetado && emMovimentoPalco && qualidade.estaAtiva(larguraAtual, alturaAtual)) {
+				desenhouDesdePulso = true;
+				agendarPulso(tempoMs);
+				const dtReal = ultimoDesenhoRealMs > 0 ? tempoMs - ultimoDesenhoRealMs : 0;
+				ultimoDesenhoRealMs = tempoMs;
+				if (ultimoDtPulsoMs > 0 && ultimoDtPulsoMs <= 19.5 && dtReal > ultimoDtPulsoMs + 2) {
+					qualidade.reiniciarJanela();
+					descartarPorLacuna = true;
+				}
 			}
-			if (amostra.mudouSombra) {
-				cenaAtiva.aoMudarQualidade?.(obterQualidade());
+			if (!descartarPorLacuna) {
+				const amostra = qualidade.registrarQuadro(
+					tempoMs,
+					larguraAtual,
+					alturaAtual,
+					window.devicePixelRatio || 1,
+				);
+				if (amostra.mudouDpr && Math.abs(amostra.dprAlvo - dprAtual) > 1e-4) {
+					aplicarTamanhoRenderer(larguraAtual, alturaAtual, amostra.dprAlvo);
+					qualidade.registrarTrocaDpr();
+					cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
+				}
+				if (amostra.mudouSombra) {
+					cenaAtiva.aoMudarQualidade?.(obterQualidade());
+				}
 			}
 		}
 		quadrosDesenhados += 1;
@@ -254,9 +315,11 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	};
 
 	const sinalizarMovimento = (ativo: boolean, opcoes?: OpcoesMovimentoPalco): void => {
+		emMovimentoPalco = ativo;
 		const ativaCelular =
 			qualidadeAdaptativaAtiva && !dimensoesFixas && qualidade.estaAtiva(larguraAtual, alturaAtual);
 		if (!ativaCelular) {
+			cancelarPulso();
 			qualidade.definirMovimento(ativo, opcoes);
 			if (!ativo) {
 				cancelarAssentarParado(true);
@@ -268,6 +331,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		if (ativo) {
 			const retomouJitter = timerAssentarParado !== null || quadroParadoPendente;
 			cancelarAssentarParado(true);
+			cancelarPulso();
 			qualidade.definirMovimento(true, {
 				travarDegrau: opcoes?.travarDegrau,
 				manterSessao: retomouJitter,
@@ -291,6 +355,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			return;
 		}
 
+		cancelarPulso();
 		const estavaSombraLeve = obterQualidade().sombraLeve;
 		qualidade.definirMovimento(false);
 		if (opcoes?.aoAssentarParado) {
@@ -328,10 +393,11 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		agendarRaf();
 	};
 
-	const desenharAgora = (tempoMs = performance.now()): void => {
+	const desenharAgora = (tempoMs?: number): void => {
 		if (!cenaAtiva || pausado || contextoPerdido || emPagehide) return;
 		quadroPendente = false;
-		executarQuadro(tempoMs);
+		const injetado = tempoMs !== undefined;
+		executarQuadro(injetado ? tempoMs : performance.now(), false, injetado);
 	};
 
 	const iniciarContinuo = (): void => {
@@ -368,14 +434,25 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 				1,
 				Math.round(altura ?? (canvas.clientHeight || window.innerHeight || 1)),
 			);
+			const mudouCss = w !== larguraAtual || h !== alturaAtual;
+			if (mudouCss) {
+				cancelarPulso();
+				qualidade.reiniciarJanela();
+			}
 			const dpr =
 				dprForcado !== undefined
 					? Math.max(0.5, dprForcado)
 					: resolverDpr(w, h);
 			aplicarTamanhoRenderer(w, h, dpr);
+			if (qualidadeAdaptativaAtiva && !dimensoesFixas && !emMovimentoPalco && timerAssentarParado !== null) {
+				cancelarAssentarParado(true);
+			}
 		}
 
 		if (cenaAtiva) {
+			if (qualidadeAdaptativaAtiva && !dimensoesFixas) {
+				cenaAtiva.aoMudarQualidade?.(obterQualidade());
+			}
 			cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
 		}
 	};
@@ -394,8 +471,10 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	const pausar = (): void => {
 		if (pausado) return;
 		pausado = true;
+		emMovimentoPalco = false;
 		cancelarAssentarParado(true);
-		qualidade.reiniciarJanela();
+		cancelarPulso();
+		qualidade.definirMovimento(false);
 		cancelarRafQuadro();
 		if (rafResize !== 0) {
 			window.cancelAnimationFrame(rafResize);
@@ -418,6 +497,9 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 				aplicarTamanhoRenderer(larguraAtual, alturaAtual, dprAtual, true);
 			}
 			cenaAtiva.aoRestaurarContexto?.();
+			if (qualidadeAdaptativaAtiva && !dimensoesFixas) {
+				cenaAtiva.aoMudarQualidade?.(obterQualidade());
+			}
 			cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
 			desenharAgora();
 		} else {
@@ -429,6 +511,8 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 				(cw !== larguraAtual || ch !== alturaAtual || Math.abs(dprAlvo - dprAtual) > 1e-4)
 			) {
 				redimensionarAgora();
+			} else if (qualidadeAdaptativaAtiva && !dimensoesFixas) {
+				cenaAtiva.aoMudarQualidade?.(obterQualidade());
 			}
 			desenharAgora();
 		}
@@ -461,6 +545,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 
 		pararContinuo();
 		cancelarAssentarParado(true);
+		cancelarPulso();
 		quadroPendente = false;
 		cancelarRafQuadro();
 		cenaAtiva = null;
@@ -473,6 +558,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			dimensoesFixas = null;
 			politicaDpr = POLITICA_DPR_PADRAO;
 			qualidadeAdaptativaAtiva = false;
+			emMovimentoPalco = false;
 			qualidade.definirMovimento(false);
 			renderer.shadowMap.autoUpdate = true;
 			limparTela();
@@ -486,6 +572,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		}
 		qualidadeAdaptativaAtiva = Boolean(opcoes?.qualidadeAdaptativa);
 		if (!qualidadeAdaptativaAtiva) {
+			emMovimentoPalco = false;
 			qualidade.definirMovimento(false);
 		} else {
 			qualidade.reiniciarJanela();
@@ -501,6 +588,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	const onVisibilityChange = (): void => {
 		if (document.hidden) {
 			cancelarAssentarParado(true);
+			cancelarPulso();
 			qualidade.reiniciarJanela();
 			cancelarRafQuadro();
 			return;
@@ -528,6 +616,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 	const onPageHide = (): void => {
 		emPagehide = true;
 		cancelarAssentarParado(true);
+		cancelarPulso();
 		qualidade.reiniciarJanela();
 		cancelarRafQuadro();
 	};
@@ -557,6 +646,7 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		contextoPerdido = true;
 		perdasContexto += 1;
 		cancelarAssentarParado(true);
+		cancelarPulso();
 		qualidade.reiniciarJanela();
 		cancelarRafQuadro();
 	};
@@ -565,13 +655,23 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 		contextoPerdido = false;
 		restauracoesContexto += 1;
 		configurarRendererPadrao(renderer);
-		aplicarTamanhoRenderer(larguraAtual, alturaAtual, dprAtual, true);
 		if (pausado) {
+			aplicarTamanhoRenderer(larguraAtual, alturaAtual, dprAtual, true);
 			restauracaoPendente = true;
 			return;
 		}
+		if (!dimensoesFixas) {
+			const cw = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth || larguraAtual));
+			const ch = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight || alturaAtual));
+			aplicarTamanhoRenderer(cw, ch, resolverDpr(cw, ch), true);
+		} else {
+			aplicarTamanhoRenderer(dimensoesFixas.largura, dimensoesFixas.altura, dimensoesFixas.dpr, true);
+		}
 		if (cenaAtiva) {
 			cenaAtiva.aoRestaurarContexto?.();
+			if (qualidadeAdaptativaAtiva && !dimensoesFixas) {
+				cenaAtiva.aoMudarQualidade?.(obterQualidade());
+			}
 			cenaAtiva.redimensionar(larguraAtual, alturaAtual, dprAtual);
 			desenharAgora();
 		}
