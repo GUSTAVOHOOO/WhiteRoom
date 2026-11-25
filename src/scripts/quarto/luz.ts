@@ -103,11 +103,10 @@ void main() {
 interface MapaMomentosSombra {
 	readonly suportado: boolean;
 	readonly textura: THREE.Texture | null;
-	garantirAlvo: (renderer: THREE.WebGLRenderer) => THREE.WebGLRenderTarget | null;
-	atualizarDeMapa: (renderer: THREE.WebGLRenderer, depthTex: THREE.Texture) => void;
-	atualizarTamanhoMapa: (tamanhoMapaSombra: number) => void;
-	liberarAlvo: () => void;
-	reiniciarAposPerdaContexto: () => void;
+	alvo: (renderer: THREE.WebGLRenderer) => THREE.WebGLRenderTarget | null;
+	atualizar: (renderer: THREE.WebGLRenderer, depthTex: THREE.Texture) => void;
+	tam: (tamanhoMapaSombra: number) => void;
+	limpar: (descartar: boolean) => void;
 	destruir: () => void;
 }
 
@@ -184,33 +183,10 @@ function criarMapaMomentosSombra(tamanhoMapaSombra = 4096): MapaMomentosSombra {
 		renderer.shadowMap.enabled = shadowAnt;
 	};
 
-	const atualizarTamanhoMapa = (novoTamanho: number): void => {
-		const p = 2.5 / Math.max(512, novoTamanho);
-		matExtrair.uniforms.uPassoSombra.value.set(p, p);
-	};
-
-	const liberarAlvo = (): void => {
-		rtMomentos?.dispose();
+	const limpar = (descartar: boolean): void => {
+		if (descartar) rtMomentos?.dispose();
 		rtMomentos = null;
-		inicializado = false;
-		suportado = false;
-	};
-
-	const reiniciarAposPerdaContexto = (): void => {
-		// Após perda de contexto WebGL, os handles antigos já foram invalidados pelo navegador;
-		// não chamar .dispose() evita avisos de INVALID_OPERATION: delete.
-		rtMomentos = null;
-		inicializado = false;
-		suportado = false;
-	};
-
-	const destruir = (): void => {
-		rtMomentos?.dispose();
-		rtMomentos = null;
-		geomQuad.dispose();
-		matExtrair.dispose();
-		inicializado = false;
-		suportado = false;
+		inicializado = suportado = false;
 	};
 
 	return {
@@ -220,12 +196,18 @@ function criarMapaMomentosSombra(tamanhoMapaSombra = 4096): MapaMomentosSombra {
 		get textura() {
 			return rtMomentos?.texture ?? null;
 		},
-		garantirAlvo,
-		atualizarDeMapa,
-		atualizarTamanhoMapa,
-		liberarAlvo,
-		reiniciarAposPerdaContexto,
-		destruir,
+		alvo: garantirAlvo,
+		atualizar: atualizarDeMapa,
+		tam: (n: number) => {
+			const p = 2.5 / Math.max(512, n);
+			matExtrair.uniforms.uPassoSombra.value.set(p, p);
+		},
+		limpar,
+		destruir: () => {
+			limpar(true);
+			geomQuad.dispose();
+			matExtrair.dispose();
+		},
 	};
 }
 
@@ -319,44 +301,33 @@ export function criarControladorLuzQuarto(
 
 	const aplicarOpcoesSombra = (novasOpcoes: OpcoesSombraQuarto): boolean => {
 		const novoTamanho = novasOpcoes.tamanhoMapa ?? tamanhoMapaSombra;
-		const novoDesativar =
-			novasOpcoes.desativarMomentos !== undefined
-				? novasOpcoes.desativarMomentos === true
-				: desativarMomentos;
-		if (novoTamanho === tamanhoMapaSombra && novoDesativar === desativarMomentos) {
-			return false;
-		}
+		const novoDesativar = novasOpcoes.desativarMomentos ?? desativarMomentos;
+		if (novoTamanho === tamanhoMapaSombra && novoDesativar === desativarMomentos) return false;
 		if (novoTamanho !== tamanhoMapaSombra) {
 			tamanhoMapaSombra = novoTamanho;
-			if (direcional.shadow.map) {
-				direcional.shadow.map.dispose();
-				direcional.shadow.map = null;
-			}
+			direcional.shadow.map?.dispose();
+			direcional.shadow.map = null;
 			direcional.shadow.mapSize.set(tamanhoMapaSombra, tamanhoMapaSombra);
-			mapaMomentos?.atualizarTamanhoMapa(tamanhoMapaSombra);
+			mapaMomentos?.tam(tamanhoMapaSombra);
 		}
-		if (novoDesativar && !desativarMomentos) {
-			desativarMomentos = true;
-			mapaMomentos?.liberarAlvo();
-			momentosPendentes = false;
-		} else if (!novoDesativar && desativarMomentos) {
-			desativarMomentos = false;
-			if (!mapaMomentos) {
-				mapaMomentos = criarMapaMomentosSombra(tamanhoMapaSombra);
+		if (novoDesativar !== desativarMomentos) {
+			desativarMomentos = novoDesativar;
+			if (desativarMomentos) {
+				mapaMomentos?.limpar(true);
+				momentosPendentes = false;
 			} else {
-				mapaMomentos.atualizarTamanhoMapa(tamanhoMapaSombra);
+				if (mapaMomentos) mapaMomentos.tam(tamanhoMapaSombra);
+				else mapaMomentos = criarMapaMomentosSombra(tamanhoMapaSombra);
+				momentosPendentes = true;
 			}
-			momentosPendentes = true;
 		}
 		marcarSombraSuja();
 		return true;
 	};
 
 	const aoRestaurarContexto = (): void => {
-		// Solta a referência do shadow map perdido para que o Three.js aloque um novo no contexto
-		// restaurado sem tentar deletar handles pertencentes ao contexto antigo.
 		direcional.shadow.map = null;
-		mapaMomentos?.reiniciarAposPerdaContexto();
+		mapaMomentos?.limpar(false);
 		marcarSombraSuja();
 	};
 
@@ -434,7 +405,7 @@ export function criarControladorLuzQuarto(
 		if (!momentosPendentes || !mapaMomentos) return;
 		momentosPendentes = false;
 
-		const alvo = mapaMomentos.garantirAlvo(renderer);
+		const alvo = mapaMomentos.alvo(renderer);
 		if (!alvo) return;
 
 		// Atualiza apenas o shadow map (camDisparoSombra só enxerga a luz na layer 2, 0 malhas)
@@ -458,7 +429,7 @@ export function criarControladorLuzQuarto(
 
 		const depthTex = direcional.shadow.map?.depthTexture ?? null;
 		if (depthTex) {
-			mapaMomentos.atualizarDeMapa(renderer, depthTex);
+			mapaMomentos.atualizar(renderer, depthTex);
 		}
 	};
 

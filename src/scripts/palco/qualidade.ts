@@ -27,30 +27,26 @@ export interface EstadoQualidade {
 	readonly ultimoQuadroMs: number;
 }
 
-export interface ResultadoAmostraQualidade {
-	readonly mudouDpr: boolean;
-	readonly mudouSombra: boolean;
-	readonly dprAlvo: number;
-}
+export type ResultadoAmostraQualidade = readonly [
+	mudouDpr: boolean,
+	mudouSombra: boolean,
+	dprAlvo: number,
+];
 
-export interface ControladorQualidade {
-	estaAtiva: (largura: number, altura: number) => boolean;
-	obterDprAlvo: (largura: number, altura: number, dprDispositivo: number) => number;
-	obterDprCheio: (dprDispositivo: number) => number;
-	definirMovimento: (
-		ativo: boolean,
-		opcoes?: { travarDegrau?: boolean; manterSessao?: boolean },
-	) => boolean;
-	reiniciarJanela: () => void;
+export type ControladorQualidade = readonly [
+	estaAtiva: (largura: number, altura: number) => boolean,
+	obterDprAlvo: (largura: number, altura: number, dprDispositivo: number) => number,
+	definirMovimento: (ativo: boolean, travar?: boolean, manterSessao?: boolean) => void,
+	reiniciarJanela: () => void,
 	registrarQuadro: (
 		tempoMs: number,
 		largura: number,
 		altura: number,
 		dprDispositivo: number,
-	) => ResultadoAmostraQualidade;
-	registrarTrocaDpr: () => void;
-	obterEstado: (largura: number, altura: number, dprDispositivo: number) => EstadoQualidade;
-}
+	) => ResultadoAmostraQualidade,
+	registrarTrocaDpr: () => void,
+	obterEstado: (largura: number, altura: number, dprDispositivo: number) => EstadoQualidade,
+];
 
 const LARGURA_MAX_CELULAR = 500;
 const DPR_MAX_CHEIO = 3;
@@ -70,270 +66,168 @@ const DT_MAX_VALIDO_MS = 500;
 
 export function ehDispositivoCelular(largura: number, altura: number): boolean {
 	if (Math.min(largura, altura) > LARGURA_MAX_CELULAR) return false;
-	if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-	return window.matchMedia('(pointer: coarse) and (hover: none)').matches;
+	return typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (hover: none)').matches;
 }
 
-function normalizarDpr(dprDispositivo: number): number {
-	return Math.max(1, dprDispositivo || 1);
-}
+const normDpr = (d: number): number => Math.max(1, d || 1);
 
-function calcularMediana(amostras: readonly number[]): number {
-	const n = amostras.length;
-	if (n === 0) return 0;
-	const ordenadas = amostras.slice().sort((a, b) => a - b);
-	const meio = n >> 1;
-	return n % 2 === 1 ? ordenadas[meio] : (ordenadas[meio - 1] + ordenadas[meio]) * 0.5;
+function calcularMediana(a: readonly number[]): number {
+	const n = a.length;
+	if (!n) return 0;
+	const s = a.slice().sort((x, y) => x - y);
+	const m = n >> 1;
+	return n & 1 ? s[m] : (s[m - 1] + s[m]) * 0.5;
 }
 
 export function criarControladorQualidade(): ControladorQualidade {
 	let emMovimento = false;
 	let travarDegrau = false;
-	let nivelMovimento: NivelQualidadeMovimento = 0;
+	let nivel: NivelQualidadeMovimento = 0;
 	let trocasDegrau = 0;
 	let trocasDpr = 0;
-	let recuperacoesNaSessao = 0;
+	let recuperacoes = 0;
 
-	let ultimoTempoMs = 0;
-	let ultimoQuadroMs = 0;
-	let ultimaTrocaDegrauMs = -Infinity;
-	let inicioLentoDprMs: number | null = null;
-	let inicioLentoSombraMs: number | null = null;
-	let inicioEstavelMs: number | null = null;
-	let seguidosAcima20 = 0;
-	let seguidosAcima28 = 0;
-	const janela: number[] = [];
+	let ultMs = 0;
+	let ultQ = 0;
+	let ultTroca = -Infinity;
+	let iniLento = -1;
+	let iniEstavel = -1;
+	let segLentos = 0;
+	const jan: number[] = [];
 
-	const limparJanela = (): void => {
-		janela.length = 0;
-		ultimoTempoMs = 0;
-		seguidosAcima20 = 0;
-		seguidosAcima28 = 0;
-		inicioLentoDprMs = null;
-		inicioLentoSombraMs = null;
-		inicioEstavelMs = null;
+	const limpar = (): void => {
+		jan.length = ultMs = segLentos = 0;
+		iniLento = iniEstavel = -1;
 	};
 
-	const estaAtiva = (largura: number, altura: number): boolean =>
-		ehDispositivoCelular(largura, altura);
-
-	const obterDprCheio = (dprDispositivo: number): number =>
-		Math.min(normalizarDpr(dprDispositivo), DPR_MAX_CHEIO);
-
-	const obterDprMovimento = (dprDispositivo: number): number => {
-		const teto = nivelMovimento === 0 ? DPR_MOVIMENTO_INICIAL : DPR_MOVIMENTO_REDUZIDO;
-		return Math.min(normalizarDpr(dprDispositivo), teto);
-	};
+	const dprMov = (d: number): number =>
+		Math.min(normDpr(d), nivel === 0 ? DPR_MOVIMENTO_INICIAL : DPR_MOVIMENTO_REDUZIDO);
 
 	const obterDprAlvo = (largura: number, altura: number, dprDispositivo: number): number => {
-		const cheio = obterDprCheio(dprDispositivo);
-		if (!estaAtiva(largura, altura) || !emMovimento) {
+		const cheio = Math.min(normDpr(dprDispositivo), DPR_MAX_CHEIO);
+		if (!ehDispositivoCelular(largura, altura) || !emMovimento) {
 			return cheio;
 		}
-		return obterDprMovimento(dprDispositivo);
+		return dprMov(dprDispositivo);
 	};
 
-	const obterDegrauAtual = (ativo: boolean): DegrauQualidade => {
-		if (!ativo || !emMovimento) return 'cheio';
-		if (nivelMovimento === 0) return 'movimento-2';
-		if (nivelMovimento === 1) return 'movimento-1.5';
-		return 'sombra-leve';
-	};
-
-	const definirMovimento = (
-		ativo: boolean,
-		opcoes?: { travarDegrau?: boolean; manterSessao?: boolean },
-	): boolean => {
-		const novaTrava = ativo ? Boolean(opcoes?.travarDegrau) : false;
-		const iniciouSessao = ativo && !emMovimento && !opcoes?.manterSessao;
-		const mudou = emMovimento !== ativo || travarDegrau !== novaTrava;
-		emMovimento = ativo;
-		travarDegrau = novaTrava;
-		if (iniciouSessao) {
-			recuperacoesNaSessao = 0;
-		}
-		limparJanela();
-		return mudou;
+	const trocar = (
+		novo: NivelQualidadeMovimento,
+		t: number,
+		d: number,
+		sombra: boolean,
+		rec = false,
+	): ResultadoAmostraQualidade => {
+		const antes = dprMov(d);
+		nivel = novo;
+		if (rec) recuperacoes++;
+		trocasDegrau++;
+		ultTroca = t;
+		limpar();
+		ultMs = t;
+		const depois = dprMov(d);
+		return [Math.abs(depois - antes) > 1e-4, sombra, depois];
 	};
 
 	const registrarQuadro = (
-		tempoMs: number,
-		largura: number,
-		altura: number,
-		dprDispositivo: number,
+		t: number,
+		w: number,
+		h: number,
+		d: number,
 	): ResultadoAmostraQualidade => {
-		const ativo = estaAtiva(largura, altura);
-		if (!ativo || !emMovimento || travarDegrau) {
-			return {
-				mudouDpr: false,
-				mudouSombra: false,
-				dprAlvo: obterDprAlvo(largura, altura, dprDispositivo),
-			};
+		if (!ehDispositivoCelular(w, h) || !emMovimento || travarDegrau) {
+			return [false, false, obterDprAlvo(w, h, d)];
+		}
+		const dm = dprMov(d);
+		if (ultMs <= 0) {
+			ultMs = t;
+			return [false, false, dm];
+		}
+		const dt = t - ultMs;
+		ultMs = t;
+		if (dt <= 0 || dt > DT_MAX_VALIDO_MS) {
+			limpar();
+			ultMs = t;
+			return [false, false, dm];
 		}
 
-		if (ultimoTempoMs <= 0) {
-			ultimoTempoMs = tempoMs;
-			return {
-				mudouDpr: false,
-				mudouSombra: false,
-				dprAlvo: obterDprMovimento(dprDispositivo),
-			};
-		}
+		ultQ = dt;
+		jan.push(dt);
+		if (jan.length > JANELA_CURTA) jan.shift();
 
-		const dtMs = tempoMs - ultimoTempoMs;
-		ultimoTempoMs = tempoMs;
+		const med = calcularMediana(jan);
+		const pode = t - ultTroca >= HISTERESE_TROCA_MS;
+		const cheia = jan.length >= JANELA_CURTA;
 
-		// Ignora saltos inválidos (aba oculta, retomada, pausa externa)
-		if (dtMs <= 0 || dtMs > DT_MAX_VALIDO_MS) {
-			limparJanela();
-			ultimoTempoMs = tempoMs;
-			return {
-				mudouDpr: false,
-				mudouSombra: false,
-				dprAlvo: obterDprMovimento(dprDispositivo),
-			};
-		}
-
-		ultimoQuadroMs = dtMs;
-		janela.push(dtMs);
-		if (janela.length > JANELA_CURTA) {
-			janela.shift();
-		}
-
-		seguidosAcima20 = dtMs > LIMIAR_QUEDA_DPR_MS ? seguidosAcima20 + 1 : 0;
-		seguidosAcima28 = dtMs > LIMIAR_QUEDA_SOMBRA_MS ? seguidosAcima28 + 1 : 0;
-
-		const mediana = calcularMediana(janela);
-		const podeTrocar = tempoMs - ultimaTrocaDegrauMs >= HISTERESE_TROCA_MS;
-		const janelaCheia = janela.length >= JANELA_CURTA;
-
-		if (nivelMovimento === 0) {
-			const estaAcima20 =
-				dtMs > LIMIAR_QUEDA_DPR_MS || (janelaCheia && mediana > LIMIAR_QUEDA_DPR_MS);
-			if (estaAcima20) {
-				if (inicioLentoDprMs === null) {
-					inicioLentoDprMs = tempoMs;
-				}
-				const duracaoLenta = tempoMs - inicioLentoDprMs;
-				const confirmado =
-					seguidosAcima20 >= QUADROS_SEGUIDOS_QUEDA ||
-					(janelaCheia && mediana > LIMIAR_QUEDA_DPR_MS);
-				if (podeTrocar && confirmado && duracaoLenta >= DURACAO_LENTO_DPR_MS) {
-					const dprAntes = obterDprMovimento(dprDispositivo);
-					nivelMovimento = 1;
-					trocasDegrau += 1;
-					ultimaTrocaDegrauMs = tempoMs;
-					limparJanela();
-					ultimoTempoMs = tempoMs;
-					const dprDepois = obterDprMovimento(dprDispositivo);
-					return {
-						mudouDpr: Math.abs(dprDepois - dprAntes) > 1e-4,
-						mudouSombra: false,
-						dprAlvo: dprDepois,
-					};
+		if (nivel < 2) {
+			const lim = nivel === 0 ? LIMIAR_QUEDA_DPR_MS : LIMIAR_QUEDA_SOMBRA_MS;
+			const dur = nivel === 0 ? DURACAO_LENTO_DPR_MS : DURACAO_LENTO_SOMBRA_MS;
+			segLentos = dt > lim ? segLentos + 1 : 0;
+			if (dt > lim || (cheia && med > lim)) {
+				if (iniLento < 0) iniLento = t;
+				if (
+					pode &&
+					(segLentos >= QUADROS_SEGUIDOS_QUEDA || (cheia && med > lim)) &&
+					t - iniLento >= dur
+				) {
+					return trocar((nivel + 1) as NivelQualidadeMovimento, t, d, nivel === 1);
 				}
 			} else {
-				inicioLentoDprMs = null;
+				iniLento = -1;
+			}
+		}
+
+		if (nivel > 0 && !recuperacoes && dt <= LIMIAR_RECUPERACAO_MS && med <= LIMIAR_RECUPERACAO_MS) {
+			if (iniEstavel < 0) iniEstavel = t;
+			if (pode && cheia && t - iniEstavel >= DURACAO_ESTAVEL_RECUPERACAO_MS) {
+				return trocar((nivel - 1) as NivelQualidadeMovimento, t, d, nivel === 2, true);
 			}
 		} else {
-			if (nivelMovimento === 1) {
-				const estaAcima28 =
-					dtMs > LIMIAR_QUEDA_SOMBRA_MS || (janelaCheia && mediana > LIMIAR_QUEDA_SOMBRA_MS);
-				if (estaAcima28) {
-					if (inicioLentoSombraMs === null) {
-						inicioLentoSombraMs = tempoMs;
-					}
-					const duracaoLenta = tempoMs - inicioLentoSombraMs;
-					const confirmado =
-						seguidosAcima28 >= QUADROS_SEGUIDOS_QUEDA ||
-						(janelaCheia && mediana > LIMIAR_QUEDA_SOMBRA_MS);
-					if (podeTrocar && confirmado && duracaoLenta >= DURACAO_LENTO_SOMBRA_MS) {
-						nivelMovimento = 2;
-						trocasDegrau += 1;
-						ultimaTrocaDegrauMs = tempoMs;
-						limparJanela();
-						ultimoTempoMs = tempoMs;
-						return {
-							mudouDpr: false,
-							mudouSombra: true,
-							dprAlvo: obterDprMovimento(dprDispositivo),
-						};
-					}
-				} else {
-					inicioLentoSombraMs = null;
-				}
-			}
-
-			// Recuperação de 1 degrau após estabilidade sustentada (no máx. 1 por sessão de movimento)
-			if (recuperacoesNaSessao === 0 && dtMs <= LIMIAR_RECUPERACAO_MS && mediana <= LIMIAR_RECUPERACAO_MS) {
-				if (inicioEstavelMs === null) {
-					inicioEstavelMs = tempoMs;
-				}
-				if (
-					podeTrocar &&
-					janelaCheia &&
-					tempoMs - inicioEstavelMs >= DURACAO_ESTAVEL_RECUPERACAO_MS
-				) {
-					const dprAntes = obterDprMovimento(dprDispositivo);
-					const eraSombraLeve = nivelMovimento === 2;
-					nivelMovimento = (nivelMovimento - 1) as NivelQualidadeMovimento;
-					recuperacoesNaSessao += 1;
-					trocasDegrau += 1;
-					ultimaTrocaDegrauMs = tempoMs;
-					limparJanela();
-					ultimoTempoMs = tempoMs;
-					const dprDepois = obterDprMovimento(dprDispositivo);
-					return {
-						mudouDpr: Math.abs(dprDepois - dprAntes) > 1e-4,
-						mudouSombra: eraSombraLeve,
-						dprAlvo: dprDepois,
-					};
-				}
-			} else {
-				inicioEstavelMs = null;
-			}
+			iniEstavel = -1;
 		}
 
-		return {
-			mudouDpr: false,
-			mudouSombra: false,
-			dprAlvo: obterDprMovimento(dprDispositivo),
-		};
+		return [false, false, dm];
 	};
 
-	const registrarTrocaDpr = (): void => {
-		trocasDpr += 1;
-	};
-
-	const obterEstado = (largura: number, altura: number, dprDispositivo: number): EstadoQualidade => {
-		const ativo = estaAtiva(largura, altura);
-		const dprCheio = obterDprCheio(dprDispositivo);
-		const dprMovimento = ativo ? obterDprMovimento(dprDispositivo) : dprCheio;
+	const obterEstado = (w: number, h: number, d: number): EstadoQualidade => {
+		const ativo = ehDispositivoCelular(w, h);
+		const dprCheio = Math.min(normDpr(d), DPR_MAX_CHEIO);
+		const dprMovimento = ativo ? dprMov(d) : dprCheio;
+		const degrau: DegrauQualidade =
+			!ativo || !emMovimento
+				? 'cheio'
+				: (['movimento-2', 'movimento-1.5', 'sombra-leve'] as const)[nivel];
 		return {
 			ativo,
 			emMovimento,
 			travarDegrau,
-			degrau: obterDegrauAtual(ativo),
-			nivelMovimento: ativo ? nivelMovimento : 0,
+			degrau,
+			nivelMovimento: ativo ? nivel : 0,
 			dprAlvo: ativo && emMovimento ? dprMovimento : dprCheio,
 			dprMovimento,
 			dprCheio,
-			sombraLeve: ativo && emMovimento && nivelMovimento >= 2,
+			sombraLeve: ativo && emMovimento && nivel >= 2,
 			trocasDegrau: ativo ? trocasDegrau : 0,
 			trocasDpr: ativo ? trocasDpr : 0,
-			medianaMs: Number(calcularMediana(janela).toFixed(2)),
-			ultimoQuadroMs: Number(ultimoQuadroMs.toFixed(2)),
+			medianaMs: +calcularMediana(jan).toFixed(2),
+			ultimoQuadroMs: +ultQ.toFixed(2),
 		};
 	};
 
-	return {
-		estaAtiva,
+	return [
+		ehDispositivoCelular,
 		obterDprAlvo,
-		obterDprCheio,
-		definirMovimento,
-		reiniciarJanela: limparJanela,
+		(ativo, travar = false, manterSessao = false) => {
+			if (ativo && !emMovimento && !manterSessao) recuperacoes = 0;
+			emMovimento = ativo;
+			travarDegrau = ativo && travar;
+			limpar();
+		},
+		limpar,
 		registrarQuadro,
-		registrarTrocaDpr,
+		() => {
+			trocasDpr++;
+		},
 		obterEstado,
-	};
+	];
 }

@@ -377,15 +377,6 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			degrauQualidade: qual.degrau,
 		});
 	};
-	const encerrarMovimentoEntrada = (chamarConclusao: boolean): void => {
-		if (quartoAtual) {
-			quartoAtual.sinalizarMovimento(false, {
-				aoAssentarParado: chamarConclusao ? notificarConclusao : undefined,
-			});
-		} else if (chamarConclusao) {
-			notificarConclusao();
-		}
-	};
 	let cameraPousou = iniciarNaPoseFinal;
 	let rafEntrada = 0;
 	let cancelarFade: (() => void) | null = null;
@@ -421,7 +412,8 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		removerListenersEntrada();
 		desregistrarPausa();
 		iniciarNav();
-		encerrarMovimentoEntrada(true);
+		if (quartoAtual) quartoAtual.sinalizarMovimento(false, { aoAssentarParado: notificarConclusao });
+		else notificarConclusao();
 	};
 
 	const pularAnimacao = (): Promise<number> => {

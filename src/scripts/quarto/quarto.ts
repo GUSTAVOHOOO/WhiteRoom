@@ -475,6 +475,13 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		renderer.render(scene, camera);
 	};
 
+	const aplicarSombraQualidade = (estadoQualidade: EstadoQualidade): boolean =>
+		luz.aplicarOpcoesSombra(
+			estadoQualidade.sombraLeve
+				? { tamanhoMapa: 2048, desativarMomentos: true }
+				: { tamanhoMapa: sombraBaseTamanho, desativarMomentos: sombraBaseSemMomentos },
+		);
+
 	const cenaPalco: CenaPalco = {
 		nome: 'quarto',
 		quadro: () => {
@@ -509,11 +516,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			ouvintePosSincronizacao?.(larguraAtual, alturaAtual, dprAtual);
 		},
 		aoMudarQualidade: (estadoQualidade) => {
-			if (destruida) return;
-			const alvo = estadoQualidade.sombraLeve
-				? { tamanhoMapa: 2048, desativarMomentos: true }
-				: { tamanhoMapa: sombraBaseTamanho, desativarMomentos: sombraBaseSemMomentos };
-			if (luz.aplicarOpcoesSombra(alvo)) {
+			if (!destruida && aplicarSombraQualidade(estadoQualidade)) {
 				sincronizarCena(ultimoEstado, tempoAtual);
 			}
 		},
@@ -553,6 +556,18 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		}
 	};
 
+	const vincularNoPalco = (iniciarEmMovimento?: boolean): void => {
+		palco.definirCena(cenaPalco, {
+			redimensionar: false,
+			politicaDpr: POLITICA_DPR_PADRAO,
+			qualidadeAdaptativa: true,
+		});
+		if (iniciarEmMovimento) {
+			palco.sinalizarMovimento(true, { travarDegrau: true, semDesenhoInicial: true });
+		}
+		aplicarSombraQualidade(palco.obterQualidade());
+	};
+
 	const ativar = (
 		pecasTransferidas: PecasReaproveitadas,
 		opcoesAtivar?: OpcoesAtivarQuarto,
@@ -588,17 +603,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		}
 
 		tempoAtual = opcoesAtivar?.iniciarNaPoseFinal === false ? 0 : duracaoEntradaS;
-		palco.definirCena(cenaPalco, {
-			redimensionar: false,
-			politicaDpr: POLITICA_DPR_PADRAO,
-			qualidadeAdaptativa: true,
-		});
-		if (opcoesAtivar?.iniciarEmMovimento) {
-			palco.sinalizarMovimento(true, { travarDegrau: true, semDesenhoInicial: true });
-		}
-		if (palco.obterQualidade().sombraLeve) {
-			luz.aplicarOpcoesSombra({ tamanhoMapa: 2048, desativarMomentos: true });
-		}
+		vincularNoPalco(opcoesAtivar?.iniciarEmMovimento);
 		const cw = Math.max(1, Math.round(palco.canvas.clientWidth || window.innerWidth || larguraAtual));
 		const ch = Math.max(1, Math.round(palco.canvas.clientHeight || window.innerHeight || alturaAtual));
 		const novoDpr = palco.resolverDpr(cw, ch);
@@ -729,17 +734,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			if (mq && origVisibilidade.rQuina !== undefined) mq.visible = origVisibilidade.rQuina;
 		}
 	} else {
-		palco.definirCena(cenaPalco, {
-			redimensionar: false,
-			politicaDpr: POLITICA_DPR_PADRAO,
-			qualidadeAdaptativa: true,
-		});
-		if (opcoes?.iniciarEmMovimento) {
-			palco.sinalizarMovimento(true, { travarDegrau: true, semDesenhoInicial: true });
-		}
-		if (palco.obterQualidade().sombraLeve) {
-			luz.aplicarOpcoesSombra({ tamanhoMapa: 2048, desativarMomentos: true });
-		}
+		vincularNoPalco(opcoes?.iniciarEmMovimento);
 		// Inicializa dimensões, aquece shaders/texturas das Vitrines (0 compilações na descida) e desenha pose inicial
 		palco.redimensionarAgora();
 		if (vitrines && !palco.estaContextoPerdido()) {
@@ -792,8 +787,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		ativar,
 		aplicarEntrada,
 		aplicarPoseFinal,
-		sinalizarMovimento: (ativo, opcoesMov) => palco.sinalizarMovimento(ativo, opcoesMov),
-		obterQualidade: () => palco.obterQualidade(),
+		sinalizarMovimento: palco.sinalizarMovimento,
+		obterQualidade: palco.obterQualidade,
 		definirLuz,
 		obterLuz: () => clonarEstadoLuz(luz.estado),
 		obterEstado: () => ({

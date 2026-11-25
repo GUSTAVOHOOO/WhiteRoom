@@ -995,6 +995,7 @@ async function avaliarProdutoCelularEDesktop(browser, urlBase, opcoes = {}) {
 					razaoLinhas2 <= 1.25 &&
 					razaoLinhas15 >= 0.75 &&
 					razaoLinhas15 <= 1.25 &&
+					diffRoundtrip3.porcentagem === 0 &&
 					passoParar.compilacoesShader === 0,
 			};
 		}
@@ -1700,6 +1701,139 @@ async function testarItem3CorridasELacunas(browser, urlBase, consoleMensagens, t
 }
 
 /**
+ * Item 4 (R2): Medição em recorte 4× da plaqueta "TraceFarm" no salto dpr 2 -> 3 (e passo hipotético 2 -> 2.5 -> 3).
+ */
+async function medirSaltoPlaqueta4x(browser, urlBase, salvarDir, consoleMensagens) {
+	const ctx = await browser.newContext({
+		viewport: { width: 390, height: 844 },
+		deviceScaleFactor: 3,
+		isMobile: true,
+		hasTouch: true,
+	});
+	const page = await ctx.newPage();
+	if (consoleMensagens) {
+		anexarConsole(page, 'item4-plaqueta-4x', consoleMensagens);
+	}
+	await injetarMonitorGl(page);
+	await page.goto(`${urlBase}/?quarto`, { waitUntil: 'load' });
+	await page.waitForFunction(() => document.documentElement.dataset.quartoPronto === '1', undefined, {
+		timeout: 20000,
+	});
+	await aguardar2Raf(page);
+
+	const capturar = async (dpr) => {
+		const info = await page.evaluate((d) => {
+			window.__wrGlOps = [];
+			const q = window.__wrQuarto;
+			q.fixarDimensoes(390, 844, d);
+			q.renderizarQuadroParado();
+			q.finalizarGpu();
+			const c = document.querySelector('[data-palco]');
+			return {
+				w: c.width,
+				h: c.height,
+				compiles: (window.__wrGlOps ?? []).filter(
+					(e) => e.op === 'compileShader' || e.op === 'linkProgram',
+				).length,
+			};
+		}, dpr);
+		return { info, buf: await page.screenshot() };
+	};
+
+	const [cap2, cap25, cap3] = [await capturar(2), await capturar(2.5), await capturar(3)];
+	await ctx.close();
+
+	const rect = { left: 690, top: 1645, width: 220, height: 90 };
+	const dec = async (b) => {
+		const { data, info } = await sharp(b).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+		return { data, width: info.width, height: info.height };
+	};
+	const cmp = (a, b) => {
+		const diff = Buffer.alloc(a.width * a.height * 4);
+		const diffPixels = pixelmatch(a.data, b.data, diff, a.width, a.height, { threshold: 0.05 });
+		let maxLumDiff = 0;
+		let soma = 0;
+		let pxGt25 = 0;
+		const total = a.width * a.height;
+		for (let i = 0; i < total; i++) {
+			const k = i * 4;
+			const la = 0.2126 * a.data[k] + 0.7152 * a.data[k + 1] + 0.0722 * a.data[k + 2];
+			const lb = 0.2126 * b.data[k] + 0.7152 * b.data[k + 1] + 0.0722 * b.data[k + 2];
+			const d = Math.abs(la - lb);
+			soma += d;
+			if (d > maxLumDiff) maxLumDiff = d;
+			if (d > 25) pxGt25++;
+		}
+		return {
+			diffPixels,
+			diffPct: Number(((diffPixels / total) * 100).toFixed(4)),
+			maxLumDiff: Number(maxLumDiff.toFixed(2)),
+			maeLum: Number((soma / total).toFixed(3)),
+			pxLumGt25: pxGt25,
+			diff,
+		};
+	};
+
+	const [c2, c25, c3] = await Promise.all([
+		sharp(cap2.buf).extract(rect).png().toBuffer(),
+		sharp(cap25.buf).extract(rect).png().toBuffer(),
+		sharp(cap3.buf).extract(rect).png().toBuffer(),
+	]);
+	const [r2, r25, r3] = await Promise.all([dec(c2), dec(c25), dec(c3)]);
+	const d23 = cmp(r2, r3);
+	const d225 = cmp(r2, r25);
+	const d253 = cmp(r25, r3);
+
+	if (salvarDir) {
+		const w4 = rect.width * 4;
+		const h4 = rect.height * 4;
+		const gap = 8;
+		const [z2, z25, z3, zDiff] = await Promise.all([
+			sharp(c2).resize(w4, h4, { kernel: 'nearest' }).png().toBuffer(),
+			sharp(c25).resize(w4, h4, { kernel: 'nearest' }).png().toBuffer(),
+			sharp(c3).resize(w4, h4, { kernel: 'nearest' }).png().toBuffer(),
+			sharp(d23.diff, { raw: { width: rect.width, height: rect.height, channels: 4 } })
+				.resize(w4, h4, { kernel: 'nearest' })
+				.png()
+				.toBuffer(),
+		]);
+		await sharp({
+			create: {
+				width: w4 * 2 + gap,
+				height: h4 * 2 + gap,
+				channels: 4,
+				background: { r: 30, g: 30, b: 30, alpha: 1 },
+			},
+		})
+			.composite([
+				{ input: z2, left: 0, top: 0 },
+				{ input: z25, left: w4 + gap, top: 0 },
+				{ input: z3, left: 0, top: h4 + gap },
+				{ input: zDiff, left: w4 + gap, top: h4 + gap },
+			])
+			.png({ compressionLevel: 9, adaptiveFiltering: true })
+			.toFile(path.join(salvarDir, 'recorte-4x-plaqueta-2-25-3.png'));
+	}
+
+	const semDiff = (o) => ({
+		diffPixels: o.diffPixels,
+		diffPct: o.diffPct,
+		maxLumDiff: o.maxLumDiff,
+		maeLum: o.maeLum,
+		pxLumGt25: o.pxLumGt25,
+	});
+	return {
+		rect,
+		capturas: { dpr2: cap2.info, dpr25: cap25.info, dpr3: cap3.info },
+		saltoDireto_2_para_3: semDiff(d23),
+		passo1_2_para_25: semDiff(d225),
+		passo2_25_para_3: semDiff(d253),
+		decisao: 'manter-1-quadro-direto',
+		ok: cap2.info.compiles === 0 && cap25.info.compiles === 0 && cap3.info.compiles === 0,
+	};
+}
+
+/**
  * Testa invariantes extras no HEAD:
  * - Roundtrip puro dpr 3 -> 2 -> 3 (0,0000% diff em 1170x2532)
  * - 20 ciclos movimento <-> parado sem vazamento de memória WebGL nem perda de contexto
@@ -1896,9 +2030,10 @@ function linkarNodeModules(worktreeDir) {
 
 async function rodarControleESabotagens(browser, capturasHeadDir) {
 	const wtControle = path.join(tempDir, 'wt-controle');
+	const wtR1 = path.join(tempDir, 'wt-r1');
 	const wtSabotagem = path.join(tempDir, 'wt-sabotagem');
 	const limparWorktrees = () => {
-		for (const wt of [wtControle, wtSabotagem]) {
+		for (const wt of [wtControle, wtR1, wtSabotagem]) {
 			if (fs.existsSync(wt)) {
 				const nm = path.join(wt, 'node_modules');
 				try {
@@ -1915,19 +2050,20 @@ async function rodarControleESabotagens(browser, capturasHeadDir) {
 	limparWorktrees();
 
 	let controle = null;
+	let controleR1 = null;
 	let diffDesktopVsBase = null;
 	let bytesBase = null;
 	const sabotagens = [];
 
 	try {
-		// 1. Controle: build do commit base (ece59ee)
-		console.log(`[Qualidade r${rodada}] Controle: montando worktree em ${COMMIT_BASE}...`);
+		// 1. Controle base: build do commit base (09fddc4, sem qualidade adaptativa)
+		console.log(`[Qualidade r${rodada}] Controle base: montando worktree em ${COMMIT_BASE}...`);
 		const addCtrl = rodarComando(`git worktree add --detach "${wtControle}" ${COMMIT_BASE}`);
 		if (!addCtrl.ok) {
 			throw new Error(`Falha ao criar worktree de controle: ${addCtrl.stderr}`);
 		}
 		linkarNodeModules(wtControle);
-		await garantirRamLivre('build do controle');
+		await garantirRamLivre('build do controle base');
 		const buildCtrl = rodarComando('npx astro build', wtControle);
 		if (!buildCtrl.ok) {
 			throw new Error(`Falha ao buildar controle ${COMMIT_BASE}: ${buildCtrl.stderr}`);
@@ -1977,6 +2113,44 @@ async function rodarControleESabotagens(browser, capturasHeadDir) {
 			};
 		} finally {
 			await fecharServidor(srvCtrl);
+		}
+
+		// 1b. Controle R1 (ab459e9): prova que a ponta da Rodada 1 reprova nos 3 casos novos (Itens 1, 2 e 3)
+		console.log(`[Qualidade r${rodada}] Controle R1 (${COMMIT_R1}): validando reprovação nos casos novos...`);
+		const addR1 = rodarComando(`git worktree add --detach "${wtR1}" ${COMMIT_R1}`);
+		if (!addR1.ok) {
+			throw new Error(`Falha ao criar worktree R1: ${addR1.stderr}`);
+		}
+		linkarNodeModules(wtR1);
+		await garantirRamLivre('build do controle R1');
+		const buildR1 = rodarComando('npx astro build', wtR1);
+		if (!buildR1.ok) {
+			throw new Error(`Falha ao buildar controle R1 ${COMMIT_R1}: ${buildR1.stderr}`);
+		}
+		const srvR1 = await subirServidorDist(path.join(wtR1, 'dist'), PORTA);
+		try {
+			const r1Item1 = await testarRoundtripDprFracionario(browser, URL_BASE, null, 'ctrl-r1');
+			const r1Item2 = await testarItem2RecuperacaoESombraParado(browser, URL_BASE, null, 'ctrl-r1');
+			const r1Item3 = await testarItem3CorridasELacunas(browser, URL_BASE, null, 'ctrl-r1');
+			const r1ReprovouTodos = !r1Item1.ok && !r1Item2.ok && !r1Item3.ok;
+			controleR1 = {
+				commitR1: COMMIT_R1,
+				item1OkNaR1: r1Item1.ok,
+				item1RedmiDiffPct: r1Item1.perfis['redmi-412x915-dpr2625']?.diffPct ?? null,
+				item2OkNaR1: r1Item2.ok,
+				item2EngasgoOkNaR1: r1Item2.engasgoIgnoradoOk,
+				item2ParadoSombraCheiaOkNaR1: r1Item2.paradoSombraCheiaOk,
+				item2RecuperacaoOkNaR1: r1Item2.recuperacaoOk,
+				item3OkNaR1: r1Item3.ok,
+				item3LacunasOkNaR1: r1Item3.lacunasRes.ok,
+				item3CtxRestoredOkNaR1: r1Item3.ctxRestoredRes.ok,
+				item3PausarOkNaR1: r1Item3.pausarRes.ok,
+				item3NotebookTouchOkNaR1: r1Item3.notebookTouchRes.ok,
+				reprovouTodosCasosNovos: r1ReprovouTodos,
+				ok: r1ReprovouTodos,
+			};
+		} finally {
+			await fecharServidor(srvR1);
 		}
 
 		// 2. Sabotagens reais (alteram o produto em worktree temporária a partir do estado atual)
@@ -2039,8 +2213,8 @@ async function rodarControleESabotagens(browser, capturasHeadDir) {
 				descricao: 'Mantém dpr reduzido ao parar (nunca sobe para dpr 3)',
 				mutar: (src) =>
 					src.replace(
-						'if (!estaAtiva(largura, altura) || !emMovimento) {\n\t\t\treturn cheio;\n\t\t}',
-						'if (!estaAtiva(largura, altura)) {\n\t\t\treturn cheio;\n\t\t}',
+						/if \(!ehDispositivoCelular\(largura, altura\) \|\| !emMovimento\)/,
+						'if (!ehDispositivoCelular(largura, altura))',
 					),
 				verificarFalha: (r) => !r.celularParado.ok,
 				testarDesktop: false,
@@ -2087,11 +2261,13 @@ async function rodarControleESabotagens(browser, capturasHeadDir) {
 
 	return {
 		controle,
+		controleR1,
 		diffDesktopVsBase,
 		bytesBase,
 		sabotagens,
 		ok:
 			Boolean(controle?.ok) &&
+			Boolean(controleR1?.ok) &&
 			Boolean(diffDesktopVsBase?.ok) &&
 			sabotagens.length === 4 &&
 			sabotagens.every((s) => s.ok),
@@ -2261,10 +2437,36 @@ async function main() {
 			}
 		}
 
-		console.log(`[Qualidade r${rodada}] 3/6 Estabilidade (20 ciclos), fixarDimensoes, ?medir e t=0...`);
+		console.log(`[Qualidade r${rodada}] 3/7 Estabilidade (20 ciclos), fixarDimensoes, ?medir e t=0...`);
 		const estabilidadeHead = await testarEstabilidadeEInvariantes(
 			browser,
 			URL_BASE,
+			consoleMensagens,
+		);
+
+		console.log(`[Qualidade r${rodada}] 4/7 Casos R2 (DPR fracionário, recuperação/sombra, corridas/lacunas e recorte 4×)...`);
+		const dprFracionarioHead = await testarRoundtripDprFracionario(
+			browser,
+			URL_BASE,
+			consoleMensagens,
+			'head',
+		);
+		const recuperacaoSombraHead = await testarItem2RecuperacaoESombraParado(
+			browser,
+			URL_BASE,
+			consoleMensagens,
+			'head',
+		);
+		const corridasLacunasHead = await testarItem3CorridasELacunas(
+			browser,
+			URL_BASE,
+			consoleMensagens,
+			'head',
+		);
+		const recorte4xPlaquetaHead = await medirSaltoPlaqueta4x(
+			browser,
+			URL_BASE,
+			outDir,
 			consoleMensagens,
 		);
 
@@ -2272,7 +2474,7 @@ async function main() {
 		await fecharServidor(server);
 		server = null;
 
-		console.log(`[Qualidade r${rodada}] 4/6 Controle (${COMMIT_BASE}) + diff desktop + 4 sabotagens reais...`);
+		console.log(`[Qualidade r${rodada}] 5/7 Controles (${COMMIT_BASE} e ${COMMIT_R1}) + diff desktop + 4 sabotagens reais...`);
 		const ctrlESab = await rodarControleESabotagens(browser, dirHeadCap);
 
 		const deltaHomeGz = bytesHead.totalHomeGz - ctrlESab.bytesBase.totalHomeGz;
@@ -2306,6 +2508,10 @@ async function main() {
 			celularParadoPosMovimento: avaliacaoHead.celularParado,
 			comparacaoFullSize390: avaliacaoHead.comparacaoFullSize,
 			estabilidade20xEInvariantes: estabilidadeHead,
+			dprFracionarioERoundtrip: dprFracionarioHead,
+			recuperacaoESombraParado: recuperacaoSombraHead,
+			corridasELacunas: corridasLacunasHead,
+			recorte4xPlaqueta: recorte4xPlaquetaHead,
 			bytesHome: {
 				ok: bytesOk,
 				baseHomeGz: ctrlESab.bytesBase.totalHomeGz,
@@ -2315,6 +2521,7 @@ async function main() {
 				limiteDeltaGz: LIMITE_DELTA_HOME_GZ,
 			},
 			controleBaseReprova: ctrlESab.controle,
+			controleR1Reprova: ctrlESab.controleR1,
 			sabotagensReais: {
 				ok: ctrlESab.sabotagens.every((s) => s.ok),
 				total: ctrlESab.sabotagens.length,
