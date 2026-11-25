@@ -1004,61 +1004,35 @@ function inspecionarMioloTopoBranco(raw, cam, dpr = 1) {
 function contarTransicoesSombraFD(raw, cam) {
 	const { data, info } = raw;
 	const zFD = -BORDA_INTERNA - cam.expansao;
+	const xFE = -BORDA_INTERNA - cam.expansao;
 	// 12 linhas horizontais sobre FD (8 superiores da cunha + 4 inferiores na faixa do vão diagonal da splash)
-	const linhas = [
-		{ y: 0.42, x0: -0.36, x1: -0.195 },
-		{ y: 0.37, x0: -0.36, x1: -0.195 },
-		{ y: 0.32, x0: -0.36, x1: -0.195 },
-		{ y: 0.26, x0: -0.36, x1: -0.195 },
-		{ y: 0.20, x0: -0.36, x1: -0.195 },
-		{ y: 0.14, x0: -0.36, x1: -0.195 },
-		{ y: 0.08, x0: -0.36, x1: -0.195 },
-		{ y: 0.00, x0: -0.36, x1: -0.195 },
-		{ y: -0.22, x0: -0.30, x1: 0.06 },
-		{ y: -0.26, x0: -0.30, x1: 0.06 },
-		{ y: -0.30, x0: -0.30, x1: 0.06 },
-		{ y: -0.34, x0: -0.30, x1: 0.06 },
+	// + 1 linha no vão da porta/piso interno (FE → piso) para capturar sombra dupla na transição splash→Quarto.
+	const segmentos = [
+		{ nome: 'FD_0.42', a: [-0.36, 0.42, zFD], b: [-0.195, 0.42, zFD], multiTrecho: false },
+		{ nome: 'FD_0.37', a: [-0.36, 0.37, zFD], b: [-0.195, 0.37, zFD], multiTrecho: false },
+		{ nome: 'FD_0.32', a: [-0.36, 0.32, zFD], b: [-0.195, 0.32, zFD], multiTrecho: false },
+		{ nome: 'FD_0.26', a: [-0.36, 0.26, zFD], b: [-0.195, 0.26, zFD], multiTrecho: false },
+		{ nome: 'FD_0.20', a: [-0.36, 0.20, zFD], b: [-0.195, 0.20, zFD], multiTrecho: false },
+		{ nome: 'FD_0.14', a: [-0.36, 0.14, zFD], b: [-0.195, 0.14, zFD], multiTrecho: false },
+		{ nome: 'FD_0.08', a: [-0.36, 0.08, zFD], b: [-0.195, 0.08, zFD], multiTrecho: false },
+		{ nome: 'FD_0.00', a: [-0.36, 0.00, zFD], b: [-0.195, 0.00, zFD], multiTrecho: false },
+		{ nome: 'FD_-0.22', a: [-0.30, -0.22, zFD], b: [0.06, -0.22, zFD], multiTrecho: false },
+		{ nome: 'FD_-0.26', a: [-0.30, -0.26, zFD], b: [0.06, -0.26, zFD], multiTrecho: false },
+		{ nome: 'FD_-0.30', a: [-0.30, -0.30, zFD], b: [0.06, -0.30, zFD], multiTrecho: false },
+		{ nome: 'FD_-0.34', a: [-0.30, -0.34, zFD], b: [0.06, -0.34, zFD], multiTrecho: false },
+		{ nome: 'FE_Piso_Porta', a: [xFE, -0.30, 0.22], b: [-0.16, -0.50, 0.42], multiTrecho: true },
 	];
-	let maxTransicoes = 0;
-	const detalhes = [];
-	for (const ln of linhas) {
-		const { y, x0, x1 } = ln;
-		const p0 = projetarMundo(cam, [x0, y, zFD]);
-		const p1 = projetarMundo(cam, [x1, y, zFD]);
-		if (!p0 || !p1) continue;
-		const distPx = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
-		// Exatamente ~1 amostra por pixel ao longo da linha (evita pixels duplicados quebrando a derivada)
-		const nPts = Math.max(20, Math.round(distPx));
-		const lums = [];
-		let saiuDaQuina = false;
-		for (let k = 0; k <= nPts; k++) {
-			const f = k / nPts;
-			const px = Math.round(p0[0] + (p1[0] - p0[0]) * f);
-			const py = Math.round(p0[1] + (p1[1] - p0[1]) * f);
-			if (px < 1 || px >= info.width - 1 || py < 1 || py >= info.height - 1) continue;
-			const i = (py * info.width + px) * 4;
-			const l = lumSrgb(data[i], data[i + 1], data[i + 2]);
-			const ehOcreR = data[i] > 165 && data[i + 2] < 75 && data[i] - data[i + 2] > 100;
-			if (!saiuDaQuina) {
-				if (l >= 80 && !ehOcreR) {
-					saiuDaQuina = true;
-					lums.push(l);
-				}
-				continue;
-			}
-			if (l < 75 || ehOcreR) break;
-			lums.push(l);
-		}
+	const contarEmTrecho = (lums) => {
 		const lumsLimpas = lums.slice(2, Math.max(2, lums.length - 3));
-		if (lumsLimpas.length < 14) continue;
+		if (lumsLimpas.length < 14) return 0;
 		const sm = lumsLimpas.map((_, idx) => {
 			const a = lumsLimpas[Math.max(0, idx - 1)];
 			const b = lumsLimpas[idx];
 			const c = lumsLimpas[Math.min(lumsLimpas.length - 1, idx + 1)];
 			return (a + b + c) / 3;
 		});
-		// Detecta bordas distintas de sombra (degrau >= 4,0 sRGB com |inclinação| > 1,1 sRGB/px,
-		// separado por platô >= 2 px onde |inclinação| <= 1,1 — captura penumbras duplas suaves sobre FD).
+		// Detecta bordas distintas de sombra (degrau >= 4,0 sRGB com |inclinação| > 1,8 sRGB/px,
+		// separado por platô >= 2 px onde |inclinação| <= 1,8 — ignora o gradiente ambiente suave da parede).
 		let transicoes = 0;
 		let emDegrau = false;
 		let ganhoAtual = 0;
@@ -1066,7 +1040,7 @@ function contarTransicoesSombraFD(raw, cam) {
 		let plato = 0;
 		for (let idx = 1; idx < sm.length; idx++) {
 			const d = sm[idx] - sm[idx - 1];
-			if (Math.abs(d) > 1.1) {
+			if (Math.abs(d) > 1.8) {
 				const s = d > 0 ? 1 : -1;
 				if (!emDegrau) {
 					emDegrau = true;
@@ -1091,8 +1065,62 @@ function contarTransicoesSombraFD(raw, cam) {
 			}
 		}
 		if (emDegrau && ganhoAtual >= 4.0) transicoes++;
+		return transicoes;
+	};
+
+	let maxTransicoes = 0;
+	const detalhes = [];
+	for (const seg of segmentos) {
+		const p0 = projetarMundo(cam, seg.a);
+		const p1 = projetarMundo(cam, seg.b);
+		if (!p0 || !p1) continue;
+		const distPx = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+		// Exatamente ~1 amostra por pixel ao longo da linha (evita pixels duplicados quebrando a derivada)
+		const nPts = Math.max(20, Math.round(distPx));
+		let transicoes = 0;
+		if (seg.multiTrecho) {
+			let trecho = [];
+			for (let k = 0; k <= nPts; k++) {
+				const f = k / nPts;
+				const px = Math.round(p0[0] + (p1[0] - p0[0]) * f);
+				const py = Math.round(p0[1] + (p1[1] - p0[1]) * f);
+				if (px < 1 || px >= info.width - 1 || py < 1 || py >= info.height - 1) continue;
+				const i = (py * info.width + px) * 4;
+				const l = lumSrgb(data[i], data[i + 1], data[i + 2]);
+				const ehOcreR = data[i] > 165 && data[i + 2] < 75 && data[i] - data[i + 2] > 100;
+				if (l >= 80 && !ehOcreR) {
+					trecho.push(l);
+				} else {
+					if (trecho.length >= 16) transicoes = Math.max(transicoes, contarEmTrecho(trecho));
+					trecho = [];
+				}
+			}
+			if (trecho.length >= 16) transicoes = Math.max(transicoes, contarEmTrecho(trecho));
+		} else {
+			const lums = [];
+			let saiuDaQuina = false;
+			for (let k = 0; k <= nPts; k++) {
+				const f = k / nPts;
+				const px = Math.round(p0[0] + (p1[0] - p0[0]) * f);
+				const py = Math.round(p0[1] + (p1[1] - p0[1]) * f);
+				if (px < 1 || px >= info.width - 1 || py < 1 || py >= info.height - 1) continue;
+				const i = (py * info.width + px) * 4;
+				const l = lumSrgb(data[i], data[i + 1], data[i + 2]);
+				const ehOcreR = data[i] > 165 && data[i + 2] < 75 && data[i] - data[i + 2] > 100;
+				if (!saiuDaQuina) {
+					if (l >= 80 && !ehOcreR) {
+						saiuDaQuina = true;
+						lums.push(l);
+					}
+					continue;
+				}
+				if (l < 75 || ehOcreR) break;
+				lums.push(l);
+			}
+			transicoes = contarEmTrecho(lums);
+		}
 		if (transicoes > maxTransicoes) maxTransicoes = transicoes;
-		detalhes.push({ y, transicoes });
+		detalhes.push({ nome: seg.nome, transicoes });
 	}
 	return { maxTransicoes, linhasAmostradas: detalhes.length, detalhes };
 }
