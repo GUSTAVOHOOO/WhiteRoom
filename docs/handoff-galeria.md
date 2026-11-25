@@ -28,8 +28,10 @@ Material do dono, fora do git e das worktrees: `C:/Users/Windows 11/Documents/Wh
 - **Feito:** as 9 worktrees da seção 1 foram apagadas (git limpo, sem junction, sem processo); as branches estão todas lá.
 - **Disparada:** A4, as cinco juntas, em `galeria-a4-juntas` (`ctx_92453a676f8f`, porta 4422, briefing `docs/gauntlet/a4/juntas.md`). Começa com a pedra da rodada 2; avise o worker por mensagem quando a rodada 3 for aceita.
 - **q23 rodada 1 revisada e aceita** (`0981091`: caixa escura sumiu, passaporte calmo, pior quadro 49,9 ms no celular com CPU 4x; carga em CPU 4x subiu para 2,09 s). O recado do header transparente tinha ficado preso na fila: foi reenviado e roda como rodada 2 na mesma worktree (`ctx_770a68048733`).
-- **Disparada:** Q4 em `galeria-q4-navegacao` (`ctx_daa61c6af239`, porta 4423, `docs/gauntlet/q4/briefing.md`), da `0981091`. A seguir: Q5, briefing pronto em `docs/gauntlet/q5/briefing.md` (porta 4424), da ponta da q23 com o header, quando um worker terminar.
-- **Pedra rodada 3 (`5351062`) revisada:** boa de todo lado, limites de volta; aceita para a montagem. Rodada 4 curta na mesma worktree (`ctx_1517517220a5`): corte menos dominante (6,34x para 1,6 a 3,0x), cunha mais alta, pequenas do tamanho da A3, pontilhado em `apoio-2`.
+- **Disparada:** Q4 em `galeria-q4-navegacao` (`ctx_daa61c6af239`, porta 4423, `docs/gauntlet/q4/briefing.md`), da `0981091`.
+- **Disparada:** Q5 em `galeria-q5-rotas` (`ctx_83bcb457d157`, porta 4424, `docs/gauntlet/q5/briefing.md`), da `0981091`. O contrato Q4 x Q5 está nos dois briefings; quem liga `aoEntrar` a `entrarNaObra` é o orquestrador.
+- O PC dormiu da 01:02 às 02:09 (25/11) e a rede caiu: só a pedra parou; a tentativa foi encerrada e reaberta com worker novo.
+- **Pedra rodada 3 (`5351062`) revisada:** boa de todo lado, limites de volta; aceita para a montagem. Rodada 4 curta na mesma worktree (`ctx_bb044c8ff3fa`): corte menos dominante (6,34x para 1,6 a 3,0x), cunha mais alta, pequenas do tamanho da A3, pontilhado em `apoio-2`.
 
 ## Estado agora
 Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id run_3c9ec08f0a41` e `orca orchestration check --run run_3c9ec08f0a41`. Worktrees em `C:/Users/Windows 11/orca/workspaces/WhiteRoom/galeria-<nome>`.
