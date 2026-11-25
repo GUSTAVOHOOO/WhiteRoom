@@ -538,6 +538,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		ativada = true;
 		cancelarPreaquecimentoPendente();
 		garantirRecursosGpuAtivos();
+		luz.marcarSombraSuja();
 		geometriasPecas = pecasTransferidas.geometrias;
 		materiaisSplashDescartar = pecasTransferidas.materiaisSplash;
 
