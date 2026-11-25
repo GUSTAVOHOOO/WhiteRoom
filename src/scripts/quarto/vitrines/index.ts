@@ -104,14 +104,23 @@ function sincronizarListaHtmlObras(
 	if (!lista) return;
 	limparItensDinamicosListaObras(lista);
 
-	const estaticas = new Set<string>();
+	const estaticas = new Map<string, HTMLLIElement>();
 	for (const li of lista.querySelectorAll<HTMLLIElement>('li[data-obra-estatica="1"]')) {
 		const titulo = (li.querySelector('h2')?.textContent ?? li.textContent ?? '').trim().toLowerCase();
-		if (titulo) estaticas.add(titulo);
+		if (titulo) estaticas.set(titulo, li);
 	}
 
 	for (const inst of ativas) {
-		if (estaticas.has(inst.spec.nome.trim().toLowerCase())) continue;
+		const estatica = estaticas.get(inst.spec.nome.trim().toLowerCase());
+		if (estatica) {
+			if (!estatica.dataset.obraId) {
+				estatica.dataset.obraId = inst.spec.id;
+			}
+			if (!estatica.dataset.tipo) {
+				estatica.dataset.tipo = inst.spec.tipo;
+			}
+			continue;
+		}
 		const li = document.createElement('li');
 		li.dataset.obraDinamica = '1';
 		li.dataset.obraId = inst.spec.id;
