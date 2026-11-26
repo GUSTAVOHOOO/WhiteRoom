@@ -397,6 +397,27 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		}
 	};
 
+	const atualizarLinhas3dEstado = (estado: EstadoCameraQuarto, ocultarLinhas3D = false): void => {
+		const escalaCubo = calcularEscalaEnquadramento(larguraAtual, alturaAtual);
+		const opRodape = ocultarLinhas3D
+			? 0
+			: Math.max(0, Math.min(1, (estado.t - 0.72) / 0.32)) * 0.38;
+
+		linhas3d.atualizar({
+			largura: larguraAtual,
+			altura: alturaAtual,
+			dpr: dprAtual,
+			escalaCubo,
+			opacidadeContorno: ocultarLinhas3D ? 0 : estado.opacidadeLine2,
+			fatorEspessura: estado.fatorEspessuraLine2,
+			suavizacaoCor: estado.suavizacaoCorLine2,
+			opacidadeRodape: opRodape,
+			pesoMascaraDireitaR: estado.pesoMascaraDireitaR,
+			expansaoQuarto: estado.expansaoQuarto,
+			modoQuarto: estado.misturaMateriais,
+		});
+	};
+
 	const sincronizarCena = (
 		estado: EstadoCameraQuarto,
 		tEntrada: number,
@@ -458,24 +479,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		uniformesPiso.uTomSalaPiso.value = estado.tomSalaPiso;
 		uniformesPiso.uMaciezSombra.value = estado.misturaMateriais;
 
-		const escalaCubo = calcularEscalaEnquadramento(larguraAtual, alturaAtual);
-		const opRodape = ocultarLinhas3D
-			? 0
-			: Math.max(0, Math.min(1, (estado.t - 0.72) / 0.32)) * 0.38;
-
-		linhas3d.atualizar({
-			largura: larguraAtual,
-			altura: alturaAtual,
-			dpr: dprAtual,
-			escalaCubo,
-			opacidadeContorno: ocultarLinhas3D ? 0 : estado.opacidadeLine2,
-			fatorEspessura: estado.fatorEspessuraLine2,
-			suavizacaoCor: estado.suavizacaoCorLine2,
-			opacidadeRodape: opRodape,
-			pesoMascaraDireitaR: estado.pesoMascaraDireitaR,
-			expansaoQuarto: estado.expansaoQuarto,
-			modoQuarto: estado.misturaMateriais,
-		});
+		atualizarLinhas3dEstado(estado, ocultarLinhas3D);
 
 		if (svgLinhasHlr) {
 			const opContorno = opacidadeHlrOverride ?? estado.opacidadeHlr;
@@ -547,8 +551,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			alturaAtual = novaH;
 			dprAtual = Math.max(0.5, dpr);
 
-			if (!mudouCss && ouvintePosSincronizacao) {
-				sincronizarCena(ultimoEstado, tempoAtual, undefined, false, true);
+			if (!mudouCss && (ouvintePosSincronizacao || tempoAtual >= P.duracaoEntradaS - 1e-4)) {
+				atualizarLinhas3dEstado(ultimoEstado, false);
 				return;
 			}
 
@@ -817,7 +821,26 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 				renderer.shadowMap.autoUpdate = autoAnt;
 				luz.marcarSombraSuja();
 			});
+			// Pré-upload de VBO/VAO/InputLayout de Line2, Vitrines e Porta no framebuffer padrão (1×1 com escrita desligada)
 			etapas.push(() => {
+				const gl = renderer.getContext();
+				const autoClearAnt = renderer.autoClear;
+				const autoUpdAnt = renderer.shadowMap.autoUpdate;
+				renderer.autoClear = false;
+				renderer.shadowMap.autoUpdate = false;
+				gl.colorMask(false, false, false, false);
+				gl.depthMask(false);
+				renderer.setScissorTest(true);
+				renderer.setScissor(0, 0, 1, 1);
+				try {
+					renderer.render(scene, camera);
+				} finally {
+					gl.colorMask(true, true, true, true);
+					gl.depthMask(true);
+					renderer.setScissorTest(false);
+					renderer.autoClear = autoClearAnt;
+					renderer.shadowMap.autoUpdate = autoUpdAnt;
+				}
 				sincronizarCena(avaliar(0, larguraAtual, alturaAtual, dprAtual), 0, 0);
 			});
 

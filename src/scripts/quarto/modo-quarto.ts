@@ -212,11 +212,16 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	let pincaPre = false;
 	let acPre: AbortController | null = null;
 	let timerCarregarNav: number | null = null;
+	let rafIniciarNav = 0;
 
 	const limparTimerNav = (): void => {
 		if (timerCarregarNav !== null) {
 			clearTimeout(timerCarregarNav);
 			timerCarregarNav = null;
+		}
+		if (rafIniciarNav) {
+			cancelAnimationFrame(rafIniciarNav);
+			rafIniciarNav = 0;
 		}
 	};
 
@@ -375,9 +380,21 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		encerrarEntradaLocal = null;
 	};
 	let conclusaoNotificada = false;
+	const agendarIniciarNav = (): void => {
+		if (destruido || pausado || nav) return;
+		if (!entradaAnimada) return iniciarNav();
+		armarPre();
+		if (!rafIniciarNav) {
+			rafIniciarNav = requestAnimationFrame(() => {
+				rafIniciarNav = 0;
+				if (!destruido && !pausado) iniciarNav();
+			});
+		}
+	};
+
 	const notificarConclusao = (): void => {
 		desregistrarPausa();
-		iniciarNav();
+		agendarIniciarNav();
 		if (conclusaoNotificada || !opcoes.aoConcluir || !quartoAtual) return;
 		conclusaoNotificada = true;
 		const { tamanhoMapa: tamanhoMapaSombra, momentosAtivos } = quartoAtual.luz.obterInfoSombra();
@@ -426,7 +443,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		concluida = true;
 		removerListenersEntrada();
 		desregistrarPausa();
-		iniciarNav();
+		agendarIniciarNav();
 		if (quartoAtual) quartoAtual.sinalizarMovimento(false, { aoAssentarParado: notificarConclusao });
 		else notificarConclusao();
 	};

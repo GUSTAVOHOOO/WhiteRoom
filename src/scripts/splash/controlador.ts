@@ -355,8 +355,11 @@ export function iniciarSplash(): void {
 							aoEntrar: entrarNaObra,
 							aoEnquadrar: prebuscarObra,
 							aoConcluir: (infoQuarto) => {
-								liberarSplash();
 								medidor?.finalizarEExibir(infoQuarto);
+								if (!splashLiberada && animParaDest) {
+									if (tmLib !== null) clearTimeout(tmLib);
+									tmLib = setTimeout(liberarSplash, 80);
+								}
 							},
 						}),
 					);
