@@ -87,3 +87,18 @@ Cada constante específica (`atId === 'setac2'`, `yaw > 8 && yaw <= 10.5`, `w < 
 5. **Etapa 5 — Entregáveis visuais e documentação final da R3 (`~30 min`)**  
    Gerar `dist/` em `C:/Users/Windows 11/Documents/WhiteRoom/ideias/navbar/r3/site`, gravar a sequência/vídeo da volta de 60° em `1440x900` e `390x844` em `.../ideias/navbar/r3/`, inspecionar tudo em tamanho cheio e fechar `docs/gauntlet/navbar/rodada-3/notas.md`.  
    *Prova:* `git status --short` vazio, `notas.md` registrado e inspeção visual concluída.
+
+---
+
+## Etapa 1 — Gate honesto e linha de base (`7154bb2` → atual)
+
+- **Gate restaurado para `84c6363`:** commit `7154bb2` (`wip: gate volta às regras de 84c6363`), deixando `git diff 84c6363 -- tools/gauntlet/` vazio (restauradas `r2Item3Encanto` linha 1234 para `every(parede)`, `continuoOk` linha 1327 ativo sempre, espera fixa de `120 ms` em `desktop` linha 830 e `esperarYawEDissolve` original linhas 1484–1503; `totalFrames = 210` já havia voltado em `098963e`).
+- **Auditoria do commit `94894da` (21 arquivos):** 20 de 21 arquivos apenas encurtam sintaxe ou movem telemetria/debug para `telemetria.ts` e `splash/cena/debug.ts` (com `_d()`) sem alterar comportamento visível; exceção: `src/scripts/rotas/roteador.ts`, que removeu o listener capture em `[data-menu-obras] a[href]` (depois reintegrado em `cb8c31d`).
+- **Resultado da rodada completa (`node tools/gauntlet/navbar-rodada.mjs`, `728,5 s`, `docs/gauntlet/navbar/rodada-3/linha-de-base.md` e `relatorio.json`):** **FAIL**.
+  - **Passaram:** `checkBuild`, `bytes` (`284.076 B`, `+4.090 B <= +4.096 B`, folga de apenas `6 B`), `regraNova`, `celular` (`7/7`), `r2Item1`, `r2Item4CelularContato`, `r2Item5VersaoSimples`, `r3ParedeMaioria` (`61/61` em `1440`/`1280`/`1635`, `59/61` em `1103`), `r3SaltoPorQuadro` (`max = 6,0 px <= 8,0 px`, `swapsVisiveis = 0`, `totalFrames = 210`), `r3Item4SimplesSoQuarto`, `r3Item6ArrastoRapido`, `semJsWebglPerf` (`p95 = 0,9 ms`), `sabotagens` (`11/11`), `consoleLimpo`.
+  - **Falharam (4 suítes / 13 ocorrências):**
+    1. `desktop` (`35/40`): `1440x900:obra-clipes` (`cr=4,39`), `1440x900:obra-pde` (`cr=2,71`), `1635x664:obra-setac2` (`cr=6,00`), `1103x848:obra-clipes` (`cr=4,39`), `1103x848:obra-pde` (`cr=2,68`) — contraste abaixo de `7,0` por medir aos `120 ms + 2 rAF` durante dissolve de `215 ms` (sem colisão nem cruzamento).
+    2. `r2Item2Varredura` (`113/115` + `continuoOk=false`): `1440x900:aprox-pde-fechado` (`cr=4,93`), `1635x664:aprox-setac2-fechado` (`cr=6,00`) pelo mesmo dissolve em curso aos `140 ms`, mais `maxSaltoHeaderPx = 587,0 px > 130 px` (`continuoOk=false`: regra R2 incompatível com salto via dissolve da R3).
+    3. `r2Item3Encanto`: `paredeMaioriaOk = false` (`paredeCount1440 = 3/13` com **todos** os itens na parede vs `>= 7/13` exigido em `84c6363`).
+    4. `r3Varredura1Grau` (`493/497`): `1280x720:y-23` (`cr=5,24`), `1635x664:y-29` (`cr=1,41`), `1103x848:y27` (`cr=1,88`), `844x390:y-27` (`cr=5,24`) — contraste baixo por corrida em `esperarYawEDissolve` de `84c6363` (lê `!data-wr-dissolve` antes do próximo rAF iniciar o dissolve e captura o quadro durante o fade; `col=[]` e `cruz=[]` em todas).
+- **Atenção para Etapa 2:** `900x460`, `1920x1080` e `2560x1080` só rodaram os 4 quadros sem medição de pixel do bloco `desktop` (não entram na varredura `1°` nem em `r3SaltoPorQuadro`), e a folga de bundle está em apenas `6 B` (`+4.090 B / +4.096 B`).
