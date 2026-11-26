@@ -609,6 +609,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		quartoAtual.aplicarPoseFinal(true);
 		logoHeader.concluirImediatamente();
 		cameraPousou = concluida = true;
+		if (!params.has('bloco')) dispararDetalheTraceFarm(true);
 		notificarConclusao();
 	} else if (movimentoReduzido || pularDireto) {
 		quartoAtual.aplicarPoseFinal(true);
@@ -775,7 +776,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			import('./telemetria'),
 			import('./porta-telemetria'),
 			quartoAtual?.vitrines?.aguardarFuturas() ?? Promise.resolve(),
-			params.has('detalhe')
+			!params.has('bloco') && (params.has('detalhe') || (opcoes.modo === 'parado' && tempoUrl === null))
 				? (quartoAtual?.vitrines?.aguardarDetalheTraceFarm() ?? Promise.resolve(false))
 				: Promise.resolve(false),
 		]).then(([{ anexarTelemetriaQuarto }, { anexarTelemetriaPorta }]) => {

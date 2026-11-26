@@ -1037,8 +1037,8 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			canvasWebgl.style.opacity = opacidadeFinal;
 			// Só restaura pixelRatio ao voltar para o Quarto (na ida o passaporte 3D herda o mesmo buffer sem realocar!)
 			if (opacidadeFinal !== '0') {
-				const dprFinal =
-					quarto.obterQualidade().dprAlvo || prevPixelRatio;
+				const qQual = quarto.obterQualidade();
+				const dprFinal = qQual.dprCheio || qQual.dprAlvo || prevPixelRatio;
 				const wCur = Math.max(1, window.innerWidth);
 				const hCur = Math.max(1, window.innerHeight);
 				const fw = Math.floor(wCur * dprFinal);
