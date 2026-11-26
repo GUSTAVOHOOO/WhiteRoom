@@ -119,11 +119,12 @@ export function criarNavegacaoQuarto(
 			mvpMat.elements, salaCache, alvosCache,
 		];
 	};
-	const emitirCam = (): void => {
-		if (dest || pausada) return;
-		const s = (pg.s = obterSnap(true));
+	const notificar = (s: SnapshotCameraQuarto | null): void => {
+		if (!s) return;
+		pg.s = s;
 		for (const fn of pg.o) fn(s);
 	};
+	const emitirCam = (): void => { if (!dest && !pausada) notificar(obterSnap(true)); };
 
 	let ultC: readonly [CurvaViagemCamera, string, string] | null = null;
 	const cachePoses = new Map<string, PoseCameraNavegacao>();
@@ -477,17 +478,18 @@ export function criarNavegacaoQuarto(
 		return viajar(poseCache(inst), 'obra', id, entre, imed, false);
 	};
 
+	const posePorta = () => calcularPoseAproximacaoPorta(porta!, ui.area(st.w, st.ht), st.a);
 	const aproximarPorta = (imed: boolean, hist: boolean): Promise<void> => {
 		if (dest || pausada || !porta || (st.n === 'obra' && st.p && !st.v)) return Promise.resolve();
 		if (hist && st.a[0]) historico.marcar(st.a[0].spec.id);
 		ui.anunciar('Porta Contato aproximada.');
-		return viajar(calcularPoseAproximacaoPorta(porta, ui.area(st.w, st.ht), st.a), 'obra', null, st.n === 'obra' && !st.p, imed, true);
+		return viajar(posePorta(), 'obra', null, st.n === 'obra' && !st.p, imed, true);
 	};
 
 	const destacarNavbar = (alvo: AlvoNavbarId | null): void => {
 		if (dest || pausada) return;
-		if (alvo === 'porta') { navHoverExterno = null; syncDest(); atualizarPorta(true, undefined); return; }
-		if (!st.p) atualizarPorta(false, undefined);
+		if (alvo === 'porta') { navHoverExterno = null; syncDest(); atualizarPorta(true); return; }
+		if (!st.p) atualizarPorta(false);
 		navHoverExterno = alvo;
 		if (alvo) notPre(alvo);
 		syncDest();
@@ -502,24 +504,28 @@ export function criarNavegacaoQuarto(
 		if (!arrastando && !raf && !precisaCam()) setMov(false);
 	};
 
-	const olharPara = (x: number, z: number): void => {
-		yawR = MU.clamp(((MU.radToDeg(Math.atan2(-(x - poseBase.p.x), -(z - poseBase.p.z)) - cfg[8]) + 540) % 360) - 180, -LIM_YAW, LIM_YAW);
-		pitR = 0;
-	};
-	const enquadrarAlvoMovel = (alvo: AlvoNavbarId): void => {
+	const enquadrarMovel = (alvo: AlvoNavbarId): void => {
 		if (dest || pausada) return;
 		alvoMovel = alvo;
-		if (alvo === 'porta') {
-			if (!porta || st.n !== 'quarto') return;
-			olharPara(porta.grupo.position.x, porta.grupo.position.z);
-			atualizarPorta(true, undefined);
-			ui.anunciar('Porta Contato.');
-			agendar();
-			emitirCam();
+		const ehP = alvo === 'porta', inst = ehP ? null : instDe(alvo);
+		if (ehP ? !porta || st.n !== 'quarto' : !inst) return;
+		if (ehP || !st.p) atualizarPorta(ehP);
+		if (inst) { st.e = alvo as IdObra; notPre(alvo as IdObra); }
+		const p = ehP ? porta!.grupo.position : inst!.centroMundo;
+		yawR = MU.clamp(((MU.radToDeg(Math.atan2(-(p.x - poseBase.p.x), -(p.z - poseBase.p.z)) - cfg[8]) + 540) % 360) - 180, -LIM_YAW, LIM_YAW);
+		pitR = 0;
+		ui.anunciar(ehP ? 'Porta Contato.' : `Obra ${inst!.spec.nome}.`);
+		if (!ehP && reduzido) {
+			const ay = aplicarLimiteMacio(yawR, LIM_YAW);
+			void rodarFade(() => {
+				yaw = ay; pit = 0;
+				aplicarOlharNaChegadaEm(poseBase, yaw, 0, poseAtual);
+				aplicarEDesenhar();
+			});
 			return;
 		}
-		if (!st.p) atualizarPorta(false, undefined);
-		enquadrarMovel(alvo);
+		if (ehP) emitirCam(); else syncUi();
+		agendar();
 	};
 
 	const voltarDir = (imed: boolean): Promise<void> => {
@@ -545,27 +551,6 @@ export function criarNavegacaoQuarto(
 			});
 		}
 		return voltarDir(Boolean(opts?.imediato));
-	};
-
-	const enquadrarMovel = (id: IdObra): void => {
-		const inst = instDe(id);
-		if (!inst) return;
-		st.e = id;
-		notPre(id);
-		olharPara(inst.centroMundo.x, inst.centroMundo.z);
-		ui.anunciar(`Obra ${inst.spec.nome}.`);
-		if (reduzido) {
-			const ay = aplicarLimiteMacio(yawR, LIM_YAW);
-			void rodarFade(() => {
-				yaw = ay;
-				pit = 0;
-				aplicarOlharNaChegadaEm(poseBase, yaw, 0, poseAtual);
-				aplicarEDesenhar();
-			});
-			return;
-		}
-		syncUi();
-		agendar();
 	};
 
 	const trocar = (dir: 1 | -1, pan: boolean): Promise<void> => {
@@ -681,11 +666,7 @@ export function criarNavegacaoQuarto(
 				const dec = Math.max(0, (performance.now() - iniV) / 1000);
 				evalCurva(Math.min(curva.dur, dec), true);
 				const instD = st.n === 'obra' && !st.p ? instDe(st.o) : null;
-				const destPose = st.p && porta
-					? calcularPoseAproximacaoPorta(porta, ui.area(st.w, st.ht), st.a)
-					: instD
-						? poseCache(instD)
-						: poseBase;
+				const destPose = st.p && porta ? posePorta() : instD ? poseCache(instD) : poseBase;
 				curva = planejarViagemCamera(
 					poseAtual,
 					destPose,
@@ -709,7 +690,7 @@ export function criarNavegacaoQuarto(
 		}
 
 		if (st.n === 'obra' && st.p && porta) {
-			copiar(poseAtual, calcularPoseAproximacaoPorta(porta, ui.area(st.w, st.ht), st.a));
+			copiar(poseAtual, posePorta());
 			aplicarEDesenhar();
 		} else if (st.n === 'obra' && st.o) {
 			const inst = instDe(st.o);
@@ -745,23 +726,20 @@ export function criarNavegacaoQuarto(
 		(pt?: boolean) => { const ant = st.o ?? st.e, pr = voltarAoQuarto(); if (pt && ant) teclado.focar(ant); return pr; },
 		destacarNavbar,
 		girarPorRegua,
-		enquadrarAlvoMovel,
+		enquadrarMovel,
 		() => obterSnap(!dest && !pausada),
 	] as const;
 	const regPonte = (a: typeof acoesPonte | null): void => {
 		pg.a = a;
-		const s = a ? a[6]() : pg.s?.[0] ? obterSnap(false) : null;
-		if (s) { pg.s = s; for (const fn of pg.o) fn(s); }
+		notificar(a ? a[6]() : pg.s?.[0] ? obterSnap(false) : null);
 	};
 
 	const aplicarAlvoPendenteSeHouver = (): void => {
-		if (!pg.p) return;
-		if (emPassagem()) { addEventListener('wr:navegacao-fim', aplicarAlvoPendenteSeHouver, { once: true }); return; }
 		const pend = pg.p;
+		if (!pend) return;
+		if (emPassagem()) { addEventListener('wr:navegacao-fim', aplicarAlvoPendenteSeHouver, { once: true }); return; }
 		pg.p = null;
-		if (dest || pausada) return;
-		if (pend === 'porta') void aproximarPorta(false, true);
-		else if (instDe(pend)) void aproximar(pend, false, true);
+		if (!dest && !pausada) void (pend === 'porta' ? aproximarPorta(false, true) : instDe(pend) && aproximar(pend, false, true));
 	};
 
 	const ligarTodos = (lista: HTMLElement | null, retomando: boolean): void => {

@@ -37,14 +37,14 @@ const rota = normalizarCaminho(Astro.url.pathname);
 						{
 							OBRAS_LANCAMENTO.map((o) => (
 								<li>
-									<a href={o.url} data-menu-obra={o.id} aria-current={rota === normalizarCaminho(o.url) ? 'page' : undefined} class="wi">
+									<a href={o.url} data-menu-obra={o.id} data-altura-mundo="0.1" data-y-mundo="0.275" aria-current={rota === normalizarCaminho(o.url) ? 'page' : undefined} class="wi">
 										<span class="wd" aria-hidden="true"></span><span>{o.nome}</span>
 									</a>
 								</li>
 							))
 						}
 						<li class="wc">
-							<a href="/contato/" data-menu-contato aria-current={rota === '/contato/' ? 'page' : undefined} class="wi">
+							<a href="/contato/" data-menu-contato data-altura-mundo="0.1" data-y-mundo="0.275" aria-current={rota === '/contato/' ? 'page' : undefined} class="wi">
 								<span class="wd" aria-hidden="true"></span><span>Contato</span>
 							</a>
 						</li>

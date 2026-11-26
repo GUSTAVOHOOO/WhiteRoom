@@ -7,10 +7,10 @@ type Sg = readonly [Pt, Pt];
 type Iv = [number, number];
 
 const { abs, min, max, round: rd } = Math;
-const Y_T = 0.5, Y_L = 0.255, H_M = 0.06, DIA = '0,-4.5 4,0 0,4.5 -4,0';
-const SP: readonly (readonly [AlvoNavbarId, 0 | 1, number, number])[] = [
-	['pde', 0, -0.17, 32], ['porta', 0, -0.5126, 18], ['setac2', 0, -0.96, 8],
-	['tracefarm', 1, -0.98, -7], ['clipes', 1, -0.15, -24],
+const Y_T = 0.5, Y_L = 0.275, H_M = 0.1, DIA = '0,-4.5 4,0 0,4.5 -4,0';
+const SP: readonly (readonly [AlvoNavbarId, 0 | 1, number])[] = [
+	['pde', 0, -0.24], ['porta', 0, -0.56], ['setac2', 0, -0.98],
+	['tracefarm', 1, -1.01], ['clipes', 1, -0.278],
 ];
 let init = false;
 
@@ -18,7 +18,7 @@ const norm = (p: string) => (p || '/').replace(/\/(?:index\.html)?$/, '/');
 const cl = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const f1 = (n: number) => n.toFixed(1), f4 = (n: number) => n.toFixed(4);
 const fmt = (s: Sg) => `M${f1(s[0][0])},${f1(s[0][1])}L${f1(s[1][0])},${f1(s[1][1])}`;
-const sa = (e: Element, k: string, v: string | number) => e.setAttribute(k, String(v));
+const sa = (e: Element, k: string, v: string | number | boolean) => e.setAttribute(k, String(v));
 const sd = (e: Element, v: string) => sa(e, 'd', v);
 const mv = (e: Element, x: number, y: number) => sa(e, 'transform', `translate(${f1(x)},${f1(y)})`);
 const on = (e: EventTarget | null | undefined, ev: string, fn: EventListener, o?: boolean | AddEventListenerOptions) => e?.addEventListener(ev, fn, o);
@@ -33,10 +33,10 @@ function proj(m: ArrayLike<number>, x: number, y: number, z: number, w: number, 
 	return c <= 0.025 ? null : [(((m[0] * x + m[4] * y + m[8] * z + m[12]) / c) * 0.5 + 0.5) * w, (0.5 - ((m[1] * x + m[5] * y + m[9] * z + m[13]) / c) * 0.5) * h];
 }
 
-function clip2(a: Pt, b: Pt, l: number, t: number, r: number, bt: number): Sg | null {
+function clip2(a: Pt, b: Pt, t: number, r: number, bt: number): Sg | null {
 	let t0 = 0, t1 = 1;
 	const dx = b[0] - a[0], dy = b[1] - a[1];
-	for (const [p, q] of [[-dx, a[0] - l], [dx, r - a[0]], [-dy, a[1] - t], [dy, bt - a[1]]]) {
+	for (const [p, q] of [[-dx, a[0]], [dx, r - a[0]], [-dy, a[1] - t], [dy, bt - a[1]]]) {
 		if (abs(p) < 1e-9) { if (q < 0) return null; }
 		else { const u = q / p; if (p < 0) { if (u > t1) return null; if (u > t0) t0 = u; } else { if (u < t0) return null; if (u < t1) t1 = u; } }
 	}
@@ -51,15 +51,15 @@ function clip3(m: ArrayLike<number>, ax: number, ay: number, az: number, bx: num
 		if (a0) { ax = nx; ay = ny; az = nz; } else { bx = nx; by = ny; bz = nz; }
 	}
 	const p0 = proj(m, ax, ay, az, w, h), p1 = proj(m, bx, by, bz, w, h);
-	return p0 && p1 ? clip2(p0, p1, 0, 0, w, h) : null;
+	return p0 && p1 ? clip2(p0, p1, 0, w, h) : null;
 }
 
-function hom(w: number, h: number, p0: Pt, p1: Pt, p2: Pt, p3: Pt): string | null {
-	const d1 = p1[0] - p3[0], d2 = p2[0] - p3[0], sx = p0[0] - p1[0] + p3[0] - p2[0];
-	const e1 = p1[1] - p3[1], e2 = p2[1] - p3[1], sy = p0[1] - p1[1] + p3[1] - p2[1], det = d1 * e2 - d2 * e1;
+function hom(w: number, h: number, [x0, y0]: Pt, [x1, y1]: Pt, [x2, y2]: Pt, [x3, y3]: Pt): string | null {
+	const d1 = x1 - x3, d2 = x2 - x3, sx = x0 - x1 + x3 - x2;
+	const e1 = y1 - y3, e2 = y2 - y3, sy = y0 - y1 + y3 - y2, det = d1 * e2 - d2 * e1;
 	if (abs(det) < 1e-5) return null;
 	const g = (sx * e2 - d2 * sy) / det, hh = (d1 * sy - sx * e1) / det;
-	return `matrix3d(${f4((p1[0] - p0[0] + g * p1[0]) / w)},${f4((p1[1] - p0[1] + g * p1[1]) / w)},0,${f4(g / w)},${f4((p2[0] - p0[0] + hh * p2[0]) / h)},${f4((p2[1] - p0[1] + hh * p2[1]) / h)},0,${f4(hh / h)},0,0,1,0,${f1(p0[0])},${f1(p0[1])},0,1)`;
+	return `matrix3d(${f4((x1 - x0 + g * x1) / w)},${f4((y1 - y0 + g * y1) / w)},0,${f4(g / w)},${f4((x2 - x0 + hh * x2) / h)},${f4((y2 - y0 + hh * y2) / h)},0,${f4(hh / h)},0,0,1,0,${f1(x0)},${f1(y0)},0,1)`;
 }
 
 export function iniciarNavbar(): void {
@@ -88,17 +88,17 @@ export function iniciarNavbar(): void {
 	const inQ = () => root.classList.contains('quarto-ativo');
 	const pre = (id: AlvoNavbarId) => { if (id !== 'porta') window.__wrRotas?.prebuscarObra?.(id); };
 
-	let bW = innerWidth, bH = innerHeight, lR = 180, vW = 84, vX = 260, obB = [900, 10, 64, 44], ctB = [980, 10, 78, 44];
+	let bW = 0, bH = 0, lR = 180, vW = 84, vX = 260, obX = 0, obY = 10, obW = 64, obH = 44, ctX = 0, ctW = 0;
 	const dims: Partial<Record<AlvoNavbarId, Pt>> = {};
 	let ab = false, hov: AlvoNavbarId | null = null, modo: 'parede' | 'piso' = 'parede', sn: SnapshotCameraQuarto | null = null;
-	let salaKey = '', arFix: number[] = [], regM: ReguaMovelApi | null = null, carM = false, medIt = false;
+	let arFix: number[] = [], regM: ReguaMovelApi | null = null, carM = false, medIt = false;
 	const isRet = (w = bW, h = bH) => w <= 639 && h > w;
 
 	const carregarMovel = () => {
 		if (regM || carM) return;
 		carM = true;
 		void import('./regua-movel').then(({ criarReguaMovel }) => {
-			regM = criarReguaMovel(nav, pg, SP, (id) => byId(id).lastElementChild?.textContent?.trim() || 'TraceFarm', (id, e) => escolher(id, byId(id).getAttribute('href') ?? '/', e));
+			regM = criarReguaMovel(nav, pg, SP, byId, escolher);
 			if (sn) upd(sn);
 		});
 	};
@@ -109,9 +109,8 @@ export function iniciarNavbar(): void {
 		vX = rd(lR + (bW >= 1500 ? 96 : 28));
 		nav.style.setProperty('--vx', `${vX}px`);
 		const rv = gr(btnV); if (rv.width > 10) vW = rv.width;
-		tr(sum, ''); const ro = gr(sum); if (ro.width > 0) obB = [ro.left, ro.top, ro.width, ro.height];
-		tr(lC, ''); const rc = gr(lC); if (rc.width > 0) ctB = [rc.left, rc.top, rc.width, rc.height];
-		for (const a of its) { a.dataset.alturaMundo = String(H_M); a.dataset.yMundo = String(Y_L); }
+		tr(sum, ''); const ro = gr(sum); if (ro.width > 0) { obX = ro.left; obY = ro.top; obW = ro.width; obH = ro.height; }
+		tr(lC, ''); const rc = gr(lC); ctX = rc.left; ctW = rc.width;
 		if (isRet()) carregarMovel();
 	};
 
@@ -122,11 +121,12 @@ export function iniciarNavbar(): void {
 		}
 	};
 
+	const visIts = () => (modo === 'parede' || bW < 360 ? its : its.slice(0, 4));
 	const setM = (v: boolean) => (mG.dataset.wrMiraAtiva = v ? '1' : '0');
 	const setAb = (v: boolean, f = false) => {
-		ab = v; nav.dataset.aberto = v ? '1' : '0'; det.open = v; sa(sum, 'aria-expanded', String(v));
+		ab = v; nav.dataset.aberto = v ? '1' : '0'; det.open = v; sa(sum, 'aria-expanded', v);
 		if (v && !medIt) {
-			medIt = true;
+			medIt = true; nav.dataset.modo = 'parede';
 			for (const a of its) {
 				const id = idDe(a); pre(id); a.dataset.modo = 'parede'; tr(a, 'none');
 				if (a.offsetWidth > 20) dims[id] = [a.offsetWidth, max(44, a.offsetHeight)];
@@ -143,7 +143,7 @@ export function iniciarNavbar(): void {
 		const [ativa, w, h, ehOb, obAt, obEnq, pAp, emV, yaw, px, pz, ax, az, mvp, sala, alvos] = s;
 		const noQ = ativa && inQ() && norm(location.pathname) === '/';
 		const ret = isRet(w, h), vVis = noQ && ehOb, vv = vVis ? '1' : '0';
-		if (btnV.dataset.visivel !== vv) { btnV.dataset.visivel = vv; btnV.tabIndex = vVis ? 0 : -1; sa(btnV, 'aria-hidden', String(!vVis)); }
+		if (btnV.dataset.visivel !== vv) { btnV.dataset.visivel = vv; btnV.tabIndex = vVis ? 0 : -1; sa(btnV, 'aria-hidden', !vVis); }
 		const atId: AlvoNavbarId | null = vVis ? (pAp ? 'porta' : obAt) : null;
 		if (ret) carregarMovel();
 		regM?.sync(noQ && ret && !ab && !ehOb, obEnq, yaw, noQ && ret && ab, vVis, w, h, its, dims);
@@ -155,49 +155,41 @@ export function iniciarNavbar(): void {
 		}
 		if (ab) for (const a of its) a.dataset.ativa = a.getAttribute('aria-current') === 'page' || atId === idDe(a) ? '1' : '0';
 
-		const [mn, mx, xJ] = sala, sk = `${mn}|${mx}|${xJ}`;
-		if (sk !== salaKey) {
-			salaKey = sk;
-			const j0 = xJ - 0.19, j1 = xJ + 0.19, y0 = -0.5, sW = 1 - mn - mx, we = Y_T - 0.7775 * sW, wd = Y_T - 0.2185 * sW;
-			arFix = [
-				mn, Y_T, mx, mn, Y_T, mn, mn, Y_T, mn, mx, Y_T, mn,
-				mn, y0, mn, mn, Y_T, mn, mn, y0, mx, mn, Y_T, mx,
-				mn, 0.175, -0.643, mn, 0.175, -0.383, mn, y0, -0.383, mn, 0.175, -0.383, mn, y0, -0.643, mn, 0.175, -0.643,
-				mx, Y_T, mn, mx, Y_T, mx, mx, y0, mn, mx, Y_T, mn,
-				j0, 0.025, mn, j0, 0.325, mn, j1, 0.025, mn, j1, 0.325, mn,
-				we, y0, mx, we, Y_T, mx, we, y0, Y_T, we, Y_T, Y_T, wd, y0, mx, wd, Y_T, mx,
-			];
+		const [mn, mx, xJ] = sala;
+		if (arFix[0] !== mn || arFix[2] !== mx) {
+			arFix.length = 0;
+			const sW = 1 - mn - mx, we = Y_T - 0.7775 * sW, wd = Y_T - 0.2185 * sW;
+			const V = (x: number, z: number, b = Y_T, a = -0.5) => arFix.push(x, a, z, x, b, z);
+			arFix.push(mn, Y_T, mx, mn, Y_T, mn, mn, Y_T, mn, mx, Y_T, mn);
+			V(mn, mn); V(mn, mx); arFix.push(mn, 0.175, -0.643, mn, 0.175, -0.383); V(mn, -0.383, 0.175); V(mn, -0.643, 0.175);
+			arFix.push(mx, Y_T, mn, mx, Y_T, mx); V(mx, mn);
+			V(xJ - 0.19, mn, 0.365, 0.025); V(xJ + 0.19, mn, 0.365, 0.025);
+			V(we, mx); V(we, Y_T); V(wd, mx);
+			V(mn - 0.11, -0.62, 0.175); V(mn, 0.05);
 		}
 
-		const segs: Sg[] = [], proibH: Iv[] = [];
-		const yH0 = obB[1] + 13, yH1 = obB[1] + obB[3] - 13, wide = w / max(1, h) >= 1.9;
+		const proibH: Iv[] = [], yH0 = obY + 13, yH1 = obY + obH - 13, wide = w / max(1, h) >= 1.9;
 		let sE: Sg | null = null, sD: Sg | null = null, rx0 = 1e9, jx0 = 1e9, jx1 = -1e9, wx0 = 1e9, wx1 = -1e9;
 		for (let i = 0; i < arFix.length; i += 6) {
+			if ((i === 84 && !pAp) || (i === 90 && !(atId === 'pde' && wide)) || ((i === 54 || i === 60) && yaw < -5 && h < 440)) continue;
 			const g = clip3(mvp, arFix[i], arFix[i + 1], arFix[i + 2], arFix[i + 3], arFix[i + 4], arFix[i + 5], w, h);
 			if (i === 0) sE = g; else if (i === 6) sD = g;
-			if (!g) continue;
-			segs.push(g);
-			const gh = clip2(g[0], g[1], 0, yH0, w, yH1);
+			const gh = g ? clip2(g[0], g[1], yH0, w, yH1) : null;
 			if (!gh) continue;
 			const lo = min(gh[0][0], gh[1][0]), hi = max(gh[0][0], gh[1][0]);
-			if (i < 42) proibH.push([lo - 5, hi + 5]);
+			if (i < 42) proibH.push([lo - 12, hi + 12]);
 			else if (i < 54) rx0 = min(rx0, lo);
 			else if (i < 66) { jx0 = min(jx0, lo); jx1 = max(jx1, hi); }
-			else { wx0 = min(wx0, lo); wx1 = max(wx1, hi); }
+			else if (i < 84) { wx0 = min(wx0, lo); wx1 = max(wx1, hi); }
+			else proibH.push([lo - (i === 84 ? 8 : 90), hi + (i === 84 ? 8 : 90)]);
 		}
 		const prR = proj(mvp, mx, Y_T, mn, w, h);
 		if (prR && prR[0] > 0 && prR[1] < yH1 + 120) rx0 = min(rx0, prR[0]);
-		if (rx0 < 1e9) proibH.push([rx0 - (atId === 'clipes' ? 94 : wide ? rd(w * 0.105) : 34), w]);
-		if (jx1 >= jx0) proibH.push([jx0 - 18, jx1 + (wide ? 44 : 24)]);
+		if (rx0 < 1e9) proibH.push([rx0 - (atId === 'clipes' ? 94 : wide ? w * (yaw > 0 ? 0.165 : yaw < -15 ? 0.075 : 0.135) : 34), w]);
+		if (jx1 >= jx0) proibH.push([jx0 - (wide && yaw > 0 ? w * 0.068 : 18), jx1 + (wide ? w * 0.033 : 24)]);
 		if (wx1 >= wx0) proibH.push([wx0 - 12, wx1 + (wide ? 48 : 12)]);
-		if (pAp || (atId === 'pde' && wide)) {
-			const g1 = pAp ? clip3(mvp, mn - 0.11, -0.5, -0.62, mn - 0.11, 0.175, -0.62, w, h) : clip3(mvp, mn, -0.5, 0.05, mn, Y_T, 0.05, w, h);
-			if (g1) { segs.push(g1); const gh = clip2(g1[0], g1[1], 0, yH0, w, yH1); if (gh) proibH.push([min(gh[0][0], gh[1][0]) - (pAp ? 8 : 90), max(gh[0][0], gh[1][0]) + (pAp ? 8 : 90)]); }
-		}
 
-		const minX = vVis && !ret && h > 440 ? vX + vW + 8 : lR + 14;
-		const maxX = w - (ret ? 6 : 12), hasC = ctB[2] > 0 && w >= 351;
-		const wO = obB[2], wC = hasC ? ctB[2] : 0, gapOC = ret ? 4 : 10;
+		const minX = vVis && !ret && h > 440 ? vX + vW + 8 : lR + 14, maxX = w - (ret ? 6 : 12), hasC = ctW > 0, gapOC = ret || h < 440 ? 4 : 10;
 		proibH.sort((a, b) => a[0] - b[0]);
 		const liv: Iv[] = [];
 		let cur = minX;
@@ -212,22 +204,21 @@ export function iniciarNavbar(): void {
 			}
 			return b;
 		};
-		let xo = pick(obB[0], wO, minX, hasC ? maxX - wC - gapOC : maxX);
-		let xc = hasC ? pick(ctB[0], wC, (xo ?? minX) + wO + gapOC, maxX) : ctB[0];
+		let xo = pick(obX, obW, minX, hasC ? maxX - ctW - gapOC : maxX);
+		let xc = hasC ? pick(ctX, ctW, (xo ?? minX) + obW + gapOC, maxX) : ctX;
 		let dyH = 0;
 		if (hasC) {
-			const c1 = pick(ctB[0], wC, minX + wO + gapOC, maxX), o1 = c1 !== null ? pick(obB[0], wO, minX, c1 - gapOC) : null;
-			if (o1 !== null && (xo === null || xc === null || abs(o1 - obB[0]) + abs(c1! - ctB[0]) < abs(xo - obB[0]) + abs(xc - ctB[0]))) { xo = o1; xc = c1; }
+			const c1 = pick(ctX, ctW, minX + obW + gapOC, maxX), o1 = c1 !== null ? pick(obX, obW, minX, c1 - gapOC) : null;
+			if (o1 !== null && (xo === null || xc === null || abs(o1 - obX) + abs(c1! - ctX) < abs(xo - obX) + abs(xc - ctX))) { xo = o1; xc = c1; }
 		}
-
-		if (ret && ehOb && (xo === null || xc === null)) { xo = obB[0]; xc = ctB[0]; dyH = rd(h - 56 - obB[1]); }
-		if (xc === null) xc = cl(ctB[0], minX + wO + gapOC, maxX - wC);
-		if (xo === null) xo = cl(obB[0], minX, xc - gapOC - wO);
-		const dxO = rd((xo - obB[0]) * 2) / 2, dxC = rd((xc - ctB[0]) * 2) / 2;
+		if (ret && ehOb && (xo === null || xc === null)) { xo = obX; xc = ctX; dyH = rd(h - 56 - obY); }
+		xc ??= cl(ctX, minX + obW + gapOC, maxX - ctW);
+		xo ??= cl(obX, minX, xc - gapOC - obW);
+		const dxO = rd((xo - obX) * 2) / 2, dxC = rd((xc - ctX) * 2) / 2;
 		tr(sum, abs(dxO) > 0.25 || dyH ? t3(dxO, dyH) : '');
 		if (hasC) tr(lC, abs(dxC) > 0.25 || dyH ? t3(dxC, dyH) : '');
 
-		if (ret) { svgR.dataset.vis = '0'; setM(false); return; }
+		if (ret) { modo = 'piso'; nav.dataset.modo = 'piso'; svgR.dataset.vis = '0'; setM(false); return; }
 
 		const p3 = (par: 0 | 1, sv: number, y = Y_T) => proj(mvp, par ? sv : mn, y, par ? mn : sv, w, h);
 		const inB = (p: Pt | null) => Boolean(p && p[0] >= 8 && p[0] <= w - 8 && p[1] >= 2 && p[1] <= h - 8);
@@ -259,38 +250,38 @@ export function iniciarNavbar(): void {
 
 			let ds = '', dt = '', da = '';
 			if (ab) {
-				for (let p = 0; p < 2; p++) for (let k = 1; k < 12; k++) {
-					const sv = mn + (k / 12) * (mx - mn), a = p3(p as 0 | 1, sv), b = p3(p as 0 | 1, sv, Y_T - 0.014);
-					if (inB(a) && inB(b)) ds += fmt([a!, b!]);
-				}
-				for (const [id, par, sv] of SP) {
-					const a = p3(par, sv), b = p3(par, sv, Y_T - 0.028);
-					if (inB(a) && inB(b)) { const d = fmt([a!, b!]); if (atId === id || hov === id) da += d; else dt += d; }
-				}
+				const tk = (p: 0 | 1, sv: number, y: number) => { const a = p3(p, sv), b = p3(p, sv, y); return inB(a) && inB(b) ? fmt([a!, b!]) : ''; };
+				for (let p = 0; p < 2; p++) for (let k = 1; k < 12; k++) ds += tk(p as 0 | 1, mn + (k / 12) * (mx - mn), 0.486);
+				for (const [id, par, sv] of SP) { const d = tk(par, sv, 0.472); if (atId === id || hov === id) da += d; else dt += d; }
 			}
 			sd(pS, ds); sd(pT, dt); sd(pTa, da);
 		}
 
 		if (!ab) { setM(false); return; }
 
-		let naP = !ehOb && h >= 520 && abs(yaw) <= (modo === 'parede' ? 13 : 10);
+		let naP = !ehOb && h >= 520 && abs(yaw) <= (modo === 'parede' ? 18 : 16);
 		const ms: [AlvoNavbarId, string, number, number][] = [];
 		if (naP) {
-			const hh = H_M * 0.5;
-			for (const [id, par, sv] of SP) {
-				const [bw, bh] = dims[id] ?? [130, 44], hw = H_M * (bw / max(24, bh)) * 0.5;
+			const hh = H_M * 0.5, shL = yaw < -2 ? (-yaw - 2) * 0.018 : 0;
+			const hdrR = max(xo + obW, hasC ? xc + ctW : 0);
+			for (const [id, par, sv0] of SP) {
+				const [bw, bh] = dims[id] ?? [130, 44], hw = min(id === 'clipes' ? 0.048 : 0.155, H_M * (bw / max(24, bh)) * 0.48);
+				const sv = par ? sv0 : sv0 - (id === 'setac2' ? shL * 0.35 : id === 'porta' ? shL * 0.85 : shL);
 				const s0 = par ? sv - hw : sv + hw, s1 = par ? sv + hw : sv - hw;
 				const c0 = p3(par, s0, Y_L + hh), c1 = p3(par, s1, Y_L + hh), c2 = p3(par, s0, Y_L - hh), c3 = p3(par, s1, Y_L - hh);
 				if (!c0 || !c1 || !c2 || !c3) { naP = false; break; }
 				const x0 = min(c0[0], c2[0]), x1 = max(c1[0], c3[0]), y0 = min(c0[1], c1[1]), y1 = max(c2[1], c3[1]);
-				const m3 = x0 >= 14 && x1 <= w - 14 && y0 >= 56 && y1 <= h - 48 && !(x0 < lR + 14 && y0 < 62) && !segs.some(([a, b]) => clip2(a, b, x0 + 3, y0 + 3, x1 - 3, y1 - 3)) && c1[0] > c0[0] + 24 && x1 - x0 >= 48 && y1 - y0 >= 13
+				const dy = (y1 - y0) * 0.25, ty0 = y0 + dy, ty1 = y1 - dy;
+				const m3 = x0 >= 4 && x1 <= w - 4 && ty0 >= 24 && ty1 <= h - 36 && !(ty0 < 52 && x0 < hdrR) && c1[0] > c0[0] + 24 && x1 - x0 >= 42 && ty1 - ty0 >= 12
 					? hom(bw, bh, c0, c1, c2, c3) : null;
 				if (!m3) { naP = false; break; }
 				ms.push([id, m3, (c2[0] + c3[0]) * 0.5, (c2[1] + c3[1]) * 0.5]);
 			}
 		}
 
-		modo = naP ? 'parede' : 'piso';
+		const nm = naP ? 'parede' : 'piso';
+		if (modo !== nm) { modo = nm; pnl.style.opacity = '0'; requestAnimationFrame(() => (pnl.style.opacity = '')); }
+		nav.dataset.modo = nm;
 		let mVis = false;
 		const mira = (id: AlvoNavbarId, ox: number, oy: number, tp: boolean) => {
 			if (hov !== id) return;
@@ -305,18 +296,18 @@ export function iniciarNavbar(): void {
 		if (naP) {
 			for (const [id, m3, cx, cy] of ms) { const a = byId(id); a.dataset.modo = 'parede'; tr(a, m3); mira(id, cx, cy + 2, true); }
 		} else {
-			const sh = h < 440, n = its.length, ls = its.map((a) => min(180, (dims[idDe(a)]?.[0] ?? 115) * (sh ? 0.68 : 0.74)));
-			const maxW = max(...ls), gap = sh ? 2 : h < 500 ? 8 : 16, totW = ls.reduce((ac, v) => ac + v + gap, -gap), half = Math.ceil(n / 2), pad = sh ? 16 : 36;
-			const limE = sh ? (yaw >= 15 ? rd(w * 0.28) : 10) : 24, limD = yaw <= -10 ? min(w - 16, rd(w * 0.5)) : sh && yaw >= 15 ? rd(w * 0.72) : w - 16;
-			let rx = rd(cl((limE + limD - totW) * 0.5, limE, max(limE, limD - totW)));
-			const colX = rd(atId === 'pde' || atId === 'setac2' ? w - maxW - pad : pad);
-			const colY = rd(atId === 'clipes' && h > 500 ? 112 : cl((h - n * 44) * 0.5, 68, max(68, h - n * 44 - 16)));
-			its.forEach((a, k) => {
-				let x = rx, y = rd(h - (sh ? 44 : 50));
-				if (ehOb && atId !== 'tracefarm') { x = colX; y = colY + k * 44; }
-				else if (ehOb) { const l = k < half; x = rd(l ? 20 : w - ls[k] - 20); y = rd(h - 14 - ((l ? half - k : n - k)) * 44); }
-				else rx += rd(ls[k] + gap);
-				a.dataset.modo = 'piso'; tr(a, t3(x, y)); mira(idDe(a), x + ls[k] * 0.5, y + (ehOb ? 22 : 0), false);
+			const vIts = its.slice(0, 4), sh = h < 440, ls = vIts.map((a) => min(155, (dims[idDe(a)]?.[0] ?? 115) * (sh ? 0.52 : 0.56)));
+			const gap = sh ? 2 : h < 500 ? 8 : 16, totW = ls.reduce((ac, v) => ac + v + gap, -gap), pad = sh ? 16 : 36;
+			const limE = sh ? (yaw >= 15 ? w * 0.3 : 10) : 24, limD = yaw <= -10 ? min(w - 16, w * 0.54) : sh && yaw >= 15 ? w * 0.68 : w - 16;
+			let rx = cl((limE + limD - totW) * 0.5, limE, max(limE, limD - totW));
+			const colD = atId === 'pde' || atId === 'setac2';
+			const colY = atId === 'clipes' && h > 500 ? 112 : cl((h - 176) * 0.5, 68, max(68, h - 192));
+			vIts.forEach((a, k) => {
+				let x = rx, y = h - (sh ? 44 : 50);
+				if (ehOb && atId !== 'tracefarm') { x = colD ? w - ls[k] - pad : pad; y = sh && atId === 'setac2' && k === 2 ? h - 44 : colY + k * 44; }
+				else if (ehOb) { const l = k < 2; x = l ? 20 : w - ls[k] - 20; y = h - (sh && l ? 62 : 14) - (l ? 2 - k : 4 - k) * 44; }
+				else rx += ls[k] + gap;
+				a.dataset.modo = 'piso'; tr(a, t3(rd(x), rd(y))); mira(idDe(a), x + ls[k] * 0.5, y + (ehOb ? 22 : 0), false);
 			});
 		}
 		if (!mVis) setM(false);
@@ -331,19 +322,19 @@ export function iniciarNavbar(): void {
 			if (id === 'porta') { if (!(ev as MouseEvent).detail) fc(document.querySelector<HTMLElement>('main [data-porta-contato-link]')); else lC.blur(); }
 			return;
 		}
-		if (!emQ && id !== 'porta' && (inQ() || window.__wrSplashEstado?.motivoFallback !== 'sem-webgl') && r?.navegarPara) { ev.preventDefault(); pg.p = id; r.navegarPara('/'); return; }
+		if (!emQ && id !== 'porta' && window.__wrSplashEstado?.motivoFallback !== 'sem-webgl' && r?.navegarPara) { ev.preventDefault(); pg.p = id; r.navegarPara('/'); return; }
 		if (r?.navegarPara && href) { ev.preventDefault(); r.navegarPara(href); }
 	};
 
 	const navT = (ev: Event, ds: boolean) => {
 		if (!ds && !ab) return;
-		const e = ev as KeyboardEvent, n = its.length, i = ds ? -1 : its.indexOf(document.activeElement as HTMLAnchorElement);
-		const ki = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'].indexOf(e.key);
+		const e = ev as KeyboardEvent, vIts = visIts(), n = vIts.length, i = ds ? -1 : vIts.indexOf(document.activeElement as HTMLAnchorElement);
+		const ki = ['Down', 'Right', 'Up', 'Left', 'Home', 'End'].indexOf(e.key.replace('Arrow', ''));
 		if (ki < 0 || (ds && ki > 3)) return;
 		e.preventDefault(); e.stopPropagation(); if (ds) setAb(true);
-		fc(its[ki < 2 ? (ds ? 0 : (i + 1) % n) : ki < 4 ? (ds ? n - 1 : (i + n - 1) % n) : ki === 4 ? 0 : n - 1]);
+		fc(vIts[ki < 2 ? (ds ? 0 : (i + 1) % n) : ki < 4 ? (ds ? n - 1 : (i + n - 1) % n) : ki === 4 ? 0 : n - 1]);
 	};
-	on(sum, 'click', (e) => { e.preventDefault(); setAb(!ab); if (ab && !(e as MouseEvent).detail) fc(its[0]); });
+	on(sum, 'click', (e) => { e.preventDefault(); setAb(!ab); if (ab && !(e as MouseEvent).detail) fc(visIts()[0]); });
 	on(sum, 'keydown', (e) => navT(e, true));
 	on(pnl, 'keydown', (e) => navT(e, false));
 	on(det, 'focusout', (e) => { const rt = (e as FocusEvent).relatedTarget as Node | null; if (ab && rt && !det.contains(rt)) setAb(false); });
@@ -354,9 +345,9 @@ export function iniciarNavbar(): void {
 			const a = alvoDe(e.target);
 			if (!a || (ev[0] !== 'f' && a.contains((e as PointerEvent).relatedTarget as Node | null))) return;
 			const ehC = a === lC, id: AlvoNavbarId = ehC ? 'porta' : idDe(a);
-			if (v) { if (!ehC) hov = id; pre(id); pg.a?.[3](id); if (!ehC && sn) upd(sn); }
-			else if (ehC) pg.a?.[3](null);
-			else if (hov === id) { hov = null; pg.a?.[3](null); if (sn) upd(sn); }
+			if (v) { if (!ehC) hov = id; pre(id); pg.a?.[3](id); }
+			else if (ehC || hov === id) { if (!ehC) hov = null; pg.a?.[3](null); }
+			if (!ehC && sn) upd(sn);
 		});
 	}
 	on(nav, 'click', (ev) => {
