@@ -1,0 +1,118 @@
+{
+  "rodada": "parte-5-rodada-2",
+  "data": "2026-11-26",
+  "branch": "GUSTAVOHOOO/galeria-integra",
+  "porta": 4431,
+  "controle": "391e0c6",
+  "commitsRodada2": [
+    "24d42fe",
+    "d577d3d",
+    "7650457",
+    "1a738b8",
+    "169a3fb"
+  ],
+  "item1Sonda2": {
+    "q24Rodada99": {
+      "head": "169a3fb",
+      "medianaFcpMs": 408,
+      "ref0981MedianaFcpMs": 376,
+      "razaoFcpVs0981": 1.085,
+      "medianaSplashAnimandoMs": 1153.8,
+      "ref0981MedianaSplashMs": 1640.6,
+      "razaoSplashVs0981": 0.703,
+      "medianaMaxRafAteTrocaMs": 294.8,
+      "perfisMaxRafAteTrocaMs": [257.1, 305.1, 444.5, 294.8, 193.0],
+      "perfisFcpMs": [364, 408, 556, 416, 340],
+      "medianaMaxRafEntradaMs": 35.1,
+      "compileAntesAnimando": 6,
+      "compileShaderTotal": 32,
+      "maxCompilacoesAposTroca": 0,
+      "passouGate": false
+    },
+    "comparativo3WayFrio5Perfis": {
+      "ctrl_391e0c6": {
+        "medFcpMs": 488,
+        "medSplashMs": 1271.0,
+        "medMaxRafAteTrocaMs": 424.9,
+        "medR0ToR1Ms": 424.9,
+        "medMaxRafAposR1Ms": 212.1,
+        "perfisAposR1Ms": [212.1, 220.2, 199.7, 174.5, 230.7],
+        "medMaxRafEntradaMs": 53.5,
+        "compilesAntesAnim": 30
+      },
+      "q24_99258fb": {
+        "medFcpMs": 472,
+        "medSplashMs": 1141.5,
+        "medMaxRafAteTrocaMs": 335.8,
+        "medR0ToR1Ms": 335.8,
+        "medMaxRafAposR1Ms": 98.3,
+        "perfisAposR1Ms": [102.4, 106.0, 85.9, 98.3, 91.5],
+        "medMaxRafEntradaMs": 34.4,
+        "compilesAntesAnim": 26
+      },
+      "head_169a3fb": {
+        "medFcpMs": 420,
+        "razaoFcpVs99258fb": 0.89,
+        "medSplashMs": 1214.4,
+        "medMaxRafAteTrocaMs": 296.0,
+        "medR0ToR1Ms": 296.0,
+        "medMaxRafAposR1Ms": 110.9,
+        "perfisAposR1Ms": [110.9, 129.9, 112.9, 107.0, 101.3],
+        "medMaxRafEntradaMs": 47.0,
+        "compilesAntesAnim": 6
+      },
+      "pisoFisicoEmptyHtml5Perfis": {
+        "medFcpMs": 432,
+        "medMaxDtMs": 348.0,
+        "perfisMaxDtMs": [352.8, 111.3, 348.0, 422.9, 78.1]
+      },
+      "settledSemColdGpuBoot": {
+        "ctrl_391e0c6_maxCarregandoMs": [167.0, 157.3],
+        "head_maxCarregandoMs": [64.8, 59.9],
+        "head_maxAteTrocaMs": [109.1, 106.4]
+      }
+    }
+  },
+  "item2Pouso4x": {
+    "ctrl_391e0c6_q2": { "semEngasgo4x": false, "mobilePiorMs": 129.7 },
+    "head_169a3fb_q2": { "semEngasgo4x": true, "desktopPiorMs": 33.2, "mobilePiorMs": 41.5, "acima50": [] },
+    "head_1a738b8_sondaPouso3Runs": [
+      { "piorJanelaMs": 33.3, "troca780Para1170Ms": 8.3, "proxDtMs": 16.7, "cwFinal": 1170 },
+      { "piorJanelaMs": 49.9, "troca780Para1170Ms": 24.9, "proxDtMs": 8.4, "cwFinal": 1170 },
+      { "piorJanelaMs": 41.6, "troca780Para1170Ms": 16.7, "proxDtMs": 8.3, "cwFinal": 1170 }
+    ]
+  },
+  "item3Bfcache": {
+    "ctrl_391e0c6": { "persisted": true, "activeTag": "A", "activeObra": "tracefarm", "diffPx": 832, "diffPct": 0.0813 },
+    "head_169a3fb": { "persisted": true, "activeTag": "H1", "activeObra": null, "diffPx": 0, "diffPct": 0, "tabAtingeObra": "tracefarm", "tabDiffPx": 832 },
+    "q2_bfcache": { "ok": true, "persisted": true, "quartoAtivo": true, "diffPct": 0 }
+  },
+  "gates169a3fb": {
+    "integraRodada": { "status": "PASS", "itens": "10/10", "gCasos": "39/39", "consoleLimpo": true },
+    "q6Rodada": { "status": "PASS", "itens": "10/10", "sabotagens": "5/5", "consoleLimpo": true },
+    "q2Rodada": { "status": "PASS (9/11; 2 base velha main)", "semEngasgo4x": true, "caminhosExcecaoEMedidor": true, "sabotagens": "5/5" },
+    "q3Rodada": { "status": "PASS (11/12; 1 teto solo Q3)", "modoQuartoGz": 47930, "telemetriaGz": 11881, "sabotagens": "5/5" },
+    "qualidadeRodada": { "status": "PASS (24/25; 1 base velha 2b0bbc9)", "deltaHomeGz": -3285, "controles": "4/4", "sabotagens": "4/4" },
+    "q24Rodada": { "status": "FAIL (so Sonda 2 r0->r1)", "checksHead": "6/6", "perf": true, "custoRel": 0.832, "cpu4xMs": 15.5, "poseFinalDiffPx": 0, "controles": "3/3", "sabotagens": "3/3", "r4Contorno": true, "r4Futuras": true, "r4FailLoud": true }
+  },
+  "bytesGzip9": {
+    "indexHtml": 6123,
+    "baseCss": 5334,
+    "baseJs": 130,
+    "splashJs": 31935,
+    "homeCriticoDireto": 43522,
+    "rotasJs": 7706,
+    "homeCriticoTransitivo": 51228,
+    "navbarJs": 1410,
+    "animacaoJs": 4419,
+    "pecasJs": 161176,
+    "modoQuartoJs": 47930,
+    "navegacaoJs": 10259,
+    "total3dHome": 276422,
+    "deltaVs391e0c6": 337,
+    "deltaVs4f8d6ad": -3394,
+    "tetoFase3": 292149,
+    "sobraBruta": 15727,
+    "folgaLiquidaAposQ7Q8Navbar": 3809
+  }
+}

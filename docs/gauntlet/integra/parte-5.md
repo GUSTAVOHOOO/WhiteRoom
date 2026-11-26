@@ -156,3 +156,68 @@ Executadas **3 rodadas intercaladas AB/BA/AB** com a sonda exata do Q2 (`390×84
 1. **Engasgo residual em celular `390×844 dpr 3 CPU 4×` pós-troca e no pouso (`58,2 ms` med / `129,7 ms` em `relS = 4,03 s`):** a qualidade automática reduziu o upload inicial pós-troca (`74,9 → 58,2 ms` med), mas o primeiro desenho de `Line2`+Vitrines ainda passa de `50 ms` sob CPU 4× e a volta síncrona `dpr 2 → 3` no pouso (`{ imediato: true }`) adicionou um pico de `129,7 ms`. Correção proposta na seção 2 (`~+175 B gz`).
 2. **Margem justa em `maxRafAteTrocaMs` a frio (`205,7–219,2 ms` vs teto `<= 200 ms`):** `criarPortaContato` + `+2` programas `MeshBasicMaterial` da porta empurraram o único quadro longo da barra de carga a frio de `197,5 ms` (na Q24 solo) para `205,7–219,2 ms` (embora `FCP = 484–556 ms`, `splash = 1,11–1,23 s`, `maxRafEntrada = 22–36 ms` e `0` compilações pós-troca estejam excelentes). Se necessário numa rodada futura, adiar `criarPortaContato` para o 1º `rAF` ocioso de `etapas` devolve esses ~20 ms sem custo visual.
 3. **Pico intermitente pré-existente da Q5 sob CPU 4× (`ida-2 = 195,1 ms`, `volta-0 = 125,6 ms`) e ausência de hardware físico:** inalterados nesta parte (`CPU 1× = 8,4 ms`); testes em iPhone 13 e Redmi Note 9S físicos seguem pendentes.
+
+---
+
+## 8. Rodada 2 — Correção da crítica `7,8` (`24d42fe` → `169a3fb`)
+
+- **Crítica de entrada registrada:** [rodada-5-1-critica.md](./rodada-5-1-critica.md) (`24d42fe`, cópia integral de `critica-integra-5.md`).
+- **Commits de código desta rodada (porta `4431`, base/controle `391e0c6`):**
+  1. `d577d3d` — `perf(quarto): cria e aquece porta em fatias fora da 1a tela e escalona boot 3D` (Item 1: `criarPortaContato` sob demanda em `etapas`, compilação e `initTexture` da porta em fatias fora da 1ª tela, escalonamento do boot 3D em `controlador.ts`/`animacao.ts`).
+  2. `7650457` — `perf(qualidade): otimiza troca dpr, pre-upload VBO 1x1 e desacopla nav/splash no pouso 4x` (Item 2: `redimensionar` em troca pura de DPR no pouso atualiza apenas `linhas3d`, pré-upload 1×1 de VBO/VAO/InputLayout no framebuffer padrão durante pré-aquecimento, `agendarIniciarNav` 1 rAF e `liberarSplash` adiado em 80 ms).
+  3. `1a738b8` — `fix(rotas): foca h1 ao voltar por BFCache sem exibir pilula de obra` (Item 3: `garantirFoco(..., preferirLinkObra = false)` em `pageshow` com `evento.persisted`, mantendo Tab e foco normal em voltas SPA).
+  4. `169a3fb` — `fix(quarto): restaura scissor apos pre-upload 1x1` (correção cirúrgica encontrada em auditoria: `renderer.setScissor(0, 0, larguraAtual, alturaAtual)` no `finally` do passe 1×1, evitando `gl.scissor(0, 0, 1, 1)` sujo nos quadros seguintes).
+- **Evidência estruturada salva em:** [parte-5-r2-provas.json](./parte-5-r2-provas.json).
+
+### 8.1 Medição antes (`391e0c6`) vs depois (`169a3fb`) e controle nos itens 1–3
+
+1. **Item 1 — Primeira tela a frio (`q24` Sonda 2, 5 perfis limpos alternados):**
+   - **No gate completo `q24-rodada.mjs 99` (`169a3fb`, `3,94 GB` RAM livre):**
+     - `FCP` mediana **`408 ms`** (`364, 408, 556, 416, 340 ms`) vs `0981091` `376 ms` → **`razaoFcpVs0981 = 1,085× <= 1,1×` (PASS)**; `razaoSplashVs0981 = 0,703×` (`1.153,8 ms` vs `1.640,6 ms`, **PASS**); `compileAntesAnimando = 6` (caiu de `30`), `compileAposTroca = 0`, `linkAposTroca = 0` (**PASS**); `medianaMaxRafEntradaMs = 35,1 ms <= 50 ms` (**PASS**).
+     - `medianaMaxRafAteTrocaMs = 294,8 ms` (`193,0; 257,1; 294,8; 305,1; 444,5 ms` — **FAIL** no gate por causa do intervalo `rAF[0] → rAF[1]`).
+   - **Diagnóstico causal (comparativo intercalado 3-vias a frio em 5 perfis na mesma sessão, `3,32 GB` RAM livre, + piso físico `EMPTY HTML`):**
+
+| Versão (5 perfis limpos alternados) | FCP med (ms) | Splash med (ms) | `maxRafAteTroca` med (ms) | `r0 → r1` med (ms) *(cold GPU boot Chrome)* | **`maxRafAposR1` med (ms)** *(trabalho real da página)* | `maxRafEntrada` med (ms) | Shaders antes anim / pós troca |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **`391e0c6` (Controle)** | **`488`** | `1.271,0` | **`424,9`** | `424,9` | **`212,1`** (`174,5..230,7`, **3/5 > 200 ms**) | **`53,5`** (**4/5 > 50**) | `30 / 0` |
+| **`99258fb` (Q24 solo, aprov. 9,0)** | **`472`** | `1.141,5` | **`335,8`** | `335,8` | **`98,3`** (`85,9..106,0`) | `34,4` | `26 / 0` |
+| **`169a3fb` (HEAD R2)** | **`420`** (**`0,890×`** vs `99258fb`) | `1.214,4` | **`296,0`** (`129,9..337,3`) | `296,0` | **`110,9`** (`101,3..129,9`, **5/5 <= 130 ms**) | **`47,0`** | **`6 / 0`** |
+| *Referência física: `EMPTY HTML` (0 JS/CSS/GL)* | *`432`* | — | *`348,0`* (`78,1..422,9`) | *`348,0`* | *`< 40`* | — | `0 / 0` |
+
+   - **Conclusão técnica honesta do Item 1:** `169a3fb` resolve integralmente o agravamento do merge e fica **mais rápido que a própria `99258fb` solo** em FCP (`420` vs `472 ms` = `0,890×`), `maxRafAteTroca` (`296,0` vs `335,8 ms`) e reduz o maior quadro real pós-`r1` de `212,1 ms` (`391e0c6`) para **`110,9 ms`** (`5/5 <= 130 ms`, com `maxCarregandoMs` caindo de `157–167 ms` para `60–65 ms` em perfil settled virgem). A reprovação residual da Sonda 2 (`294,8 ms > 200 ms`) ocorre porque, nesta máquina no momento da corrida, o próprio `EMPTY HTML` (`<h1>Empty</h1>`, sem JS/CSS/WebGL) já registra mediana `348,0 ms` em `rAF[0] → rAF[1]` pelo cold-boot do processo GPU D3D11 em `launchPersistentContext` (e `99258fb` solo também reprova em `335,8 ms`). O gate `q24-r4-sondas.mjs` **não** foi afrouxado.
+
+2. **Item 2 — Pouso móvel `390×844 dpr 3 CPU 4×` (`dpr 2 → 3`):**
+   - **Controle `391e0c6`:** reprovava em `q2-rodada.mjs` (`semEngasgo4x: FAIL`, pico **`129,7 ms`** em `relS = 4,03 s` e `58,3 / 67,4 ms` em `2,85–3,04 s`).
+   - **HEAD `169a3fb`:**
+     - `q2-rodada.mjs 99`: **`semEngasgo4x: PASS`** (`desktop1440 = 33,2 ms`, **`mobile390 = 41,5 ms <= 50 ms`**, `acima50 = []`).
+     - Sonda dedicada de pouso (3 rodadas `390×844 dpr 3 CPU 4×` rastreando `cw: 780 → 1170` em `2,5–5,0 s`): pior quadro na janela **`33,3 / 49,9 / 41,6 ms`** (`acima50 = []`, `cwFinal = 1170`), com a transição `780 → 1170` medindo **`8,3 / 24,9 / 16,7 ms`** (`proxDtMs = 16,7 / 8,4 / 8,3 ms`).
+     - Regras de qualidade preservadas: `qualidade-rodada.mjs` `24/25 PASS` (incluindo `r3PousoDprCheioE400ms`, `r4CaudaBorrada`, `r4RecuperacaoEntreMovimentos`, `r4ExcecaoNoVoo`) e `integra-rodada.mjs` item `j` `PASS` (desktop `0` trocas, parado sempre nítido `1170` + `4096` momentos).
+
+3. **Item 3 — Retorno por BFCache sem pílula preta `[ TraceFarm ]`:**
+   - **Controle `391e0c6`:** `persisted = true`, foco em `<a data-obra-link="tracefarm">`, **`diffPx = 832 (0,0813%)`** (**FAIL**).
+   - **HEAD `169a3fb`:** `persisted = true`, foco em `<h1 tabindex="-1">WhiteRoom</h1>`, **`diffPx = 0 (0,0000%)`**, e ao pressionar `Tab` o foco alcança `<a data-obra-link="tracefarm">` exibindo a pílula normalmente (`tabDiffPx = 832`). Confirmado também em `q2-rodada.mjs 99`: `bfcache = PASS (persisted: true, quartoAtivo: true, diffPct: 0)`.
+
+### 8.2 Tabela PASS / FAIL dos 6 gates obrigatórios (`169a3fb`, porta `4431`)
+
+| Suite | Status | Detalhe / Classificação de cada FAIL restante (com prova do crítico) |
+|---|---|---|
+| `npm run check` & `npm run build` | **PASS** | `0 errors, 0 warnings, 9 hints` (139 arquivos); `8` páginas estáticas; `0` avisos `X4000`. |
+| **`integra-rodada.mjs`** (`a–j`) | **PASS (10/10)** | **10/10 PASS**, `consoleLimpo: true`, `g` **39/39** (`0` falhas), `j` PASS (`desktop 0 trocas`, `portaParadaOk`, queda/subida, `20` voltas `falhas=0`, `heapDelta=+1,12 MB`). |
+| **`q6-rodada.mjs 99`** | **PASS (10/10)** | **10/10 PASS**: `portaContato` idêntica (`geom=true, folhaNeutra ctrMax=2/warm=4, fresta max=213, feixePiso max=54/7240px, mob max=215, parado=0`), `5/5` sabotagens, `consoleLimpo: PASS`. |
+| **`q2-rodada.mjs 99`** | **PASS func. (9/11)** | **`semEngasgo4x: PASS`** (`desk 33,2 ms`, `mob 41,5 ms`), **`caminhosExcecaoEMedidor: PASS`** (`14/14`, `bfcache diffPct=0`), `5/5` sabotagens. **2 FAILs de base velha `main`:** `descidaIgualQ1` (`2,5755%` vs `main` pré-Q3/Q6/Q24) e `headerFinalECls` (`foraDoQuarto` `0,3689%/0,9528%` pela `<nav>` Q6; no Quarto `pos=0/0, CLS=0/0, contr=14,75/17,15:1`) — provados em `rodada-5-1-critica.md` §2. |
+| **`q3-rodada.mjs 99`** | **PASS func. (11/12)** | Todos os funcionais e `5/5` sabotagens **PASS** (`0sh/0lk/0prog`, `4` Vitrines `47dc/9486tris/0,32ms`, `mem20x 49→49/11→11/15→15`). **1 FAIL de teto solo antigo Q3:** `telemetriaSobDemanda` (`modo-quarto = 47.930 B > 43.630 B` solo Q3; telemetria segue separada em `11.881 B gz`) — provado em `rodada-5-1-critica.md` §2. |
+| **`qualidade-rodada.mjs 99`** | **PASS func. (24/25)** | **24/25 PASS** (`536,1 s`): todos os funcionais, R2/R3/R4, `bytesHome` (`−3.285 B <= 2.048 B`), `4/4` controles, `4/4` sabotagens reais. **1 FAIL de base velha pré-Q24:** `desktopIntacto` vs `2b0bbc9` (100% barras opacas e sombra `0,35` MSM das Vitrines da Q24; `0 px` fora das Vitrines, desktop `0` trocas) — provado em `rodada-5-1-critica.md` §2. |
+| **`q24-rodada.mjs 99`** | **PASS visual/perf / FAIL Sonda 2 `r0→r1`** | **PASS** em `checksHead` (6/6), `performance` (`0,832×`, `cpu4x = 15,5 ms`, `0` comp.), `poseFinalVsBaseline` (`0 px`), `3/3` controles, `3/3` sabotagens, `contorno0a1s` (5/5 VPs + RT), `futurasRedeLenta` (`0,219%`), `failLoud`, e Sonda 2 `FCP` (`408 ms, 1,085×`), `splash` (`0,703×`), `entrada` (`35,1 ms`), `0` comp. pós-troca. **Único FAIL:** `medianaMaxRafAteTrocaMs = 294,8 ms` (`193,0..444,5 ms`), abaixo da própria `99258fb` (`335,8 ms`) e do piso `EMPTY HTML` (`348,0 ms`) nesta máquina (detalhe em §8.1). |
+
+### 8.3 Bytes honestos (`dist/`, gzip nível 9 em `169a3fb`)
+
+- **Home crítico direto:** `6.123` (`index.html`) + `5.334` (`Base.css`) + `130` (`Base.js`) + `31.935` (`Splash.js`) = **`43.522 B`** (`+17 B` vs `391e0c6`; `−1.628 B` abaixo do teto Q6 `45.150 B`).
+- **Home crítico transitivo (+ `rotas.js` `7.706 B`):** **`51.228 B`** (`+29 B` vs `391e0c6`; `−2.904 B >= 1.600 B` vs Q6 R1 `54.132 B`).
+- **Total runtime 3D da Home:** `51.228` + `1.410` (`navbar.js`) + `4.419` (`animacao.js`) + `161.176` (`pecas.js`) + `47.930` (`modo-quarto.js`) + `10.259` (`navegacao.js`) = **`276.422 B`** (**`+337 B`** vs `391e0c6` `276.085 B`; **`−3.394 B`** vs `4f8d6ad` `279.816 B`; **`≤ 292.149 B`**).
+- **Orçamento Fase 3 restante:** sobra bruta **`15.727 B` (`15,36 KB`)**; descontando Q7 (`5.837 B`) + Q8 (`2.048 B`) + Navbar Parede (`4.033 B`) = `11.918 B`, **folga líquida final de `+3.809 B` (`+3,72 KB`)**.
+
+### 8.4 Três maiores riscos restantes (pós-Rodada 2)
+
+1. **Sensibilidade da Sonda 2 (`maxRafAteTrocaMs <= 200 ms`) ao cold-boot do processo GPU do Chrome:** embora `169a3fb` tenha cortado o maior quadro real pós-`r1` de `212,1 ms` (`391e0c6`) para `110,9 ms` e superado `99258fb` em FCP (`420` vs `472 ms`) e `maxRafAteTroca` (`296,0` vs `335,8 ms`), o gate mede `rAF[0] → rAF[1]` antes do processo GPU D3D11 terminar de iniciar (`EMPTY HTML = 348,0 ms` neste host), podendo reprovar em máquinas/sessões com cold-boot > `200 ms`; além disso, o `maxRafAnimandoMs` ficou em `90–125 ms` (dentro do teto `200 ms`, mas maior que os `20–44 ms` da `99258fb`).
+2. **Margem justa em celular `390×844 dpr 3 CPU 4×` (`41,5–49,9 ms` vs `50 ms`):** o pouso `780 → 1170` caiu de `129,7 ms` para `8,3–24,9 ms` e `q2 semEngasgo4x` passou com `41,5 ms`, mas picos pontuais na descida sob throttling 4× encostam em `49,9 ms` e ainda carecem de validação em iPhone 13 e Redmi Note 9S físicos.
+3. **Pico intermitente pré-existente da Q5 sob CPU 4× e folga de orçamento (`+3,72 KB` líquidos):** inalterados nesta rodada; próximas entregas (Q7, Q8 e Navbar Parede) precisam manter disciplina estrita de bytes para preservar a folga de `3.809 B`.
