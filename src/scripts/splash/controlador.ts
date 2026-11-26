@@ -568,24 +568,33 @@ export function iniciarSplash(): void {
 	const pImagens = aguardarImagensPrimeiraDobra(overlayEl).then(() => registrarMarco(10));
 	const pImport3D: Promise<CriarAnimacao> = (async () => {
 		if (flagFalha) throw new Error('Falha 3D');
+		await aguardarProximoQuadro();
 		await esperarLento();
 		const { criarAnimacao } = await import('./animacao');
 		modulo3DImportado = true;
 		registrarMarco(25);
 		return criarAnimacao;
 	})();
-	pModuloQuarto = quartoEntrada ? import('../quarto/modo-quarto').then((m) => (registrarMarco(15), m)) : null;
+	pModuloQuarto = quartoEntrada
+		? pImport3D
+				.then(
+					() => aguardarProximoQuadro(),
+					() => aguardarProximoQuadro(),
+				)
+				.then(() => import('../quarto/modo-quarto'))
+				.then((m) => (registrarMarco(15), m))
+		: null;
 
 	void Promise.all([pImport3D, pModuloQuarto ?? Promise.resolve(null), pMedidor ?? Promise.resolve(null)])
 		.then(async ([criar, moduloQuarto]) => {
 			if (abortado()) return;
-			if (barra.estaVisivel()) await aguardarProximoQuadro();
+			await aguardarProximoQuadro();
 			if (abortado()) return;
 			const instancia = await criar(canvasEl, { svgLinhas: linhasEl ?? undefined, container: overlayEl });
 			if (abortado()) return descartarSeguro(instancia);
 			registrarMarco(20);
 			if (quartoEntrada && moduloQuarto && instancia.obterPecasParaAquecimento) {
-				if (barra.estaVisivel()) await aguardarProximoQuadro();
+				await aguardarProximoQuadro();
 				if (abortado()) return descartarSeguro(instancia);
 				const pecasEmprestadas = instancia.obterPecasParaAquecimento() as Parameters<
 					ModuloQuarto['prepararQuartoAntecipado']

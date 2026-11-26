@@ -1,6 +1,6 @@
 import gsap from 'gsap';
 import * as THREE from 'three';
-import { POLITICA_DPR_SPLASH, type CenaPalco } from '../palco';
+import { obterPalco, POLITICA_DPR_SPLASH, type CenaPalco } from '../palco';
 import { atualizarEnquadramentoCamera, calcularEscalaEnquadramento } from './cena/camera';
 import { COSSENO_ELEVACAO, FRUSTUM_CUBO } from './cena/constantes';
 import { criarCena } from './cena/cubo';
@@ -867,7 +867,10 @@ export const criarAnimacao: CriarAnimacao = async (
 	canvas: HTMLCanvasElement,
 	opcoes?: OpcoesAnimacaoSplash,
 ): Promise<AnimacaoSplash> => {
+	obterPalco(canvas);
+	await new Promise<void>((r) => window.requestAnimationFrame(() => r()));
 	const anim = criarAnimacaoControlavel(canvas, { ...opcoes, aquecerSincrono: false });
+	await new Promise<void>((r) => window.requestAnimationFrame(() => r()));
 	await anim.prepararShadersAsync?.();
 	return anim;
 };

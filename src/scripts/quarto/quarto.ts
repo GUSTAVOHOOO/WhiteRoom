@@ -291,8 +291,15 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		scene.add(vitrines.grupo);
 	}
 
-	const porta: PortaInterativa = criarPortaContato(luz.estado);
-	scene.add(porta.grupo);
+	let porta: PortaInterativa | null = null;
+	const garantirPorta = (): PortaInterativa => {
+		if (!porta) {
+			porta = criarPortaContato(luz.estado);
+			scene.add(porta.grupo);
+		}
+		return porta;
+	};
+	if (!modoPreaquecer) garantirPorta();
 
 	// HLR SVG opcional (criado sob demanda somente se houver svg e t < hlrFimS)
 	let svgLinhasHlr = opcoes?.svgLinhasHlr ?? null;
@@ -365,15 +372,20 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		}
 	};
 
-	const obterTexturasAquecer = (): THREE.Texture[] => {
-		const texs: THREE.Texture[] = vitrines ? [...vitrines.obterTexturasPlaquetas()] : [];
-		porta.grupo.traverse((obj) => {
+	const coletarTexturasPorta = (p: PortaInterativa | null): THREE.Texture[] => {
+		const texs: THREE.Texture[] = [];
+		p?.grupo.traverse((obj) => {
 			if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshBasicMaterial && obj.material.map) {
 				texs.push(obj.material.map);
 			}
 		});
 		return texs;
 	};
+
+	const obterTexturasAquecer = (): THREE.Texture[] => [
+		...(vitrines ? vitrines.obterTexturasPlaquetas() : []),
+		...coletarTexturasPorta(porta),
+	];
 
 	const garantirRecursosGpuAtivos = (): void => {
 		if (destruida || palco.estaContextoPerdido()) return;
@@ -422,7 +434,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		}
 
 		sincronizarLuz(estado);
-		porta.sincronizarEntrada({
+		porta?.sincronizarEntrada({
 			t: tEntrada,
 			expansaoQuarto: estado.expansaoQuarto,
 			bordaMinInterna: estado.bordaMinInterna,
@@ -623,6 +635,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		if (destruida || ativada) return;
 		ativada = true;
 		cancelarPreaquecimentoPendente();
+		garantirPorta();
 		garantirRecursosGpuAtivos();
 		luz.marcarSombraSuja();
 		geometriasPecas = pecasTransferidas.geometrias;
@@ -721,11 +734,12 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		linhasHlr = null;
 		linhas3d.destruir();
 		vitrines?.destruir();
-		porta.destruir();
+		porta?.destruir();
 		geomQuarto.destruir();
 		luz.destruir();
 
-		scene.remove(...objsPecas, linhas3d.grupo, porta.grupo, luz.direcional, luz.direcional.target);
+		scene.remove(...objsPecas, linhas3d.grupo, luz.direcional, luz.direcional.target);
+		if (porta) scene.remove(porta.grupo);
 		if (vitrines) scene.remove(vitrines.grupo);
 
 		if (ativada || !reutilizouPecas) {
@@ -747,49 +761,83 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		if (!palco.estaContextoPerdido()) {
 			const autoUpdAntes = renderer.shadowMap.autoUpdate;
 			sincronizarCena(avaliar(0, larguraAtual, alturaAtual, dprAtual), 0, 0);
-			const etapas: Array<() => void> = [];
-			const texs = obterTexturasAquecer();
-			for (let i = 0; i < texs.length; i += 2) {
-				const lote = texs.slice(i, i + 2);
+			const temParalelo = Boolean(renderer.getContext().getExtension('KHR_parallel_shader_compile'));
+			const compilarAlvo = (alvo: THREE.Object3D): Promise<unknown> | void =>
+				temParalelo
+					? renderer.compileAsync(alvo, camera, scene)
+					: void renderer.compile(alvo, camera, scene);
+
+			const cenaParedes = new THREE.Scene();
+			for (const mat of materiaisParede) {
+				const meshMini = new THREE.Mesh(geomQuarto.meshPiso.geometry, mat);
+				meshMini.receiveShadow = true;
+				cenaParedes.add(meshMini);
+			}
+
+			const etapas: Array<() => Promise<unknown> | void> = [
+				() => Promise.all([compilarAlvo(cenaParedes), compilarAlvo(geomQuarto.meshPiso)]),
+				() => Promise.all([compilarAlvo(linhas3d.grupo), luz.compilarMomentosAsync(renderer)]),
+			];
+			if (vitrines) {
+				const filhos = vitrines.grupo.children;
+				for (let i = 0; i < filhos.length; i += 2) {
+					const lote = filhos.slice(i, i + 2);
+					etapas.push(() => Promise.all(lote.map((f) => compilarAlvo(f))));
+				}
+			}
+
+			const texsVitrines = vitrines ? vitrines.obterTexturasPlaquetas() : [];
+			for (let i = 0; i < texsVitrines.length; i += 2) {
+				const lote = texsVitrines.slice(i, i + 2);
 				etapas.push(() => {
 					for (const tex of lote) renderer.initTexture(tex);
 				});
 			}
+
+			// Porta Contato criada, compilada e carregada em fatias fora da 1ª tela (sem peso antes da splash)
+			etapas.push(() => {
+				garantirPorta();
+			});
+			etapas.push(() => compilarAlvo(garantirPorta().grupo));
+			etapas.push(() => {
+				const texsPorta = coletarTexturasPorta(porta);
+				for (let i = 0; i < Math.min(2, texsPorta.length); i++) renderer.initTexture(texsPorta[i]);
+			});
+			etapas.push(() => {
+				const texsPorta = coletarTexturasPorta(porta);
+				for (let i = 2; i < texsPorta.length; i++) renderer.initTexture(texsPorta[i]);
+			});
+
 			etapas.push(() => {
 				texturasAquecidas = true;
 				const autoAnt = renderer.shadowMap.autoUpdate;
 				sincronizarCena(avaliar(duracaoEntradaS, larguraAtual, alturaAtual, dprAtual), duracaoEntradaS, 0);
 				luz.marcarSombraSuja();
 				luz.atualizarPiramideMomentos(renderer, scene, camera);
-				sincronizarCena(avaliar(0, larguraAtual, alturaAtual, dprAtual), 0, 0);
 				renderer.shadowMap.autoUpdate = autoAnt;
 				luz.marcarSombraSuja();
 			});
-			const rodarEtapas = (): void => {
-				let i = 0;
-				const passo = (): void => {
-					rafPreaquecimento = 0;
-					if (destruida || ativada || palco.estaContextoPerdido() || i >= etapas.length) return;
-					etapas[i++]();
-					if (i < etapas.length) rafPreaquecimento = window.requestAnimationFrame(passo);
+			etapas.push(() => {
+				sincronizarCena(avaliar(0, larguraAtual, alturaAtual, dprAtual), 0, 0);
+			});
+
+			let idxEtapa = 0;
+			const passo = (): void => {
+				rafPreaquecimento = 0;
+				if (destruida || ativada || palco.estaContextoPerdido() || idxEtapa >= etapas.length) return;
+				const res = etapas[idxEtapa++]();
+				const continuar = (): void => {
+					if (!destruida && !ativada && !palco.estaContextoPerdido() && idxEtapa < etapas.length) {
+						rafPreaquecimento = window.requestAnimationFrame(passo);
+					}
 				};
-				rafPreaquecimento = window.requestAnimationFrame(passo);
+				if (res && typeof res.then === 'function') {
+					void res.then(continuar);
+				} else {
+					continuar();
+				}
 			};
-			if (renderer.getContext().getExtension('KHR_parallel_shader_compile')) {
-				void Promise.all([renderer.compileAsync(scene, camera), luz.compilarMomentosAsync(renderer)]).then(() => {
-					if (!destruida && !ativada) rodarEtapas();
-				});
-			} else {
-				const cenaMini = new THREE.Scene();
-				cenaMini.add(new THREE.Mesh(geomQuarto.meshPiso.geometry, matW));
-				const alvos: THREE.Object3D[] = [cenaMini, geomQuarto.meshPiso, linhas3d.grupo, porta.grupo];
-				if (vitrines) alvos.push(vitrines.grupo);
-				etapas.unshift(
-					...alvos.map((a) => () => renderer.compile(a, camera, scene)),
-					() => void luz.compilarMomentosAsync(renderer),
-				);
-				rodarEtapas();
-			}
+			rafPreaquecimento = window.requestAnimationFrame(passo);
 			renderer.shadowMap.autoUpdate = autoUpdAntes;
 		}
 		for (const [mesh, matOrig] of origMateriais.entries()) mesh.material = matOrig;
@@ -806,11 +854,11 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		palco.redimensionarAgora();
 		if (vitrines && !palco.estaContextoPerdido()) {
 			aquecerVitrines();
-			porta.aquecer(renderer, scene, camera);
+			garantirPorta().aquecer(renderer, scene, camera);
 			sincronizarCena(avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual), tempoAtual);
 			luz.marcarSombraSuja();
 		} else if (!palco.estaContextoPerdido()) {
-			porta.aquecer(renderer, scene, camera);
+			garantirPorta().aquecer(renderer, scene, camera);
 		}
 		palco.desenharAgora();
 	}
@@ -855,7 +903,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		obterQualidade: palco.obterQualidade,
 		definirLuz,
 		obterLuz: () => clonarEstadoLuz(luz.estado),
-		obterPorta: () => porta,
+		obterPorta: () => garantirPorta(),
 		obterEstado: () => ({
 			estado: ultimoEstado,
 			tempoEntrada: tempoAtual,
