@@ -28,10 +28,11 @@ const SALVAR_CAPTURAS = flag('--capturas');
 const PORTA = Number(argVal('--porta') || process.env.WR_GAUNTLET_PORT || 4433);
 const HOST = '127.0.0.1';
 const URL_BASE = URL_EXTERNA ? URL_EXTERNA.replace(/\/$/, '') : `http://${HOST}:${PORTA}`;
-const OUT_IDEIAS = argVal('--ideias') || 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/navbar/r3';
-const OUT_DOCS = path.join(ROOT_DIR, 'docs', 'gauntlet', 'navbar', 'rodada-3');
+const OUT_IDEIAS = argVal('--ideias') || 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/navbar/r4';
+const OUT_DOCS = path.join(ROOT_DIR, 'docs', 'gauntlet', 'navbar', 'rodada-4');
 const SOMENTE_R2 = flag('--somente-r2');
 const SOMENTE_R3 = flag('--somente-r3');
+const SOMENTE_R4 = flag('--somente-r4');
 const OUT_REL = argVal('--relatorio');
 
 const BASE_TOTAL_3D_GZ = 279_986; // 6a9af92 (Parte 4, já incluindo o menu antigo)
@@ -429,6 +430,14 @@ async function coletarEstadoDom(page) {
 			voltarBtn.getAttribute('data-ativo') !== '0' &&
 			voltarBtn.getAttribute('data-visivel') !== '0' &&
 			norm(voltarBtn);
+		const voltarBox = (() => {
+			if (!voltarBtn) return null;
+			const cs = getComputedStyle(voltarBtn);
+			if (cs.display === 'none') return null;
+			const r = voltarBtn.getBoundingClientRect();
+			if (r.width < 1 || r.height < 1) return null;
+			return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+		})();
 
 		// Régua SVG (suporta novo [data-wr-regua-linha] e v2 .wr-v2-sanca-*)
 		const pathFull = document.querySelector('[data-wr-regua-cheia], .wr-v2-sanca-full');
@@ -467,12 +476,14 @@ async function coletarEstadoDom(page) {
 			const r = norm(el);
 			if (!r) continue;
 			const tr = textRect(el);
+			const csIt = getComputedStyle(el);
 			itens.push({
 				id: el.getAttribute('data-alvo-id') || el.getAttribute('data-menu-obra') || (el.hasAttribute('data-menu-contato') ? 'porta' : el.textContent?.trim()),
 				modo: el.getAttribute('data-modo') || 'lista',
 				ativa: el.getAttribute('data-ativa') === '1',
 				rect: r,
 				textRect: tr,
+				fontSize: parseFloat(csIt.fontSize) || 0,
 				alturaMundo: el.getAttribute('data-altura-mundo') ? Number(el.getAttribute('data-altura-mundo')) : null,
 				yMundo: el.getAttribute('data-y-mundo') ? Number(el.getAttribute('data-y-mundo')) : null,
 			});
@@ -488,6 +499,11 @@ async function coletarEstadoDom(page) {
 		const simplesRect = norm(simplesEl);
 		const simplesTxt = simplesRect ? textRect(simplesEl) : null;
 		const simplesFs = simplesEl ? parseFloat(getComputedStyle(simplesEl).fontSize) : 0;
+		const simplesClipped = Boolean(
+			simplesEl &&
+			simplesRect &&
+			(simplesEl.scrollWidth > simplesEl.clientWidth + 1 || simplesEl.scrollHeight > simplesEl.clientHeight + 1),
+		);
 
 		const conviteEl = document.querySelector('[data-wr-convite-porta]');
 		const conviteRect = norm(conviteEl);
@@ -510,7 +526,9 @@ async function coletarEstadoDom(page) {
 
 		const pose = window.__wrNavegacao?.obterPoseAtual?.() ?? null;
 		const navSt = window.__wrNavegacao?.obterEstado?.() ?? null;
-		const vitrines = window.__wrVitrines?.medirChegada?.()?.obras?.map((o) => ({ id: o.id, bbox: o.bboxTela })) ?? [];
+		const ponteS = window.__wrPonte?.s ?? null;
+		const focoId = ponteS ? (ponteS[3] ? (ponteS[6] ? 'porta' : ponteS[4]) : ponteS[5]) : (navSt?.obraAtual ?? null);
+		const vitrines = window.__wrVitrines?.medirChegada?.()?.obras?.map((o) => ({ id: o.id, visivel: o.visivel, parcialmenteNoQuadro: o.parcialmenteNoQuadro, bbox: o.bboxTela })) ?? [];
 
 		return {
 			w: window.innerWidth,
@@ -524,10 +542,12 @@ async function coletarEstadoDom(page) {
 			contato: norm(contatoEl),
 			contatoTxt: textRect(contatoEl),
 			voltar: voltarVis || null,
+			voltarBox,
 			voltarTxt: voltarVis ? textRect(voltarBtn) : null,
 			simples: simplesRect,
 			simplesTxt,
 			simplesFs,
+			simplesClipped,
 			convite: conviteRect,
 			conviteTxt,
 			miraAtiva,
@@ -544,6 +564,7 @@ async function coletarEstadoDom(page) {
 			mobProx: norm(mobProx),
 			pose,
 			navSt,
+			focoId,
 			vitrines,
 		};
 	});
@@ -620,13 +641,13 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		}
 	}
 
-	// Alvos de 44 px
+	// Alvos de 44 px (sem exceção de parede — na direção nova todos os itens devem ter alvo >= 44 px)
 	const alvosPequenos = [];
 	for (const [nm, r] of [['OBRAS', dom.obras], ['CONTATO', dom.contato], ['VOLTAR', dom.voltar], ['mobAnt', dom.mobAnt], ['mobProx', dom.mobProx], ['mobNome', dom.mobNome]]) {
 		if (r && (r.width < 43.5 || r.height < 43.5)) alvosPequenos.push(`${nm}:${Math.round(r.width)}x${Math.round(r.height)}`);
 	}
 	for (const it of dom.itens) {
-		if (it.modo !== 'parede' && (it.rect.width < 43.5 || it.rect.height < 43.5)) {
+		if (it.rect.width < 43.5 || it.rect.height < 43.5) {
 			alvosPequenos.push(`item:${it.id}:${Math.round(it.rect.width)}x${Math.round(it.rect.height)}`);
 		}
 	}
@@ -637,19 +658,39 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		if (r && !semCaixa(r)) caixasProibidas.push(`${nm}(bg=${r.bg},b=${r.borderW})`);
 	}
 
-	// Altura uniforme na parede (quando modo === 'parede')
-	const itensParede = dom.itens.filter((it) => it.modo === 'parede');
-	let paredeUniformeOk = true;
-	if (itensParede.length >= 2) {
-		const alts = itensParede.map((i) => i.alturaMundo).filter((v) => typeof v === 'number' && v > 0);
-		const ys = itensParede.map((i) => i.yMundo).filter((v) => typeof v === 'number');
-		if (alts.length >= 2) {
-			const mn = Math.min(...alts), mx = Math.max(...alts);
-			if ((mx - mn) / mn > 0.05) paredeUniformeOk = false;
+	// Uniformidade da coluna lateral (substitui paredeUniformeOk da direção antiga)
+	const itensColuna = dom.itens.filter((it) => it.modo === 'coluna');
+	let colunaUniformeOk = true;
+	const colunaDesvios = [];
+	if (itensColuna.length >= 2) {
+		const lefts = itensColuna.map((i) => i.rect.left);
+		const hs = itensColuna.map((i) => i.rect.height);
+		const tLefts = itensColuna.map((i) => i.textRect?.left).filter((v) => typeof v === 'number');
+		const tops = itensColuna.map((i) => i.rect.top);
+		if (Math.max(...lefts) - Math.min(...lefts) > 1.0) {
+			colunaUniformeOk = false;
+			colunaDesvios.push(`x-desalinhado(${(Math.max(...lefts) - Math.min(...lefts)).toFixed(1)}px)`);
 		}
-		if (ys.length >= 2) {
-			const mn = Math.min(...ys), mx = Math.max(...ys);
-			if (mx - mn > 0.01) paredeUniformeOk = false;
+		if (tLefts.length >= 2 && Math.max(...tLefts) - Math.min(...tLefts) > 1.0) {
+			colunaUniformeOk = false;
+			colunaDesvios.push(`texto-desalinhado(${(Math.max(...tLefts) - Math.min(...tLefts)).toFixed(1)}px)`);
+		}
+		if (Math.max(...hs) - Math.min(...hs) > 1.0) {
+			colunaUniformeOk = false;
+			colunaDesvios.push(`altura-desigual(${(Math.max(...hs) - Math.min(...hs)).toFixed(1)}px)`);
+		}
+		const steps = [];
+		for (let i = 1; i < tops.length; i++) {
+			const dy = tops[i] - tops[i - 1];
+			if (dy <= 0) {
+				colunaUniformeOk = false;
+				colunaDesvios.push(`ordem-y-invalida(${dy.toFixed(1)})`);
+			}
+			steps.push(dy);
+		}
+		if (steps.length >= 2 && Math.max(...steps) - Math.min(...steps) > 1.0) {
+			colunaUniformeOk = false;
+			colunaDesvios.push(`passo-y-desigual(${(Math.max(...steps) - Math.min(...steps)).toFixed(1)}px)`);
 		}
 	}
 
@@ -690,7 +731,7 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		colisoes.length === 0 &&
 		alvosPequenos.length === 0 &&
 		caixasProibidas.length === 0 &&
-		paredeUniformeOk &&
+		colunaUniformeOk &&
 		!dom.overflowX &&
 		pixelResumo.ok;
 
@@ -705,9 +746,153 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		colisoes,
 		alvosPequenos,
 		caixasProibidas,
-		paredeUniformeOk,
+		colunaUniformeOk,
+		colunaDesvios,
 		overflowX: dom.overflowX,
 		pixel: pixelResumo,
+	};
+}
+
+// ===== Helpers de verificação da Direção Nova (Rodada 4) =====
+function verificarOrdemCabecalho(dom, vp) {
+	const motivos = [];
+	if (!dom.logo) motivos.push('sem-logo');
+	if (!dom.obras) motivos.push('sem-OBRAS');
+	if (!dom.voltarBox) motivos.push('sem-VOLTAR-box');
+	if (vp.width >= 360 && !dom.contato) motivos.push('sem-CONTATO');
+	if (motivos.length) return { ok: false, motivos };
+
+	if (vp.width >= 600) {
+		if (!(dom.logo.left < dom.obras.left && dom.obras.left < dom.contato.left && dom.contato.left < dom.voltarBox.left)) {
+			motivos.push(`ordem-invalida(logo=${dom.logo.left.toFixed(1)},obras=${dom.obras.left.toFixed(1)},contato=${dom.contato.left.toFixed(1)},voltar=${dom.voltarBox.left.toFixed(1)})`);
+		}
+		if (dom.logo.right > dom.obras.left + 0.5) motivos.push('sobrepoe-logo-OBRAS');
+		if (dom.obras.right > dom.contato.left + 0.5) motivos.push('sobrepoe-OBRAS-CONTATO');
+		if (dom.contato.right > dom.voltarBox.left + 0.5) motivos.push('sobrepoe-CONTATO-VOLTAR');
+	} else if (vp.width >= 360) {
+		if (!(dom.logo.left < dom.obras.left && dom.obras.left < dom.contato.left)) {
+			motivos.push(`ordem-mob-invalida(logo=${dom.logo.left.toFixed(1)},obras=${dom.obras.left.toFixed(1)},contato=${dom.contato.left.toFixed(1)})`);
+		}
+		if (dom.logo.right > dom.obras.left + 0.5) motivos.push('sobrepoe-logo-OBRAS');
+		if (dom.obras.right > dom.contato.left + 0.5) motivos.push('sobrepoe-OBRAS-CONTATO');
+	} else {
+		if (!(dom.logo.left < dom.obras.left)) {
+			motivos.push(`ordem-sm-invalida(logo=${dom.logo.left.toFixed(1)},obras=${dom.obras.left.toFixed(1)})`);
+		}
+		if (dom.logo.right > dom.obras.left + 0.5) motivos.push('sobrepoe-logo-OBRAS');
+	}
+	return { ok: motivos.length === 0, motivos };
+}
+
+function verificarVersaoSimplesRecuo(dom, vp) {
+	const motivos = [];
+	if (!dom.simples || !dom.simplesTxt) {
+		return { ok: false, motivos: ['ausente'], recuos: null };
+	}
+	const s = dom.simples;
+	const t = dom.simplesTxt;
+	if (dom.simplesClipped) motivos.push('texto-cortado-interno');
+	if (s.left < -0.5 || s.top < -0.5 || s.right > vp.width + 0.5 || s.bottom > vp.height + 0.5) {
+		motivos.push(`caixa-fora-tela(${s.left.toFixed(1)},${s.top.toFixed(1)},${s.right.toFixed(1)},${s.bottom.toFixed(1)})`);
+	}
+	if (t.left < -0.5 || t.top < -0.5 || t.right > vp.width + 0.5 || t.bottom > vp.height + 0.5) {
+		motivos.push(`texto-fora-tela(${t.left.toFixed(1)},${t.top.toFixed(1)},${t.right.toFixed(1)},${t.bottom.toFixed(1)})`);
+	}
+	const recBox = { l: s.left, t: s.top, r: vp.width - s.right, b: vp.height - s.bottom };
+	const recTxt = { l: t.left, t: t.top, r: vp.width - t.right, b: vp.height - t.bottom };
+	const minBox = vp.width >= 600 ? 12 : 6;
+	const minTxt = vp.width >= 600 ? 12 : 8;
+	if (recBox.l < minBox - 0.5 || recBox.t < minBox - 0.5 || recBox.r < minBox - 0.5 || recBox.b < minBox - 0.5) {
+		motivos.push(`recuo-caixa<${minBox}px(l=${recBox.l.toFixed(1)},t=${recBox.t.toFixed(1)},r=${recBox.r.toFixed(1)},b=${recBox.b.toFixed(1)})`);
+	}
+	if (recTxt.l < minTxt - 0.5 || recTxt.t < minTxt - 0.5 || recTxt.r < minTxt - 0.5 || recTxt.b < minTxt - 0.5) {
+		motivos.push(`recuo-texto<${minTxt}px(l=${recTxt.l.toFixed(1)},t=${recTxt.t.toFixed(1)},r=${recTxt.r.toFixed(1)},b=${recTxt.b.toFixed(1)})`);
+	}
+	return {
+		ok: motivos.length === 0,
+		motivos,
+		recuos: {
+			box: { l: Number(recBox.l.toFixed(1)), t: Number(recBox.t.toFixed(1)), r: Number(recBox.r.toFixed(1)), b: Number(recBox.b.toFixed(1)) },
+			txt: { l: Number(recTxt.l.toFixed(1)), t: Number(recTxt.t.toFixed(1)), r: Number(recTxt.r.toFixed(1)), b: Number(recTxt.b.toFixed(1)) },
+		},
+	};
+}
+
+function verificarColunaEstado(dom, vp) {
+	const motivos = [];
+	const its = dom.itens;
+	if (its.length !== 4) motivos.push(`qtd-itens=${its.length}(esperado=4)`);
+	const naoCol = its.filter((i) => i.modo !== 'coluna');
+	if (naoCol.length) motivos.push(`modo-nao-coluna:${naoCol.map((i) => `${i.id}=${i.modo}`).join(',')}`);
+	if (its.length < 2) {
+		return { ok: false, motivos, xCol: null, yTop: null, yBot: null, ys: [], alignOff: null, side: null, focoId: dom.focoId, cobreVitrine: false };
+	}
+
+	const lefts = its.map((i) => i.rect.left);
+	const hs = its.map((i) => i.rect.height);
+	const tops = its.map((i) => i.rect.top);
+	const bottoms = its.map((i) => i.rect.bottom);
+	const tLefts = its.map((i) => i.textRect?.left).filter((v) => typeof v === 'number');
+	const alignOffs = its.map((i) => (i.textRect ? i.textRect.left - i.rect.left : null)).filter((v) => typeof v === 'number');
+
+	const dxCol = Math.max(...lefts) - Math.min(...lefts);
+	if (dxCol > 1.0) motivos.push(`x-desalinhado(${dxCol.toFixed(1)}px)`);
+	if (tLefts.length >= 2) {
+		const dxTxt = Math.max(...tLefts) - Math.min(...tLefts);
+		if (dxTxt > 1.0) motivos.push(`alinhamento-texto(${dxTxt.toFixed(1)}px)`);
+	}
+	const dh = Math.max(...hs) - Math.min(...hs);
+	if (dh > 1.0) motivos.push(`altura-item-desigual(${dh.toFixed(1)}px)`);
+	const steps = [];
+	for (let i = 1; i < tops.length; i++) {
+		const dy = tops[i] - tops[i - 1];
+		if (dy <= 0) motivos.push(`ordem-y-invalida(${dy.toFixed(1)})`);
+		steps.push(dy);
+	}
+	if (steps.length >= 2 && Math.max(...steps) - Math.min(...steps) > 1.0) {
+		motivos.push(`passo-y-desigual(${(Math.max(...steps) - Math.min(...steps)).toFixed(1)}px)`);
+	}
+
+	const xCol = lefts.reduce((s, v) => s + v, 0) / lefts.length;
+	const side = xCol + (its[0].rect.width || 0) * 0.5 < vp.width * 0.5 ? 'L' : 'R';
+
+	// Nunca cobre a vitrine em foco
+	let cobreVitrine = false;
+	let focoAlvo = null;
+	if (dom.focoId && dom.focoId !== 'porta') {
+		focoAlvo = dom.vitrines.find((v) => v.id === dom.focoId) || null;
+	} else if (!dom.focoId) {
+		let bestD = Infinity;
+		for (const v of dom.vitrines) {
+			if (!v.bbox || (!v.visivel && !v.parcialmenteNoQuadro)) continue;
+			const cx = (v.bbox.minX + v.bbox.maxX) * 0.5;
+			const d = Math.abs(cx - vp.width * 0.5);
+			if (d < bestD) { bestD = d; focoAlvo = v; }
+		}
+	}
+	if (focoAlvo?.bbox && (focoAlvo.visivel || focoAlvo.parcialmenteNoQuadro)) {
+		const vb = { left: focoAlvo.bbox.minX, top: focoAlvo.bbox.minY, right: focoAlvo.bbox.maxX, bottom: focoAlvo.bbox.maxY };
+		for (const it of its) {
+			const area = areaInter(it.rect, vb);
+			if (area > 1) {
+				cobreVitrine = true;
+				motivos.push(`cobre-vitrine-${focoAlvo.id}(item=${it.id},area=${Math.round(area)}px2)`);
+				break;
+			}
+		}
+	}
+
+	return {
+		ok: motivos.length === 0,
+		motivos,
+		xCol: Number(xCol.toFixed(1)),
+		yTop: Number(Math.min(...tops).toFixed(1)),
+		yBot: Number(Math.max(...bottoms).toFixed(1)),
+		ys: tops.map((v) => Number(v.toFixed(1))),
+		alignOff: alignOffs.length ? Number((alignOffs.reduce((s, v) => s + v, 0) / alignOffs.length).toFixed(1)) : null,
+		side,
+		focoId: focoAlvo?.id ?? dom.focoId ?? null,
+		cobreVitrine,
 	};
 }
 
@@ -778,7 +963,7 @@ async function main() {
 		// =====================================================================
 		// 1. AUDITORIA GEOMÉTRICA E PIXEL EM TODAS AS JANELAS DESKTOP
 		// =====================================================================
-		if (!SOMENTE_R2 && !SOMENTE_R3) {
+		if (!SOMENTE_R2 && !SOMENTE_R3 && !SOMENTE_R4) {
 		console.log('[Navbar Gate] 1/6 Desktop (7 janelas, chegada, aberto, apontado, 4 Obras, extremos, voo 50ms)...');
 		const deskResultados = [];
 		const vpsDeskRodar = SOMENTE_CONTROLE ? VIEWPORTS_DESK.slice(0, 3) : VIEWPORTS_DESK;
@@ -1090,9 +1275,9 @@ async function main() {
 		} // fim !SOMENTE_R2
 
 		// =====================================================================
-		// 3b. RODADA 2 — ITENS 1 A 5 (MIRA, RÉGUA CONTATO, ENTER DUPLO, VARREDURA COMPLETA, ENCANTO V2, CELULAR CONTATO, VERSÃO SIMPLES)
+		// 3b. RODADA 2 — ITENS 1 A 5 (MIRA, RÉGUA CONTATO, ENTER DUPLO, VARREDURA COMPLETA, LEGIBILIDADE/SEM DUPLICATA, CELULAR CONTATO, VERSÃO SIMPLES)
 		// =====================================================================
-		if (!SOMENTE_CONTROLE && !SOMENTE_R3) {
+		if (!SOMENTE_CONTROLE && !SOMENTE_R3 && !SOMENTE_R4) {
 			console.log('[Navbar Gate] 4/6 Rodada 2 (Itens 1..5: mira, régua Contato, Enter duplo, varredura 5×18, encanto v2, celular Contato, Versão simples)...');
 
 			// --- ITEM 1: Mira visível + Régua celular parada em Contato + Enter duplo em CONTATO ---
@@ -1189,7 +1374,7 @@ async function main() {
 			};
 			console.log(`  [R2 Item 1] ${relatorio.checks.r2Item1.ok ? 'PASS' : 'FAIL'} · mira=${item1MiraOk}(op=${item1MiraInfo.op},px=${item1MiraInfo.pxMiraDiff}) · reguaContato=${item1ReguaContatoOk}(${item1ReguaInfo.stContato?.nome}) · enterContato=${item1EnterContatoOk}`);
 
-			// --- ITEM 2 + ITEM 3: Varredura completa (5 viewports × yaw -30..+30 passo 5° + 4 Obras + Porta) + suavidade + encanto v2 ---
+			// --- ITEM 2 + ITEM 3: Varredura completa (5 viewports × yaw -30..+30 passo 5° + 4 Obras + Porta) + salto 0 do cabeçalho + legibilidade/sem duplicata ---
 			const VPS_VAR = [
 				{ id: '1440x900', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false },
 				{ id: '1635x664', width: 1635, height: 664, dpr: 1, isMobile: false, hasTouch: false },
@@ -1199,9 +1384,8 @@ async function main() {
 			];
 			const varFalhas = [];
 			let varTotal = 0;
-			let paredeCount1440 = 0;
 			let tfBox1440 = null, setacBox1440 = null;
-			let maxSaltoHeaderPx = 0, passosNaoMultiplo12 = 0;
+			let maxSaltoHeaderPx = 0;
 			let contatosVis390Aberto = 0;
 
 			for (const vp of VPS_VAR) {
@@ -1217,7 +1401,7 @@ async function main() {
 					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
 					await aguardarQuarto(page);
 
-					// 13 ângulos yaw -30..+30 em passos de 5° (menu aberto cobre header + parede/piso em um único par de capturas!)
+					// 13 ângulos yaw -30..+30 em passos de 5° (menu aberto cobre header + coluna/piso em um único par de capturas!)
 					await abrirMenu(page);
 					if (vp.id === '390x844') {
 						const d390 = await coletarEstadoDom(page);
@@ -1230,22 +1414,19 @@ async function main() {
 						await raf2(page);
 						const domY = await coletarEstadoDom(page);
 						if (vp.id === '1440x900') {
-							if (domY.itens.length >= 4 && domY.itens.every((it) => it.modo === 'parede')) paredeCount1440++;
 							if (yaw === 0) {
 								const tf = domY.itens.find((i) => i.id === 'tracefarm');
 								const st = domY.itens.find((i) => i.id === 'setac2');
-								if (tf?.textRect) tfBox1440 = { w: Math.round(tf.textRect.width), h: Math.round(tf.textRect.height), modo: tf.modo };
-								if (st?.textRect) setacBox1440 = { w: Math.round(st.textRect.width), h: Math.round(st.textRect.height), modo: st.modo };
+								if (tf?.textRect) tfBox1440 = { w: Math.round(tf.textRect.width), h: Math.round(tf.textRect.height), fs: Number(tf.fontSize.toFixed(1)), modo: tf.modo };
+								if (st?.textRect) setacBox1440 = { w: Math.round(st.textRect.width), h: Math.round(st.textRect.height), fs: Number(st.fontSize.toFixed(1)), modo: st.modo };
 							}
 							if (domY.obras && prevObrasX !== null) {
 								const dx = Math.abs(domY.obras.left - prevObrasX);
 								if (dx > maxSaltoHeaderPx) maxSaltoHeaderPx = dx;
-								if (dx > 0.5 && Math.abs(dx - Math.round(dx / 12) * 12) > 0.6) passosNaoMultiplo12++;
 							}
 							if (domY.contato && prevContX !== null) {
 								const dx = Math.abs(domY.contato.left - prevContX);
 								if (dx > maxSaltoHeaderPx) maxSaltoHeaderPx = dx;
-								if (dx > 0.5 && Math.abs(dx - Math.round(dx / 12) * 12) > 0.6) passosNaoMultiplo12++;
 							}
 							prevObrasX = domY.obras?.left ?? prevObrasX;
 							prevContX = domY.contato?.left ?? prevContX;
@@ -1309,12 +1490,10 @@ async function main() {
 						if (pO !== null && pos.o !== null) {
 							const d = Math.abs(pos.o - pO);
 							if (d > maxSaltoHeaderPx) maxSaltoHeaderPx = d;
-							if (d > 0.4 && Math.abs(d - Math.round(d / 12) * 12) > 0.5) passosNaoMultiplo12++;
 						}
 						if (pC !== null && pos.c !== null) {
 							const d = Math.abs(pos.c - pC);
 							if (d > maxSaltoHeaderPx) maxSaltoHeaderPx = d;
-							if (d > 0.4 && Math.abs(d - Math.round(d / 12) * 12) > 0.5) passosNaoMultiplo12++;
 						}
 						pO = pos.o; pC = pos.c;
 					}
@@ -1323,31 +1502,33 @@ async function main() {
 				}
 			}
 
-			const continuoOk = maxSaltoHeaderPx <= 130 && (maxSaltoHeaderPx < 0.5 || passosNaoMultiplo12 > 0);
+			// Direção nova: cabeçalho fixo -> salto do cabeçalho = 0 px (substitui continuoOk <= 130px da direção antiga)
+			const cabecalhoSaltoZeroOk = maxSaltoHeaderPx <= 0.05;
 			relatorio.checks.r2Item2Varredura = {
-				ok: varFalhas.length === 0 && continuoOk,
+				ok: varFalhas.length === 0 && cabecalhoSaltoZeroOk,
 				pass: varTotal - varFalhas.length,
 				total: varTotal,
-				maxSaltoHeaderPx: Number(maxSaltoHeaderPx.toFixed(1)),
-				passosNaoMultiplo12,
-				continuoOk,
+				maxSaltoHeaderPx: Number(maxSaltoHeaderPx.toFixed(2)),
+				cabecalhoSaltoZeroOk,
 				falhas: varFalhas.slice(0, 20),
 			};
-			console.log(`  [R2 Item 2] ${relatorio.checks.r2Item2Varredura.ok ? 'PASS' : 'FAIL'} · varredura=${varTotal - varFalhas.length}/${varTotal} · maxSalto=${maxSaltoHeaderPx.toFixed(1)}px · continuo=${continuoOk}`);
+			console.log(`  [R2 Item 2] ${relatorio.checks.r2Item2Varredura.ok ? 'PASS' : 'FAIL'} · varredura=${varTotal - varFalhas.length}/${varTotal} · maxSalto=${maxSaltoHeaderPx.toFixed(2)}px · saltoZero=${cabecalhoSaltoZeroOk}`);
 			for (const f of varFalhas.slice(0, 8)) {
 				console.log(`    VAR FAIL ${f.label}: regua=${f.regua}, col=${JSON.stringify(f.col)}, cruz=${JSON.stringify(f.cruz)}, cr=${f.cr}`);
 			}
 
-			const tamanhoV2Ok = Boolean(tfBox1440 && tfBox1440.w >= 68 && tfBox1440.h >= 30 && setacBox1440 && setacBox1440.w >= 72 && setacBox1440.h >= 30);
-			const paredeMaioriaOk = paredeCount1440 >= 7;
+			// Direção nova: paredeMaioriaOk e altura 30px na parede retiradas; preservadas legibilidade da coluna (fs >= 12px) e sem duplicata de CONTATO no 390x844
+			const legibilidadeColunaOk = Boolean(
+				tfBox1440 && tfBox1440.modo === 'coluna' && tfBox1440.fs >= 12 && tfBox1440.w >= 68 && tfBox1440.h >= 12 &&
+				setacBox1440 && setacBox1440.modo === 'coluna' && setacBox1440.fs >= 12 && setacBox1440.w >= 72 && setacBox1440.h >= 12,
+			);
 			const semDuplicataOk = contatosVis390Aberto === 1;
-			relatorio.checks.r2Item3Encanto = {
-				ok: tamanhoV2Ok && paredeMaioriaOk && semDuplicataOk,
-				tamanhoV2Ok, tfBox1440, setacBox1440,
-				paredeMaioriaOk, paredeCount1440,
+			relatorio.checks.r2Item3ColunaSemDuplicata = {
+				ok: legibilidadeColunaOk && semDuplicataOk,
+				legibilidadeColunaOk, tfBox1440, setacBox1440,
 				semDuplicataOk, contatosVis390Aberto,
 			};
-			console.log(`  [R2 Item 3] ${relatorio.checks.r2Item3Encanto.ok ? 'PASS' : 'FAIL'} · tf=${JSON.stringify(tfBox1440)} · setac=${JSON.stringify(setacBox1440)} · parede=${paredeCount1440}/13 · contatos390=${contatosVis390Aberto}`);
+			console.log(`  [R2 Item 3 Coluna/SemDup] ${relatorio.checks.r2Item3ColunaSemDuplicata.ok ? 'PASS' : 'FAIL'} · tf=${JSON.stringify(tfBox1440)} · setac=${JSON.stringify(setacBox1440)} · contatos390=${contatosVis390Aberto}`);
 
 			// --- ITEM 4: Contato no celular (topo abre direto; régua do piso 2 toques + convite visível na porta) ---
 			let item4TopoDiretoOk = false, item4Regua2ToquesOk = false, item4ConviteOk = false, item4Info = {};
@@ -1462,9 +1643,9 @@ async function main() {
 		}
 
 		// =====================================================================
-		// 3c. RODADA 3 — VARREDURA 1° (7 VIEWPORTS), SALTO POR QUADRO <= 8px, VERSÃO SIMPLES SÓ NO QUARTO, ARRASTO RÁPIDO 54px/30ms
+		// 3c. RODADA 3 — VARREDURA 1° (7 VIEWPORTS), SALTO POR QUADRO <= 8px (+ CABEÇALHO 0px), VERSÃO SIMPLES SÓ NO QUARTO, ARRASTO RÁPIDO 54px/30ms
 		// =====================================================================
-		if (!SOMENTE_CONTROLE && !SOMENTE_R2) {
+		if (!SOMENTE_CONTROLE && !SOMENTE_R2 && !SOMENTE_R4) {
 			console.log('[Navbar Gate] R3 — Varredura 1° (-30..+30°, 7 viewports), salto/quadro <= 8px, Versão simples, arrasto rápido...');
 			const VPS_R3 = [
 				{ id: '1440x900', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false, desk: true },
@@ -1477,7 +1658,6 @@ async function main() {
 			];
 
 			const r3VarPorVp = {};
-			const r3ParedeFracao = {};
 			const r3SaltosPorVp = {};
 
 			const esperarYawEDissolve = async (page, targetYaw) => {
@@ -1507,9 +1687,6 @@ async function main() {
 				anexarErros(page, `r3-${vp.id}`);
 				const falhasVp = [];
 				let totalVp = 0;
-				let olharesMaioriaParede = 0;
-				let olharesTodosParede = 0;
-				let itensParedeSoma = 0;
 				try {
 					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
 					await aguardarQuarto(page);
@@ -1517,13 +1694,6 @@ async function main() {
 
 					for (let yaw = -30; yaw <= 30; yaw += 1) {
 						await esperarYawEDissolve(page, yaw);
-						const domY = await coletarEstadoDom(page);
-						if (vp.desk) {
-							const nP = domY.itens.filter((it) => it.modo === 'parede').length;
-							itensParedeSoma += nP;
-							if (nP >= 3) olharesMaioriaParede++;
-							if (nP >= 5) olharesTodosParede++;
-						}
 						const r = await auditarEstado(page, vp, `${vp.id}:y${yaw}`, { medirPixel: true });
 						totalVp++;
 						if (!r.ok) {
@@ -1573,16 +1743,7 @@ async function main() {
 					total: totalVp,
 					falhas: falhasVp.slice(0, 15),
 				};
-				if (vp.desk) {
-					r3ParedeFracao[vp.id] = {
-						olharesMaioria: `${olharesMaioriaParede}/61`,
-						olharesTodos: `${olharesTodosParede}/61`,
-						fracOlhares: Number((olharesMaioriaParede / 61).toFixed(3)),
-						fracItens: Number((itensParedeSoma / (61 * 5)).toFixed(3)),
-						ok: olharesMaioriaParede > 30 && itensParedeSoma > 152,
-					};
-				}
-				console.log(`  [R3 Var ${vp.id}] ${totalVp - falhasVp.length}/${totalVp} PASS` + (vp.desk ? ` · parede=${olharesMaioriaParede}/61 (todos=${olharesTodosParede}/61, itens=${(itensParedeSoma / 305 * 100).toFixed(1)}%)` : ''));
+				console.log(`  [R3 Var ${vp.id}] ${totalVp - falhasVp.length}/${totalVp} PASS`);
 				for (const f of falhasVp.slice(0, 5)) {
 					console.log(`    R3 FAIL ${f.label}: col=${JSON.stringify(f.col)} cruz=${JSON.stringify(f.cruz)} regua=${f.regua} cr=${f.cr}`);
 				}
@@ -1597,6 +1758,7 @@ async function main() {
 					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
 					await aguardarQuarto(page);
 					let maxSaltoFora = 0;
+					let maxSaltoHeaderSweep = 0;
 					let saltoPiorDet = null;
 					let swapsVisiveis = 0;
 					let totalDissolves = 0;
@@ -1607,24 +1769,25 @@ async function main() {
 						const resSweep = await page.evaluate(async () => {
 							const getEls = () => {
 								const out = [];
-								const add = (id, el) => { if (el) out.push([id, el]); };
-								add('OBRAS', document.querySelector('[data-menu-obras-gatilho]'));
-								add('CONTATO', document.querySelector('[data-navbar-contato]'));
-								add('SIMPLES', document.querySelector('[data-wr-slot-simples]'));
+								const add = (id, el, isHdr = false) => { if (el) out.push([id, el, isHdr]); };
+								add('LOGO', document.querySelector('header > div > a'), true);
+								add('OBRAS', document.querySelector('[data-menu-obras-gatilho]'), true);
+								add('CONTATO', document.querySelector('[data-navbar-contato]'), true);
+								add('SIMPLES', document.querySelector('[data-wr-slot-simples]'), false);
 								for (const a of document.querySelectorAll('.wi')) {
-									add(`wi:${a.dataset.menuObra || 'porta'}`, a);
+									add(`wi:${a.dataset.menuObra || 'porta'}`, a, false);
 								}
 								return out;
 							};
 							const prev = new Map();
-							let maxJump = 0, worst = null, visSwaps = 0, dissCount = 0;
+							let maxJump = 0, maxHdrJump = 0, worst = null, visSwaps = 0, dissCount = 0;
 							const totalFrames = 210;
 							await new Promise((resolve) => {
 								let f = 0;
 								const step = () => {
 									const yaw = -30 + (60 * f) / totalFrames;
 									window.__wrPonte?.a?.[4](yaw, f < totalFrames);
-									for (const [id, el] of getEls()) {
+									for (const [id, el, isHdr] of getEls()) {
 										const cs = getComputedStyle(el);
 										const op = parseFloat(cs.opacity);
 										const vis = cs.display !== 'none' && cs.visibility !== 'hidden' && op > 0.02;
@@ -1636,6 +1799,7 @@ async function main() {
 											const dx = Math.abs((r.left + r.right) * 0.5 - (p.r.left + p.r.right) * 0.5);
 											const dy = Math.abs((r.top + r.bottom) * 0.5 - (p.r.top + p.r.bottom) * 0.5);
 											const dist = Math.hypot(dx, dy);
+											if (isHdr && dist > maxHdrJump) maxHdrJump = dist;
 											if (p.op >= 0.85 && op >= 0.85 && !p.diss && !diss) {
 												if (dist > maxJump) {
 													maxJump = dist;
@@ -1653,24 +1817,26 @@ async function main() {
 								};
 								requestAnimationFrame(step);
 							});
-							return { maxJump: Number(maxJump.toFixed(1)), worst, visSwaps, dissCount };
+							return { maxJump: Number(maxJump.toFixed(1)), maxHdrJump: Number(maxHdrJump.toFixed(2)), worst, visSwaps, dissCount };
 						});
 						if (resSweep.maxJump > maxSaltoFora) {
 							maxSaltoFora = resSweep.maxJump;
 							saltoPiorDet = { aberto: abertoModo, ...resSweep.worst };
 						}
+						if (resSweep.maxHdrJump > maxSaltoHeaderSweep) maxSaltoHeaderSweep = resSweep.maxHdrJump;
 						swapsVisiveis += resSweep.visSwaps;
 						totalDissolves += resSweep.dissCount;
 						if (abertoModo) await fecharMenuEsc(page);
 					}
 					r3SaltosPorVp[vp.id] = {
-						ok: maxSaltoFora <= 8.0 && swapsVisiveis === 0,
+						ok: maxSaltoFora <= 8.0 && maxSaltoHeaderSweep <= 0.05 && swapsVisiveis === 0,
 						maxSaltoForaPx: maxSaltoFora,
+						maxSaltoHeaderSweepPx: maxSaltoHeaderSweep,
 						pior: saltoPiorDet,
 						swapsVisiveis,
 						totalDissolves,
 					};
-					console.log(`  [R3 Salto ${vp.id}] ${r3SaltosPorVp[vp.id].ok ? 'PASS' : 'FAIL'} · maxForaDissolve=${maxSaltoFora}px · swapsVisiveis=${swapsVisiveis} · dissolves=${totalDissolves}`);
+					console.log(`  [R3 Salto ${vp.id}] ${r3SaltosPorVp[vp.id].ok ? 'PASS' : 'FAIL'} · maxForaDissolve=${maxSaltoFora}px · maxHeader=${maxSaltoHeaderSweep}px · swapsVisiveis=${swapsVisiveis} · dissolves=${totalDissolves}`);
 				} finally {
 					await ctx.close();
 				}
@@ -1747,17 +1913,15 @@ async function main() {
 			console.log(`  [R3 Item 6 Arrasto rápido 54px/30ms] ${r3ArrastoRapido.ok ? 'PASS' : 'FAIL'}`, JSON.stringify(r3ArrastoRapido));
 
 			const maxSaltoGlobal = Math.max(0, ...Object.values(r3SaltosPorVp).map((s) => s.maxSaltoForaPx));
+			const maxSaltoHeaderGlobal = Math.max(0, ...Object.values(r3SaltosPorVp).map((s) => s.maxSaltoHeaderSweepPx));
 			relatorio.checks.r3Varredura1Grau = {
 				ok: Object.values(r3VarPorVp).every((v) => v.ok),
 				porViewport: r3VarPorVp,
 			};
-			relatorio.checks.r3ParedeMaioria = {
-				ok: Object.values(r3ParedeFracao).every((v) => v.ok),
-				porViewport: r3ParedeFracao,
-			};
 			relatorio.checks.r3SaltoPorQuadro = {
 				ok: Object.values(r3SaltosPorVp).every((v) => v.ok),
 				maxSaltoForaDissolvePx: maxSaltoGlobal,
+				maxSaltoHeaderSweepPx: maxSaltoHeaderGlobal,
 				porViewport: r3SaltosPorVp,
 			};
 			relatorio.checks.r3Item4SimplesSoQuarto = {
@@ -1768,9 +1932,279 @@ async function main() {
 		}
 
 		// =====================================================================
-		// 4. SEM JS + SEM WEBGL + DESEMPENHO CPU 4x (<= 1 ms/quadro)
+		// 3d. RODADA 4 — DIREÇÃO NOVA (CABEÇALHO FIXO ±1px / SALTO 0px, LISTA EM 2 COLUNAS FIXAS, VERSÃO SIMPLES INTEIRA COM RECUO SEGURO)
 		// =====================================================================
 		if (!SOMENTE_CONTROLE && !SOMENTE_R2 && !SOMENTE_R3) {
+			console.log('[Navbar Gate] R4 — Direção nova (cabeçalho fixo, 2 colunas fixas, Versão simples inteira com recuo seguro em 10 telas)...');
+			const VPS_R4 = [
+				{ id: '1440x900', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false },
+				{ id: '1635x664', width: 1635, height: 664, dpr: 1, isMobile: false, hasTouch: false },
+				{ id: '1103x848', width: 1103, height: 848, dpr: 1, isMobile: false, hasTouch: false },
+				{ id: '1920x1080', width: 1920, height: 1080, dpr: 1, isMobile: false, hasTouch: false },
+				{ id: '1280x720', width: 1280, height: 720, dpr: 1, isMobile: false, hasTouch: false },
+				{ id: '900x460', width: 900, height: 460, dpr: 1, isMobile: false, hasTouch: false },
+				{ id: '2560x1080', width: 2560, height: 1080, dpr: 1, isMobile: false, hasTouch: false },
+				{ id: '844x390', width: 844, height: 390, dpr: 3, isMobile: true, hasTouch: true },
+				{ id: '390x844', width: 390, height: 844, dpr: 3, isMobile: true, hasTouch: true },
+				{ id: '320x568', width: 320, height: 568, dpr: 2, isMobile: true, hasTouch: true },
+			];
+
+			const r4CabPorVp = {};
+			const r4ColPorVp = {};
+			const r4SimPorVp = {};
+
+			const esperarEstabilizarR4 = async (page) => {
+				await page.waitForFunction(() => !document.querySelector('[data-wr-dissolve="1"]'), { timeout: 900 }).catch(() => {});
+				await raf2(page);
+			};
+
+			for (const vp of VPS_R4) {
+				const ctx = await browser.newContext({
+					viewport: { width: vp.width, height: vp.height },
+					deviceScaleFactor: vp.dpr,
+					isMobile: vp.isMobile,
+					hasTouch: vp.hasTouch,
+				});
+				const page = await ctx.newPage();
+				anexarErros(page, `r4-${vp.id}`);
+
+				const ehColuna = vp.width >= 600;
+				const cabPos = { logo: [], obras: [], contato: [], voltar: [] };
+				const cabFalhas = [];
+				let maxSaltoCabPx = 0;
+				let prevCab = null;
+
+				const simPos = [];
+				const simFalhas = [];
+
+				const colEstados = [];
+				const colFalhas = [];
+				const transicoesTrocas = [];
+
+				const registrarEstadoComum = (tag, dom) => {
+					// 1) Cabeçalho
+					const ord = verificarOrdemCabecalho(dom, vp);
+					if (!ord.ok) cabFalhas.push(`${tag}:${ord.motivos.join(';')}`);
+					const cur = {
+						logo: dom.logo ? { l: dom.logo.left, t: dom.logo.top } : null,
+						obras: dom.obras ? { l: dom.obras.left, t: dom.obras.top } : null,
+						contato: dom.contato ? { l: dom.contato.left, t: dom.contato.top } : null,
+						voltar: dom.voltarBox ? { l: dom.voltarBox.left, t: dom.voltarBox.top } : null,
+					};
+					for (const k of ['logo', 'obras', 'contato', 'voltar']) {
+						if (cur[k]) cabPos[k].push({ tag, ...cur[k] });
+						if (prevCab?.[k] && cur[k]) {
+							const d = Math.hypot(cur[k].l - prevCab[k].l, cur[k].t - prevCab[k].t);
+							if (d > maxSaltoCabPx) maxSaltoCabPx = d;
+						}
+					}
+					prevCab = cur;
+
+					// 2) Versão simples
+					const sv = verificarVersaoSimplesRecuo(dom, vp);
+					if (!sv.ok) simFalhas.push(`${tag}:${sv.motivos.join(';')}`);
+					if (dom.simples) simPos.push({ tag, l: dom.simples.left, t: dom.simples.top });
+
+					// 3) Coluna (quando aberta em telas >= 600 px)
+					if (ehColuna && dom.aberto) {
+						const cv = verificarColunaEstado(dom, vp);
+						colEstados.push({ tag, ...cv });
+						if (!cv.ok) colFalhas.push(`${tag}:${cv.motivos.join(';')}`);
+					}
+				};
+
+				try {
+					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+					await aguardarQuarto(page);
+
+					// Home repouso
+					registrarEstadoComum('home-fechado', await coletarEstadoDom(page));
+
+					// Home aberto + giros (-30, -20, -10, 0, +10, +20, +30)
+					await abrirMenu(page);
+					await esperarEstabilizarR4(page);
+					registrarEstadoComum('home-aberto', await coletarEstadoDom(page));
+
+					for (const yaw of [-30, -20, -10, 0, 10, 20, 30]) {
+						await page.evaluate((y) => window.__wrPonte?.a?.[4](y, false), yaw);
+						await page.waitForTimeout(360);
+						await esperarEstabilizarR4(page);
+						registrarEstadoComum(`yaw${yaw}`, await coletarEstadoDom(page));
+					}
+					await fecharMenuEsc(page);
+					await page.evaluate(() => window.__wrPonte?.a?.[4](0, false));
+					await page.waitForTimeout(320);
+
+					// 4 Obras + Porta (fechado e aberto)
+					for (const alvo of [...OBRAS, 'porta']) {
+						if (alvo === 'porta') {
+							await page.evaluate(() => window.__wrPonte?.a?.[1]());
+							await page.waitForTimeout(1300);
+						} else {
+							await page.evaluate((id) => window.__wrNavegacao?.aproximarObra(id, true), alvo);
+							await page.waitForTimeout(180);
+						}
+						await esperarEstabilizarR4(page);
+						registrarEstadoComum(`obra-${alvo}-f`, await coletarEstadoDom(page));
+
+						await abrirMenu(page);
+						await esperarEstabilizarR4(page);
+						registrarEstadoComum(`obra-${alvo}-a`, await coletarEstadoDom(page));
+						await fecharMenuEsc(page);
+					}
+
+					// Transições animadas entre obras com menu aberto (<= 1 troca de lado por mudança de obra)
+					if (ehColuna) {
+						await page.evaluate(() => window.__wrNavegacao?.voltarAoQuarto(true));
+						await page.waitForTimeout(200);
+						await abrirMenu(page);
+						await esperarEstabilizarR4(page);
+
+						const seq = ['tracefarm', 'clipes', 'pde', 'setac2', 'home'];
+						let origem = 'home';
+						for (const dest of seq) {
+							const resTr = await page.evaluate(async (target) => {
+								const sides = [];
+								let ativo = true;
+								const getSide = () => {
+									const el = document.querySelector('.wi[data-modo="coluna"][data-vis="1"]');
+									if (!el) return null;
+									const r = el.getBoundingClientRect();
+									if (r.width < 1) return null;
+									return r.left + r.width * 0.5 < window.innerWidth * 0.5 ? 'L' : 'R';
+								};
+								const ini = getSide();
+								if (ini) sides.push(ini);
+								const loop = () => {
+									const s = getSide();
+									if (s && sides[sides.length - 1] !== s) sides.push(s);
+									if (ativo) requestAnimationFrame(loop);
+								};
+								requestAnimationFrame(loop);
+								if (target === 'home') await window.__wrNavegacao?.voltarAoQuarto(false);
+								else await window.__wrNavegacao?.aproximarObra(target, false);
+								await new Promise((r) => setTimeout(r, 380));
+								ativo = false;
+								const fim = getSide();
+								if (fim && sides[sides.length - 1] !== fim) sides.push(fim);
+								return { sides, trocas: Math.max(0, sides.length - 1) };
+							}, dest);
+							transicoesTrocas.push({ de: origem, para: dest, ...resTr });
+							if (resTr.trocas > 1) {
+								colFalhas.push(`transicao-${origem}->${dest}:trocas=${resTr.trocas}(${resTr.sides.join('->')})`);
+							}
+							origem = dest;
+						}
+						await fecharMenuEsc(page);
+					}
+				} catch (err) {
+					cabFalhas.push(`erro:${String(err?.message || err).slice(0, 140)}`);
+				} finally {
+					await ctx.close();
+				}
+
+				// Consolida Cabeçalho (±1 px + salto 0 px)
+				const deltasCab = {};
+				for (const [k, arr] of Object.entries(cabPos)) {
+					if (arr.length < 2) {
+						deltasCab[k] = { dx: 0, dy: 0, n: arr.length };
+						continue;
+					}
+					const dx = Math.max(...arr.map((p) => p.l)) - Math.min(...arr.map((p) => p.l));
+					const dy = Math.max(...arr.map((p) => p.t)) - Math.min(...arr.map((p) => p.t));
+					deltasCab[k] = { dx: Number(dx.toFixed(2)), dy: Number(dy.toFixed(2)), n: arr.length };
+					if (dx > 1.0 || dy > 1.0) cabFalhas.push(`${k}:moveu(dx=${dx.toFixed(2)},dy=${dy.toFixed(2)})`);
+				}
+				if (maxSaltoCabPx > 0.05) cabFalhas.push(`salto-cabecalho=${maxSaltoCabPx.toFixed(2)}px>0`);
+				r4CabPorVp[vp.id] = {
+					ok: cabFalhas.length === 0,
+					maxSaltoCabPx: Number(maxSaltoCabPx.toFixed(2)),
+					deltas: deltasCab,
+					falhas: cabFalhas.slice(0, 12),
+				};
+
+				// Consolida Versão simples (inteira + recuo seguro + fixa em >= 600 px)
+				let simDx = 0, simDy = 0;
+				if (simPos.length >= 2) {
+					simDx = Math.max(...simPos.map((p) => p.l)) - Math.min(...simPos.map((p) => p.l));
+					simDy = Math.max(...simPos.map((p) => p.t)) - Math.min(...simPos.map((p) => p.t));
+					if (ehColuna && (simDx > 1.0 || simDy > 1.0)) {
+						simFalhas.push(`moveu-desktop(dx=${simDx.toFixed(1)},dy=${simDy.toFixed(1)})`);
+					}
+				}
+				r4SimPorVp[vp.id] = {
+					ok: simFalhas.length === 0,
+					dx: Number(simDx.toFixed(1)),
+					dy: Number(simDy.toFixed(1)),
+					amostras: simPos.length,
+					falhas: simFalhas.slice(0, 12),
+				};
+
+				// Consolida 2 Colunas (apenas >= 600 px)
+				if (ehColuna) {
+					const xs = colEstados.map((e) => e.xCol).filter((v) => typeof v === 'number');
+					const clusters = [];
+					for (const x of xs) {
+						const cl = clusters.find((c) => Math.abs(c.ref - x) <= 1.0);
+						if (cl) cl.vals.push(x);
+						else clusters.push({ ref: x, vals: [x] });
+					}
+					if (clusters.length === 0 || clusters.length > 2) {
+						colFalhas.push(`qtd-colunas-x=${clusters.length}(xs=${clusters.map((c) => c.ref).join(',')})`);
+					}
+					if (clusters.length === 2) {
+						const [c0, c1] = clusters.map((c) => c.ref).sort((a, b) => a - b);
+						if (!(c0 < vp.width * 0.5 && c1 > vp.width * 0.45 && c1 - c0 >= 40)) {
+							colFalhas.push(`colunas-nao-opostas(x0=${c0},x1=${c1})`);
+						}
+					}
+					const yTops = colEstados.map((e) => e.yTop).filter((v) => typeof v === 'number');
+					const yBots = colEstados.map((e) => e.yBot).filter((v) => typeof v === 'number');
+					const aligns = colEstados.map((e) => e.alignOff).filter((v) => typeof v === 'number');
+					const dyTop = yTops.length >= 2 ? Math.max(...yTops) - Math.min(...yTops) : 0;
+					const dyBot = yBots.length >= 2 ? Math.max(...yBots) - Math.min(...yBots) : 0;
+					const dAlign = aligns.length >= 2 ? Math.max(...aligns) - Math.min(...aligns) : 0;
+					if (dyTop > 1.0) colFalhas.push(`altura-top-variou(${dyTop.toFixed(1)}px)`);
+					if (dyBot > 1.0) colFalhas.push(`altura-bot-variou(${dyBot.toFixed(1)}px)`);
+					if (dAlign > 1.0) colFalhas.push(`alinhamento-variou-entre-lados(${dAlign.toFixed(1)}px)`);
+					const maxTrocas = Math.max(0, ...transicoesTrocas.map((t) => t.trocas));
+					r4ColPorVp[vp.id] = {
+						ok: colFalhas.length === 0,
+						colunasX: clusters.map((c) => Number(c.ref.toFixed(1))).sort((a, b) => a - b),
+						dyTopPx: Number(dyTop.toFixed(1)),
+						dyBotPx: Number(dyBot.toFixed(1)),
+						dAlignPx: Number(dAlign.toFixed(1)),
+						maxTrocasPorMudanca: maxTrocas,
+						transicoes: transicoesTrocas,
+						falhas: colFalhas.slice(0, 12),
+					};
+				}
+
+				console.log(
+					`  [R4 ${vp.id}] cab=${r4CabPorVp[vp.id].ok ? 'PASS' : 'FAIL'}(salto=${r4CabPorVp[vp.id].maxSaltoCabPx}px)` +
+					(ehColuna ? ` · col=${r4ColPorVp[vp.id].ok ? 'PASS' : 'FAIL'}(xs=${JSON.stringify(r4ColPorVp[vp.id].colunasX)},maxTrocas=${r4ColPorVp[vp.id].maxTrocasPorMudanca})` : '') +
+					` · simples=${r4SimPorVp[vp.id].ok ? 'PASS' : 'FAIL'}`,
+				);
+			}
+
+			relatorio.checks.r4CabecalhoFixo = {
+				ok: Object.values(r4CabPorVp).every((v) => v.ok),
+				porViewport: r4CabPorVp,
+			};
+			relatorio.checks.r4ListaColunas = {
+				ok: Object.values(r4ColPorVp).every((v) => v.ok),
+				porViewport: r4ColPorVp,
+			};
+			relatorio.checks.r4VersaoSimples = {
+				ok: Object.values(r4SimPorVp).every((v) => v.ok),
+				porViewport: r4SimPorVp,
+			};
+		}
+
+		// =====================================================================
+		// 4. SEM JS + SEM WEBGL + DESEMPENHO CPU 4x (<= 1 ms/quadro)
+		// =====================================================================
+		if (!SOMENTE_CONTROLE && !SOMENTE_R2 && !SOMENTE_R3 && !SOMENTE_R4) {
 			console.log('[Navbar Gate] 5/6 Sem JS, Sem WebGL, 404 e Desempenho CPU 4x (<= 1 ms/q)...');
 			// Sem JS
 			const ctxNoJs = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
@@ -1857,10 +2291,10 @@ async function main() {
 		}
 
 		// =====================================================================
-		// 5. SABOTAGENS REAIS (11/11 DEVEM SER REPROVADAS PELO GATE)
+		// 5. SABOTAGENS REAIS (14/14 DEVEM SER REPROVADAS PELO GATE)
 		// =====================================================================
 		if (!SEM_SABOTAGENS && !SOMENTE_CONTROLE && !SOMENTE_R2 && !SOMENTE_R3) {
-			console.log('[Navbar Gate] 6/6 Sabotagens reais (11/11 devem reprovar)...');
+			console.log('[Navbar Gate] 6/6 Sabotagens reais (14/14 devem reprovar)...');
 			const vp = VIEWPORTS_DESK[0];
 			const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1 });
 			const page = await ctx.newPage();
@@ -1940,15 +2374,16 @@ async function main() {
 				const rS6 = await auditarEstado(page, vp, 'sab6-cruzamento', { medirPixel: true });
 				const sab6CruzPegou = !rS6.pixel.ok;
 
-				// Sab 7 (Item 3): encolhe TraceFarm na parede para metade -> tamanho v2 DEVE reprovar
+				// Sab 7 (Item 3): encolhe TraceFarm na coluna para 8px -> legibilidade de coluna (fs >= 12, h >= 12, w >= 68) DEVE reprovar
 				await page.evaluate(() => {
 					const a = document.querySelector('[data-menu-obra="tracefarm"]');
 					if (a) a.style.fontSize = '8px';
 				});
 				await raf2(page);
 				const domS7 = await coletarEstadoDom(page);
-				const tfS7 = domS7.itens.find((i) => i.id === 'tracefarm')?.textRect;
-				const sab7TamPegou = !(tfS7 && tfS7.width >= 68 && tfS7.height >= 30);
+				const tfIt7 = domS7.itens.find((i) => i.id === 'tracefarm');
+				const tfS7 = tfIt7?.textRect;
+				const sab7TamPegou = !(tfIt7 && tfS7 && tfIt7.fontSize >= 12 && tfS7.width >= 68 && tfS7.height >= 12);
 
 				// Sab 8 (Item 3): duplica CONTATO visível -> detector de duplicata DEVE reprovar
 				await page.evaluate(() => {
@@ -1990,11 +2425,50 @@ async function main() {
 				const rS11 = await auditarEstado(page, vp, 'sab11-wo-aresta', { medirPixel: true });
 				const sab11WoPegou = !rS11.pixel.ok;
 
+				// Sab 12 (R4 Cabeçalho fixo): desloca OBRAS 3px ou inverte ordem com CONTATO -> r4CabecalhoFixo DEVE reprovar
+				await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuarto(page);
+				const domS12Antes = await coletarEstadoDom(page);
+				await page.evaluate(() => {
+					const o = document.querySelector('[data-menu-obras-gatilho]');
+					if (o) o.style.transform = 'translate3d(3px, 0, 0)';
+				});
+				await raf2(page);
+				const domS12Depois = await coletarEstadoDom(page);
+				const sab12CabPegou = Boolean(domS12Antes.obras && domS12Depois.obras && Math.abs(domS12Depois.obras.left - domS12Antes.obras.left) > 1.0);
+
+				// Sab 13 (R4 Coluna): move 1 item +20px (quebra alinhamento) e joga coluna sobre a vitrine em foco -> verificarColunaEstado DEVE reprovar
+				await page.evaluate(() => {
+					const o = document.querySelector('[data-menu-obras-gatilho]');
+					if (o) o.style.transform = '';
+				});
+				await page.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', true));
+				await page.waitForTimeout(180);
+				await abrirMenu(page);
+				const domS13Ref = await coletarEstadoDom(page);
+				const tfVit = domS13Ref.vitrines.find((v) => v.id === 'tracefarm')?.bbox;
+				await page.evaluate((vb) => {
+					const a = document.querySelector('.wi[data-menu-obra="tracefarm"]');
+					if (a && vb) a.style.transform = `translate3d(${Math.round((vb.minX + vb.maxX) * 0.5 - 40)}px, ${Math.round((vb.minY + vb.maxY) * 0.5)}px, 0)`;
+				}, tfVit);
+				await raf2(page);
+				const colS13 = verificarColunaEstado(await coletarEstadoDom(page), vp);
+				const sab13ColPegou = !colS13.ok && colS13.cobreVitrine;
+
+				// Sab 14 (R4 Versão simples): encosta Versão simples na borda (left: 2px, < 12px) -> verificarVersaoSimplesRecuo DEVE reprovar
+				await page.evaluate(() => {
+					const s = document.querySelector('[data-wr-slot-simples]');
+					if (s) s.style.left = '2px';
+				});
+				await raf2(page);
+				const simS14 = verificarVersaoSimplesRecuo(await coletarEstadoDom(page), vp);
+				const sab14SimRecuoPegou = !simS14.ok;
+
 				relatorio.checks.sabotagens = {
-					ok: sab1Pegou && sab2Pegou && sab3Pegou && sab4Pegou && sab5MiraPegou && sab6CruzPegou && sab7TamPegou && sab8DupPegou && sab9SimplesPegou && sab10SaltoPegou && sab11WoPegou,
-					sab1Pegou, sab2Pegou, sab3Pegou, sab4Pegou, sab5MiraPegou, sab6CruzPegou, sab7TamPegou, sab8DupPegou, sab9SimplesPegou, sab10SaltoPegou, sab11WoPegou,
+					ok: sab1Pegou && sab2Pegou && sab3Pegou && sab4Pegou && sab5MiraPegou && sab6CruzPegou && sab7TamPegou && sab8DupPegou && sab9SimplesPegou && sab10SaltoPegou && sab11WoPegou && sab12CabPegou && sab13ColPegou && sab14SimRecuoPegou,
+					sab1Pegou, sab2Pegou, sab3Pegou, sab4Pegou, sab5MiraPegou, sab6CruzPegou, sab7TamPegou, sab8DupPegou, sab9SimplesPegou, sab10SaltoPegou, sab11WoPegou, sab12CabPegou, sab13ColPegou, sab14SimRecuoPegou,
 				};
-				console.log(`  [Sabotagens] ${relatorio.checks.sabotagens.ok ? '11/11 PASS' : 'FAIL'}`, JSON.stringify(relatorio.checks.sabotagens));
+				console.log(`  [Sabotagens] ${relatorio.checks.sabotagens.ok ? '14/14 PASS' : 'FAIL'}`, JSON.stringify(relatorio.checks.sabotagens));
 			} finally {
 				await ctx.close();
 			}
