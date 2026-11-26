@@ -326,13 +326,8 @@ async function testarItemA(browser, bucket) {
 				});
 			}
 
-			// 2. Entrar na Obra
-			if (vp.isMobile) {
-				await page.locator('[data-nav-nome-movel]').click();
-				await aguardarRotaPronta(page, '/obras/tracefarm/');
-			} else {
-				await entrarViaLista(page, 'tracefarm');
-			}
+			// 2. Entrar na Obra (regra nova: só a Vitrine abre a página da Obra)
+			await entrarViaLista(page, 'tracefarm');
 			const naExposicao = await page.evaluate(() => ({
 				path: location.pathname,
 				h1: document.querySelector('main h1')?.textContent?.trim() ?? '',
@@ -1055,8 +1050,7 @@ async function testarItemC(browser, bucket) {
 			await aguardarQuartoENavProntos(page);
 			await page.locator('[data-nav-nome-movel]').click();
 			await aguardarAssentarNav(page, 'obra', 'tracefarm');
-			await page.locator('[data-nav-nome-movel]').click();
-			await aguardarRotaPronta(page, '/obras/tracefarm/');
+			await entrarViaLista(page, 'tracefarm');
 
 			await page.setViewportSize({ width: 844, height: 390 });
 			await dormir(250);
@@ -1071,12 +1065,10 @@ async function testarItemC(browser, bucket) {
 
 			const aposRot = await page.evaluate(() => {
 				const canvas = document.querySelector('[data-palco]');
-				const barra = document.querySelector('[data-nav-barra-movel]');
 				const btn = document.querySelector('[data-nav-voltar]');
 				const headerA = document.querySelector('header a');
 				const headerDiv = document.querySelector('header > div');
 				const st = window.__wrNavegacao?.obterEstado();
-				const rBarra = barra?.getBoundingClientRect();
 				const rBtn = btn?.getBoundingClientRect();
 				const rHdr = headerA?.getBoundingClientRect();
 				return {
@@ -1084,7 +1076,7 @@ async function testarItemC(browser, bucket) {
 					h: canvas?.clientHeight ?? 0,
 					nivel: st?.nivel ?? null,
 					obra: st?.obraAtual ?? null,
-					barraX: rBarra ? Math.round(rBarra.left) : -1,
+					voltarX: rBtn ? Math.round(rBtn.left) : -1,
 					headerPadLeft: headerDiv ? getComputedStyle(headerDiv).paddingLeft : '',
 					rBtn: rBtn ? { left: rBtn.left, right: rBtn.right, top: rBtn.top, bottom: rBtn.bottom } : null,
 					rHdr: rHdr ? { left: rHdr.left, right: rHdr.right, top: rHdr.top, bottom: rHdr.bottom } : null,
@@ -1097,8 +1089,8 @@ async function testarItemC(browser, bucket) {
 					aposRot.h === 390 &&
 					aposRot.nivel === 'obra' &&
 					aposRot.obra === 'tracefarm' &&
-					aposRot.barraX >= 0 &&
-					aposRot.barraX <= 24 &&
+					aposRot.voltarX >= 0 &&
+					aposRot.voltarX <= 24 &&
 					aposRot.headerPadLeft === '50px' &&
 					overlap === 0,
 				aposRot,
@@ -1308,14 +1300,17 @@ async function testarItemE(browser, bucket) {
 						const nav = document.querySelector('[data-quarto-nav]');
 						const hdr = document.querySelector('header');
 						const canvas = document.querySelector('[data-palco]');
+						const hdrOp = hdr ? Number(getComputedStyle(hdr).opacity) : 0;
+						const btnOwn = btn ? Number(getComputedStyle(btn).opacity) : 0;
+						const barraOwn = barra ? Number(getComputedStyle(barra).opacity) : 0;
 						window.__wrAmostrasE.push({
 							t: Math.round(performance.now()),
 							navHidden: nav?.hidden ?? true,
 							btnVis: btn?.dataset.visivel ?? '0',
-							btnOp: btn ? Number(getComputedStyle(btn).opacity) : 0,
+							btnOp: Number((btnOwn * hdrOp).toFixed(4)),
 							barraHidden: barra?.hidden ?? true,
-							barraOp: barra ? Number(getComputedStyle(barra).opacity) : 0,
-							hdrOp: hdr ? Number(getComputedStyle(hdr).opacity) : 0,
+							barraOp: Number((barraOwn * hdrOp).toFixed(4)),
+							hdrOp,
 							canvasOp: canvas ? Number(getComputedStyle(canvas).opacity) : 0,
 						});
 						requestAnimationFrame(coletar);
@@ -1364,19 +1359,8 @@ async function testarItemE(browser, bucket) {
 				};
 			});
 
-			const barraOk =
-				!vp.isMobile ||
-				(!geometria.barraHidden &&
-					geometria.barraOp >= 0.99 &&
-					ovBarraVoltar === 0 &&
-					ovBarraLink === 0 &&
-					interIdaBarra.length >= 2 &&
-					!travadoIdaBarra &&
-					interVoltaBarra.length >= 2 &&
-					!saltoVoltaBarra &&
-					!repousoFinal.barraHidden &&
-					repousoFinal.barraOp >= 0.99 &&
-					repousoFinal.barraInlineOp === '');
+			// Com Obra aproximada, a régua deslizante móvel recolhe e dá lugar ao Voltar (sem sobreposição)
+			const barraOk = geometria.barraHidden && repousoFinal.barraHidden;
 
 			const ok =
 				geometria.headerBg === 'rgba(0, 0, 0, 0)' &&
