@@ -729,6 +729,9 @@ html.tf-em-passagem .tf-passport-book {
 		padding-top: 0.2rem;
 		gap: 0.14rem 0.42rem;
 	}
+	.tf-chapter-seo .tf-discipline-rail {
+		margin-top: 0.52rem;
+	}
 	.tf-disc-index {
 		font-size: 0.56rem;
 		padding: 0.06rem 0.3rem;
@@ -2587,6 +2590,15 @@ html:not(.tf-scroll-ativo) .tf-panel-light-dev {
 		padding-top: 0.2rem;
 		gap: 0.16rem 0.45rem;
 	}
+	.tf-chapter-seo .tf-discipline-rail {
+		margin-top: 0.44rem;
+		padding-top: 0.14rem;
+	}
+	@media (min-height: 22rem) {
+		.tf-chapter-seo .tf-discipline-rail {
+			margin-top: 0.62rem;
+		}
+	}
 	.tf-disc-index {
 		font-size: 0.58rem;
 		padding: 0.08rem 0.35rem;
@@ -2721,8 +2733,8 @@ html:not(.tf-scroll-ativo) .tf-panel-light-dev {
 		line-height: 1.1;
 	}
 	.tf-journey-head {
-		gap: 0.14rem;
-		margin-bottom: clamp(0.18rem, 0.7vh, 0.4rem);
+		gap: 0.12rem;
+		margin-bottom: clamp(0.28rem, 0.9vh, 0.46rem);
 	}
 	.tf-journey-title-morph {
 		min-height: clamp(1.3rem, 3.4vh, 1.8rem);
@@ -2740,7 +2752,7 @@ html:not(.tf-scroll-ativo) .tf-panel-light-dev {
 		gap: 0.1rem 0.6rem;
 	}
 	.tf-chain {
-		padding-top: 0;
+		padding-top: 0.48rem;
 	}
 	.tf-chain-track {
 		display: none;
@@ -2748,7 +2760,7 @@ html:not(.tf-scroll-ativo) .tf-panel-light-dev {
 	.tf-stages {
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		grid-auto-rows: 1fr;
-		gap: clamp(0.22rem, 0.7vh, 0.42rem) clamp(0.45rem, 1.4vw, 0.8rem);
+		gap: clamp(0.18rem, 0.6vh, 0.36rem) clamp(0.45rem, 1.4vw, 0.8rem);
 	}
 	.tf-stage-card {
 		grid-template-columns: 1.45rem minmax(0, 1fr);
@@ -2806,28 +2818,28 @@ html:not(.tf-scroll-ativo) .tf-panel-light-dev {
 		align-items: start;
 	}
 	.tf-seo-atoms {
-		margin-top: 0.2rem;
-		gap: 0.18rem;
+		margin-top: 0.12rem;
+		gap: 0.16rem;
 	}
 	.tf-seo-atoms span {
 		font-size: clamp(0.5rem, 0.9vw, 0.6rem);
-		padding: 0.06rem 0.26rem;
+		padding: 0.05rem 0.24rem;
 	}
 	.tf-faq-list {
-		margin-top: 0.24rem;
+		margin-top: 0.14rem;
 	}
 	.tf-faq-item summary {
-		min-height: 1.3rem;
-		padding: 0.18rem 0;
+		min-height: 1.12rem;
+		padding: 0.12rem 0;
 		font-size: clamp(0.64rem, 1.15vw, 0.78rem);
-		line-height: 1.1;
+		line-height: 1.08;
 		gap: 0.4rem;
 	}
 	.tf-faq-item summary::after {
 		font-size: 0.9rem;
 	}
 	.tf-faq-ans {
-		padding: 0 0 0.2rem;
+		padding: 0 0 0.14rem;
 		font-size: clamp(0.53rem, 0.95vw, 0.66rem);
 		line-height: 1.16;
 	}
@@ -2843,19 +2855,19 @@ html:not(.tf-scroll-ativo) .tf-panel-light-dev {
 		height: 100%;
 	}
 	.tf-seo-right-stack {
-		gap: 0.26rem;
+		gap: 0.18rem;
 	}
 	.tf-sub-kicker {
-		margin: 0 0 0.16rem;
+		margin: 0 0 0.1rem;
 		font-size: clamp(0.52rem, 0.9vw, 0.64rem);
 		line-height: 1.1;
 	}
 	.tf-topic-list {
 		grid-template-columns: minmax(0, 1fr);
-		gap: 0.18rem;
+		gap: 0.14rem;
 	}
 	.tf-topic-list li {
-		padding: 0.16rem 0.4rem;
+		padding: 0.12rem 0.4rem;
 		gap: 0.02rem;
 	}
 	.tf-topic-list code {
@@ -2868,8 +2880,8 @@ html:not(.tf-scroll-ativo) .tf-panel-light-dev {
 		line-height: 1.14;
 	}
 	.tf-serp-card {
-		padding: 0.28rem 0.46rem;
-		box-shadow: 0.18rem 0.18rem 0 var(--tf-signal);
+		padding: 0.22rem 0.44rem;
+		box-shadow: 0.16rem 0.16rem 0 var(--tf-signal);
 	}
 	.tf-serp-url-row {
 		font-size: 0.54rem;

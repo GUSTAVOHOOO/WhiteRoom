@@ -39,6 +39,8 @@ export interface UniformesMaterialVitrine extends UniformesLuzQuarto {
 	uVitrineRot: { value: THREE.Vector2 };
 	uPesoLuzVitrine: { value: number };
 	uRecortarNoTopoBase: { value: number };
+	/** vec2(limiar 0..1, inverter 0|1) para dissolve complementar 0-compile sem transparent:true */
+	uDissolve: { value: THREE.Vector2 };
 }
 
 /**
@@ -149,6 +151,7 @@ export function criarMaterialSuperficieVitrine(
 		uVitrineRot: { value: new THREE.Vector2(0, 1) },
 		uPesoLuzVitrine: { value: opcoes.pesoLuzVitrine ?? 1.0 },
 		uRecortarNoTopoBase: { value: opcoes.recortarNoTopoBase ? 1.0 : 0.0 },
+		uDissolve: { value: new THREE.Vector2(1.0, 0.0) },
 	};
 
 	const material = new THREE.MeshLambertMaterial({
@@ -201,6 +204,7 @@ export function criarMaterialSuperficieVitrine(
 				uniform vec2 uVitrineRot;
 				uniform float uPesoLuzVitrine;
 				uniform float uRecortarNoTopoBase;
+				uniform vec2 uDissolve;
 				varying vec3 vWrWorldPos;
 				varying vec3 vWrWorldNormal;
 				${usarTex ? 'varying vec2 vWrUv;' : ''}
@@ -254,6 +258,13 @@ float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
 					: uVitrineOrigemMundo.w;
 				if ( vWrWorldPos.y < wrYRecorte - 0.0004 ) {
 					discard;
+				}
+				if ( uDissolve.x < 0.999 || uDissolve.y > 0.5 ) {
+					vec2 bp = mod( floor( gl_FragCoord.xy ), 4.0 );
+					float bIdx = bp.y * 4.0 + bp.x;
+					float bayer = ( mod( bIdx * 5.0 + floor( bp.y * 0.5 ) * 2.0, 16.0 ) + 0.5 ) / 16.0;
+					bool manter = ( uDissolve.y > 0.5 ) ? ( bayer >= 1.0 - uDissolve.x ) : ( bayer < uDissolve.x );
+					if ( !manter ) discard;
 				}
 				vec3 wrN = normalize( vWrWorldNormal );
 				float wrSombra = wrAmostrarSombraVitrineMsm( wrN, uDirLuz );
@@ -336,6 +347,29 @@ float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
 
 	material.userData.uniformesVitrine = uniformes;
 	return material;
+}
+
+/**
+ * Clona um material de Vitrine preservando a mesma chave de shader compilado (`0` recompilações)
+ * e compartilhando todos os uniformes de luz/recorte, variando apenas `uDissolve`.
+ */
+export function clonarMaterialVitrineParaDissolve(
+	base: THREE.MeshLambertMaterial,
+): { material: THREE.MeshLambertMaterial; uDissolve: { value: THREE.Vector2 } } {
+	const uDissolve = { value: new THREE.Vector2(1.0, 0.0) };
+	const origCompile = base.onBeforeCompile;
+	const clone = new THREE.MeshLambertMaterial({
+		color: 0xffffff,
+		vertexColors: base.vertexColors,
+		transparent: false,
+		depthWrite: true,
+	});
+	clone.customProgramCacheKey = base.customProgramCacheKey;
+	clone.onBeforeCompile = (shader, renderer) => {
+		origCompile(shader, renderer);
+		shader.uniforms.uDissolve = uDissolve;
+	};
+	return { material: clone, uDissolve };
 }
 
 /**

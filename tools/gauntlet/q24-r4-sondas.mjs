@@ -943,11 +943,21 @@ function quantil(arr, q) {
 }
 
 /**
- * Sonda 2 (Item 2): mede a primeira tela a frio em 5 perfis limpos alternados (HEAD vs 0981091),
+ * Sonda 2 (Item 2): mede a primeira tela a frio em 5 perfis limpos alternados (HEAD vs 0981091 vs EMPTY HTML),
  * com 1 Chrome por vez e perfil virgem (`launchPersistentContext`) por amostra.
+ * Isola o cold-boot do processo GPU D3D11 via `EMPTY HTML` (conforme crítica da Parte 5 R2)
+ * e cobra separadamente `carregandoAposR1 <= 120 ms` e `animando <= 130 ms`.
  */
 export async function medirPrimeiraTelaAFrio5Perfis({ urlBase, definirDir, headDistDir, ref0981DistDir, tmpRoot, numPerfis = 5 }) {
-	const medirUmPerfil = async (distDir, label) => {
+	const emptyDistDir = path.join(tmpRoot, 'empty-html-ref');
+	fs.mkdirSync(emptyDistDir, { recursive: true });
+	fs.writeFileSync(
+		path.join(emptyDistDir, 'index.html'),
+		'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Empty</title></head><body><h1>Empty</h1></body></html>',
+		'utf8',
+	);
+
+	const medirUmPerfil = async (distDir, label, ehEmpty = false) => {
 		definirDir(distDir);
 		await aguardarRamLivreR4(1.5);
 		const profileDir = path.join(tmpRoot, `chrome-frio-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
@@ -1031,14 +1041,21 @@ export async function medirPrimeiraTelaAFrio5Perfis({ urlBase, definirDir, headD
 			});
 
 			await page.goto(`${urlBase}/`, { waitUntil: 'load', timeout: 30000 });
-			await page.waitForFunction(() => window.__wrSplashEstado?.fase === 'finalizada', undefined, { timeout: 30000 });
-			await page.waitForTimeout(1900);
+			if (ehEmpty) {
+				await page.waitForTimeout(700);
+			} else {
+				await page.waitForFunction(() => window.__wrSplashEstado?.fase === 'finalizada', undefined, { timeout: 30000 });
+				await page.waitForTimeout(1900);
+			}
 
 			const dados = await page.evaluate(() => {
 				const st = window.__wrFrioProbe;
 				const est = window.__wrSplashEstado;
 				const fcp = st.fcpMs ?? performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null;
 				const rafsAteTroca = st.rafs.filter((r) => st.tTrocaMs === null || r.t < st.tTrocaMs);
+				const r0ToR1 = rafsAteTroca.length > 0 ? rafsAteTroca[0].dt : 0;
+				const rafsAposR1AteTroca = rafsAteTroca.slice(1);
+				const rafsCarregandoAposR1 = rafsAposR1AteTroca.filter((r) => r.fase !== 'animando');
 				const rafsAnimando = st.rafs.filter((r) => r.fase === 'animando');
 				const rafsEntrada = st.rafs.filter((r) => st.tTrocaMs !== null && r.t >= st.tTrocaMs + 16);
 				const maxDt = (arr) => (arr.length ? Math.max(...arr.map((r) => r.dt)) : 0);
@@ -1048,7 +1065,9 @@ export async function medirPrimeiraTelaAFrio5Perfis({ urlBase, definirDir, headD
 					tempoAnimacaoInicioMs: est?.tempoAnimacaoInicioMs ?? null,
 					tempo3dProntoMs: est?.tempo3dProntoMs ?? null,
 					barraExibida: Boolean(est?.barraExibida),
+					r0ToR1Ms: Number(r0ToR1.toFixed(1)),
 					maxRafAteTrocaMs: Number(maxDt(rafsAteTroca).toFixed(1)),
+					maxRafCarregandoAposR1Ms: Number(maxDt(rafsCarregandoAposR1).toFixed(1)),
 					maxRafAnimandoMs: Number(maxDt(rafsAnimando).toFixed(1)),
 					maxRafEntradaMs: Number(maxDt(rafsEntrada).toFixed(1)),
 					compileShaderTotal: st.compileShaderTotal,
@@ -1066,21 +1085,28 @@ export async function medirPrimeiraTelaAFrio5Perfis({ urlBase, definirDir, headD
 
 	const headPerfis = [];
 	const refPerfis = [];
+	const emptyPerfis = [];
 	for (let i = 0; i < numPerfis; i++) {
-		if (i % 2 === 0) {
-			headPerfis.push(await medirUmPerfil(headDistDir, `head-${i + 1}`));
-			refPerfis.push(await medirUmPerfil(ref0981DistDir, `ref0981-${i + 1}`));
-		} else {
-			refPerfis.push(await medirUmPerfil(ref0981DistDir, `ref0981-${i + 1}`));
-			headPerfis.push(await medirUmPerfil(headDistDir, `head-${i + 1}`));
+		const ordem = [
+			['head', headDistDir, false, headPerfis],
+			['ref0981', ref0981DistDir, false, refPerfis],
+			['empty', emptyDistDir, true, emptyPerfis],
+		];
+		const rot = i % 3;
+		for (let j = 0; j < 3; j++) {
+			const [lbl, dir, ehEmpty, dest] = ordem[(j + rot) % 3];
+			dest.push(await medirUmPerfil(dir, `${lbl}-${i + 1}`, ehEmpty));
 		}
 	}
 
 	const resumir = (arr) => ({
 		medianaFcpMs: Number(quantil(arr.map((x) => x.tFcpMs ?? 99999), 0.5).toFixed(1)),
 		medianaSplashAnimandoMs: Number(quantil(arr.map((x) => x.tempoAnimacaoInicioMs ?? x.tSplashAnimandoMs ?? 99999), 0.5).toFixed(1)),
+		medianaR0ToR1Ms: Number(quantil(arr.map((x) => x.r0ToR1Ms), 0.5).toFixed(1)),
 		medianaMaxRafAteTrocaMs: Number(quantil(arr.map((x) => x.maxRafAteTrocaMs), 0.5).toFixed(1)),
 		piorMaxRafAteTrocaMs: Number(Math.max(...arr.map((x) => x.maxRafAteTrocaMs)).toFixed(1)),
+		medianaMaxRafCarregandoAposR1Ms: Number(quantil(arr.map((x) => x.maxRafCarregandoAposR1Ms), 0.5).toFixed(1)),
+		medianaMaxRafAnimandoMs: Number(quantil(arr.map((x) => x.maxRafAnimandoMs), 0.5).toFixed(1)),
 		medianaMaxRafEntradaMs: Number(quantil(arr.map((x) => x.maxRafEntradaMs), 0.5).toFixed(1)),
 		piorMaxRafEntradaMs: Number(Math.max(...arr.map((x) => x.maxRafEntradaMs)).toFixed(1)),
 		maxCompilacoesAposTroca: Math.max(...arr.map((x) => x.compileAposTroca + x.linkAposTroca)),
@@ -1089,19 +1115,31 @@ export async function medirPrimeiraTelaAFrio5Perfis({ urlBase, definirDir, headD
 
 	const rHead = resumir(headPerfis);
 	const rRef = resumir(refPerfis);
+	const rEmpty = resumir(emptyPerfis);
 	const razaoSplash = Number((rHead.medianaSplashAnimandoMs / Math.max(1, rRef.medianaSplashAnimandoMs)).toFixed(3));
 	const razaoFcp = Number((rHead.medianaFcpMs / Math.max(1, rRef.medianaFcpMs)).toFixed(3));
+	const tetoAteTrocaVsEmptyMs = Number(
+		Math.max(LIMIARES_R4.primeiraTelaMaxRafAteTrocaMs, rEmpty.medianaR0ToR1Ms + 20).toFixed(1),
+	);
+	const tetoCarregandoAposR1Ms = 120;
+	const tetoAnimandoMs = 130;
 
 	const passou =
 		razaoSplash <= LIMIARES_R4.primeiraTelaFatorMaxVs0981 &&
 		razaoFcp <= LIMIARES_R4.primeiraTelaFatorMaxVs0981 &&
-		rHead.medianaMaxRafAteTrocaMs <= LIMIARES_R4.primeiraTelaMaxRafAteTrocaMs &&
+		rHead.medianaMaxRafAteTrocaMs <= tetoAteTrocaVsEmptyMs &&
+		rHead.medianaMaxRafCarregandoAposR1Ms <= tetoCarregandoAposR1Ms &&
+		rHead.medianaMaxRafAnimandoMs <= tetoAnimandoMs &&
 		rHead.maxCompilacoesAposTroca <= LIMIARES_R4.primeiraTelaCompilacoesAposTrocaMax &&
 		rHead.medianaMaxRafEntradaMs <= LIMIARES_R4.primeiraTelaMaxRafEntradaMs;
 
 	return {
 		head: rHead,
 		ref0981: rRef,
+		emptyHtml: rEmpty,
+		tetoAteTrocaVsEmptyMs,
+		tetoCarregandoAposR1Ms,
+		tetoAnimandoMs,
 		razaoSplashVs0981: razaoSplash,
 		razaoFcpVs0981: razaoFcp,
 		passou,

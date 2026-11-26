@@ -10,6 +10,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'módulo fabricado = dois volumes lisos empilhados com chanfro fino de 0,6% H',
   decisaoManual: 'tampa superior recuada em degrau com chanfro uniforme de 0,006 H',
+  familiasCor: ["madeira"],
 };
 
 export const paleta = PALETA_TESTE;

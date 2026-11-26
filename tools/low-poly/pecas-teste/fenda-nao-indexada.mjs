@@ -14,6 +14,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'fixture ruim: desloca vértice depois de toNonIndexed(), abrindo fenda',
   decisaoManual: 'ordem invertida (deslocar após toNonIndexed) para testar detecção de fenda',
+  familiasCor: ["pedra"],
 };
 
 export const paleta = PALETA_TESTE;

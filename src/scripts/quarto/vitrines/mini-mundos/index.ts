@@ -26,6 +26,14 @@ export const REGISTRO_MINI_MUNDOS: Partial<Record<IdObra, DefinicaoMiniMundo>> =
 };
 
 let promessaFuturas: Promise<void> | null = null;
+let promessaDetalheTraceFarm: Promise<typeof import('./tracefarm/detalhado')> | null = null;
+
+export function carregarDetalheTraceFarm(): Promise<typeof import('./tracefarm/detalhado')> {
+	if (!promessaDetalheTraceFarm) {
+		promessaDetalheTraceFarm = import('./tracefarm/detalhado');
+	}
+	return promessaDetalheTraceFarm;
+}
 
 export function miniMundosFuturosProntos(): boolean {
 	return Boolean(

@@ -14,6 +14,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'fixture ruim: aglomerado com 156 triângulos declarado como pedra-g (max 60)',
   decisaoManual: 'três blocos de pedra sobrepostos mantendo ângulos bons para testar só orçamento',
+  familiasCor: ["pedra"],
 };
 
 export const paleta = PALETA_TESTE;

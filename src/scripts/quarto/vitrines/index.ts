@@ -21,6 +21,7 @@ import {
 	type IdObra,
 } from './medidas';
 import {
+	carregarDetalheTraceFarm,
 	carregarMiniMundosFuturos,
 	miniMundosFuturosProntos,
 	REGISTRO_MINI_MUNDOS,
@@ -71,6 +72,18 @@ export interface ConjuntoVitrinesQuarto {
 	}) => boolean;
 	atualizarQuadroMiniMundos: (tempoSeg: number, obraEmFoco: IdObra | null) => void;
 	reconectarListaObras: (novaLista?: HTMLElement | null) => HTMLElement | null;
+	carregarDetalheTraceFarm: (opcoes: {
+		aoQuadro: () => void;
+		aoConcluir: () => void;
+		estaAtivo: () => boolean;
+		evitarDisposeGl: () => boolean;
+		podeDissolver?: () => boolean;
+		instantaneo?: boolean;
+	}) => Promise<boolean>;
+	concluirDetalheTraceFarmSeAtivo: (evitarDisposeGl?: boolean) => void;
+	retomarDetalheTraceFarm: () => void;
+	aguardarDetalheTraceFarm: () => Promise<boolean>;
+	estadoDetalheTraceFarm: () => 'bloco' | 'carregando' | 'dissolve' | 'pronto';
 	destruir: () => void;
 }
 
@@ -322,7 +335,13 @@ export function criarConjuntoVitrinesQuarto(
 		const out: THREE.Texture[] = [];
 		for (const p of COMPOSICAO_C) {
 			const inst = instancias[p.obraId];
-			if (inst) out.push(inst.texturaPlaqueta);
+			if (!inst) continue;
+			out.push(inst.texturaPlaqueta);
+			inst.miniMundo.objetoSimbolo?.traverse((obj) => {
+				if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshBasicMaterial && obj.material.map) {
+					out.push(obj.material.map);
+				}
+			});
 		}
 		return out;
 	};
@@ -629,7 +648,172 @@ export function criarConjuntoVitrinesQuarto(
 		}
 	};
 
+	let detalheTfEstado: 'bloco' | 'carregando' | 'dissolve' | 'pronto' = 'bloco';
+	let promessaDetalheTf: Promise<boolean> | null = null;
+	let rafDetalheTf = 0;
+	let retomarDetalhePendente: (() => void) | null = null;
+	let concluirDissolveAtivo: ((evitarDisposeGl?: boolean) => void) | null = null;
+	let destruidoConjunto = false;
+	let descartarDetalheAtivo: (() => void) | null = null;
+
+	const marcarEstadoDetalheTf = (estado: 'bloco' | 'carregando' | 'dissolve' | 'pronto'): void => {
+		detalheTfEstado = estado;
+		if (typeof document !== 'undefined') {
+			document.documentElement.dataset.tfDetalhe = estado;
+		}
+	};
+
+	const concluirDetalheTraceFarmSeAtivo = (evitarDisposeGl = false): void => {
+		if (concluirDissolveAtivo) {
+			const fn = concluirDissolveAtivo;
+			concluirDissolveAtivo = null;
+			fn(evitarDisposeGl);
+		}
+	};
+
+	const retomarDetalheTraceFarm = (): void => {
+		if (destruidoConjunto || rafDetalheTf || !retomarDetalhePendente) return;
+		const fn = retomarDetalhePendente;
+		retomarDetalhePendente = null;
+		rafDetalheTf = window.requestAnimationFrame(fn);
+	};
+
+	const carregarDetalheTraceFarmNoQuarto: ConjuntoVitrinesQuarto['carregarDetalheTraceFarm'] = (opcoes) => {
+		if (detalheTfEstado === 'pronto') return Promise.resolve(true);
+		if (promessaDetalheTf) return promessaDetalheTf;
+		const instTf = instancias.tracefarm;
+		if (!instTf || destruidoConjunto) return Promise.resolve(false);
+
+		marcarEstadoDetalheTf('carregando');
+		promessaDetalheTf = carregarDetalheTraceFarm()
+			.then(
+				(mod) =>
+					new Promise<boolean>((resolve) => {
+						if (destruidoConjunto || !instancias.tracefarm) {
+							resolve(false);
+							return;
+						}
+						const construtor = mod.criarConstrutorMiniMundoTraceFarmDetalhado(instTf.spec.escalaH);
+						let idx = 0;
+						descartarDetalheAtivo = () => construtor.descartarParcial();
+
+						const executarDissolve = (): void => {
+							if (destruidoConjunto || !instancias.tracefarm) {
+								construtor.descartarParcial();
+								resolve(false);
+								return;
+							}
+							const { geomCorpo } = construtor.finalizar();
+							const troca = instTf.iniciarTrocaMiniMundoDetalhado(geomCorpo);
+							if (!troca) {
+								geomCorpo.dispose();
+								resolve(false);
+								return;
+							}
+							const finalizarTroca = (evitarGl: boolean): void => {
+								if (rafDetalheTf) {
+									window.cancelAnimationFrame(rafDetalheTf);
+									rafDetalheTf = 0;
+								}
+								retomarDetalhePendente = null;
+								concluirDissolveAtivo = null;
+								descartarDetalheAtivo = null;
+								troca.aplicarProgresso(1);
+								troca.concluir(evitarGl || opcoes.evitarDisposeGl());
+								marcarEstadoDetalheTf('pronto');
+								opcoes.aoConcluir();
+								resolve(true);
+							};
+							concluirDissolveAtivo = (evitarGl = false) => finalizarTroca(evitarGl);
+							descartarDetalheAtivo = () => {
+								concluirDissolveAtivo = null;
+								troca.cancelar(opcoes.evitarDisposeGl());
+							};
+							marcarEstadoDetalheTf('dissolve');
+							if (opcoes.instantaneo) {
+								finalizarTroca(false);
+								return;
+							}
+							const DURACAO_DISSOLVE_MS = 280;
+							let inicioDissolve = 0;
+							const passoDissolve = (agora: number): void => {
+								rafDetalheTf = 0;
+								if (destruidoConjunto) {
+									concluirDissolveAtivo = null;
+									troca.cancelar(opcoes.evitarDisposeGl());
+									resolve(false);
+									return;
+								}
+								if (!opcoes.estaAtivo()) {
+									retomarDetalhePendente = () => passoDissolve(performance.now());
+									return;
+								}
+								if (inicioDissolve === 0) inicioDissolve = agora;
+								const p = Math.min(1, (agora - inicioDissolve) / DURACAO_DISSOLVE_MS);
+								troca.aplicarProgresso(p);
+								if (p < 1) {
+									opcoes.aoQuadro();
+									rafDetalheTf = window.requestAnimationFrame(passoDissolve);
+								} else {
+									finalizarTroca(false);
+								}
+							};
+							rafDetalheTf = window.requestAnimationFrame(passoDissolve);
+						};
+
+						if (opcoes.instantaneo) {
+							while (idx < construtor.etapas.length) construtor.etapas[idx++]();
+							executarDissolve();
+							return;
+						}
+
+						const passoConstrucao = (): void => {
+							rafDetalheTf = 0;
+							if (destruidoConjunto) {
+								construtor.descartarParcial();
+								resolve(false);
+								return;
+							}
+							if (!opcoes.estaAtivo()) {
+								retomarDetalhePendente = passoConstrucao;
+								return;
+							}
+							if (idx < construtor.etapas.length) {
+								construtor.etapas[idx++]();
+								rafDetalheTf = window.requestAnimationFrame(passoConstrucao);
+							} else if (opcoes.podeDissolver && !opcoes.podeDissolver()) {
+								rafDetalheTf = window.requestAnimationFrame(passoConstrucao);
+							} else {
+								executarDissolve();
+							}
+						};
+						if (opcoes.estaAtivo()) {
+							rafDetalheTf = window.requestAnimationFrame(passoConstrucao);
+						} else {
+							retomarDetalhePendente = passoConstrucao;
+						}
+					}),
+			)
+			.catch(() => {
+				if (!destruidoConjunto) marcarEstadoDetalheTf('bloco');
+				promessaDetalheTf = null;
+				return false;
+			});
+		return promessaDetalheTf;
+	};
+
+	const aguardarDetalheTraceFarm = (): Promise<boolean> =>
+		promessaDetalheTf ?? Promise.resolve(detalheTfEstado === 'pronto');
+
 	const destruir = (): void => {
+		destruidoConjunto = true;
+		retomarDetalhePendente = null;
+		if (rafDetalheTf) {
+			window.cancelAnimationFrame(rafDetalheTf);
+			rafDetalheTf = 0;
+		}
+		descartarDetalheAtivo?.();
+		descartarDetalheAtivo = null;
 		concluirSubidasTardias();
 		for (const pos of COMPOSICAO_C) {
 			const inst = instancias[pos.obraId];
@@ -667,6 +851,11 @@ export function criarConjuntoVitrinesQuarto(
 		atualizarEntrada,
 		atualizarQuadroMiniMundos,
 		reconectarListaObras,
+		carregarDetalheTraceFarm: carregarDetalheTraceFarmNoQuarto,
+		concluirDetalheTraceFarmSeAtivo,
+		retomarDetalheTraceFarm,
+		aguardarDetalheTraceFarm,
+		estadoDetalheTraceFarm: () => detalheTfEstado,
 		destruir,
 	};
 }

@@ -212,7 +212,48 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	let pincaPre = false;
 	let acPre: AbortController | null = null;
 	let timerCarregarNav: number | null = null;
+	let timerDetalheTf: number | null = null;
 	let rafIniciarNav = 0;
+
+	const limparTimerDetalheTf = (): void => {
+		if (timerDetalheTf !== null) {
+			clearTimeout(timerDetalheTf);
+			timerDetalheTf = null;
+		}
+	};
+
+	const restauracoesIni = palco.obterEstatisticas().restauracoesContexto;
+	let detalheTfIniciadoEntrada = false;
+	const dispararDetalheTraceFarm = (
+		instantaneo = false,
+		podeDissolver?: () => boolean,
+	): void => {
+		limparTimerDetalheTf();
+		if (destruido || !quartoAtual?.vitrines || params.has('bloco')) return;
+		void quartoAtual.vitrines.carregarDetalheTraceFarm({
+			aoQuadro: () => {
+				if (!destruido && !pausado && (concluida || !rafEntrada)) palco.desenharAgora();
+			},
+			aoConcluir: () => {
+				if (!destruido && !pausado && quartoAtual) {
+					quartoAtual.luz.marcarSombraSuja();
+					if (concluida || !rafEntrada) palco.desenharAgora();
+				}
+			},
+			estaAtivo: () => !destruido && !pausado && !document.hidden,
+			evitarDisposeGl: () =>
+				palco.estaContextoPerdido() || palco.obterEstatisticas().restauracoesContexto !== restauracoesIni,
+			podeDissolver,
+			instantaneo: instantaneo || movimentoReduzido,
+		});
+	};
+
+	const agendarDetalheTraceFarmOcioso = (): void => {
+		if (destruido || pausado || !quartoAtual?.vitrines || params.has('bloco')) return;
+		if (quartoAtual.vitrines.estadoDetalheTraceFarm() !== 'bloco') return;
+		if (tempoUrl !== null && !params.has('detalhe')) return;
+		dispararDetalheTraceFarm(tempoUrl !== null || movimentoReduzido);
+	};
 
 	const limparTimerNav = (): void => {
 		if (timerCarregarNav !== null) {
@@ -395,6 +436,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	const notificarConclusao = (): void => {
 		desregistrarPausa();
 		agendarIniciarNav();
+		agendarDetalheTraceFarmOcioso();
 		if (conclusaoNotificada || !opcoes.aoConcluir || !quartoAtual) return;
 		conclusaoNotificada = true;
 		const { tamanhoMapa: tamanhoMapaSombra, momentosAtivos } = quartoAtual.luz.obterInfoSombra();
@@ -561,6 +603,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		logoHeader.aplicarTempo(tempoUrl);
 		cameraPousou = tempoUrl >= durCenaS - 1e-4;
 		concluida = tempoUrl >= DURACAO_TOTAL_CHEGADA_QUARTO_S - 1e-4;
+		if (params.has('detalhe')) agendarDetalheTraceFarmOcioso();
 	} else if (opcoes.modo === 'parado') {
 		limparOverlaySplash();
 		quartoAtual.aplicarPoseFinal(true);
@@ -618,6 +661,15 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 					quartoAtual.sinalizarMovimento(false, { imediato: true });
 				}
 			}
+			if (
+				!detalheTfIniciadoEntrada &&
+				tempoAcumS >= 0.55 &&
+				!params.has('bloco') &&
+				quartoAtual.vitrines?.estadoDetalheTraceFarm() === 'bloco'
+			) {
+				detalheTfIniciadoEntrada = true;
+				dispararDetalheTraceFarm(false, () => tempoAcumS >= 1.24 || concluida || pulando);
+			}
 			logoHeader.aplicarTempo(tempoAcumS);
 			if (
 				overlayEl &&
@@ -663,6 +715,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 		cancelarAnimacao();
 		pendente = null;
 		limparTimerNav();
+		limparTimerDetalheTf();
 		desarmarPre();
 		nav?.destruir();
 		nav = null;
@@ -690,6 +743,10 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			}
 			pausado = true;
 			limparTimerNav();
+			limparTimerDetalheTf();
+			quartoAtual?.vitrines?.concluirDetalheTraceFarmSeAtivo(
+				palco.estaContextoPerdido() || palco.obterEstatisticas().restauracoesContexto !== restauracoesIni,
+			);
 			desarmarPre();
 			pendente = null;
 			nav?.pausar();
@@ -699,6 +756,8 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			if (destruido) return;
 			pausado = false;
 			quartoAtual?.vitrines?.reconectarListaObras(listaObras);
+			quartoAtual?.vitrines?.retomarDetalheTraceFarm();
+			if (concluida) agendarDetalheTraceFarmOcioso();
 			if (nav) {
 				nav.retomar(listaObras);
 				root.dataset.navEstado = 'pronta';
@@ -716,6 +775,9 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 			import('./telemetria'),
 			import('./porta-telemetria'),
 			quartoAtual?.vitrines?.aguardarFuturas() ?? Promise.resolve(),
+			params.has('detalhe')
+				? (quartoAtual?.vitrines?.aguardarDetalheTraceFarm() ?? Promise.resolve(false))
+				: Promise.resolve(false),
 		]).then(([{ anexarTelemetriaQuarto }, { anexarTelemetriaPorta }]) => {
 			anexarTelemetriaQuarto(
 				() => quartoAtual,

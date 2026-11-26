@@ -122,7 +122,23 @@ function capturarProjecoesQuarto(quarto: InstanciaQuarto, w: number, h: number):
 	const vitTF = quarto.vitrines?.instancias.tracefarm;
 	const glassEdges: [Pt2, Pt2][] = [];
 	if (vitTF) {
-		const c = vitTF.obterCantosVidroMundo().map((v) => projectPt(v, cam, w, h));
+		const o = vitTF.obbMundo;
+		const hw = vitTF.spec.larguraVidroM * 0.5 * U_POR_METRO;
+		const hd = vitTF.spec.profundidadeVidroM * 0.5 * U_POR_METRO;
+		const elev = vitTF.obterEstadoContato().elevacaoBaseM;
+		const y0 = Y_PISO_MUNDO + (elev + vitTF.alturaBaseTotalM) * U_POR_METRO;
+		const y1 = Y_PISO_MUNDO + (elev + vitTF.alturaBaseTotalM + vitTF.spec.alturaVidroM) * U_POR_METRO;
+		const cantos: THREE.Vector3[] = [];
+		for (const sx of [-1, 1]) {
+			for (const sy of [y0, y1]) {
+				for (const sz of [-1, 1]) {
+					const lx = sx * hw;
+					const lz = sz * hd;
+					cantos.push(new THREE.Vector3(o.cx + lx * o.cosR + lz * o.sinR, sy, o.cz - lx * o.sinR + lz * o.cosR));
+				}
+			}
+		}
+		const c = cantos.map((v) => projectPt(v, cam, w, h));
 		const pairs: [number, number][] = [
 			[0, 1], [2, 3], [4, 5], [6, 7],
 			[0, 2], [1, 3], [4, 6], [5, 7],

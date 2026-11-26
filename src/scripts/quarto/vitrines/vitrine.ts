@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { EstadoLuz } from '../luz';
 import type { UniformesLuzQuarto } from '../materiais';
 import {
+	clonarMaterialVitrineParaDissolve,
 	criarMaterialSuperficieVitrine,
 	type ConfigLuzPropriaVitrine,
 	type UniformesMaterialVitrine,
@@ -93,6 +94,11 @@ export interface InstanciaVitrine {
 		folgaSobreVidroMetros: number;
 	} | null;
 	obterCantosTotalMundo: () => THREE.Vector3[];
+	iniciarTrocaMiniMundoDetalhado: (geomCorpo: THREE.BufferGeometry) => {
+		aplicarProgresso: (p: number) => void;
+		concluir: (evitarDisposeGl?: boolean) => void;
+		cancelar: (evitarDisposeGl?: boolean) => void;
+	} | null;
 	destruir: () => void;
 }
 
@@ -834,6 +840,65 @@ export function criarVitrine(opts: {
 				}
 			}
 			return pts;
+		},
+		iniciarTrocaMiniMundoDetalhado(geomCorpo) {
+			if (!(miniMundo.objeto instanceof THREE.Mesh)) return null;
+			const meshCinza = miniMundo.objeto;
+			const cinzaDiss = clonarMaterialVitrineParaDissolve(matMiniMundo);
+			const detDiss = clonarMaterialVitrineParaDissolve(matMiniMundo);
+			cinzaDiss.uDissolve.value.set(1, 1);
+			detDiss.uDissolve.value.set(0, 0);
+
+			meshCinza.material = cinzaDiss.material;
+
+			const meshDetalhe = new THREE.Mesh(geomCorpo, detDiss.material);
+			meshDetalhe.name = `mini-mundo-${spec.id}-detalhado`;
+			meshDetalhe.castShadow = false;
+			meshDetalhe.receiveShadow = true;
+			grupoMiniMundo.add(meshDetalhe);
+
+			let encerrado = false;
+			return {
+				aplicarProgresso(p: number) {
+					if (encerrado) return;
+					const c = p < 0 ? 0 : p > 1 ? 1 : p;
+					const s = c * c * (3 - 2 * c);
+					cinzaDiss.uDissolve.value.set(1 - s, 1);
+					detDiss.uDissolve.value.set(s, 0);
+				},
+				concluir(evitarDisposeGl = false) {
+					if (encerrado) return;
+					encerrado = true;
+					grupoMiniMundo.remove(meshCinza);
+					if (!evitarDisposeGl) {
+						meshCinza.geometry.dispose();
+						cinzaDiss.material.dispose();
+						detDiss.material.dispose();
+					}
+					meshDetalhe.material = matMiniMundo;
+					meshDetalhe.receiveShadow = true;
+					const iOp = malhasOpacas.indexOf(meshCinza);
+					if (iOp >= 0) malhasOpacas[iOp] = meshDetalhe;
+					else malhasOpacas.push(meshDetalhe);
+					const iSm = malhasSombraMiniMundo.indexOf(meshCinza);
+					if (iSm >= 0) malhasSombraMiniMundo[iSm] = meshDetalhe;
+					else malhasSombraMiniMundo.push(meshDetalhe);
+					descartaveisGeom.push(geomCorpo);
+					sombraMiniMundoAtiva = null;
+					sincronizarSombraMiniMundo();
+				},
+				cancelar(evitarDisposeGl = false) {
+					if (encerrado) return;
+					encerrado = true;
+					meshCinza.material = matMiniMundo;
+					grupoMiniMundo.remove(meshDetalhe);
+					if (!evitarDisposeGl) {
+						geomCorpo.dispose();
+						cinzaDiss.material.dispose();
+						detDiss.material.dispose();
+					}
+				},
+			};
 		},
 		destruir() {
 			miniMundo.descartar();
