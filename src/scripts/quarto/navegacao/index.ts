@@ -695,7 +695,7 @@ export function criarNavegacaoQuarto(
 			aplicarEDesenhar();
 		} else {
 			copiar(poseAtual, poseBase);
-			emitirCam();
+			aplicarEDesenhar();
 		}
 		syncUi();
 	};
