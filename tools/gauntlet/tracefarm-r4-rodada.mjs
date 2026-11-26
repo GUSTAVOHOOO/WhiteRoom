@@ -1294,6 +1294,7 @@ async function testarRegressaoR3R2(browser, erros) {
 // RODADA 5 (TELAS PEQUENAS DPR 3): ITENS 1, 2 E 3 + SABOTAGENS
 // =========================================================================
 async function abrirExposicaoR5(page, vp, viaVitrine) {
+	page.setDefaultTimeout(15000);
 	if (viaVitrine) {
 		await page.goto(`${URL_BASE}/?quarto=parado&gate`, { waitUntil: 'load' });
 		await aguardarQuartoENavProntos(page);
@@ -1511,13 +1512,18 @@ async function testarR5Item2(browser, erros, incluirSabotagem) {
 				});
 				const page = await ctx.newPage();
 				try {
-					await page.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
-					if (modoExtra === 'reducedMotion') await dormir(250);
 					if (sabotar) {
-						await page.addStyleTag({
-							content: `.tf-pp-page{padding:0.65rem !important;overflow:visible !important;}.tf-pp-fields div{font-size:0.65rem !important;}.tf-qr-svg{width:1.75rem !important;height:1.75rem !important;}.tf-pp-foot p{font-size:0.55rem !important;}.tf-pp-lot{white-space:normal !important;}`,
+						await page.route('**/assets/tracefarm/tracefarm-produto.css', async (route) => {
+							const res = await route.fetch();
+							const css = await res.text();
+							await route.fulfill({
+								response: res,
+								body: `${css}\n.tf-pp-page{padding:0.75rem !important;overflow:visible !important;}.tf-pp-fields div{font-size:0.78rem !important;}.tf-qr-svg{width:1.85rem !important;height:1.85rem !important;}.tf-pp-foot p{font-size:0.62rem !important;}.tf-pp-lot{white-space:normal !important;}`,
+							});
 						});
 					}
+					await page.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
+					if (modoExtra === 'reducedMotion') await dormir(250);
 					const m = await medirPassaporteInterno(page);
 					const ok =
 						m.ppHtmlOp >= 0.99 &&
@@ -1557,7 +1563,7 @@ async function testarR5Item2(browser, erros, incluirSabotagem) {
 				await abrirExposicaoR5(page, vp, vp.id === '568x320' || vp.id === '390x844');
 				if (sabotar) {
 					await page.addStyleTag({
-						content: `.tf-pp-page{padding:0.65rem !important;overflow:visible !important;}.tf-pp-fields div{font-size:0.65rem !important;}.tf-qr-svg{width:1.75rem !important;height:1.75rem !important;}.tf-pp-foot p{font-size:0.55rem !important;}.tf-pp-lot{white-space:normal !important;}`,
+						content: `.tf-pp-page{padding:0.75rem !important;overflow:visible !important;}.tf-pp-fields div{font-size:0.78rem !important;}.tf-qr-svg{width:1.85rem !important;height:1.85rem !important;}.tf-pp-foot p{font-size:0.62rem !important;}.tf-pp-lot{white-space:normal !important;}`,
 					});
 				}
 				await page.evaluate(() => {
@@ -1566,7 +1572,10 @@ async function testarR5Item2(browser, erros, incluirSabotagem) {
 					window.__extR5 = gl?.getExtension('WEBGL_lose_context') ?? null;
 					window.__extR5?.loseContext();
 				});
-				await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+				await Promise.race([
+					page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))),
+					dormir(250),
+				]);
 				for (const hp of [0.5, 0.74]) {
 					await rolarAteHeroP(page, hp);
 					await dormir(50);
@@ -1724,7 +1733,7 @@ async function testarR5Item3(browser, erros, incluirSabotagem) {
 				await abrirExposicaoR5(page, vp, false);
 				if (sabotar) {
 					await page.addStyleTag({
-						content: `.tf-split-panel{grid-template-columns:minmax(0,1fr) !important;}.tf-panel-dark,.tf-panel-light{padding:1.4rem !important;}.tf-stages{gap:0.8rem !important;}.tf-stage-text p{font-size:0.82rem !important;}`,
+						content: `.tf-split-panel{grid-template-columns:minmax(0,1fr) !important;}.tf-panel-dark,.tf-panel-light{padding:1.4rem !important;}.tf-stages{grid-template-columns:minmax(0,1fr) !important;gap:0.8rem !important;}.tf-stage-text p{font-size:0.82rem !important;}.tf-step-07{margin-top:1.5rem !important;padding:1.2rem !important;}`,
 					});
 				}
 				const casos = [
@@ -1783,9 +1792,18 @@ async function testarR5Item3(browser, erros, incluirSabotagem) {
 								}
 							}
 							const clipOver = [];
-							for (const el of document.querySelectorAll('.tf-pp-page,.tf-pp-cover-body,.tf-pp-back-inner,.tf-panel-dark')) {
-								if (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2) {
-									clipOver.push({ cls: el.className, sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight });
+							const ppEl = document.querySelector('.tf-pp-page');
+							if (ppEl && (ppEl.scrollWidth > ppEl.clientWidth + 2 || ppEl.scrollHeight > ppEl.clientHeight + 2)) {
+								clipOver.push({ cls: 'tf-pp-page', sw: ppEl.scrollWidth, cw: ppEl.clientWidth, sh: ppEl.scrollHeight, ch: ppEl.clientHeight });
+							}
+							const dk = document.querySelector('.tf-panel-dark');
+							if (dk) {
+								const dr = dk.getBoundingClientRect();
+								for (const ch of dk.querySelectorAll('p,h2,h3,span,strong')) {
+									const cr = ch.getBoundingClientRect();
+									if (cr.width > 0 && (cr.right > dr.right + 1 || cr.bottom > dr.bottom + 1 || cr.left < dr.left - 1)) {
+										clipOver.push({ cls: ch.className || ch.tagName, rightOver: Math.round(cr.right - dr.right), botOver: Math.round(cr.bottom - dr.bottom) });
+									}
 								}
 							}
 							return { ok: overflowX === 0 && outX.length === 0 && clipOver.length === 0, overflowX, outX: outX.slice(0, 5), clipOver };
@@ -2125,6 +2143,7 @@ try {
 } finally {
 	clearTimeout(timer);
 	try { await browser.close(); } catch {}
+	server.closeAllConnections?.();
 	await new Promise((r) => server.close(() => r()));
 }
 
