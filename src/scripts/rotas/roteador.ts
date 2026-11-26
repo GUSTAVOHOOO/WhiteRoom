@@ -540,6 +540,7 @@ export function criarRoteador(): Roteador {
 		if (foiCancelada()) return encerrarAbortado();
 
 		delete root.dataset.wrPassagem;
+		if (!ehRotaQuarto(destinoCaminho)) pausarInteracaoQuarto();
 		navegacaoEmCurso = false;
 		travaPassagem = null;
 		passagemAtual = null;

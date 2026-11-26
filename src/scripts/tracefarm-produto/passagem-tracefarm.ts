@@ -4,10 +4,32 @@ import { obterModoQuartoAtivo } from '../quarto/modo-quarto';
 import { JANELA_ALTURA, JANELA_LARGURA, PORTA_ALTURA, PORTA_LARGURA } from '../quarto/parametros';
 import { U_POR_METRO, Y_PISO_MUNDO, type IdObra } from '../quarto/vitrines/medidas';
 import type { InstanciaQuarto } from '../quarto/quarto';
-import { ehRotaQuarto, obterMain } from '../rotas/caminho';
+import { ehRotaQuarto, limparOpacidade, obterMain } from '../rotas/caminho';
 import { pausarQuarto } from '../rotas/palco-ciclo';
 import type { ContextoPassagem, ControlePassagem } from '../rotas/tipos';
 import { garantirCssTraceFarm } from './exposicao-scroll';
+
+const SEL_CONTROLES_NAV_VISIVEIS =
+	'[data-nav-voltar][data-visivel="1"],[data-nav-barra-movel]:not([hidden]),[data-nav-etiqueta]:not([hidden])';
+
+function obterControlesNavVisiveis(): HTMLElement[] {
+	const raiz = document.querySelector<HTMLElement>('[data-quarto-nav]');
+	return raiz && !raiz.hidden ? Array.from(raiz.querySelectorAll<HTMLElement>(SEL_CONTROLES_NAV_VISIVEIS)) : [];
+}
+
+function limparOpacidadeControlesNav(): void {
+	for (const el of document.querySelectorAll<HTMLElement>('[data-nav-voltar],[data-nav-barra-movel],[data-nav-etiqueta]')) {
+		limparOpacidade(el);
+	}
+}
+
+function pausarQuartoForaDaPassagem(): void {
+	const root = document.documentElement;
+	const tinha = root.dataset.wrPassagem;
+	delete root.dataset.wrPassagem;
+	pausarQuarto();
+	if (tinha !== undefined) root.dataset.wrPassagem = tinha;
+}
 
 const clamp = (v: number, lo = 0, hi = 1): number => (v < lo ? lo : v > hi ? hi : v);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -382,7 +404,7 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			resolverTroca();
 			await ctx.aguardarTrocaDom;
 			if (!cancelado) {
-				if (indoParaTrace) pausarQuarto();
+				if (indoParaTrace) pausarQuartoForaDaPassagem();
 				const m = obterMain();
 				if (m) m.style.opacity = '';
 			}
@@ -434,9 +456,17 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 
 		const mainAtual = obterMain();
 		if (!quarto || !proj3D || !mainAtual) {
-			if (indoParaTrace) pausarQuarto();
+			if (indoParaTrace) pausarQuartoForaDaPassagem();
 			if (mainAtual) mainAtual.style.opacity = '';
 			return resolverFim();
+		}
+
+		// Captura controles da UI do Quarto visíveis e header global para esmaecer em sincronia
+		const headerGlobal = document.querySelector<HTMLElement>('body > header');
+		const controlesNav = obterControlesNavVisiveis();
+		if (voltandoDeTrace) {
+			if (headerGlobal) headerGlobal.style.opacity = '0';
+			for (const c of controlesNav) c.style.opacity = '0';
 		}
 
 		// Ativa classes ANTES de medir para desbloquear <main> do clip 1x1 e centralizar .tf-sticky!
@@ -749,6 +779,14 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 		const renderizarMorph = (rawT: number): void => {
 			const t = clamp(rawT, 0, 1);
 
+			// 0. Esmaece controles do Quarto (etiqueta, barra móvel, botão Voltar) e header global em sincronia
+			const uiQuartoOp = indoParaTrace
+				? 1 - easeInOut(sub(t, 0.0, 0.20))
+				: 1 - easeInOut(sub(t, 0.0, 0.24));
+			const uiOpStr = uiQuartoOp.toFixed(3);
+			for (const c of controlesNav) c.style.opacity = uiOpStr;
+			if (headerGlobal) headerGlobal.style.opacity = uiOpStr;
+
 			// 1. Piso -> Papel #f4f4f4 (na ida, elPaper some suavemente em t=0.72..0.92 enquanto mainAtual assume!)
 			const pFloor = easeInOut(sub(t, 0.14, 0.62));
 			const qFloor = lerpQuad(proj3D.floorQuad, paperQuadFull, pFloor);
@@ -1010,9 +1048,11 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			if (ppDom) ppDom.style.opacity = '';
 			mainAtual.style.opacity = '';
 			mainAtual.style.zIndex = '';
+			limparOpacidade(headerGlobal);
+			limparOpacidadeControlesNav();
 			restaurarCena3D();
 			if (destinoFinalEhTrace) {
-				pausarQuarto();
+				pausarQuartoForaDaPassagem();
 			} else {
 				if (quarto.palco.estaPausado()) quarto.palco.retomar();
 				quarto.palco.desenharAgora();

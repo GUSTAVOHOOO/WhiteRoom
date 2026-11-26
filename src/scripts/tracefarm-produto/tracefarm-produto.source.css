@@ -20,9 +20,9 @@
 	src: url('/fonts/tracefarm/archivo-latin.woff2') format('woff2');
 }
 
-/* Oculta o cabeçalho padrão da WhiteRoom na Obra TraceFarm (funciona inclusive sem JS!) */
-html.tf-exposicao-ativa > body > header,
-html:has([data-tf-produto='1']) > body > header {
+/* Oculta o cabeçalho padrão da WhiteRoom na Obra TraceFarm fora da passagem (funciona inclusive sem JS!) */
+html.tf-exposicao-ativa:not(.tf-em-passagem) > body > header,
+html:not(.tf-em-passagem):has([data-tf-produto='1']) > body > header {
 	display: none;
 }
 
@@ -49,7 +49,6 @@ html.tf-exposicao-ativa main[data-tf-produto='1'] {
 }
 
 html.tf-em-passagem > body > header {
-	opacity: 0;
 	pointer-events: none;
 }
 
