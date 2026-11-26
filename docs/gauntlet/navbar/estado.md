@@ -136,3 +136,41 @@ Direção adotada a partir do feedback do dono (26/11): substitui as "âncoras n
 - **Defeitos reais observados (contraste `< 7,0` em telas estreitas/baixas):**
   1. `1103x848:aberto` (`desktop`, `cr = 5,60 < 7,0`) e `844x390:y-25..-22` (`r3Varredura1Grau`, `cr = 6,67..6,92 < 7,0`): em larguras menores com menu aberto na Home, quando há vitrines próximas das duas bordas, a coluna lateral (`~170 px`) encosta sobre a borda acinzentada de uma vitrine vizinha, reduzindo o contraste abaixo de `7:1` (embora acima de `4,5:1`).
   2. `390x844:aprox-porta-f` (`r3Varredura1Grau`): `Versão simples` no canto inferior esquerdo (`bottom: 92 px`) cruza a aresta vertical do batente da porta (`cr = 14,52`, sem corte nem colisão de UI).
+
+---
+
+## Etapa 4a — Dois modos (parede na visão geral, coluna dentro da obra) + correções
+
+Ajuste a partir do retorno do dono (26/11) sobre a Etapa 2, mantendo o cabeçalho sempre fixo e restaurando os nomes na parede exclusivamente na visão geral (Home), sem trazer de volta os 19 grupos de números mágicos por sala / `yaw` / tela da R3.
+
+### O que mudou
+- **Dois modos explícitos (`navbar.ts`, `global.css`):**
+  - **Visão geral (Home, `!ehOb`, `w >= 600 px`):** lista oculta em repouso; ao clicar em `OBRAS`, os 4 nomes das obras aparecem projetados em perspectiva 3D **na parede** (`data-modo="parede"`, `hom()`, `font-size: 1.1875rem`), com dissolve ao entrar/sair de quadro ou trocar de modo e mira tracejada ligando o nome na parede ao topo da vitrine em hover.
+  - **Dentro de uma obra (`ehOb`, `w >= 600 px`):** mantém a lista lateral em 2 colunas fixas (`data-modo="coluna"`) no canto livre, exatamente como na Etapa 2.
+  - **Cabeçalho fixo (`Header.astro`, `global.css`):** logo + `WhiteRoom`, `OBRAS`, `CONTATO` e `VOLTAR` permanecem sempre fixos (`maxSaltoCabPx = 0,0 px` em 10/10 telas).
+- **Regra geral única para o modo parede (0 números mágicos por sala / `yaw` / tela):**
+  - Projeção geométrica pura por raio da câmera da Home `(px, pz)` através do centro de cada vitrine `(cx, cz)` até as duas paredes de fundo (`x = mn` e `z = mn`), respeitando os vãos arquitetônicos reais (quinas da sala e abertura da janela `[xJ ± 0,22]`).
+  - Colisões com bordas da tela, cabeçalho medido (`getBoundingClientRect()` via interseção exata com o quadrilátero inclinado `hitQuad`), vitrines ou irmãos na mesma parede são resolvidas por regra geral: deslocamento contínuo dentro do vão livre da parede + redução uniforme de escala (`[1, 0.9, 0.8, 0.7, 0.6]`) e altura arquitetônica comum (`[0.275, 0.245, 0.215]`), sem nenhum ramo por obra, `yaw` ou viewport.
+- **Lado da coluna congelado durante o voo (`emViagem`, `navbar.ts`):**
+  - Enquanto `emV === true`, a coluna mantém `colLock` (lado da partida) sem recalcular `scoreL`/`scoreR` nem atualizar `ultFoco`, decidindo uma única vez na chegada (`!emV`). Oscilação dupla eliminada (`maxTrocasPorMudanca = 1` nas 8/8 telas `>= 600 px`).
+- **`Versão simples` inteira e com recuo seguro em todas as larguras (`global.css`, `regua-movel.ts`, `navbar.ts`):**
+  - Removido completamente `translate3d(76px,-462px,0)`, `translate3d(-24px,0,0)` e `[data-obra='1'] .ws { bottom: 2px }` de `regua-movel.ts`; nenhum `transform` em JS é aplicado sobre `.ws`.
+  - Em `>= 600 px`: fixa no canto inferior esquerdo (`left: max(24px, safe-area)`, `bottom: max(16px, safe-area)`). Em `360..599 px`: acima da régua/rodapé (`bottom: 104px` / `92px`). Em `< 360 px`: fixa no topo direito (`top: 10px; right: 8px; width: 60px`) tanto na Home quanto em todas as obras e na porta.
+
+### Prova, prévia e capturas
+- **`npm run check`:** PASS (`0 errors, 0 warnings`, 140 arquivos).
+- **`npm run build`:** PASS (`8` páginas estáticas).
+- **Bundle (`bytes`):** `283.866 B` (`+3.880 B` vs base `279.986 B`, limite `+4.096 B` — folga de `216 B`).
+- **Prévia para o dono:** `dist/` copiado para `C:/Users/Windows 11/.orca/bots/orquestrador/previa-whiteroom/navbar-r5/`.
+- **Capturas (`docs/gauntlet/navbar/rodada-5/`):** `1440x900` e `1831x904` (`home-fechada`, `home-obras`, `tracefarm`, `pde`); `390x844` e `320x568` (`home`, `tracefarm`).
+
+### Resultado do gate R4 (sem alterar `tools/gauntlet/`, `docs/gauntlet/navbar/rodada-5/relatorio.json`)
+- **Passaram:** `bytes` (PASS), `r4CabecalhoFixo` (**10/10 telas**, `salto = 0,0 px`), `r4VersaoSimples` (**10/10 telas**, inclusive `320x568` em todas as obras e porta), `r3SaltoPorQuadro` (**4/4 telas**, `max = 6,6 px <= 8,0 px`, `maxHeader = 0 px`, `swapsVisiveis = 0`), `r2Item1` (mira `op = 1`, `145 px`, régua Contato, Enter duplo), `r2Item4CelularContato`, `r2Item5VersaoSimples`, `r3Item4SimplesSoQuarto`, `r3Item6ArrastoRapido`, `semJsWebglPerf` (CPU 4× `p95 = 0,4 ms <= 1,0 ms`), `sabotagens` (**14/14**), `consoleLimpo` (`0` erros), `390x844` em `celular` (`4/4`) e `maxTrocasPorMudanca = 1` nas **8/8 telas `>= 600 px`** em `r4ListaColunas`. Contraste `< 7:1` em `desktop` zerado (`0` ocorrências; `1103x848:aberto` resolvido).
+- **Falham por desenho (esperado até o gate ser ajustado para os dois modos):**
+  1. `r4ListaColunas` (`0/8` no veredito global): o gate R4 exige `modo === 'coluna'` e `<= 2` valores de `x` também na Home e nos `yaws` da Home, onde agora vigora o modo parede (`modo === 'parede'`); dentro das obras e nas transições animadas (`maxTrocasPorMudanca = 1`) passou em todas as 8 telas.
+  2. `r2Item3ColunaSemDuplicata`: mede `1440x900` na Home (`yaw=0`) esperando `modo === 'coluna'`, enquanto na Home agora os itens estão em `modo === 'parede'` (`fs = 19 px`, `h = 44–45 px`); `semDuplicataOk` (`contatos390 = 1`) passou.
+  3. `desktop` (`23/40`), `celular` (`844x390`, `0/3`), `r2Item2Varredura` (`44/115`, `maxSaltoHeaderPx = 0,0 px`) e `r3Varredura1Grau`: cruzamentos de pixel do cabeçalho fixo (`OBRAS`/`CONTATO`/`VOLTAR`) e `Versão simples` fixa sobre arestas/sombras 3D do cenário (mesmo comportamento estrutural da Etapa 2/R4; `col = []`, `alv = []`, `cx = []`, `overflowX = false`).
+- **Observações / defeitos residuais:**
+  1. `r3Varredura1Grau` em `844x390:y-25..-21`: contraste `6,02–6,04 < 7,0` em 4 ângulos extremos da tela paisagem baixa (`390 px` de altura).
+  2. `regraNova`: `tecladoOk` sofreu timeout transitório sob carga do SwiftShader no run completo (`erroRegra: Timeout 30000ms`), embora os 8 sub-itens anteriores tenham passado e a reprodução isolada do fluxo completo de teclado (`Voltar ao Quarto -> ArrowDown x2 -> Enter -> Clipes`) tenha passado integralmente.
+  3. Em `1440x900:yaw0` após `yaw=-10`, `PDE` havia ocultado por borda da AABB inclinada contra o logo (`0,3 px` de margem); corrigido em seguida trocando o teste de AABB pelo quadrilátero inclinado real (`hitQuad`) em `navbar.ts` (recompilado e verificado nas capturas finais e na prévia `navbar-r5`).
