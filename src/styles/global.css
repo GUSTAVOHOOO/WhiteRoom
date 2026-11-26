@@ -65,13 +65,13 @@ html.quarto-ativo.wr-js .wi[data-modo='piso'] { font-size: .75rem; font-weight: 
 
 .wr { display: none; position: fixed; inset: 0; width: 100%; height: 100%; z-index: 32; pointer-events: none; opacity: 0; transition: opacity .15s; }
 html.quarto-ativo.wr-js .wr { display: block; }
-.wr[data-vis='1'], [data-wr-nav][data-aberto='1'] .wk, .wm[data-wr-mira-ativa='1'] { opacity: 1; }
+[data-vis='1'], [data-aberto='1'] .wk, [data-wr-mira-ativa='1'] { opacity: 1; }
 .wsr, .wsf, .wsu, .wmv, .wta, .wml { stroke: var(--color-carbono); fill: none; transition: opacity .15s; }
 .wsr { stroke-width: 1.3; opacity: .78; }
 .wsf { stroke-width: 1.25; opacity: 0; }
 .wsu { stroke-width: .85; opacity: .42; }
-[data-wr-nav][data-aberto='1'] .wsr { opacity: 0; }
-[data-wr-nav][data-aberto='1'] .wsf { opacity: .92; }
+[data-aberto='1'] .wsr { opacity: 0; }
+[data-aberto='1'] .wsf { opacity: .92; }
 .wk, .wm { opacity: 0; transition: opacity .15s; }
 .wta { stroke-width: 1.35; }
 .wta[data-ativa='1'] { stroke: var(--color-ocre); stroke-width: 2.2; }
@@ -87,6 +87,7 @@ html.quarto-ativo.wr-js .wr { display: block; }
 .wmv { position: absolute; left: 50%; top: 11px; will-change: transform; pointer-events: none; }
 .wma { position: absolute; left: 50%; top: 10px; width: 11px; height: 11px; transform: translateX(-50%); pointer-events: none; }
 
+@media (max-height: 440px) and (min-aspect-ratio: 7/4) { html.quarto-ativo header > div { padding-inline: 50px 56px; } }
 @media (max-width: 639px) and (orientation: portrait), (max-height: 440px) and (orientation: landscape) {
 	html.quarto-ativo .wv { top: auto; bottom: max(12px, env(safe-area-inset-bottom, 0)); left: 16px; padding-top: 0; }
 }

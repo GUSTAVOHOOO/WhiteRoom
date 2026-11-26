@@ -101,10 +101,10 @@ export function criarNavegacaoQuarto(
 	const pg: PonteQuartoGlobal = (window.__wrPonte ??= { a: null, s: null, o: new Set(), p: null });
 	const mvpMat = st.c.projectionMatrix.clone();
 	let alvosCache: AlvoSala3D[] = [];
-	let salaCache: readonly [number, number, number, number, number] = [0, 0, 0, 0, 0];
+	let salaCache: readonly [number, number, number] = [0, 0, 0];
 	const atualizarAlvosCache = (): void => {
-		const uM = cfg[2], e = quarto.obterEstado().estado;
-		salaCache = [cfg[0], cfg[1], uM, e.zPortaCentro, e.xJanelaCentro];
+		const uM = cfg[2];
+		salaCache = [cfg[0], cfg[1], quarto.obterEstado().estado.xJanelaCentro];
 		alvosCache = st.a.map((i) => [i.spec.id, i.centroMundo.x, i.centroMundo.y, i.centroMundo.z, Y_PISO + i.alturaTotalM * uM]);
 		if (porta) alvosCache.push(['porta', porta.grupo.position.x, Y_PISO + 0.34, porta.grupo.position.z, Y_PISO + 0.675]);
 	};

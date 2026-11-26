@@ -67,7 +67,7 @@ export function criarControladorTeclado(
 			if (!e.repeat && !st.v) set(dir as 1 | -1);
 			return;
 		}
-		if (e.key === 'Enter' && !(t instanceof HTMLButtonElement || t instanceof HTMLAnchorElement)) {
+		if (e.key === 'Enter' && !(t instanceof Element && t.closest('button,a,summary'))) {
 			if (st.p && onAtivarPorta) {
 				e.preventDefault();
 				onAtivarPorta();

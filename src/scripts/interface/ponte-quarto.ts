@@ -23,7 +23,7 @@ export type SnapshotCameraQuarto = readonly [
 	number,
 	number,
 	ArrayLike<number>,
-	readonly [number, number, number, number, number],
+	readonly [number, number, number],
 	readonly AlvoSala3D[],
 ];
 

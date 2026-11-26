@@ -83,17 +83,18 @@ export function iniciarNavbar(): void {
 	const [mNm, mRow] = mDk.children as unknown as [HTMLButtonElement, HTMLElement];
 	const [mAnt, mTr, mProx] = mRow.children as unknown as [HTMLButtonElement, HTMLElement, HTMLButtonElement];
 	const mSv = mTr.firstElementChild as SVGSVGElement;
-	const its = Array.from(pnl.querySelectorAll<HTMLAnchorElement>('.wi'));
+	const its = [...pnl.querySelectorAll<HTMLAnchorElement>('.wi')];
 	const idDe = (a: HTMLAnchorElement): AlvoNavbarId => (a.dataset.menuObra as IdObra | undefined) ?? 'porta';
 	const byId = (id: AlvoNavbarId) => its.find((a) => idDe(a) === id)!;
 
 	const pf: number[] = ((window as unknown as Record<string, number[]>).__wrNavbarPerf = []);
+	const inQ = () => root.classList.contains('quarto-ativo');
 	const pre = (id: AlvoNavbarId) => { if (id !== 'porta') window.__wrRotas?.prebuscarObra?.(id); };
 
 	let bW = innerWidth, bH = innerHeight, lR = 180, vW = 84, vX = 260, obB = [900, 10, 64, 44], ctB = [980, 10, 78, 44];
 	const dims: Partial<Record<AlvoNavbarId, Pt>> = {};
 	let ab = false, hov: AlvoNavbarId | null = null, modo: 'parede' | 'piso' = 'parede', sn: SnapshotCameraQuarto | null = null;
-	let mI = 3, mD2 = false, mX0 = 0, mY0 = 0, mOff = 0, tV = false;
+	let mI = 3, mD2 = false, mX0 = 0, mY0 = 0, mOff = 0;
 	const isRet = (w = bW, h = bH) => w <= 639 && h > w;
 
 	const medir = () => {
@@ -140,7 +141,7 @@ export function iniciarNavbar(): void {
 		const t0 = performance.now();
 		sn = s;
 		const [ativa, w, h, ehOb, obAt, obEnq, pAp, emV, yaw, px, pz, ax, az, mvp, sala, alvos] = s;
-		const noQ = ativa && root.classList.contains('quarto-ativo') && norm(location.pathname) === '/';
+		const noQ = ativa && inQ() && norm(location.pathname) === '/';
 		const ret = isRet(w, h), vVis = noQ && ehOb;
 		const vv = vVis ? '1' : '0';
 		if (btnV.dataset.visivel !== vv) { btnV.dataset.visivel = vv; btnV.tabIndex = vVis ? 0 : -1; sa(btnV, 'aria-hidden', String(!vVis)); }
@@ -168,7 +169,7 @@ export function iniciarNavbar(): void {
 			mG.dataset.wrMiraAtiva = '0'; pf.push(performance.now() - t0); return;
 		}
 
-		const [mn, mx, , , xJ] = sala;
+		const [mn, mx, xJ] = sala;
 		const segs: Sg[] = [];
 		const add3 = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => { const g = clip3(mvp, x0, y0, z0, x1, y1, z1, w, h); if (g) segs.push(g); return g; };
 		const sE = add3(mn, Y_T, mx, mn, Y_T, mn), sD = add3(mn, Y_T, mn, mx, Y_T, mn);
@@ -280,11 +281,10 @@ export function iniciarNavbar(): void {
 
 	const escolher = (id: AlvoNavbarId, href: string, ev: Event) => {
 		setAb(false);
-		const p = pg.a, emQ = norm(location.pathname) === '/';
-		const gl = root.classList.contains('quarto-ativo') || window.__wrSplashEstado?.motivoFallback !== 'sem-webgl';
+		const p = pg.a, r = window.__wrRotas, emQ = norm(location.pathname) === '/';
 		if (emQ && p) { ev.preventDefault(); void (id === 'porta' ? p[1]() : p[0](id)); return; }
-		if (!emQ && id !== 'porta' && gl && window.__wrRotas?.navegarPara) { ev.preventDefault(); pg.p = id; window.__wrRotas.navegarPara('/'); return; }
-		if (window.__wrRotas?.navegarPara && href) { ev.preventDefault(); window.__wrRotas.navegarPara(href); }
+		if (!emQ && id !== 'porta' && (inQ() || window.__wrSplashEstado?.motivoFallback !== 'sem-webgl') && r?.navegarPara) { ev.preventDefault(); pg.p = id; r.navegarPara('/'); return; }
+		if (r?.navegarPara && href) { ev.preventDefault(); r.navegarPara(href); }
 	};
 
 	const navT = (ev: Event, ds: boolean) => {
@@ -322,8 +322,7 @@ export function iniciarNavbar(): void {
 		escolher(a === lC ? 'porta' : idDe(a), a.getAttribute('href') ?? '', e);
 	});
 
-	on(btnV, 'keydown', (ev) => { const k = (ev as KeyboardEvent).key; if (k === 'Enter' || k === ' ') tV = true; });
-	on(btnV, 'click', (ev) => { if (root.dataset.wrPassagem === '1') return; const pt = (ev as MouseEvent).detail === 0 || tV; tV = false; setAb(false); void pg.a?.[2](pt); });
+	on(btnV, 'click', (ev) => { if (root.dataset.wrPassagem === '1') return; setAb(false); void pg.a?.[2]((ev as MouseEvent).detail === 0); });
 
 	const snapM = (i: number) => { mI = i; mOff = 0; pg.a?.[5](SP[mI][0]); updMob(); };
 	on(mTr, 'pointerdown', (ev) => { const e = ev as PointerEvent; if (e.button) return; mD2 = true; mX0 = e.clientX; mY0 = sn?.[8] ?? SP[mI][3]; mOff = 0; try { mTr.setPointerCapture(e.pointerId); } catch {} });
@@ -336,8 +335,8 @@ export function iniciarNavbar(): void {
 		snapM(m);
 	};
 	on(mTr, 'pointerup', fimM); on(mTr, 'pointercancel', fimM);
-	on(mAnt, 'click', () => snapM((mI + SP.length - 1) % SP.length));
-	on(mProx, 'click', () => snapM((mI + 1) % SP.length));
+	on(mAnt, 'click', () => snapM((mI + 4) % 5));
+	on(mProx, 'click', () => snapM((mI + 1) % 5));
 	on(mNm, 'click', (e) => { const sp = SP[mI] ?? SP[3]; escolher(sp[0], byId(sp[0]).getAttribute('href') ?? '/', e); });
 
 	on(window, 'keydown', (ev) => { const e = ev as KeyboardEvent; if (e.key === 'Escape' && ab) { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); setAb(false, true); } }, true);
