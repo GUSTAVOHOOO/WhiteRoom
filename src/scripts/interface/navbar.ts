@@ -81,24 +81,14 @@ function hom(w: number, h: number, [x0, y0]: Pt, [x1, y1]: Pt, [x2, y2]: Pt, [x3
 }
 
 function projAlvoBox(m: ArrayLike<number>, a: AlvoSala3D, w: number, h: number): Bx | null {
-	const [, cx, , cz, topoY] = a, r = (topoY - Y_P) * 0.34;
+	const [, cx, cy, cz, topoY] = a, r = (topoY - Y_P) * 0.34;
+	if (cw(m, cx, cy, cz) <= 0.12) return null;
 	let b: [number, number, number, number] | null = null;
 	for (const dx of [-r, r]) for (const dz of [-r, r]) {
 		const sg = clip3(m, cx + dx, Y_P, cz + dz, cx + dx, topoY, cz + dz, w, h);
 		if (sg) for (const [x, y] of sg) b = b ? [min(b[0], x), min(b[1], y), max(b[2], x), max(b[3], y)] : [x, y, x, y];
 	}
 	return b;
-}
-
-function uniaoLarg(ivs: readonly (readonly [number, number])[]): number {
-	if (!ivs.length) return 0;
-	const ord = [...ivs].sort((a, b) => a[0] - b[0]);
-	let tot = 0, [l, r] = ord[0];
-	for (let i = 1; i < ord.length; i++) {
-		if (ord[i][0] <= r) r = max(r, ord[i][1]);
-		else { tot += r - l; [l, r] = ord[i]; }
-	}
-	return tot + (r - l);
 }
 
 function rst(s: Sl) {
@@ -128,6 +118,27 @@ function segs3(m: ArrayLike<number>, w: number, h: number, pts: readonly (readon
 	const out: Sg[] = [];
 	for (const p of pts) { const sg = clip3(m, p[0], p[1], p[2], p[3], p[4], p[5], w, h); if (sg) out.push(sg); }
 	return out;
+}
+
+function archPts(sala: readonly [number, number, number], alvos: readonly AlvoSala3D[], floor = false): [number, number, number, number, number, number][] {
+	const [mn, mx, xJ] = sala, j0 = xJ - 0.19, j1 = xJ + 0.19;
+	const pts: [number, number, number, number, number, number][] = [
+		[mn, Y_T, mx, mn, Y_T, mn], [mn, Y_T, mn, mx, Y_T, mn], [mn, Y_P, mn, mn, Y_T, mn],
+		[j0, 0.325, mn, j1, 0.325, mn], [j0, 0.025, mn, j0, 0.325, mn], [j1, 0.025, mn, j1, 0.325, mn],
+	];
+	const porta = alvos.find((a) => a[0] === 'porta');
+	if (porta) {
+		const p0 = porta[3] - 0.132, p1 = porta[3] + 0.132, yp = porta[4];
+		pts.push([mn, yp, p0, mn, yp, p1], [mn, Y_P, p0, mn, yp, p0], [mn, Y_P, p1, mn, yp, p1]);
+		if (floor) pts.push([mn, Y_P, p0, mn, Y_P, p1]);
+	}
+	if (floor) {
+		pts.push(
+			[mn, Y_P, mx, mn, Y_T, mx], [mx, Y_P, mn, mx, Y_T, mn], [mx, Y_P, mx, mx, Y_T, mx],
+			[mn, Y_P, mx, mn, Y_P, mn], [mn, Y_P, mn, mx, Y_P, mn], [mx, Y_P, mn, mx, Y_P, mx], [mn, Y_P, mx, mx, Y_P, mx],
+		);
+	}
+	return pts;
 }
 
 function quadParede(
@@ -179,7 +190,7 @@ export function iniciarNavbar(): void {
 
 	const sCol = mkSl(obrasIts), sW = obrasIts.map((a) => mkSl([a]));
 
-	let bW = 0, bH = 0, hdrB = 64, wsT = 0, rowH = 44, ultFoco = '';
+	let bW = 0, bH = 0, wsT = 0, wsR = 150, ultFoco = '';
 	let hdrObs: Bx[] = [];
 	let homeMvp: Float32Array | null = null;
 	let wallAnc: AncP[] | null = null;
@@ -210,9 +221,9 @@ export function iniciarNavbar(): void {
 	const medir = () => {
 		bW = innerWidth; bH = innerHeight; medIt = false; homeMvp = null; wallAnc = null;
 		rstAll();
-		hdrB = gr(hdr).bottom || 64;
-		const rs = gr(lS);
+		const rs = gr(lS), rt = trc(lS);
 		wsT = rs.height > 0 ? rs.top : bH - 60;
+		wsR = rt.width > 1 ? rt.right : 150;
 		if (isMob()) loadM();
 	};
 
@@ -228,7 +239,6 @@ export function iniciarNavbar(): void {
 	const medirItens = () => {
 		if (medIt) return;
 		medIt = true;
-		rowH = 44;
 		for (const a of its) {
 			const id = idDe(a); pre(id);
 			stA(a, 'parede', '1', 'none');
@@ -238,7 +248,6 @@ export function iniciarNavbar(): void {
 			}
 			stA(a, isMob() ? 'piso' : 'coluna', '1', 'none');
 			if (a.offsetWidth > 20) dimsP[id] = a.offsetWidth;
-			if (a.offsetHeight > rowH) rowH = a.offsetHeight;
 		}
 		wallAnc = null;
 	};
@@ -261,17 +270,8 @@ export function iniciarNavbar(): void {
 		alvos: readonly AlvoSala3D[],
 		yBotLim: number,
 	): AncP[] => {
-		const [mn, mx, xJ] = sala, pad = cl(rd(w * 0.015), 8, 24), j0 = xJ - 0.19, j1 = xJ + 0.19;
-		const pts: [number, number, number, number, number, number][] = [
-			[mn, Y_T, mx, mn, Y_T, mn], [mn, Y_T, mn, mx, Y_T, mn], [mn, Y_P, mn, mn, Y_T, mn],
-			[j0, 0.325, mn, j1, 0.325, mn], [j0, 0.025, mn, j0, 0.325, mn], [j1, 0.025, mn, j1, 0.325, mn],
-		];
-		const porta = alvos.find((a) => a[0] === 'porta');
-		if (porta) {
-			const p0 = porta[3] - 0.132, p1 = porta[3] + 0.132, yp = porta[4];
-			pts.push([mn, yp, p0, mn, yp, p1], [mn, Y_P, p0, mn, yp, p0], [mn, Y_P, p1, mn, yp, p1]);
-		}
-		const archSegs = segs3(m, w, h, pts);
+		const [mn, mx, xJ] = sala, pad = cl(rd(w * 0.015), 8, 24);
+		const archSegs = segs3(m, w, h, archPts(sala, alvos));
 		const sh = [0, 1].map((p) => {
 			const s0 = mx - PEN_SOL, d = p ? 0.724 : 0.894;
 			return [proj(m, p ? s0 : mn, Y_T, p ? mn : s0, w, h), proj(m, p ? s0 - d : mn, Y_P, p ? mn : s0 - d, w, h)] as const;
@@ -349,7 +349,17 @@ export function iniciarNavbar(): void {
 		if (btnV.dataset.visivel !== vv) { btnV.dataset.visivel = nav.dataset.obra = vv; btnV.tabIndex = vVis ? 0 : -1; sa(btnV, 'aria-hidden', !vVis); }
 		const atId: AlvoNavbarId | null = vVis ? (pAp ? 'porta' : obAt) : null;
 		if (mob) loadM();
-		regM?.sync(noQ && mob && !ab && !ehOb, obEnq, yaw, noQ && mob && ab, vVis, noQ && mob && pAp && !emV && !ab, w, h, its, dimsP);
+		let yAlt = 0;
+		if (noQ && mob && ab && vVis && w >= 360) {
+			const pt = alvos.find((a) => a[0] === 'porta');
+			if (pt) {
+				const p0 = pt[3] - 0.132, p1 = pt[3] + 0.132, yp = pt[4];
+				if (segs3(mvp, w, h, [[sala[0], Y_P, p0, sala[0], yp, p0], [sala[0], Y_P, p1, sala[0], yp, p1]]).some((sg) => clip2(sg[0], sg[1], 0, h - 106, w, h))) {
+					yAlt = (gr(lS).top || wsT || h - 136) - 8;
+				}
+			}
+		}
+		regM?.sync(noQ && mob && !ab && !ehOb, obEnq, yaw, noQ && mob && ab, vVis, noQ && mob && pAp && !emV && !ab, w, h, its, dimsP, yAlt);
 
 		if (!noQ) {
 			svgR.dataset.vis = '0'; rstAll();
@@ -451,20 +461,18 @@ export function iniciarNavbar(): void {
 		}
 
 		// ================================================================
-		// MODO 2: DENTRO DE UMA OBRA -> LISTA EM 2 COLUNAS FIXAS NO CANTO
+		// MODO 2: DENTRO DE UMA OBRA -> LISTA EM 2 COLUNAS FIXAS NO PISO
 		// ================================================================
 		if (prevModo === 'parede') { sW.forEach(rst); rst(sCol); colLock = ''; }
 		nav.dataset.modo = prevModo = 'coluna';
 
-		const padX = cl(rd(w * 0.025), 24, 48);
-		const colW = max(...obrasIts.map((a) => dimsP[idDe(a)] ?? 160));
-		const colH = obrasIts.length * rowH;
-		const yMin = hdrB + 12, yMax = yBotLim;
-		const colY = rd(cl((yMin + yMax - colH) * 0.5, yMin, max(yMin, yMax - colH)));
-		const xL = padX, xR = rd(max(padX, w - padX - colW));
+		const stepY = 20, colW = max(...obrasIts.map((a) => dimsP[idDe(a)] ?? 156)), colH = 3 * stepY + 44;
+		const colY = rd(h - 3 * stepY - 38);
+		const rtS = trc(lS), xL = Math.ceil(rtS.width > 1 ? rtS.right : wsR) + 3;
+		const padR = cl(rd(w * 0.014), 10, 32), xR = rd(max(xL + 40, w - padR - colW));
 		const aplicarCol = (side: string) => {
 			const cx = side === 'R' ? xR : xL;
-			for (let i = 0; i < obrasIts.length; i++) stA(obrasIts[i], 'coluna', '1', `translate3d(${cx}px,${colY + i * rowH}px,0)`);
+			for (let i = 0; i < obrasIts.length; i++) stA(obrasIts[i], 'coluna', '1', `translate3d(${cx}px,${colY + i * stepY}px,0)`);
 		};
 
 		// Durante o voo (emViagem): congela o lado da partida e decide uma única vez na chegada
@@ -474,49 +482,30 @@ export function iniciarNavbar(): void {
 			return setM(false);
 		}
 
+		const xs = [xL, xR] as const;
 		const rects: readonly [Bx, Bx] = [[xL, colY, xL + colW, colY + colH], [xR, colY, xR + colW, colY + colH]];
-		let foco: AlvoSala3D | null = alvos.find((a) => a[0] === (atId ?? obEnq)) ?? null;
-		if (!foco) {
-			let bestD = 1e9;
-			for (const a of alvos) {
-				const p = proj(mvp, a[1], a[2], a[3], w, h);
-				if (p && abs(p[0] - w * 0.5) < bestD) { bestD = abs(p[0] - w * 0.5); foco = a; }
-			}
-		}
-		const fb = foco ? projAlvoBox(mvp, foco, w, h) : null;
-		const lims: readonly [number, number] = [fb ? cl(fb[0], padX, w - padX) : w * 0.5, fb ? cl(fb[2], padX, w - padX) : w * 0.5];
-		const ov = [0, 0], cr = [0, 0], obs: [[number, number][], [number, number][]] = [[], []];
+		const pen = [0, 0];
+		const arestas = segs3(mvp, w, h, archPts(sala, alvos, true));
 		for (const a of alvos) {
-			const bx = projAlvoBox(mvp, a, w, h);
-			if (!bx) continue;
-			for (let k = 0; k < 2; k++) ov[k] += interA(rects[k], bx);
-			if (foco && a[0] === foco[0]) continue;
-			if (bx[3] > colY && bx[1] < colY + colH) {
-				const l0 = max(padX, bx[0] - 12), l1 = min(lims[0], bx[2] + 12);
-				if (l1 > l0) obs[0].push([l0, l1]);
-				const r0 = max(lims[1], bx[0] - 12), r1 = min(w - padX, bx[2] + 12);
-				if (r1 > r0) obs[1].push([r0, r1]);
+			if (a[0] === 'porta') continue;
+			const bx = projAlvoBox(mvp, a, w, h), ehF = a[0] === (atId ?? obEnq);
+			if (bx) for (let k = 0; k < 2; k++) pen[k] += interA(rects[k], bx) * (ehF ? 1e4 : 20);
+		}
+		for (let k = 0; k < 2; k++) {
+			const rc = rects[k];
+			for (const sg of arestas) if (clip2(sg[0], sg[1], rc[0], rc[1], rc[2], rc[3])) pen[k] += 50;
+			for (let i = 0; i < obrasIts.length; i++) {
+				const bw = dimsP[idDe(obrasIts[i])] ?? colW, x0 = xs[k] + 2, y0 = colY + i * stepY + 13;
+				for (const sg of arestas) if (clip2(sg[0], sg[1], x0, y0, x0 + bw - 4, y0 + 18)) { pen[k] += 500; break; }
 			}
 		}
-		const arestas = segs3(mvp, w, h, [
-			[mn, Y_P, mn, mn, Y_T, mn], [mn, Y_P, mx, mn, Y_T, mx], [mx, Y_P, mn, mx, Y_T, mn],
-			[mx, Y_T, mn, mx, Y_P, mx], [mn, Y_P, mx, mx, Y_T, mx], [mn, Y_T, mx, mx, Y_P, mx],
-		]);
-		if (sE) arestas.push(sE);
-		if (sD) arestas.push(sD);
-		for (const sg of arestas) for (let k = 0; k < 2; k++) {
-			const rc = rects[k];
-			if (clip2(sg[0], sg[1], rc[0] - 4, rc[1] - 2, rc[2] + 4, rc[3] + 2)) cr[k]++;
-		}
-		const free = [max(0, lims[0] - padX - uniaoLarg(obs[0])), max(0, w - padX - lims[1] - uniaoLarg(obs[1]))];
-		const [scoreL, scoreR] = [0, 1].map((k) => free[k] - (ov[k] / max(1, colH)) * 4 - cr[k] * 80);
 		const focoK = `1:${atId ?? ''}`, mudouFoco = focoK !== ultFoco;
 		ultFoco = focoK;
 		const curSide = sCol[1];
-		let des: 'L' | 'R' = scoreR > scoreL ? 'R' : 'L';
-		if (!mudouFoco && ((curSide === 'L' && scoreR <= scoreL + HYST_PX) || (curSide === 'R' && scoreL <= scoreR + HYST_PX))) des = curSide;
+		let des: 'L' | 'R' = pen[1] <= pen[0] ? 'R' : 'L';
+		if (!mudouFoco && ((curSide === 'L' && pen[0] <= pen[1] + HYST_PX) || (curSide === 'R' && pen[1] <= pen[0] + HYST_PX))) des = curSide;
 		colLock = des;
-		const urg = mudouFoco || (curSide === 'L' ? ov[0] > 0 && !ov[1] : curSide === 'R' && ov[1] > 0 && !ov[0]);
+		const urg = mudouFoco || (curSide === 'L' ? pen[0] > 0 && !pen[1] : curSide === 'R' && pen[1] > 0 && !pen[0]);
 		go(sCol, des, () => aplicarCol(des), urg);
 
 		let mVis = false;
@@ -524,7 +513,7 @@ export function iniciarNavbar(): void {
 			const hi = obrasIts.findIndex((a) => idDe(a) === hov);
 			if (hi >= 0) {
 				const v = alvos.find((a) => a[0] === hov), vp = v ? proj(mvp, v[1], v[2], v[3], w, h) : null;
-				const ox = (sCol[1] || des) === 'R' ? xR - 4 : xL + (dimsP[hov] ?? 120) + 4, oy = colY + hi * rowH + rowH * 0.5;
+				const ox = (sCol[1] || des) === 'R' ? xR - 4 : xL + (dimsP[hov] ?? 120) + 4, oy = colY + hi * stepY + 22;
 				if (vp && Math.hypot(vp[0] - ox, vp[1] - oy) > 16) { drawM(ox, oy, vp[0], vp[1]); mVis = true; }
 			}
 		}
@@ -548,11 +537,11 @@ export function iniciarNavbar(): void {
 	on(det, 'keydown', (ev) => {
 		const ds = ev.target === sum;
 		if (!ds && !ab) return;
-		const e = ev as KeyboardEvent, vIts = visIts(), n = vIts.length, i = ds ? -1 : vIts.indexOf(document.activeElement as HTMLAnchorElement);
-		const ki = ['Down', 'Right', 'Up', 'Left', 'Home', 'End'].indexOf(e.key.replace('Arrow', ''));
+		const e = ev as KeyboardEvent, ki = ['Down', 'Right', 'Up', 'Left', 'Home', 'End'].indexOf(e.key.replace('Arrow', ''));
 		if (ki < 0 || (ds && ki > 3)) return;
 		e.preventDefault(); e.stopPropagation(); if (ds) setAb(true);
-		fc(vIts[ki < 2 ? (ds ? 0 : (i + 1) % n) : ki < 4 ? (ds ? n - 1 : (i + n - 1) % n) : ki === 4 ? 0 : n - 1]);
+		const vIts = visIts(), n = vIts.length, i = ds ? -1 : vIts.indexOf(document.activeElement as HTMLAnchorElement);
+		if (n) fc(vIts[ki < 2 ? (ds ? 0 : (i + 1) % n) : ki < 4 ? (ds ? n - 1 : (i + n - 1) % n) : ki === 4 ? 0 : n - 1]);
 	});
 	on(det, 'focusout', (e) => { const rt = (e as FocusEvent).relatedTarget as Node | null; if (ab && rt && !det.contains(rt)) setAb(false); });
 

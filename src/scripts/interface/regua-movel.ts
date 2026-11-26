@@ -16,6 +16,7 @@ export interface ReguaMovelApi {
 		h: number,
 		its: HTMLAnchorElement[],
 		dimsP: Partial<Record<AlvoNavbarId, number>>,
+		yAlt?: number,
 	): void;
 }
 
@@ -75,7 +76,7 @@ export function criarReguaMovel(
 	upd();
 
 	return {
-		sync(vis, obEnq, yaw, ab, vVis, convVis, w, h, its, dimsP) {
+		sync(vis, obEnq, yaw, ab, vVis, convVis, w, h, its, dimsP, yAlt = 0) {
 			ultYaw = yaw;
 			if (mDk.hidden === vis) mDk.hidden = !vis;
 			if (mCv.hidden === convVis) mCv.hidden = !convVis;
@@ -102,7 +103,7 @@ export function criarReguaMovel(
 				}
 				const stp = sm ? 26 : vVis ? 28 : 44;
 				const rows = Math.ceil(visIts.length / 2);
-				const y0r = sm ? h - 18 - rows * stp : vVis ? h - 102 : h - 4 - rows * stp;
+				const y0r = sm ? h - 18 - rows * stp : vVis ? (yAlt > 0 ? yAlt - rows * stp : h - 102) : h - 4 - rows * stp;
 				const mgL = sm ? 8 : vVis ? 46 : 12;
 				visIts.forEach((a, k) => {
 					const id = (a.dataset.menuObra as AlvoNavbarId | undefined) ?? 'porta';

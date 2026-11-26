@@ -40,7 +40,7 @@ html.quarto-ativo main, [data-nav-live], .ws, .wp, .quarto-ativo.wr-js .wi, .wr 
 	content: ''; position: absolute; left: .375rem; right: .375rem; bottom: 10px; height: 1.5px;
 	background: var(--color-carbono); transform: scaleX(0); transform-origin: left; transition: transform .2s ease-out;
 }
-.wi::after { bottom: 8px; }
+.wi::after { bottom: 12px; }
 :is(.wt, .wi):is(:hover, :focus-visible, [aria-expanded='true'], [aria-current='page'], [data-ativa='1'])::after,
 [data-menu-obras][open] > .wt::after { transform: scaleX(1); }
 :is(.wt, .wi):is([aria-current='page'], [data-ativa='1'])::after { background: var(--color-ocre); height: 2px; }
@@ -48,7 +48,8 @@ html.quarto-ativo main, [data-nav-live], .ws, .wp, .quarto-ativo.wr-js .wi, .wr 
 .ws { bottom: max(16px, env(safe-area-inset-bottom, 0px)); left: max(24px, env(safe-area-inset-left, 0px)); z-index: 35; }
 html:not(.quarto-ativo) :is(.ws, .wv), .quarto-ativo.wr-js .wi[data-vis='0'], .wc { display: none; }
 
-.wv { z-index: 36; gap: .42rem; color: #000; font-weight: 700; }
+.wv { z-index: 36; gap: .42rem; }
+.wv, .quarto-ativo .wt { color: #000; font-weight: 700; }
 .wv[data-visivel='0'], html.splash-ativa [data-splash-alvo], #wr-splash [data-splash-barra] { visibility: hidden; }
 .wo, .wd { flex-shrink: 0; }
 .wo { position: relative; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #000; }
@@ -63,10 +64,10 @@ html:not(.quarto-ativo) :is(.ws, .wv), .quarto-ativo.wr-js .wi[data-vis='0'], .w
 
 .quarto-ativo.wr-js .wp { inset: 0; z-index: 34; border: 0; background: none; padding: 0; }
 .quarto-ativo.wr-js :is(.wl, .wl > li) { display: contents; }
-.quarto-ativo.wr-js .wi { top: 0; left: 0; transform-origin: 0 0; justify-content: flex-start; font-size: .8125rem; font-weight: 600; letter-spacing: .1em; }
+.quarto-ativo.wr-js .wi { top: 0; left: 0; transform-origin: 0 0; justify-content: flex-start; font-size: .75rem; font-weight: 600; letter-spacing: .1em; padding: 0 .1875rem; }
+.quarto-ativo.wr-js .wi[data-modo='coluna'] { clip-path: inset(12px 0); }
 .quarto-ativo.wr-js .wi[data-modo='parede'] { font-size: 1.1875rem; font-weight: 700; letter-spacing: .09em; white-space: normal; max-width: 9.6rem; line-height: .96; padding: 0; }
 .quarto-ativo.wr-js .wi[data-modo='parede']::after { inset: auto 0 0; }
-.quarto-ativo.wr-js .wi[data-modo='piso'] { font-size: .75rem; }
 
 .wr { inset: 0; width: 100%; height: 100%; z-index: 32; }
 [data-vis='1'], [data-aberto='1'] .wk, .wm[data-wr-mira-ativa='1'] { opacity: 1; }
