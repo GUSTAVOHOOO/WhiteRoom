@@ -80,16 +80,21 @@ export interface OpcoesAnimacaoControlavel extends OpcoesAnimacaoSplash {
 
 export interface AnimacaoSplashControlavel extends AnimacaoSplash {
 	seek(tempoSeg: number): void;
-	pausar(): void;
-	retomar(): void;
-	reiniciar(): void;
-	estaPausada(): boolean;
-	obterTempo(): number;
-	redimensionar(): void;
-	obterUltimoHlrMs(): number;
-	obterUltimoTrabalhoMs(): number;
-	obterDimensoes(): { largura: number; altura: number };
-	obterPosePecas(): TelemetriaPosePecas;
+	_d: () => readonly [
+		THREE.Group,
+		THREE.OrthographicCamera,
+		EstadoCoreografia,
+		MetricasLayout,
+		THREE.Vector3,
+		THREE.Vector3,
+		ReturnType<typeof criarCena>['pecas'],
+		THREE.Object3D | undefined,
+		THREE.Object3D | undefined,
+		THREE.Object3D | undefined,
+		gsap.core.Timeline,
+		number,
+		number,
+	];
 }
 
 function estaTravadoPorTeste(): boolean {
@@ -142,7 +147,7 @@ export function criarAnimacaoControlavel(
 		document.documentElement;
 	const dprFixo = opcoes?.dpr;
 
-	const cena = criarCena(canvas, svgLinhas, { registrarNoPalco: false });
+	const cena = criarCena(canvas, svgLinhas);
 	const { palco, camera, scene, renderer, luz, pecas, linhas } = cena;
 
 	// Malhas internas do R: `malha-r-solido` (bloco íntegro) durante voo;
@@ -204,155 +209,75 @@ export function criarAnimacaoControlavel(
 	let promessaFim: Promise<void> | null = null;
 	let resolverFim: (() => void) | null = null;
 
-	// Cache de parâmetros do frustum de sombra para evitar updateProjectionMatrix redundante
 	let ultimoSombraFrustum = SOMBRA_FRUSTUM_BASE;
-	let ultimoSombraNear = SOMBRA_NEAR_BASE;
 	let ultimoSombraFar = SOMBRA_FAR_BASE;
 
 	const concluir = (): void => {
-		if (resolverFim) {
-			const resolve = resolverFim;
-			resolverFim = null;
-			resolve();
-		}
+		if (resolverFim) { const resolve = resolverFim; resolverFim = null; resolve(); }
 	};
 
-	const garantirPromessa = (): Promise<void> => {
-		if (!promessaFim) {
-			promessaFim = new Promise<void>((resolve) => {
-				resolverFim = resolve;
-			});
-		}
-		return promessaFim;
-	};
+	const garantirPromessa = (): Promise<void> => (promessaFim ??= new Promise<void>((r) => (resolverFim = r)));
 
 	const atualizarSombra = (maxDeslocPeca: number, deslocQuartoY: number): void => {
-		const dir = luz.direcaoNormalizada;
-		const direcional = luz.direcional;
+		const { direcaoNormalizada: dir, direcional } = luz;
 		const camSombra = direcional.shadow.camera;
-
-		let distLuz: number;
-		let frustum: number;
-		let near: number;
-		let far: number;
-
-		if (maxDeslocPeca <= 1e-4) {
-			distLuz = LUZ_DIST_BASE;
-			frustum = SOMBRA_FRUSTUM_BASE;
-			near = SOMBRA_NEAR_BASE;
-			far = SOMBRA_FAR_BASE;
-		} else {
-			distLuz = LUZ_DIST_BASE + Math.max(0, deslocQuartoY);
-			frustum = Math.min(3.6, SOMBRA_FRUSTUM_BASE + maxDeslocPeca * 0.72);
-			near = SOMBRA_NEAR_BASE;
-			far = distLuz + 5;
-		}
+		const parado = maxDeslocPeca <= 1e-4;
+		const distLuz = parado ? LUZ_DIST_BASE : LUZ_DIST_BASE + Math.max(0, deslocQuartoY);
+		const frustum = parado ? SOMBRA_FRUSTUM_BASE : Math.min(3.6, SOMBRA_FRUSTUM_BASE + maxDeslocPeca * 0.72);
+		const far = parado ? SOMBRA_FAR_BASE : distLuz + 5;
 
 		direcional.target.position.copy(raizCubo.position);
 		direcional.position.copy(raizCubo.position).addScaledVector(dir, distLuz);
 		direcional.target.updateMatrixWorld();
 		direcional.shadow.normalBias = SOMBRA_NORMAL_BIAS_BASE;
 
-		if (
-			Math.abs(frustum - ultimoSombraFrustum) > 1e-6 ||
-			Math.abs(near - ultimoSombraNear) > 1e-6 ||
-			Math.abs(far - ultimoSombraFar) > 1e-6
-		) {
-			camSombra.left = -frustum;
-			camSombra.right = frustum;
-			camSombra.top = frustum;
-			camSombra.bottom = -frustum;
-			camSombra.near = near;
+		if (Math.abs(frustum - ultimoSombraFrustum) > 1e-6 || Math.abs(far - ultimoSombraFar) > 1e-6) {
+			camSombra.left = camSombra.bottom = -frustum;
+			camSombra.right = camSombra.top = frustum;
+			camSombra.near = SOMBRA_NEAR_BASE;
 			camSombra.far = far;
 			camSombra.updateProjectionMatrix();
 			ultimoSombraFrustum = frustum;
-			ultimoSombraNear = near;
 			ultimoSombraFar = far;
 		}
 	};
 
 	const aplicarEstado3D = (): void => {
-		const wVis = estado.wPosT > 1e-6;
-		const rVis = estado.rPosT > 1e-6;
-		const qVis = estado.qPosT > 1e-6;
+		const wVis = (pecas.w.visible = estado.wPosT > 1e-6);
+		const rVis = (pecas.r.visible = estado.rPosT > 1e-6);
+		const qVis = (pecas.quarto.visible = estado.qPosT > 1e-6);
 
-		pecas.w.visible = wVis;
-		pecas.r.visible = rVis;
-		pecas.quarto.visible = qVis;
+		const wFalta = 1 - estado.wPosT, rFalta = 1 - estado.rPosT, qyOff = layout.quartoInicioY * (1 - estado.qPosT);
+		pecas.w.position.copy(POSICOES_FINAIS.w).addScaledVector(layout.wInicio, wFalta);
+		pecas.r.position.copy(POSICOES_FINAIS.r).addScaledVector(layout.rInicio, rFalta);
+		pecas.quarto.position.set(POSICOES_FINAIS.quarto.x, POSICOES_FINAIS.quarto.y + qyOff, POSICOES_FINAIS.quarto.z);
 
-		// Deslocamento do W: entrada diagonal monotônica do canto inferior esquerdo parando seco na pose final
-		const wFalta = 1 - estado.wPosT;
-		const wxOff = layout.wInicio.x * wFalta;
-		const wyOff = layout.wInicio.y * wFalta;
-		const wzOff = layout.wInicio.z * wFalta;
-		pecas.w.position.set(
-			POSICOES_FINAIS.w.x + wxOff,
-			POSICOES_FINAIS.w.y + wyOff,
-			POSICOES_FINAIS.w.z + wzOff,
-		);
-		pecas.w.scale.set(1, 1, 1);
-
-		// Deslocamento do R: entrada diagonal monotônica do canto inferior direito parando seco na pose final
-		const rFalta = 1 - estado.rPosT;
-		const rxOff = layout.rInicio.x * rFalta;
-		const ryOff = layout.rInicio.y * rFalta;
-		const rzOff = layout.rInicio.z * rFalta;
-		pecas.r.position.set(
-			POSICOES_FINAIS.r.x + rxOff,
-			POSICOES_FINAIS.r.y + ryOff,
-			POSICOES_FINAIS.r.z + rzOff,
-		);
-		pecas.r.scale.set(1, 1, 1);
-
-		// Alterna entre a malha sólida íntegra (voo) e a malha com encaixe de quina (pose encaixada no W)
 		const usarRSolido = estado.rPosT < 1 - 1e-6;
 		if (meshRSolido && meshRCorpo && meshRLamina) {
 			meshRSolido.visible = usarRSolido;
-			meshRCorpo.visible = !usarRSolido;
-			meshRLamina.visible = !usarRSolido;
+			meshRCorpo.visible = meshRLamina.visible = !usarRSolido;
 		}
 
-		// Queda reta das Paredes do fundo de cima como peso
-		const qyOff = layout.quartoInicioY * (1 - estado.qPosT);
-		pecas.quarto.position.set(
-			POSICOES_FINAIS.quarto.x,
-			POSICOES_FINAIS.quarto.y + qyOff,
-			POSICOES_FINAIS.quarto.z,
-		);
-		pecas.quarto.scale.set(1, 1, 1);
-
-		// Achatamento no impacto das Paredes do fundo ancorado na base (y = -0.5)
 		pivoSquash.scale.set(estado.sqX, estado.sqY, estado.sqZ);
-
-		// Tremor em espaço de tela (câmera permanece fixa)
-		const totalShakeX = estado.shakeX + estado.shakeCenaX;
-		const totalShakeY = estado.shakeY + estado.shakeCenaY;
-		const shakeMundoX = totalShakeX / layout.pixelsPorUnidade;
-		const shakeMundoY = totalShakeY / layout.pixelsPorUnidade;
 		pivoShake.position
 			.set(0, 0, 0)
-			.addScaledVector(camRight, shakeMundoX)
-			.addScaledVector(camUp, shakeMundoY);
-
-		raizCubo.position.set(0, 0, 0);
-		raizCubo.scale.set(1, 1, 1);
+			.addScaledVector(camRight, (estado.shakeX + estado.shakeCenaX) / layout.pixelsPorUnidade)
+			.addScaledVector(camUp, (estado.shakeY + estado.shakeCenaY) / layout.pixelsPorUnidade);
 		raizCubo.updateMatrixWorld(true);
 
-		let maxDesloc = 0;
-		if (wVis) maxDesloc = Math.max(maxDesloc, Math.hypot(wxOff, wyOff, wzOff));
-		if (rVis) maxDesloc = Math.max(maxDesloc, Math.hypot(rxOff, ryOff, rzOff));
-		if (qVis) maxDesloc = Math.max(maxDesloc, Math.abs(qyOff));
-
+		const maxDesloc = Math.max(
+			wVis ? layout.wInicio.length() * wFalta : 0,
+			rVis ? layout.rInicio.length() * rFalta : 0,
+			qVis ? Math.abs(qyOff) : 0,
+		);
 		atualizarSombra(maxDesloc, qVis ? qyOff : 0);
 
-		const tremorCenaAtivo =
-			Math.abs(estado.shakeCenaX) > 1e-5 || Math.abs(estado.shakeCenaY) > 1e-5;
-		const matrizConstrucao = tremorCenaAtivo ? pivoShake.matrixWorld : null;
+		const tremorCenaAtivo = Math.abs(estado.shakeCenaX) > 1e-5 || Math.abs(estado.shakeCenaY) > 1e-5;
 		linhas.definirEstadoAnimacao({
 			progressoConstrucao: estado.progressoConstrucao,
 			progressoPonteW: estado.wPosT,
 			pulsoConstrucao: estado.pulsoLinhas,
-			matrizConstrucao,
+			matrizConstrucao: tremorCenaAtivo ? pivoShake.matrixWorld : null,
 			escalaCubo: layout.escalaEnquadramento,
 		});
 	};
@@ -459,98 +384,41 @@ export function criarAnimacaoControlavel(
 		},
 	});
 
-	// 0,00 - 0,30 s: linhas de construção crescem a partir dos asteriscos dos vértices
-	timeline.to(
-		estado,
-		{
-			progressoConstrucao: 1,
-			duration: 0.3,
-			ease: 'power2.out',
-		},
-		0,
-	);
+	timeline.to(estado, { progressoConstrucao: 1, duration: 0.3, ease: 'power2.out' }, 0);
 
-	// 0,35 - 0,70 s: W acelera do canto inferior esquerdo (`power2.in` = t³) e trava seco na pose final em 0,70 s
-	timeline.to(
-		estado,
-		{
-			wPosT: 1,
-			duration: 0.35,
-			ease: 'power2.in',
-		},
-		0.35,
-	);
-	timeline.to(estado, { shakeCenaX: 2.0, shakeCenaY: 1.4, duration: 0.025, ease: 'none' }, 0.7);
-	timeline.to(estado, { shakeCenaX: -1.45, shakeCenaY: -1.0, duration: 0.025, ease: 'none' }, 0.725);
-	timeline.to(estado, { shakeCenaX: 0.85, shakeCenaY: 0.6, duration: 0.025, ease: 'none' }, 0.75);
-	timeline.to(estado, { shakeCenaX: -0.4, shakeCenaY: -0.28, duration: 0.025, ease: 'none' }, 0.775);
-	timeline.to(estado, { shakeCenaX: 0, shakeCenaY: 0, duration: 0.025, ease: 'power2.out' }, 0.8);
-	timeline.to(estado, { pulsoLinhas: 1.027, duration: 0.025, ease: 'power2.out' }, 0.7);
-	timeline.to(estado, { pulsoLinhas: 1, duration: 0.11, ease: 'power2.out' }, 0.725);
+	const addImpactoWR = (k: 'wPosT' | 'rPosT', t0: number, s: number): void => {
+		timeline.to(estado, { [k]: 1, duration: 0.35, ease: 'power2.in' }, t0);
+		const ti = t0 + 0.35;
+		[
+			[2.0, 1.4],
+			[-1.45, -1.0],
+			[0.85, 0.6],
+			[-0.4, -0.28],
+			[0, 0],
+		].forEach(([x, y], i) => {
+			timeline.to(estado, { shakeCenaX: x * s, shakeCenaY: y, duration: 0.025, ease: i === 4 ? 'power2.out' : 'none' }, ti + i * 0.025);
+		});
+		timeline.to(estado, { pulsoLinhas: 1.027, duration: 0.025, ease: 'power2.out' }, ti);
+		timeline.to(estado, { pulsoLinhas: 1, duration: 0.11, ease: 'power2.out' }, ti + 0.025);
+	};
+	addImpactoWR('wPosT', 0.35, 1);
+	addImpactoWR('rPosT', 0.9, -1);
 
-	// 0,90 - 1,25 s: R acelera do canto inferior direito (`power2.in` = t³) e trava seco encaixado no W em 1,25 s
-	timeline.to(
-		estado,
-		{
-			rPosT: 1,
-			duration: 0.35,
-			ease: 'power2.in',
-		},
-		0.9,
-	);
-	timeline.to(estado, { shakeCenaX: -2.0, shakeCenaY: 1.4, duration: 0.025, ease: 'none' }, 1.25);
-	timeline.to(estado, { shakeCenaX: 1.45, shakeCenaY: -1.0, duration: 0.025, ease: 'none' }, 1.275);
-	timeline.to(estado, { shakeCenaX: -0.85, shakeCenaY: 0.6, duration: 0.025, ease: 'none' }, 1.3);
-	timeline.to(estado, { shakeCenaX: 0.4, shakeCenaY: -0.28, duration: 0.025, ease: 'none' }, 1.325);
-	timeline.to(estado, { shakeCenaX: 0, shakeCenaY: 0, duration: 0.025, ease: 'power2.out' }, 1.35);
-	timeline.to(estado, { pulsoLinhas: 1.027, duration: 0.025, ease: 'power2.out' }, 1.25);
-	timeline.to(estado, { pulsoLinhas: 1, duration: 0.11, ease: 'power2.out' }, 1.275);
+	timeline.to(estado, { qPosT: 1, duration: 0.265, ease: 'power4.in' }, 1.6);
+	timeline.to(estado, { sqX: 1.03, sqY: 0.93, sqZ: 1.03, duration: 0.035, ease: 'power2.out' }, 1.865);
+	timeline.to(estado, { sqX: 1, sqY: 1, sqZ: 1, duration: 0.25, ease: 'elastic.out(1, 0.4)' }, 1.9);
 
-	// 1,60 - 1,90 s: Paredes do fundo caem reto de cima como peso e geram impacto com achatamento ~7%
-	timeline.to(
-		estado,
-		{
-			qPosT: 1,
-			duration: 0.265,
-			ease: 'power4.in',
-		},
-		1.6,
-	);
-	timeline.to(
-		estado,
-		{
-			sqX: 1.03,
-			sqY: 0.93,
-			sqZ: 1.03,
-			duration: 0.035,
-			ease: 'power2.out',
-		},
-		1.865,
-	);
-	timeline.to(
-		estado,
-		{
-			sqX: 1,
-			sqY: 1,
-			sqZ: 1,
-			duration: 0.25,
-			ease: 'elastic.out(1, 0.4)',
-		},
-		1.9,
-	);
-
-	// Tremor curto amortecido (2-3 px, câmera fixa)
-	timeline.to(estado, { shakeX: 2.5, shakeY: -3.0, duration: 0.035, ease: 'none' }, 1.865);
-	timeline.to(estado, { shakeX: -2.2, shakeY: 2.0, duration: 0.03, ease: 'none' }, 1.9);
-	timeline.to(estado, { shakeX: 1.4, shakeY: -1.3, duration: 0.03, ease: 'none' }, 1.93);
-	timeline.to(estado, { shakeX: -0.7, shakeY: 0.6, duration: 0.03, ease: 'none' }, 1.96);
-	timeline.to(estado, { shakeX: 0, shakeY: 0, duration: 0.035, ease: 'power2.out' }, 1.99);
-
-	// Pulso radial sutil das linhas de construção no impacto
+	for (const [x, y, d, t, e] of [
+		[2.5, -3.0, 0.035, 1.865, 'none'],
+		[-2.2, 2.0, 0.03, 1.9, 'none'],
+		[1.4, -1.3, 0.03, 1.93, 'none'],
+		[-0.7, 0.6, 0.03, 1.96, 'none'],
+		[0, 0, 0.035, 1.99, 'power2.out'],
+	] as const) {
+		timeline.to(estado, { shakeX: x, shakeY: y, duration: d, ease: e }, t);
+	}
 	timeline.to(estado, { pulsoLinhas: 1.032, duration: 0.035, ease: 'power2.out' }, 1.865);
 	timeline.to(estado, { pulsoLinhas: 1, duration: 0.175, ease: 'power2.out' }, 1.9);
-
-	// 2,15 - 2,60 s: pausa com a logo completa e parada (idêntica à pose estática da T2)
 	timeline.set({}, {}, DURACAO_SPLASH_S);
 
 	const cenaPalcoSplash: CenaPalco = {
@@ -634,156 +502,42 @@ export function criarAnimacaoControlavel(
 		renderizarQuadro(false);
 	};
 
+	const posicionarPoseFinal = (): void => {
+		for (const k of ['w', 'r', 'quarto'] as const) {
+			pecas[k].visible = true;
+			pecas[k].position.copy(POSICOES_FINAIS[k]);
+			pecas[k].scale.set(1, 1, 1);
+		}
+		if (meshRSolido) meshRSolido.visible = false;
+		if (meshRCorpo) meshRCorpo.visible = true;
+		if (meshRLamina) meshRLamina.visible = true;
+		pivoShake.position.set(0, 0, 0);
+		pivoSquash.scale.set(1, 1, 1);
+		raizCubo.position.set(0, 0, 0);
+		raizCubo.scale.set(1, 1, 1);
+		raizCubo.updateMatrixWorld(true);
+	};
+
 	const animacao: AnimacaoSplashControlavel = {
 		duracao: DURACAO_SPLASH_S,
 
 		tocar(): Promise<void> {
 			if (estaTravadoPorTeste()) {
 				seek(2.4);
-				return new Promise<void>(() => {
-					// Simula 3D travado (?splash=travado): nunca resolve; o teto de 8 s encerra.
-				});
+				return new Promise<void>(() => {});
 			}
-
 			const p = garantirPromessa();
-			if (destruida) {
-				concluir();
-				return p;
-			}
-
+			if (destruida) { concluir(); return p; }
 			recalcularLayout();
 			timeline.play(0);
 			return p;
 		},
 
 		seek,
-
-		pausar(): void {
-			if (destruida) return;
-			timeline.pause();
-		},
-
-		retomar(): void {
-			if (destruida) return;
-			if (timeline.time() >= DURACAO_SPLASH_S - 1e-4) {
-				timeline.restart();
-			} else {
-				timeline.play();
-			}
-		},
-
-		reiniciar(): void {
-			if (destruida) return;
-			timeline.restart();
-		},
-
-		estaPausada(): boolean {
-			return timeline.paused();
-		},
-
-		obterTempo(): number {
-			return timeline.time();
-		},
-
-		redimensionar(): void {
-			recalcularLayout();
-		},
-
-		obterUltimoHlrMs(): number {
-			return ultimoHlrMs;
-		},
-
-		obterUltimoTrabalhoMs(): number {
-			return ultimoTrabalhoMs;
-		},
-
-		obterDimensoes(): { largura: number; altura: number } {
-			return { largura: layout.largura, altura: layout.altura };
-		},
-
-		obterPosePecas(): TelemetriaPosePecas {
-			raizCubo.updateMatrixWorld(true);
-			camera.updateMatrixWorld(true);
-
-			const totalShakeX = estado.shakeX + estado.shakeCenaX;
-			const totalShakeY = estado.shakeY + estado.shakeCenaY;
-			const shakeMundo = new THREE.Vector3()
-				.addScaledVector(camRight, totalShakeX / layout.pixelsPorUnidade)
-				.addScaledVector(camUp, totalShakeY / layout.pixelsPorUnidade);
-
-			const projetar = (pontoMundo: THREE.Vector3): { x: number; y: number } => {
-				const v = pontoMundo.clone().project(camera);
-				return {
-					x: Number((((v.x + 1) * 0.5) * layout.largura).toFixed(4)),
-					y: Number((((1 - v.y) * 0.5) * layout.altura).toFixed(4)),
-				};
-			};
-
-			const lerPeca = (grupo: THREE.Object3D): TelemetriaPecaPose => {
-				const mundoComTremor = new THREE.Vector3(0, 0, 0).applyMatrix4(grupo.matrixWorld);
-				const mundoSemTremor = mundoComTremor.clone().sub(shakeMundo);
-				return {
-					visivel: grupo.visible,
-					posLocal: {
-						x: Number(grupo.position.x.toFixed(6)),
-						y: Number(grupo.position.y.toFixed(6)),
-						z: Number(grupo.position.z.toFixed(6)),
-					},
-					escala: {
-						x: Number(grupo.scale.x.toFixed(6)),
-						y: Number(grupo.scale.y.toFixed(6)),
-						z: Number(grupo.scale.z.toFixed(6)),
-					},
-					projComTremorPx: projetar(mundoComTremor),
-					projSemTremorPx: projetar(mundoSemTremor),
-				};
-			};
-
-			const tremorCenaAtivo =
-				Math.abs(estado.shakeCenaX) > 1e-5 || Math.abs(estado.shakeCenaY) > 1e-5;
-
-			return {
-				tempo: Number(timeline.time().toFixed(4)),
-				tremorCenaPx: {
-					x: Number(estado.shakeCenaX.toFixed(4)),
-					y: Number(estado.shakeCenaY.toFixed(4)),
-				},
-				tremorQuartoPx: {
-					x: Number(estado.shakeX.toFixed(4)),
-					y: Number(estado.shakeY.toFixed(4)),
-				},
-				pulsoLinhas: Number(estado.pulsoLinhas.toFixed(5)),
-				linhasAcompanhamTremorCena: tremorCenaAtivo,
-				escalaRaiz3D: Number(raizCubo.scale.x.toFixed(6)),
-				w: lerPeca(pecas.w),
-				r: {
-					...lerPeca(pecas.r),
-					malhaSolidoVisivel: Boolean(meshRSolido?.visible),
-					malhaCorpoVisivel: Boolean(meshRCorpo?.visible),
-					malhaLaminaVisivel: Boolean(meshRLamina?.visible),
-				},
-				quarto: lerPeca(pecas.quarto),
-			};
-		},
+		_d: () => [raizCubo, camera, estado, layout, camRight, camUp, pecas, meshRSolido, meshRCorpo, meshRLamina, timeline, ultimoHlrMs, ultimoTrabalhoMs],
 
 		obterPecasParaAquecimento() {
-			pecas.w.visible = true;
-			pecas.r.visible = true;
-			pecas.quarto.visible = true;
-			pecas.w.position.copy(POSICOES_FINAIS.w);
-			pecas.r.position.copy(POSICOES_FINAIS.r);
-			pecas.quarto.position.copy(POSICOES_FINAIS.quarto);
-			pecas.w.scale.set(1, 1, 1);
-			pecas.r.scale.set(1, 1, 1);
-			pecas.quarto.scale.set(1, 1, 1);
-			if (meshRSolido) meshRSolido.visible = false;
-			if (meshRCorpo) meshRCorpo.visible = true;
-			if (meshRLamina) meshRLamina.visible = true;
-			pivoShake.position.set(0, 0, 0);
-			pivoSquash.scale.set(1, 1, 1);
-			raizCubo.position.set(0, 0, 0);
-			raizCubo.scale.set(1, 1, 1);
-			raizCubo.updateMatrixWorld(true);
+			posicionarPoseFinal();
 			return cena.obterPecasEmprestadas();
 		},
 
@@ -805,23 +559,7 @@ export function criarAnimacaoControlavel(
 			resizeRaf = 0;
 			resizeObserver?.disconnect();
 			timeline.kill();
-			pecas.w.visible = true;
-			pecas.r.visible = true;
-			pecas.quarto.visible = true;
-			pecas.w.position.copy(POSICOES_FINAIS.w);
-			pecas.r.position.copy(POSICOES_FINAIS.r);
-			pecas.quarto.position.copy(POSICOES_FINAIS.quarto);
-			pecas.w.scale.set(1, 1, 1);
-			pecas.r.scale.set(1, 1, 1);
-			pecas.quarto.scale.set(1, 1, 1);
-			if (meshRSolido) meshRSolido.visible = false;
-			if (meshRCorpo) meshRCorpo.visible = true;
-			if (meshRLamina) meshRLamina.visible = true;
-			pivoShake.position.set(0, 0, 0);
-			pivoSquash.scale.set(1, 1, 1);
-			raizCubo.position.set(0, 0, 0);
-			raizCubo.scale.set(1, 1, 1);
-			raizCubo.updateMatrixWorld(true);
+			posicionarPoseFinal();
 			return cena.transferirPecas();
 		},
 

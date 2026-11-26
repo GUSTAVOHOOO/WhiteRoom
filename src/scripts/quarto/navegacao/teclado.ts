@@ -1,5 +1,5 @@
 import type { IdObra } from '../vitrines';
-import { emPassagem, ouvir } from './interface';
+import { emPassagem, menuBloq, ouvir } from './interface';
 import type { EstadoInternoNav } from './tipos';
 
 export interface ControladorTecladoQuarto {
@@ -41,10 +41,8 @@ export function criarControladorTeclado(
 			?.focus({ preventScroll: true });
 	};
 
-	const menuAberto = (): boolean =>
-		Boolean(document.querySelector('[data-menu-obras][open], [data-wr-nav][data-aberto="1"]'));
 	const onKey = (ev: Event): void => {
-		if (emPassagem() || menuAberto()) return;
+		if (menuBloq()) return;
 		const e = ev as KeyboardEvent;
 		if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
 		const t = e.target;

@@ -28,17 +28,14 @@ export function criarControladorLogoHeader(): ControladorLogoHeader {
 	const contornoEl = alvoEl?.querySelector<SVGPathElement>('[data-logo-camada="contorno"]') ?? null;
 	const facesEl = alvoEl?.querySelector<SVGGElement>('[data-logo-camada="faces"]') ?? null;
 
-	let comprimentoCache: number | null = null;
-	let animouEntrada = false;
+	let comprimentoCache: number | null = null, animouEntrada = false;
 	const obterComprimento = (): number => {
 		if (comprimentoCache !== null) return comprimentoCache;
 		if (!contornoEl) return 0;
 		try {
 			const total = contornoEl.getTotalLength();
 			comprimentoCache = Number.isFinite(total) && total > 0 ? total : 0;
-		} catch {
-			comprimentoCache = 0;
-		}
+		} catch { comprimentoCache = 0; }
 		return comprimentoCache;
 	};
 
@@ -48,11 +45,7 @@ export function criarControladorLogoHeader(): ControladorLogoHeader {
 		root.classList.remove('quarto-entrada-header');
 		if (headerEl) {
 			limpar(headerEl, 'opacity', 'pointer-events');
-			if (precisou) {
-				headerEl.style.visibility = 'hidden';
-				void headerEl.offsetHeight;
-				limpar(headerEl, 'visibility');
-			}
+			if (precisou) { headerEl.style.visibility = 'hidden'; void headerEl.offsetHeight; limpar(headerEl, 'visibility'); }
 		}
 		limpar(linkEl, 'pointer-events');
 		limpar(alvoEl, 'visibility');
@@ -65,11 +58,9 @@ export function criarControladorLogoHeader(): ControladorLogoHeader {
 		animouEntrada = true;
 		delete root.dataset.headerLogoPronta;
 		root.classList.add('quarto-entrada-header');
-		if (headerEl) headerEl.style.opacity = '0';
+		for (const e of [headerEl, contornoEl, facesEl]) if (e) e.style.opacity = '0';
 		limpar(linkEl, 'pointer-events');
 		if (alvoEl) alvoEl.style.visibility = 'visible';
-		if (contornoEl) contornoEl.style.opacity = '0';
-		if (facesEl) facesEl.style.opacity = '0';
 	};
 
 	const aplicarTempo = (t: number): void => {
@@ -86,12 +77,10 @@ export function criarControladorLogoHeader(): ControladorLogoHeader {
 		if (linkEl) opH > 0.5 ? (linkEl.style.pointerEvents = 'auto') : limpar(linkEl, 'pointer-events');
 		if (alvoEl) alvoEl.style.visibility = 'visible';
 
-		const pTraco = smootherstep((t - LOGO_TRACO_INICIO_S) / LOGO_TRACO_DURACAO_S);
-		const len = obterComprimento();
+		const pTraco = smootherstep((t - LOGO_TRACO_INICIO_S) / LOGO_TRACO_DURACAO_S), len = obterComprimento();
 		if (contornoEl && len > 0) {
-			if (pTraco >= 0.9995) {
-				limpar(contornoEl, 'stroke-dasharray', 'stroke-dashoffset', 'opacity');
-			} else {
+			if (pTraco >= 0.9995) limpar(contornoEl, 'stroke-dasharray', 'stroke-dashoffset', 'opacity');
+			else {
 				const s = len.toFixed(2);
 				contornoEl.style.strokeDasharray = `${s} ${s}`;
 				contornoEl.style.strokeDashoffset = pTraco <= 0.0005 ? s : ((1 - pTraco) * len).toFixed(2);
@@ -100,10 +89,7 @@ export function criarControladorLogoHeader(): ControladorLogoHeader {
 		}
 
 		const pFaces = smootherstep((t - LOGO_FACES_INICIO_S) / LOGO_FACES_DURACAO_S);
-		if (facesEl) {
-			if (pFaces >= 0.9995) limpar(facesEl, 'opacity');
-			else facesEl.style.opacity = pFaces <= 0.0005 ? '0' : pFaces.toFixed(4);
-		}
+		if (facesEl) pFaces >= 0.9995 ? limpar(facesEl, 'opacity') : (facesEl.style.opacity = pFaces <= 0.0005 ? '0' : pFaces.toFixed(4));
 	};
 
 	return { prepararEntrada, aplicarTempo, concluirImediatamente };

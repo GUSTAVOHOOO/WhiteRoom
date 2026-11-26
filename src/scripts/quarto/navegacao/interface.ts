@@ -3,6 +3,8 @@ import { calcularAreaUtil, projetarAncoraEtiquetaTela } from './poses';
 import type { AreaUtilQuarto, EstadoInternoNav } from './tipos';
 
 export const emPassagem = (): boolean => document.documentElement.dataset.wrPassagem === '1';
+export const menuBloq = (): boolean =>
+	emPassagem() || Boolean(document.querySelector('[data-menu-obras][open], [data-wr-nav][data-aberto="1"]'));
 
 export function ouvir(
 	alvo: EventTarget | null | undefined,
@@ -73,15 +75,11 @@ export function criarControladorInterface(
 		return (auC = calcularAreaUtil(w, h, topo, base));
 	};
 
-	const noFade = (canvas: HTMLCanvasElement): void => {
-		if (raf) {
-			cancelAnimationFrame(raf);
-			raf = 0;
-		}
+	const noFade = (canvas?: HTMLCanvasElement): void => {
+		if (raf) { cancelAnimationFrame(raf); raf = 0; }
 		const fn = cancelFn;
 		cancelFn = null;
-		fn?.();
-		canvas.style.opacity = '1';
+		if (canvas) { fn?.(); canvas.style.opacity = '1'; }
 	};
 
 	return {
@@ -165,11 +163,7 @@ export function criarControladorInterface(
 		},
 		noFade,
 		pausar(total) {
-			if (raf) {
-				cancelAnimationFrame(raf);
-				raf = 0;
-			}
-			cancelFn = null;
+			noFade();
 			sup.style.cursor = '';
 			if (!total && emPassagem()) {
 				delete raiz.dataset.navAtiva;

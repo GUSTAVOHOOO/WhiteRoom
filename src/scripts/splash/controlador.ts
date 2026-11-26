@@ -36,39 +36,23 @@ const TETO_ABSOLUTO_MS = 8000;
 const FADE_FALLBACK_HTML_S = 0.26;
 const TIMEOUT_PULAR_CARREGAMENTO_MS = 2500;
 
-const aguardarCancelavel = (ms: number): { promessa: Promise<void>; cancelar: () => void } => {
-	let tm: number | null = null;
-	let res: (() => void) | null = null;
+const aguardarCancelavel = (ms: number): readonly [Promise<void>, () => void] => {
+	let tm: number | null = null, res: (() => void) | null = null;
 	const fim = (): void => {
-		if (tm !== null) {
-			clearTimeout(tm);
-			tm = null;
-		}
-		const r = res;
-		res = null;
-		r?.();
+		if (tm !== null) { clearTimeout(tm); tm = null; }
+		const r = res; res = null; r?.();
 	};
-	const promessa = new Promise<void>((r) => {
-		res = r;
-		tm = setTimeout(fim, ms);
-	});
-	return { promessa, cancelar: fim };
+	return [new Promise<void>((r) => { res = r; tm = setTimeout(fim, ms); }), fim];
 };
 
 const aguardarProximoQuadro = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
-
-async function aguardarFontes(): Promise<void> {
-	try {
-		await document.fonts?.ready;
-	} catch {}
-}
+const aguardarFontes = (): Promise<unknown> => document.fonts?.ready.catch(() => {}) ?? Promise.resolve();
 
 async function aguardarImagensPrimeiraDobra(overlayEl: HTMLElement): Promise<void> {
 	if (document.readyState === 'loading') {
 		await new Promise<void>((r) => document.addEventListener('DOMContentLoaded', () => r(), { once: true }));
 	}
-	const vw = innerWidth || 0;
-	const vh = innerHeight || 0;
+	const vw = innerWidth || 0, vh = innerHeight || 0;
 	await Promise.all(
 		Array.from(document.querySelectorAll('img')).map((img) => {
 			if (overlayEl.contains(img)) return;
@@ -76,11 +60,7 @@ async function aguardarImagensPrimeiraDobra(overlayEl: HTMLElement): Promise<voi
 			if (r.width <= 0 || r.height <= 0 || r.top >= vh || r.bottom < 0 || r.left >= vw || r.right < 0) return;
 			if (img.complete) return img.naturalWidth > 0 ? img.decode?.().catch(() => {}) : undefined;
 			return new Promise<void>((res) => {
-				const fim = (): void => {
-					img.removeEventListener('load', fim);
-					img.removeEventListener('error', fim);
-					res();
-				};
+				const fim = (): void => { img.removeEventListener('load', fim); img.removeEventListener('error', fim); res(); };
 				img.addEventListener('load', fim, { once: true });
 				img.addEventListener('error', fim, { once: true });
 			});
@@ -216,12 +196,10 @@ export function iniciarSplash(): void {
 		};
 	};
 
+	const clr = (t: number | null): null => { if (t !== null) clearTimeout(t); return null; };
 	const limparBloqueioClick = (): void => {
 		suprimirProximoClickAte = 0;
-		if (timerLimparClick !== null) {
-			clearTimeout(timerLimparClick);
-			timerLimparClick = null;
-		}
+		timerLimparClick = clr(timerLimparClick);
 		removeEventListener('click', bloquearClickFantasma, true);
 		removeEventListener('pointerdown', limparBloqueioClick, true);
 	};
@@ -235,22 +213,10 @@ export function iniciarSplash(): void {
 		limparBloqueioClick();
 	};
 
-	const limparTimersCarregamento = (): void => {
-		if (timerTimeoutCarregamento !== null) {
-			clearTimeout(timerTimeoutCarregamento);
-			timerTimeoutCarregamento = null;
-		}
-	};
-
+	const limparTimersCarregamento = (): void => { timerTimeoutCarregamento = clr(timerTimeoutCarregamento); };
 	const limparTimersAnimacao = (): void => {
-		if (timerRedeAnimacao !== null) {
-			clearTimeout(timerRedeAnimacao);
-			timerRedeAnimacao = null;
-		}
-		if (timerTeto !== null) {
-			clearTimeout(timerTeto);
-			timerTeto = null;
-		}
+		timerRedeAnimacao = clr(timerRedeAnimacao);
+		timerTeto = clr(timerTeto);
 		redeRestanteMs = tetoRestanteMs = 0;
 		modoRedeAtivo = null;
 	};
@@ -486,16 +452,8 @@ export function iniciarSplash(): void {
 		if (finalizada || !modoRedeAtivo) return;
 		if (document.hidden) {
 			const agora = performance.now();
-			if (timerRedeAnimacao !== null) {
-				clearTimeout(timerRedeAnimacao);
-				timerRedeAnimacao = null;
-				redeRestanteMs = Math.max(0, redeRestanteMs - (agora - redeInicioMs));
-			}
-			if (timerTeto !== null) {
-				clearTimeout(timerTeto);
-				timerTeto = null;
-				tetoRestanteMs = Math.max(0, tetoRestanteMs - (agora - tetoInicioMs));
-			}
+			if (timerRedeAnimacao !== null) { timerRedeAnimacao = clr(timerRedeAnimacao); redeRestanteMs = Math.max(0, redeRestanteMs - (agora - redeInicioMs)); }
+			if (timerTeto !== null) { timerTeto = clr(timerTeto); tetoRestanteMs = Math.max(0, tetoRestanteMs - (agora - tetoInicioMs)); }
 		} else agendarTimersSeguranca();
 	};
 	const onPageShowSplash = (e: PageTransitionEvent): void => {
@@ -517,9 +475,9 @@ export function iniciarSplash(): void {
 	const abortado = (): boolean => finalizada || pulando || desistiuCarregamento;
 	const esperarLento = (): Promise<void> | undefined => {
 		if (!flagLento) return undefined;
-		const e = aguardarCancelavel(ATRASO_LENTO_MS);
-		cancelarEsperaLento = e.cancelar;
-		return e.promessa;
+		const [p, c] = aguardarCancelavel(ATRASO_LENTO_MS);
+		cancelarEsperaLento = c;
+		return p;
 	};
 
 	timerTimeoutCarregamento = setTimeout(() => {

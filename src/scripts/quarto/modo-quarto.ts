@@ -1,11 +1,7 @@
 import { ErroSemWebGL, obterPalco } from '../palco';
 import {
 	criarQuarto,
-	JANELA_ALTURA,
-	JANELA_LARGURA,
 	PARAMETROS_QUARTO,
-	PORTA_ALTURA,
-	PORTA_LARGURA,
 	type InstanciaQuarto,
 	type LinhasHlrReaproveitadas,
 	type OpcoesSombraQuarto,
@@ -101,35 +97,19 @@ function criarSvgHlrTemporario(): SVGSVGElement {
 	return svg;
 }
 
-function animarOpacidade(
-	el: HTMLElement,
-	de: number,
-	para: number,
-	duracaoMs: number,
-	aoFinal: () => void,
-): () => void {
+function animarOpacidade(el: HTMLElement, de: number, para: number, duracaoMs: number, aoFinal: () => void): () => void {
 	const inicio = performance.now();
-	let cancelado = false;
-	let raf = 0;
+	let cancelado = false, raf = 0;
 	const passo = (agora: number): void => {
 		if (cancelado) return;
 		const f = Math.min(1, Math.max(0, (agora - inicio) / Math.max(1, duracaoMs)));
 		el.style.opacity = (de + (para - de) * f * f * (3 - 2 * f)).toFixed(4);
 		if (f < 1) raf = requestAnimationFrame(passo);
-		else {
-			raf = 0;
-			aoFinal();
-		}
+		else { raf = 0; aoFinal(); }
 	};
 	el.style.opacity = String(de);
 	raf = requestAnimationFrame(passo);
-	return () => {
-		cancelado = true;
-		if (raf) {
-			cancelAnimationFrame(raf);
-			raf = 0;
-		}
-	};
+	return () => { cancelado = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } };
 }
 
 export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorModoQuarto {
@@ -474,27 +454,19 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 
 	const limparBloqueioClick = (): void => {
 		suprimirClickAte = 0;
-		if (timerClick !== null) {
-			clearTimeout(timerClick);
-			timerClick = null;
-		}
+		if (timerClick !== null) { clearTimeout(timerClick); timerClick = null; }
 		removeEventListener('click', bloquearClickFantasma, true);
 		removeEventListener('pointerdown', limparBloqueioClick, true);
 	};
 
 	const bloquearClickFantasma = (ev: MouseEvent): void => {
-		if (performance.now() <= suprimirClickAte) {
-			ev.preventDefault();
-			ev.stopPropagation();
-			ev.stopImmediatePropagation();
-		}
+		if (performance.now() <= suprimirClickAte) { ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation(); }
 		limparBloqueioClick();
 	};
 
 	const onPointerDown = (ev: PointerEvent): void => {
 		if (concluida || pulando || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
-		ev.preventDefault();
-		ev.stopPropagation();
+		ev.preventDefault(); ev.stopPropagation();
 		suprimirClickAte = performance.now() + 500;
 		addEventListener('click', bloquearClickFantasma, true);
 		if (timerClick !== null) clearTimeout(timerClick);
@@ -503,10 +475,7 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	};
 	const onKeyDown = (ev: KeyboardEvent): void => {
 		if (concluida || pulando || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
-		if (ev.key === 'Escape' || ev.key === 'Enter' || ev.key === ' ' || ev.code === 'Space') {
-			ev.preventDefault();
-			void pularAnimacao();
-		}
+		if (ev.key === 'Escape' || ev.key === 'Enter' || ev.key === ' ' || ev.code === 'Space') { ev.preventDefault(); void pularAnimacao(); }
 	};
 
 	let acEnt: AbortController | null = null;
@@ -690,62 +659,27 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	modoQuartoAtivo = ctrl;
 
 	if (params.has('quarto') || params.has('gate')) {
-		void Promise.all([import('./telemetria'), import('./porta-telemetria')]).then(
-			([{ anexarTelemetriaQuarto }, { anexarTelemetriaPorta }]) => {
-				anexarTelemetriaQuarto(
-					() => quartoAtual,
-					(novo) => {
-						nav?.destruir();
-						nav = null;
-						pendente = null;
-						desarmarPre();
-						quartoAtual?.definirAoDestruir(null);
-						quartoAtual = novo;
-						vincularDest(novo);
-						if (concluida && tempoUrl === null && !pausado && !destruido) iniciarNav();
-					},
-					() => svgHlr,
-					() => [concluida, movimentoReduzido, false],
-					() => {
-						removerListenersEntrada();
-						cancelarAnimacao();
-					},
-					(tSeg) => logoHeader.aplicarTempo(tSeg),
-					pularAnimacao,
-				);
-				anexarTelemetriaPorta(() => quartoAtual, {
-					portaLargura: PORTA_LARGURA,
-					portaAltura: PORTA_ALTURA,
-					janelaLargura: JANELA_LARGURA,
-					janelaAltura: JANELA_ALTURA,
-				});
-				root.dataset.quartoPronto = '1';
-			},
+		void import('./telemetria').then((m) =>
+			m.ligarTelemetriaModo(
+				tempoUrl,
+				root,
+				() => [quartoAtual, svgHlr, concluida, movimentoReduzido, nav, ctrl, modNav?._m ?? null],
+				(novo) => {
+					nav?.destruir(); nav = null; pendente = null; desarmarPre();
+					quartoAtual?.definirAoDestruir(null); quartoAtual = novo; vincularDest(novo);
+					if (concluida && tempoUrl === null && !pausado && !destruido) iniciarNav();
+				},
+				() => { removerListenersEntrada(); cancelarAnimacao(); },
+				logoHeader.aplicarTempo,
+				pularAnimacao,
+				() => {
+					if (destruido || !quartoAtual) return false;
+					nav?.destruir(); nav = null; pausado = false;
+					if (modNav) { ativarNav(); return Boolean(nav); }
+					iniciarNav(); return true;
+				},
+			),
 		);
-		if (tempoUrl === null) {
-			void import('./navegacao/telemetria')
-				.then(({ anexarTelemetriaNavegacao }) => {
-					anexarTelemetriaNavegacao(
-						() => quartoAtual,
-						() => nav,
-						() => ctrl,
-						() => {
-							if (destruido || !quartoAtual) return false;
-							nav?.destruir();
-							nav = null;
-							pausado = false;
-							if (modNav) {
-								ativarNav();
-								return Boolean(nav);
-							}
-							iniciarNav();
-							return true;
-						},
-						() => modNav?._m ?? null,
-					);
-				})
-				.catch(() => {});
-		}
 	} else {
 		root.dataset.quartoPronto = '1';
 	}

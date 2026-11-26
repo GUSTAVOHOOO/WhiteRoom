@@ -686,15 +686,10 @@ export function criarNavegacaoQuarto(
 			return;
 		}
 
-		if (st.n === 'obra' && st.p && porta) {
-			copiar(poseAtual, posePorta());
+		const inst = st.n === 'obra' && !st.p ? instDe(st.o) : null;
+		if (st.n === 'obra' && (st.p ? porta : inst)) {
+			copiar(poseAtual, st.p ? posePorta() : poseCache(inst!));
 			aplicarEDesenhar();
-		} else if (st.n === 'obra' && st.o) {
-			const inst = instDe(st.o);
-			if (inst) {
-				copiar(poseAtual, poseCache(inst));
-				aplicarEDesenhar();
-			}
 		} else if (Math.abs(yaw) > 1e-4 || Math.abs(pit) > 1e-4) {
 			aplicarOlharNaChegadaEm(poseBase, yaw, pit, poseAtual);
 			aplicarEDesenhar();

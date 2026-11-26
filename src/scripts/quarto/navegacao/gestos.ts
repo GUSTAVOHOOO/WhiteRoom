@@ -1,5 +1,5 @@
 import type { PortaInterativa } from '../porta';
-import { emPassagem, ouvir } from './interface';
+import { menuBloq, ouvir } from './interface';
 import { escolherAlvoQuartoPorRaio } from './poses';
 import type { AlvoQuarto, EstadoInternoNav, PonteiroPreCarga } from './tipos';
 
@@ -81,10 +81,8 @@ export function criarControladorGestos(
 			st.n === 'quarto' || st.p ? porta : null,
 		);
 
-	const bloqueado = (): boolean =>
-		emPassagem() || Boolean(document.querySelector('[data-menu-obras][open], [data-wr-nav][data-aberto="1"]'));
 	const onDown = (ev: Event): void => {
-		if (bloqueado()) return;
+		if (menuBloq()) return;
 		const e = ev as PointerEvent;
 		if (e.pointerType === 'mouse' && e.button !== 0) return;
 		ativos.add(e.pointerId);
@@ -103,7 +101,7 @@ export function criarControladorGestos(
 	};
 
 	const onMove = (ev: Event): void => {
-		if (bloqueado()) return;
+		if (menuBloq()) return;
 		const e = ev as PointerEvent;
 		if (pinca || ativos.size >= 2) return;
 		const tc = e.pointerType === 'touch';
@@ -167,7 +165,7 @@ export function criarControladorGestos(
 	};
 
 	const onWheel = (ev: Event): void => {
-		if (bloqueado()) return;
+		if (menuBloq()) return;
 		const e = ev as WheelEvent;
 		e.preventDefault();
 		const mag = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
