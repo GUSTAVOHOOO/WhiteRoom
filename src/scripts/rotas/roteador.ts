@@ -249,8 +249,13 @@ export function criarRoteador(): Roteador {
 
 	const cicloPagina = criarCicloPagina(prebuscarObra);
 
-	const garantirFoco = (mainEl: HTMLElement, destinoCaminho: string, obraOrigem: string | null): void => {
-		if (ehRotaQuarto(destinoCaminho)) {
+	const garantirFoco = (
+		mainEl: HTMLElement,
+		destinoCaminho: string,
+		obraOrigem: string | null,
+		preferirLinkObra = true,
+	): void => {
+		if (preferirLinkObra && ehRotaQuarto(destinoCaminho)) {
 			const slug = obraOrigem ?? ultimaObraVisitada;
 			const link = mainEl.querySelector<HTMLAnchorElement>(
 				slug ? `[data-quarto-obras] a[data-obra-link="${slug}"]` : '[data-quarto-obras] a[data-obra-link]',
@@ -265,7 +270,7 @@ export function criarRoteador(): Roteador {
 		alvo.focus({ preventScroll: true });
 	};
 
-	const restaurarPaginaAtual = (forcarFoco: boolean): void => {
+	const restaurarPaginaAtual = (forcarFoco: boolean, preferirLinkObra = true): void => {
 		delete root.dataset.wrPassagem;
 		const mainVivo = obterMain();
 		if (mainVivo?.isConnected) {
@@ -275,7 +280,7 @@ export function criarRoteador(): Roteador {
 			if (forcarFoco) {
 				const ativo = document.activeElement;
 				if (!ativo || ativo === document.body || !mainVivo.contains(ativo)) {
-					garantirFoco(mainVivo, caminhoAtual, ultimaObraVisitada);
+					garantirFoco(mainVivo, caminhoAtual, ultimaObraVisitada, preferirLinkObra);
 				}
 			}
 		}
@@ -774,7 +779,7 @@ export function criarRoteador(): Roteador {
 			void executarTroca(caminhoAtual, urlAtual, 'traverse', new AbortController().signal, true);
 			return;
 		}
-		restaurarPaginaAtual(true);
+		restaurarPaginaAtual(true, false);
 		if (ehRotaQuarto(caminhoAtual)) {
 			encerrarSplashAtivaSeHouver();
 			const ac = new AbortController();
