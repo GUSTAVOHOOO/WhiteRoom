@@ -1991,8 +1991,9 @@ async function capturar20Momentos(browser) {
 		const page = await ctx.newPage();
 		try {
 			await abrirExposicaoR5(page, vp, false);
+			await dormir(750);
 			await rolarAteHeroP(page, 0.74);
-			await dormir(60);
+			await dormir(80);
 			await page.screenshot({ path: path.join(CAPTURAS_DIR, `r5-${vp.id}-design.png`) });
 			await rolarAteSecaoP(page, 'journey', 0.25);
 			await dormir(60);
