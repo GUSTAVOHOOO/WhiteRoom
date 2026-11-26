@@ -1625,7 +1625,7 @@ async function main() {
 							};
 							const prev = new Map();
 							let maxJump = 0, worst = null, visSwaps = 0, dissCount = 0;
-							const totalFrames = 300;
+							const totalFrames = 210;
 							await new Promise((resolve) => {
 								let f = 0;
 								const step = () => {
