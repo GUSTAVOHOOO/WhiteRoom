@@ -1,6 +1,6 @@
 {
   "modo": "completo",
-  "timestamp": "2026-11-26T02:48:30.837Z",
+  "timestamp": "2026-11-26T05:05:47.206Z",
   "erros": [],
   "item1": {
     "ok": true,
@@ -526,13 +526,13 @@
     "desktop": {
       "ok": true,
       "deskMorphFps": {
-        "fps": 113,
-        "maxMs": 74.9,
-        "frames": 282
+        "fps": 108.9,
+        "maxMs": 124.7,
+        "frames": 280
       },
       "deskScrollFps": {
-        "fps": 104.3,
-        "frames": 46
+        "fps": 82.4,
+        "frames": 48
       },
       "pp3dTopo": {
         "passport3dAtivo": true,
@@ -550,7 +550,7 @@
       "rolagem": {
         "wheelPct": 3.09,
         "trackPct": 4.94,
-        "yPgDn": 724
+        "yPgDn": 706
       },
       "maxOverDesk": 0,
       "idleDesk": {
@@ -589,14 +589,14 @@
     "mobile4x": {
       "ok": true,
       "mobMorph4x": {
-        "fps": 59.1,
-        "p50Ms": 8.3,
-        "maxMs": 582.3,
-        "frames": 204
+        "fps": 48.9,
+        "p50Ms": 8.4,
+        "maxMs": 549,
+        "frames": 179
       },
       "mobScroll3d4x": {
-        "fps": 82.8,
-        "frames": 42,
+        "fps": 75.1,
+        "frames": 45,
         "passport3dAtivo": true
       },
       "maxOverMob": 0,
@@ -604,8 +604,8 @@
     },
     "linkDireto": {
       "ok": true,
-      "h1Ms": 742,
-      "firstThreeMs": 4689,
+      "h1Ms": 765,
+      "firstThreeMs": 4687,
       "threeBeforeH1": false,
       "quartoPrecarregadoOcioso": true,
       "contextoId": 1,

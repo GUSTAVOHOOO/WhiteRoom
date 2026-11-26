@@ -496,11 +496,14 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 		const prevCanvasZ = canvasWebgl.style.zIndex;
 		const prevCanvasVis = canvasWebgl.style.visibility;
 		const prevCanvasOp = canvasWebgl.style.opacity;
-		const prevPixelRatio = palco.renderer.getPixelRatio();
+		const prevPixelRatio =
+			quarto.obterQualidade().dprAlvo ||
+			Math.min(Math.max(1, window.devicePixelRatio || 1), 3);
 
 		// Em celular (dpr 3), reduz pixelRatio ANTES do snapshot (4x menos pixels no readback GPU->2D!)
-		if (isMobileViewport && prevPixelRatio > 1.5) {
+		if (isMobileViewport && palco.renderer.getPixelRatio() > 1.5) {
 			palco.renderer.setPixelRatio(1.5);
+			palco.renderer.setSize(w, h, false);
 		}
 		quarto.camera.updateMatrixWorld(true);
 		quarto.camera.updateProjectionMatrix();
@@ -1017,8 +1020,23 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			canvasWebgl.style.visibility = prevCanvasVis || 'visible';
 			canvasWebgl.style.opacity = opacidadeFinal;
 			// Só restaura pixelRatio ao voltar para o Quarto (na ida o passaporte 3D herda o mesmo buffer sem realocar!)
-			if (opacidadeFinal !== '0' && palco.renderer.getPixelRatio() !== prevPixelRatio) {
-				palco.renderer.setPixelRatio(prevPixelRatio);
+			if (opacidadeFinal !== '0') {
+				const dprFinal =
+					quarto.obterQualidade().dprAlvo || prevPixelRatio;
+				const wCur = Math.max(1, window.innerWidth);
+				const hCur = Math.max(1, window.innerHeight);
+				const fw = Math.floor(wCur * dprFinal);
+				const fh = Math.floor(hCur * dprFinal);
+				if (
+					Math.abs(palco.renderer.getPixelRatio() - dprFinal) > 1e-4 ||
+					canvasWebgl.width !== fw ||
+					canvasWebgl.height !== fh
+				) {
+					palco.renderer.setPixelRatio(dprFinal);
+					palco.renderer.setSize(wCur, hCur, false);
+					palco.renderer.setViewport(0, 0, (fw + 1e-3) / dprFinal, (fh + 1e-3) / dprFinal);
+					palco.renderer.setScissor(0, 0, (fw + 1e-3) / dprFinal, (fh + 1e-3) / dprFinal);
+				}
 			}
 		};
 

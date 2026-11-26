@@ -224,7 +224,6 @@ export function montarPassaporte3DNaPagina(mainEl: HTMLElement): ControladorPass
 	const meshSimbPosOrig = meshSimbolo ? meshSimbolo.position.clone() : new THREE.Vector3();
 	const meshSimbRotOrig = meshSimbolo ? meshSimbolo.rotation.clone() : new THREE.Euler();
 	const dobradicaRotYOrig = dobradica ? dobradica.rotation.y : -0.18;
-	const prevPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
 	const prevCanvasZ = canvasWebgl.style.zIndex;
 
 	const visSalvas: Array<[THREE.Object3D, boolean]> = [];
@@ -292,11 +291,15 @@ export function montarPassaporte3DNaPagina(mainEl: HTMLElement): ControladorPass
 	const sincronizarViewport = (w: number, h: number): void => {
 		const isMobile = w <= 520;
 		const alvoPr = isMobile ? Math.min(window.devicePixelRatio || 1, 1.5) : Math.min(window.devicePixelRatio || 1, 2);
-		if (w !== lastW || h !== lastH || palco.renderer.getPixelRatio() !== alvoPr) {
+		if (w !== lastW || h !== lastH || Math.abs(palco.renderer.getPixelRatio() - alvoPr) > 1e-4) {
 			lastW = w;
 			lastH = h;
 			palco.renderer.setPixelRatio(alvoPr);
 			palco.renderer.setSize(w, h, false);
+			const fw = Math.floor(w * alvoPr);
+			const fh = Math.floor(h * alvoPr);
+			palco.renderer.setViewport(0, 0, (fw + 1e-3) / alvoPr, (fh + 1e-3) / alvoPr);
+			palco.renderer.setScissor(0, 0, (fw + 1e-3) / alvoPr, (fh + 1e-3) / alvoPr);
 			cam.aspect = Math.max(0.25, w / Math.max(1, h));
 			cam.updateProjectionMatrix();
 		}
@@ -437,12 +440,16 @@ export function montarPassaporte3DNaPagina(mainEl: HTMLElement): ControladorPass
 		if (!root.classList.contains('quarto-ativo') && !root.classList.contains('tf-em-passagem')) {
 			canvasWebgl.style.opacity = '0';
 		}
-		if (palco.renderer.getPixelRatio() !== prevPixelRatio) {
-			palco.renderer.setPixelRatio(prevPixelRatio);
-		}
+		const dprPalco =
+			quarto.obterQualidade().dprAlvo || Math.min(Math.max(1, window.devicePixelRatio || 1), 3);
 		const w = Math.max(1, window.innerWidth);
 		const h = Math.max(1, window.innerHeight);
+		const fw = Math.floor(w * dprPalco);
+		const fh = Math.floor(h * dprPalco);
+		palco.renderer.setPixelRatio(dprPalco);
 		palco.renderer.setSize(w, h, false);
+		palco.renderer.setViewport(0, 0, (fw + 1e-3) / dprPalco, (fh + 1e-3) / dprPalco);
+		palco.renderer.setScissor(0, 0, (fw + 1e-3) / dprPalco, (fh + 1e-3) / dprPalco);
 		cam.aspect = Math.max(0.25, w / h);
 		cam.updateProjectionMatrix();
 	};
