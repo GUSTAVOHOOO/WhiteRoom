@@ -38,7 +38,6 @@ export type AcoesQuartoNavbar = readonly [
 	(alvo: AlvoNavbarId | null) => void,
 	(yawGraus: number, arrastando: boolean) => void,
 	(alvo: AlvoNavbarId) => void,
-	() => SnapshotCameraQuarto,
 ];
 
 export interface PonteQuartoGlobal {

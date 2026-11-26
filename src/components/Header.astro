@@ -28,7 +28,7 @@ const rota = normalizarCaminho(Astro.url.pathname);
 				<span class="wo" aria-hidden="true"></span><span>Voltar</span>
 			</button>
 
-			<details data-menu-obras class="relative">
+			<details data-menu-obras>
 				<summary data-menu-obras-gatilho aria-expanded="false" aria-controls="wr-menu-obras-painel" class="wt">
 					<span>Obras</span>
 				</summary>
@@ -53,6 +53,7 @@ const rota = normalizarCaminho(Astro.url.pathname);
 			</details>
 
 			<a href="/contato/" data-navbar-contato aria-current={rota === '/contato/' ? 'page' : undefined} class="wt wtc">Contato</a>
+			<a href="/?simples=1" data-wr-slot-simples class="ws">Versão simples</a>
 			<div data-navbar-idioma="fase-6" hidden></div>
 		</nav>
 	</div>

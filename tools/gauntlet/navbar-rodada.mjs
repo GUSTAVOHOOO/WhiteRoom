@@ -1565,6 +1565,7 @@ async function main() {
 
 				// Sab 2: VOLTAR encostado na logo -> DEVE reprovar
 				await page.evaluate(() => window.__wrNavegacao?.aproximarObra('setac2', true));
+				await page.waitForTimeout(220);
 				await raf2(page);
 				await page.evaluate(() => {
 					const v = document.querySelector('[data-nav-voltar]');
@@ -1608,14 +1609,14 @@ async function main() {
 				await abrirMenu(page);
 				await page.hover('[data-menu-obra="tracefarm"]');
 				await page.waitForTimeout(200);
-				await page.evaluate(() => { const g = document.querySelector('.wm'); if (g) g.style.opacity = '0'; });
+				await page.evaluate(() => { const g = document.querySelector('.wm'); if (g) { g.style.transition = 'none'; g.style.opacity = '0'; } });
 				const domS5 = await coletarEstadoDom(page);
 				const sab5MiraPegou = !(domS5.miraAtiva && domS5.miraOp >= 0.9);
 
-				// Sab 6 (Item 2): OBRAS empurrado sobre a quina do teto -> detector por pixel DEVE acusar cruzamento
+				// Sab 6 (Item 2): OBRAS empurrado sobre a quina/Vitrine -> detector por pixel DEVE acusar cruzamento
 				await page.evaluate(() => {
 					const o = document.querySelector('[data-menu-obras-gatilho]');
-					if (o) o.style.transform = 'translate3d(-380px, 0, 0)';
+					if (o) o.style.transform = 'translate3d(-260px, 260px, 0)';
 				});
 				await raf2(page);
 				const rS6 = await auditarEstado(page, vp, 'sab6-cruzamento', { medirPixel: true });

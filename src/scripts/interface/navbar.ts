@@ -14,7 +14,7 @@ const SP: readonly (readonly [AlvoNavbarId, 0 | 1, number])[] = [
 ];
 let init = false;
 
-const norm = (p: string) => (p || '/').replace(/\/(?:index\.html)?$/, '/');
+const norm = (p: string) => (p || '/').replace(/\/(index\.html)?$/, '/');
 const cl = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const f1 = (n: number) => n.toFixed(1), f4 = (n: number) => n.toFixed(4);
 const fmt = (s: Sg) => `M${f1(s[0][0])},${f1(s[0][1])}L${f1(s[1][0])},${f1(s[1][1])}`;
@@ -23,7 +23,7 @@ const sd = (e: Element, v: string) => sa(e, 'd', v);
 const mv = (e: Element, x: number, y: number) => sa(e, 'transform', `translate(${f1(x)},${f1(y)})`);
 const on = (e: EventTarget | null | undefined, ev: string, fn: EventListener, o?: boolean | AddEventListenerOptions) => e?.addEventListener(ev, fn, o);
 const tr = (e: HTMLElement | SVGElement, v: string) => (e.style.transform = v);
-const t3 = (x: number | string, y: number | string = 0) => `translate3d(${x}px,${y}px,0)`;
+const t3 = (x: number, y: number) => `translate3d(${x}px,${y}px,0)`;
 const fc = (e?: HTMLElement | null) => e?.focus({ preventScroll: true });
 const cw = (m: ArrayLike<number>, x: number, y: number, z: number) => m[3] * x + m[7] * y + m[11] * z + m[15];
 const gr = (e: Element) => e.getBoundingClientRect();
@@ -77,7 +77,8 @@ export function iniciarNavbar(): void {
 	);
 
 	const logoA = hdr.querySelector<HTMLAnchorElement>(':scope>div>a');
-	const [btnV, det, lC, , svgR] = nav.children as unknown as [HTMLButtonElement, HTMLDetailsElement, HTMLAnchorElement, HTMLElement, SVGSVGElement];
+	const [btnV, det, lC] = nav.children as unknown as [HTMLButtonElement, HTMLDetailsElement, HTMLAnchorElement];
+	const svgR = nav.lastElementChild as SVGSVGElement;
 	const [sum, pnl] = det.children as unknown as [HTMLElement, HTMLElement];
 	const [pR, pF, gK, ag, mG] = svgR.children as unknown as [SVGPathElement, SVGPathElement, SVGGElement, SVGPolygonElement, SVGGElement];
 	const [pS, pT, pTa] = gK.children as unknown as [SVGPathElement, SVGPathElement, SVGPathElement];
@@ -105,10 +106,10 @@ export function iniciarNavbar(): void {
 
 	const medir = () => {
 		bW = innerWidth; bH = innerHeight; medIt = false;
-		lR = logoA ? gr(logoA).right : 180;
+		lR = gr(logoA!).right;
 		vX = rd(lR + (bW >= 1500 ? 96 : 28));
 		nav.style.setProperty('--vx', `${vX}px`);
-		const rv = gr(btnV); if (rv.width > 10) vW = rv.width;
+		vW = gr(btnV).width || vW;
 		tr(sum, ''); const ro = gr(sum); if (ro.width > 0) { obX = ro.left; obY = ro.top; obW = ro.width; obH = ro.height; }
 		tr(lC, ''); const rc = gr(lC); ctX = rc.left; ctW = rc.width;
 		if (isRet()) carregarMovel();
@@ -215,14 +216,14 @@ export function iniciarNavbar(): void {
 		if (ret && ehOb && (xo === null || xc === null)) { xo = obX; xc = ctX; dyH = rd(h - 56 - obY); }
 		xc ??= cl(ctX, minX + obW + gapOC, maxX - ctW);
 		xo ??= cl(obX, minX, xc - gapOC - obW);
-		const dxO = rd((xo - obX) * 2) / 2, dxC = rd((xc - ctX) * 2) / 2;
-		tr(sum, abs(dxO) > 0.25 || dyH ? t3(dxO, dyH) : '');
-		if (hasC) tr(lC, abs(dxC) > 0.25 || dyH ? t3(dxC, dyH) : '');
+		const dxO = rd(xo - obX), dxC = rd(xc - ctX);
+		tr(sum, dxO || dyH ? t3(dxO, dyH) : '');
+		if (hasC) tr(lC, dxC || dyH ? t3(dxC, dyH) : '');
 
 		if (ret) { modo = 'piso'; nav.dataset.modo = 'piso'; svgR.dataset.vis = '0'; setM(false); return; }
 
 		const inB = (p: Pt | null) => Boolean(p && p[0] >= 8 && p[0] <= w - 8 && p[1] >= 2 && p[1] <= h - 8);
-		const lS = (sg: Sg | null) => (sg ? Math.hypot(sg[1][0] - sg[0][0], sg[1][1] - sg[0][1]) : 0);
+		const lS = (sg: Sg | null) => (sg ? abs(sg[1][0] - sg[0][0]) + abs(sg[1][1] - sg[0][1]) : 0);
 		if (lS(sE) < 24 && lS(sD) < 24) { svgR.dataset.vis = '0'; sd(pF, ''); sd(pR, ''); }
 		else {
 			svgR.dataset.vis = '1';
@@ -272,7 +273,7 @@ export function iniciarNavbar(): void {
 				if (!c0 || !c1 || !c2 || !c3) { naP = false; break; }
 				const x0 = min(c0[0], c2[0]), x1 = max(c1[0], c3[0]), y0 = min(c0[1], c1[1]), y1 = max(c2[1], c3[1]);
 				const dy = (y1 - y0) * 0.25, ty0 = y0 + dy, ty1 = y1 - dy;
-				const m3 = x0 >= 4 && x1 <= w - 4 && ty0 >= 24 && ty1 <= h - 36 && !(ty0 < 52 && x0 < hdrR) && c1[0] > c0[0] + 24 && x1 - x0 >= 42 && ty1 - ty0 >= 12
+				const m3 = x0 >= 4 && x1 <= w - 4 && ty0 >= 24 && ty1 <= h - 36 && !(ty0 < 52 && x0 < hdrR) && c1[0] > c0[0] && x1 - x0 >= 42
 					? hom(bw, bh, c0, c1, c2, c3) : null;
 				if (!m3) { naP = false; break; }
 				ms.push([id, m3, (c2[0] + c3[0]) * 0.5, (c2[1] + c3[1]) * 0.5]);
@@ -298,14 +299,14 @@ export function iniciarNavbar(): void {
 		} else {
 			const vIts = its.slice(0, 4), sh = h < 440, ls = vIts.map((a) => min(155, (dims[idDe(a)]?.[0] ?? 115) * (sh ? 0.52 : 0.56)));
 			const gap = sh ? 2 : h < 500 ? 8 : 16, totW = ls.reduce((ac, v) => ac + v + gap, -gap), pad = sh ? 16 : 36;
-			const limE = sh ? (yaw >= 15 ? w * 0.3 : 10) : 24, limD = yaw <= -10 ? min(w - 16, w * 0.54) : sh && yaw >= 15 ? w * 0.68 : w - 16;
+			const limE = sh ? (yaw >= 15 ? w * 0.3 : 10) : 24, limD = min(w - 176, yaw <= -10 ? w * 0.54 : sh && yaw >= 15 ? w * 0.68 : w);
 			let rx = cl((limE + limD - totW) * 0.5, limE, max(limE, limD - totW));
 			const colD = atId === 'pde' || atId === 'setac2';
-			const colY = atId === 'clipes' && h > 500 ? 112 : cl((h - 176) * 0.5, 68, max(68, h - 192));
+			const colY = atId === 'clipes' && h > 500 ? 112 : cl((h - 176) * 0.5, 68, h - 192);
 			vIts.forEach((a, k) => {
 				let x = rx, y = h - (sh ? 44 : 50);
-				if (ehOb && atId !== 'tracefarm') { x = colD ? w - ls[k] - pad : pad; y = sh && atId === 'setac2' && k === 2 ? h - 44 : colY + k * 44; }
-				else if (ehOb) { const l = k < 2; x = l ? 20 : w - ls[k] - 20; y = h - (sh && l ? 62 : 14) - (l ? 2 - k : 4 - k) * 44; }
+				if (ehOb && atId !== 'tracefarm') { const s2 = sh && atId === 'setac2' && k === 2; x = colD ? w - ls[k] - (s2 ? 168 : pad) : pad; y = s2 ? h - 44 : colY + k * 44; }
+				else if (ehOb) { const l = k < 2; x = l ? 20 : w - ls[k] - (k === 3 ? 168 : 20); y = h - (l ? 62 : 14) - (l ? 2 - k : 4 - k) * 44; }
 				else rx += ls[k] + gap;
 				a.dataset.modo = 'piso'; tr(a, t3(rd(x), rd(y))); mira(idDe(a), x + ls[k] * 0.5, y + (ehOb ? 22 : 0), false);
 			});
@@ -322,8 +323,11 @@ export function iniciarNavbar(): void {
 			if (id === 'porta') { if (!(ev as MouseEvent).detail) fc(document.querySelector<HTMLElement>('main [data-porta-contato-link]')); else lC.blur(); }
 			return;
 		}
-		if (!emQ && id !== 'porta' && window.__wrSplashEstado?.motivoFallback !== 'sem-webgl' && r?.navegarPara) { ev.preventDefault(); pg.p = id; r.navegarPara('/'); return; }
-		if (r?.navegarPara && href) { ev.preventDefault(); r.navegarPara(href); }
+		if (r?.navegarPara && href) {
+			ev.preventDefault();
+			if (!emQ && id !== 'porta' && window.__wrSplashEstado?.motivoFallback !== 'sem-webgl') { pg.p = id; r.navegarPara('/'); }
+			else r.navegarPara(href);
+		}
 	};
 
 	const navT = (ev: Event, ds: boolean) => {
@@ -361,7 +365,7 @@ export function iniciarNavbar(): void {
 	on(document, 'pointerdown', (e) => { if (ab && !det.contains(e.target as Node | null)) setAb(false); });
 	on(window, 'resize', () => { medir(); if (sn) upd(sn); }, { passive: true });
 	const onR = (e: Event) => { syncAria((e as CustomEvent<{ destino?: string }>).detail?.destino ?? location.pathname); medir(); };
-	on(window, 'wr:rota-dom', (e) => { setAb(false); onR(e); if (sn) upd(sn); });
+	on(window, 'wr:rota-dom', (e) => { onR(e); setAb(false); });
 	on(window, 'wr:navegacao-fim', onR);
 
 	syncAria(location.pathname); medir();

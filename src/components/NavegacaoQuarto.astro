@@ -18,7 +18,7 @@
 	[data-quarto-nav] > * {
 		position: fixed;
 	}
-	html[data-wr-passagem='1'] [data-quarto-nav] > * {
+	[data-wr-passagem='1'] [data-quarto-nav] > * {
 		pointer-events: none !important;
 	}
 	[data-nav-superficie] {
@@ -26,7 +26,6 @@
 		z-index: 5;
 		touch-action: pinch-zoom;
 		user-select: none;
-		-webkit-user-select: none;
 	}
 	[data-nav-etiqueta] {
 		top: 0;
@@ -35,7 +34,7 @@
 		pointer-events: none;
 		border: 1px solid rgba(23, 23, 23, 0.22);
 		border-radius: 2px;
-		background: #fafaf8;
+		background: var(--color-papel);
 		padding: 0.3125rem 0.625rem;
 		font-size: 0.75rem;
 		font-weight: 500;
@@ -44,8 +43,8 @@
 		white-space: nowrap;
 	}
 	[data-nav-etiqueta][data-foco='1'] {
-		border-color: #171717;
-		outline: 2px solid #171717;
+		border-color: var(--color-carbono);
+		outline: 2px solid var(--color-carbono);
 		outline-offset: 2px;
 	}
 </style>

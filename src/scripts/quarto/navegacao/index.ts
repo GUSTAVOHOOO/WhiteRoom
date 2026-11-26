@@ -109,22 +109,19 @@ export function criarNavegacaoQuarto(
 		alvosCache = st.a.map((i) => [i.spec.id, i.centroMundo.x, i.centroMundo.y, i.centroMundo.z, Y_PISO + i.alturaTotalM * uM]);
 		if (porta) alvosCache.push(['porta', porta.grupo.position.x, Y_PISO + 0.34, porta.grupo.position.z, Y_PISO + 0.675]);
 	};
-	const obterSnap = (ativa = !dest && !pausada): SnapshotCameraQuarto => {
+	const emitir = (ativa: boolean): void => {
 		const c = st.c;
 		c.updateMatrixWorld(true);
 		mvpMat.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
-		return [
+		const s: SnapshotCameraQuarto = [
 			ativa, st.w, st.ht, st.n === 'obra', st.o, alvoMovel ?? st.e, st.p, st.v, yaw,
 			poseAtual.p.x, poseAtual.p.z, poseAtual.a.x, poseAtual.a.z,
 			mvpMat.elements, salaCache, alvosCache,
 		];
-	};
-	const notificar = (s: SnapshotCameraQuarto | null): void => {
-		if (!s) return;
 		pg.s = s;
 		for (const fn of pg.o) fn(s);
 	};
-	const emitirCam = (): void => { if (!dest && !pausada) notificar(obterSnap(true)); };
+	const emitirCam = (): void => { if (!dest && !pausada) emitir(true); };
 
 	let ultC: readonly [CurvaViagemCamera, string, string] | null = null;
 	const cachePoses = new Map<string, PoseCameraNavegacao>();
@@ -488,10 +485,10 @@ export function criarNavegacaoQuarto(
 
 	const destacarNavbar = (alvo: AlvoNavbarId | null): void => {
 		if (dest || pausada) return;
-		if (alvo === 'porta') { navHoverExterno = null; syncDest(); atualizarPorta(true); return; }
-		if (!st.p) atualizarPorta(false);
-		navHoverExterno = alvo;
-		if (alvo) notPre(alvo);
+		const ehP = alvo === 'porta';
+		navHoverExterno = ehP ? null : alvo;
+		if (ehP || !st.p) atualizarPorta(ehP);
+		if (navHoverExterno) notPre(navHoverExterno);
 		syncDest();
 	};
 
@@ -727,11 +724,10 @@ export function criarNavegacaoQuarto(
 		destacarNavbar,
 		girarPorRegua,
 		enquadrarMovel,
-		() => obterSnap(!dest && !pausada),
 	] as const;
 	const regPonte = (a: typeof acoesPonte | null): void => {
 		pg.a = a;
-		notificar(a ? a[6]() : pg.s?.[0] ? obterSnap(false) : null);
+		if (a || pg.s?.[0]) emitir(Boolean(a));
 	};
 
 	const aplicarAlvoPendenteSeHouver = (): void => {
