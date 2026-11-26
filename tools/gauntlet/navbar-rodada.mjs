@@ -28,8 +28,9 @@ const SALVAR_CAPTURAS = flag('--capturas');
 const PORTA = Number(argVal('--porta') || process.env.WR_GAUNTLET_PORT || 4433);
 const HOST = '127.0.0.1';
 const URL_BASE = URL_EXTERNA ? URL_EXTERNA.replace(/\/$/, '') : `http://${HOST}:${PORTA}`;
-const OUT_IDEIAS = argVal('--ideias') || 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/navbar-r1';
-const OUT_DOCS = path.join(ROOT_DIR, 'docs', 'gauntlet', 'navbar', 'rodada-1');
+const OUT_IDEIAS = argVal('--ideias') || 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/navbar/r2';
+const OUT_DOCS = path.join(ROOT_DIR, 'docs', 'gauntlet', 'navbar', 'rodada-2');
+const SOMENTE_R2 = flag('--somente-r2');
 
 const BASE_TOTAL_3D_GZ = 279_986; // 6a9af92 (Parte 4, já incluindo o menu antigo)
 const LIMITE_DELTA_GZ = 4096; // +4,0 KB gz líquido sobre a base
@@ -473,6 +474,30 @@ async function coletarEstadoDom(page) {
 		const mobAnt = document.querySelector('[data-wr-mob-ant], [data-nav-ant]');
 		const mobProx = document.querySelector('[data-wr-mob-prox], [data-nav-prox]');
 
+		const simplesEl = document.querySelector('a[href="/?simples=1"][data-wr-slot-simples]');
+		const simplesRect = norm(simplesEl);
+		const simplesTxt = simplesRect ? textRect(simplesEl) : null;
+		const simplesFs = simplesEl ? parseFloat(getComputedStyle(simplesEl).fontSize) : 0;
+
+		const conviteEl = document.querySelector('[data-wr-convite-porta]');
+		const conviteRect = norm(conviteEl);
+		const conviteTxt = conviteRect ? textRect(conviteEl) : null;
+
+		const miraG = document.querySelector('.wm, .wr-v2-mira-ativa');
+		const miraLinha = document.querySelector('.wml, .wr-v2-mira-linha');
+		const miraAtiva = Boolean(miraG && (miraG.getAttribute('data-wr-mira-ativa') === '1' || miraG.classList.contains('wr-v2-mira-ativa')));
+		const miraOp = miraG ? parseFloat(getComputedStyle(miraG).opacity) : 0;
+		const miraLinhaOp = miraLinha ? parseFloat(getComputedStyle(miraLinha).opacity) : 0;
+		const miraD = miraLinha?.getAttribute('d') || (miraLinha ? `M${miraLinha.getAttribute('x1') || 0},${miraLinha.getAttribute('y1') || 0}L${miraLinha.getAttribute('x2') || 0},${miraLinha.getAttribute('y2') || 0}` : '');
+
+		// Contagem de CONTATO visível na tela (detecta duplicata em 390x844 com menu aberto)
+		const contatosVis = Array.from(document.querySelectorAll('header a, header button, [data-wr-nav] a, [data-wr-nav] button'))
+			.filter((el) => {
+				if (el.hasAttribute('data-nav-nome-movel')) return false;
+				const t = (el.textContent || '').replace(/[^\p{L}]/gu, '').toLowerCase();
+				return t === 'contato' && Boolean(norm(el));
+			}).length;
+
 		const pose = window.__wrNavegacao?.obterPoseAtual?.() ?? null;
 		const navSt = window.__wrNavegacao?.obterEstado?.() ?? null;
 		const vitrines = window.__wrVitrines?.medirChegada?.()?.obras?.map((o) => ({ id: o.id, bbox: o.bboxTela })) ?? [];
@@ -490,6 +515,15 @@ async function coletarEstadoDom(page) {
 			contatoTxt: textRect(contatoEl),
 			voltar: voltarVis || null,
 			voltarTxt: voltarVis ? textRect(voltarBtn) : null,
+			simples: simplesRect,
+			simplesTxt,
+			simplesFs,
+			convite: conviteRect,
+			conviteTxt,
+			miraAtiva,
+			miraOp: Number(Math.min(miraOp, miraLinhaOp).toFixed(3)),
+			miraD,
+			contatosVis,
 			temRegua,
 			reguaVis,
 			dAtivo,
@@ -554,6 +588,7 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 	if (dom.obrasTxt) caixasTexto.push({ label: 'OBRAS', ...dom.obrasTxt });
 	if (dom.contatoTxt) caixasTexto.push({ label: 'CONTATO', ...dom.contatoTxt });
 	if (dom.voltarTxt) caixasTexto.push({ label: 'VOLTAR', ...dom.voltarTxt });
+	if (dom.conviteTxt) caixasTexto.push({ label: 'CONVITE', ...dom.conviteTxt });
 	for (const it of dom.itens) {
 		if (it.textRect) caixasTexto.push({ label: `item:${it.id}`, ...it.textRect });
 	}
@@ -562,6 +597,12 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 	const colisoes = [];
 	for (const c of caixasTexto) {
 		if (dom.logo && areaInter(c, dom.logo) > 1) colisoes.push(`${c.label} x LOGO`);
+	}
+	if (dom.simplesTxt && dom.logo && areaInter(dom.simplesTxt, dom.logo) > 1) colisoes.push('SIMPLES x LOGO');
+	if (dom.simplesTxt) {
+		for (const c of caixasTexto) {
+			if (areaInter(dom.simplesTxt, c) > 1) colisoes.push(`SIMPLES x ${c.label}`);
+		}
 	}
 	for (let i = 0; i < caixasTexto.length; i++) {
 		for (let j = i + 1; j < caixasTexto.length; j++) {
@@ -725,7 +766,8 @@ async function main() {
 		// =====================================================================
 		// 1. AUDITORIA GEOMÉTRICA E PIXEL EM TODAS AS JANELAS DESKTOP
 		// =====================================================================
-		console.log('[Navbar Gate] 1/5 Desktop (7 janelas, chegada, aberto, apontado, 4 Obras, extremos, voo 50ms)...');
+		if (!SOMENTE_R2) {
+		console.log('[Navbar Gate] 1/6 Desktop (7 janelas, chegada, aberto, apontado, 4 Obras, extremos, voo 50ms)...');
 		const deskResultados = [];
 		const vpsDeskRodar = SOMENTE_CONTROLE ? VIEWPORTS_DESK.slice(0, 3) : VIEWPORTS_DESK;
 		for (const vp of vpsDeskRodar) {
@@ -781,7 +823,7 @@ async function main() {
 						else if (vp.id === '1103x848' && obraId === 'pde') salvar = path.join(OUT_IDEIAS, '06-print8-pde-1103x848.png');
 					}
 					const resOb = await auditarEstado(page, vp, `${vp.id}:obra-${obraId}`, {
-						medirPixel: vp.full && (obraId === 'setac2' || obraId === 'pde' || vp.id === '1440x900'),
+						medirPixel: vp.full,
 						salvarPath: salvar,
 					});
 					if (resOb.voltarRect) voltarPosicoes.push(resOb.voltarRect);
@@ -1033,12 +1075,385 @@ async function main() {
 			falhas: mobRes.filter((r) => !r.ok),
 		};
 		console.log(`  [Celular] ${mobRes.filter((r) => r.ok).length}/${mobRes.length} PASS`);
+		} // fim !SOMENTE_R2
+
+		// =====================================================================
+		// 3b. RODADA 2 — ITENS 1 A 5 (MIRA, RÉGUA CONTATO, ENTER DUPLO, VARREDURA COMPLETA, ENCANTO V2, CELULAR CONTATO, VERSÃO SIMPLES)
+		// =====================================================================
+		if (!SOMENTE_CONTROLE) {
+			console.log('[Navbar Gate] 4/6 Rodada 2 (Itens 1..5: mira, régua Contato, Enter duplo, varredura 5×18, encanto v2, celular Contato, Versão simples)...');
+
+			// --- ITEM 1: Mira visível + Régua celular parada em Contato + Enter duplo em CONTATO ---
+			let item1MiraOk = false, item1MiraInfo = {};
+			let item1ReguaContatoOk = false, item1ReguaInfo = {};
+			let item1EnterContatoOk = false, item1EnterInfo = {};
+			{
+				const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+				const page = await ctx.newPage();
+				anexarErros(page, 'r2-item1-desk');
+				try {
+					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+					await aguardarQuarto(page);
+					await abrirMenu(page);
+					const tfSel = (await page.$('[data-alvo-id="tracefarm"]')) ? '[data-alvo-id="tracefarm"]' : '[data-menu-obra="tracefarm"]';
+					await page.hover(tfSel);
+					await page.waitForTimeout(240);
+					await raf2(page);
+					const domM = await coletarEstadoDom(page);
+					const ptsM = parseSvgPathPontos(domM.miraD);
+					const lenM = ptsM.length >= 2 ? Math.hypot(ptsM[1].x - ptsM[0].x, ptsM[1].y - ptsM[0].y) : 0;
+					// Verifica no pixel real que o traço realmente apareceu na tela
+					const bufComMira = await page.screenshot();
+					await page.evaluate(() => { const g = document.querySelector('.wm'); if (g) g.style.visibility = 'hidden'; });
+					await raf2(page);
+					const bufSemMira = await page.screenshot();
+					await page.evaluate(() => { const g = document.querySelector('.wm'); if (g) g.style.removeProperty('visibility'); });
+					let pxMiraDiff = 0;
+					if (ptsM.length >= 2) {
+						const imA = await decodificar(bufComMira);
+						const imB = await decodificar(bufSemMira);
+						const x0 = Math.max(0, Math.floor(Math.min(ptsM[0].x, ptsM[1].x) - 8));
+						const x1 = Math.min(imA.width - 1, Math.ceil(Math.max(ptsM[0].x, ptsM[1].x) + 8));
+						const y0 = Math.max(0, Math.floor(Math.min(ptsM[0].y, ptsM[1].y) - 8));
+						const y1 = Math.min(imA.height - 1, Math.ceil(Math.max(ptsM[0].y, ptsM[1].y) + 8));
+						for (let y = y0; y <= y1; y++) {
+							for (let x = x0; x <= x1; x++) {
+								const i = (y * imA.width + x) * 4;
+								if (Math.abs(imA.data[i] - imB.data[i]) + Math.abs(imA.data[i + 1] - imB.data[i + 1]) + Math.abs(imA.data[i + 2] - imB.data[i + 2]) > 35) pxMiraDiff++;
+							}
+						}
+					}
+					item1MiraInfo = { ativa: domM.miraAtiva, op: domM.miraOp, lenPx: Number(lenM.toFixed(1)), pxMiraDiff };
+					item1MiraOk = domM.miraAtiva && domM.miraOp >= 0.9 && lenM >= 40 && pxMiraDiff >= 25;
+
+					await fecharMenuEsc(page);
+					// Enter duas vezes em CONTATO no header sem blur manual -> 1º vai à porta, 2º abre /contato/
+					await page.focus('[data-navbar-contato]');
+					await page.keyboard.press('Enter');
+					await page.waitForTimeout(1300);
+					await raf2(page);
+					const apos1 = await page.evaluate(() => ({ path: location.pathname, pAp: Boolean(window.__wrPonte?.s?.[6]), voltarVis: document.querySelector('[data-nav-voltar]')?.getAttribute('data-visivel') === '1' }));
+					await page.keyboard.press('Enter');
+					await page.waitForFunction(() => location.pathname === '/contato/', { timeout: 6000 }).catch(() => {});
+					const apos2 = await page.evaluate(() => ({ path: location.pathname }));
+					item1EnterInfo = { apos1, apos2 };
+					item1EnterContatoOk = apos1.path === '/' && apos1.pAp && apos1.voltarVis && apos2.path === '/contato/';
+				} finally {
+					await ctx.close();
+				}
+			}
+			{
+				const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+				const page = await ctx.newPage();
+				anexarErros(page, 'r2-item1-mob');
+				try {
+					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+					await aguardarQuarto(page);
+					// TraceFarm -> ‹ SETAC² -> ‹ Contato (deve FICAR em Contato!) -> ‹ PDE
+					await page.click('[data-nav-ant]');
+					await page.waitForTimeout(350);
+					const nm1 = (await page.textContent('[data-nav-nome-movel]'))?.trim() || '';
+					await page.click('[data-nav-ant]');
+					await page.waitForTimeout(700);
+					await raf2(page);
+					const stContato = await page.evaluate(() => ({
+						nome: document.querySelector('[data-nav-nome-movel]')?.textContent?.trim() || '',
+						yaw: Number((window.__wrNavegacao?.obterEstado?.()?.yawGraus ?? 0).toFixed(1)),
+					}));
+					await page.click('[data-nav-ant]');
+					await page.waitForTimeout(450);
+					const nm3 = (await page.textContent('[data-nav-nome-movel]'))?.trim() || '';
+					item1ReguaInfo = { nm1, stContato, nm3 };
+					item1ReguaContatoOk = /contato/i.test(stContato.nome) && stContato.yaw > 10 && /pde/i.test(nm3);
+				} finally {
+					await ctx.close();
+				}
+			}
+			relatorio.checks.r2Item1 = {
+				ok: item1MiraOk && item1ReguaContatoOk && item1EnterContatoOk,
+				miraOk: item1MiraOk, mira: item1MiraInfo,
+				reguaContatoOk: item1ReguaContatoOk, regua: item1ReguaInfo,
+				enterContatoOk: item1EnterContatoOk, enter: item1EnterInfo,
+			};
+			console.log(`  [R2 Item 1] ${relatorio.checks.r2Item1.ok ? 'PASS' : 'FAIL'} · mira=${item1MiraOk}(op=${item1MiraInfo.op},px=${item1MiraInfo.pxMiraDiff}) · reguaContato=${item1ReguaContatoOk}(${item1ReguaInfo.stContato?.nome}) · enterContato=${item1EnterContatoOk}`);
+
+			// --- ITEM 2 + ITEM 3: Varredura completa (5 viewports × yaw -30..+30 passo 5° + 4 Obras + Porta) + suavidade + encanto v2 ---
+			const VPS_VAR = [
+				{ id: '1440x900', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false },
+				{ id: '1635x664', width: 1635, height: 664, dpr: 1, isMobile: false, hasTouch: false },
+				{ id: '1103x848', width: 1103, height: 848, dpr: 1, isMobile: false, hasTouch: false },
+				{ id: '390x844', width: 390, height: 844, dpr: 3, isMobile: true, hasTouch: true },
+				{ id: '844x390', width: 844, height: 390, dpr: 3, isMobile: true, hasTouch: true },
+			];
+			const varFalhas = [];
+			let varTotal = 0;
+			let paredeCount1440 = 0;
+			let tfBox1440 = null, setacBox1440 = null;
+			let maxSaltoHeaderPx = 0, passosNaoMultiplo12 = 0;
+			let contatosVis390Aberto = 0;
+
+			for (const vp of VPS_VAR) {
+				const ctx = await browser.newContext({
+					viewport: { width: vp.width, height: vp.height },
+					deviceScaleFactor: vp.dpr,
+					isMobile: vp.isMobile,
+					hasTouch: vp.hasTouch,
+				});
+				const page = await ctx.newPage();
+				anexarErros(page, `r2-var-${vp.id}`);
+				try {
+					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+					await aguardarQuarto(page);
+
+					// 13 ângulos yaw -30..+30 em passos de 5° (menu aberto cobre header + parede/piso em um único par de capturas!)
+					await abrirMenu(page);
+					if (vp.id === '390x844') {
+						const d390 = await coletarEstadoDom(page);
+						contatosVis390Aberto = d390.contatosVis;
+					}
+					let prevObrasX = null, prevContX = null;
+					for (let yaw = -30; yaw <= 30; yaw += 5) {
+						await page.evaluate((y) => window.__wrPonte?.a?.[4](y, false), yaw);
+						await page.waitForTimeout(520);
+						await raf2(page);
+						const domY = await coletarEstadoDom(page);
+						if (vp.id === '1440x900') {
+							if (domY.itens.length >= 4 && domY.itens.every((it) => it.modo === 'parede')) paredeCount1440++;
+							if (yaw === 0) {
+								const tf = domY.itens.find((i) => i.id === 'tracefarm');
+								const st = domY.itens.find((i) => i.id === 'setac2');
+								if (tf?.textRect) tfBox1440 = { w: Math.round(tf.textRect.width), h: Math.round(tf.textRect.height), modo: tf.modo };
+								if (st?.textRect) setacBox1440 = { w: Math.round(st.textRect.width), h: Math.round(st.textRect.height), modo: st.modo };
+							}
+							if (domY.obras && prevObrasX !== null) {
+								const dx = Math.abs(domY.obras.left - prevObrasX);
+								if (dx > maxSaltoHeaderPx) maxSaltoHeaderPx = dx;
+								if (dx > 0.5 && Math.abs(dx - Math.round(dx / 12) * 12) > 0.6) passosNaoMultiplo12++;
+							}
+							if (domY.contato && prevContX !== null) {
+								const dx = Math.abs(domY.contato.left - prevContX);
+								if (dx > maxSaltoHeaderPx) maxSaltoHeaderPx = dx;
+								if (dx > 0.5 && Math.abs(dx - Math.round(dx / 12) * 12) > 0.6) passosNaoMultiplo12++;
+							}
+							prevObrasX = domY.obras?.left ?? prevObrasX;
+							prevContX = domY.contato?.left ?? prevContX;
+						}
+						const r = await auditarEstado(page, vp, `${vp.id}:yaw${yaw}`, { medirPixel: true });
+						varTotal++;
+						if (!r.ok) varFalhas.push({ label: r.label, regua: r.regua?.motivo, col: r.colisoes, cruz: r.pixel?.cruzamentos, cr: r.pixel?.piorContraste });
+					}
+					await fecharMenuEsc(page);
+					await page.evaluate(() => window.__wrPonte?.a?.[4](0, false));
+					await page.waitForTimeout(380);
+
+					// 4 Obras + Porta aproximadas (fechado e aberto)
+					for (const alvo of [...OBRAS, 'porta']) {
+						if (alvo === 'porta') {
+							await page.evaluate(() => window.__wrPonte?.a?.[1]());
+							await page.waitForTimeout(1300);
+						} else {
+							await page.evaluate((id) => window.__wrNavegacao?.aproximarObra(id, true), alvo);
+							await page.waitForTimeout(140);
+						}
+						await raf2(page);
+						let salvarAprox = null;
+						if (SALVAR_CAPTURAS) {
+							if (vp.id === '1635x664' && alvo === 'clipes') salvarAprox = path.join(OUT_IDEIAS, 'r2-clipes-1635x664.png');
+							else if (vp.id === '1635x664' && alvo === 'porta') salvarAprox = path.join(OUT_IDEIAS, 'r2-porta-1635x664.png');
+							else if (vp.id === '1103x848' && alvo === 'clipes') salvarAprox = path.join(OUT_IDEIAS, 'r2-clipes-1103x848.png');
+							else if (vp.id === '1103x848' && alvo === 'tracefarm') salvarAprox = path.join(OUT_IDEIAS, '06-print6-tracefarm-1103x848.png');
+							else if (vp.id === '844x390' && alvo === 'pde') salvarAprox = path.join(OUT_IDEIAS, 'r2-pde-844x390.png');
+						}
+						const rF = await auditarEstado(page, vp, `${vp.id}:aprox-${alvo}-fechado`, { medirPixel: true, salvarPath: salvarAprox });
+						varTotal++;
+						if (!rF.ok) varFalhas.push({ label: rF.label, regua: rF.regua?.motivo, col: rF.colisoes, cruz: rF.pixel?.cruzamentos, cr: rF.pixel?.piorContraste });
+
+						await abrirMenu(page);
+						const rA = await auditarEstado(page, vp, `${vp.id}:aprox-${alvo}-aberto`, { medirPixel: true });
+						varTotal++;
+						if (!rA.ok) varFalhas.push({ label: rA.label, regua: rA.regua?.motivo, col: rA.colisoes, cruz: rA.pixel?.cruzamentos, cr: rA.pixel?.piorContraste });
+						await fecharMenuEsc(page);
+					}
+				} finally {
+					await ctx.close();
+				}
+			}
+
+			// Verificação fina de saltos (passo 1° em 1440x900)
+			{
+				const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+				const page = await ctx.newPage();
+				try {
+					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+					await aguardarQuarto(page);
+					let pO = null, pC = null;
+					for (let y = -30; y <= 30; y += 2) {
+						await page.evaluate((deg) => window.__wrPonte?.a?.[4](deg, false), y);
+						await page.waitForTimeout(160);
+						const pos = await page.evaluate(() => ({
+							o: document.querySelector('[data-menu-obras-gatilho]')?.getBoundingClientRect().left ?? null,
+							c: document.querySelector('[data-navbar-contato]')?.getBoundingClientRect().left ?? null,
+						}));
+						if (pO !== null && pos.o !== null) {
+							const d = Math.abs(pos.o - pO);
+							if (d > maxSaltoHeaderPx) maxSaltoHeaderPx = d;
+							if (d > 0.4 && Math.abs(d - Math.round(d / 12) * 12) > 0.5) passosNaoMultiplo12++;
+						}
+						if (pC !== null && pos.c !== null) {
+							const d = Math.abs(pos.c - pC);
+							if (d > maxSaltoHeaderPx) maxSaltoHeaderPx = d;
+							if (d > 0.4 && Math.abs(d - Math.round(d / 12) * 12) > 0.5) passosNaoMultiplo12++;
+						}
+						pO = pos.o; pC = pos.c;
+					}
+				} finally {
+					await ctx.close();
+				}
+			}
+
+			const continuoOk = maxSaltoHeaderPx <= 80 && (maxSaltoHeaderPx < 0.5 || passosNaoMultiplo12 > 0);
+			relatorio.checks.r2Item2Varredura = {
+				ok: varFalhas.length === 0 && continuoOk,
+				pass: varTotal - varFalhas.length,
+				total: varTotal,
+				maxSaltoHeaderPx: Number(maxSaltoHeaderPx.toFixed(1)),
+				passosNaoMultiplo12,
+				continuoOk,
+				falhas: varFalhas.slice(0, 20),
+			};
+			console.log(`  [R2 Item 2] ${relatorio.checks.r2Item2Varredura.ok ? 'PASS' : 'FAIL'} · varredura=${varTotal - varFalhas.length}/${varTotal} · maxSalto=${maxSaltoHeaderPx.toFixed(1)}px · continuo=${continuoOk}`);
+			for (const f of varFalhas.slice(0, 8)) {
+				console.log(`    VAR FAIL ${f.label}: regua=${f.regua}, col=${JSON.stringify(f.col)}, cruz=${JSON.stringify(f.cruz)}, cr=${f.cr}`);
+			}
+
+			const tamanhoV2Ok = Boolean(tfBox1440 && tfBox1440.w >= 68 && tfBox1440.h >= 30 && setacBox1440 && setacBox1440.w >= 72 && setacBox1440.h >= 30);
+			const paredeMaioriaOk = paredeCount1440 >= 7;
+			const semDuplicataOk = contatosVis390Aberto === 1;
+			relatorio.checks.r2Item3Encanto = {
+				ok: tamanhoV2Ok && paredeMaioriaOk && semDuplicataOk,
+				tamanhoV2Ok, tfBox1440, setacBox1440,
+				paredeMaioriaOk, paredeCount1440,
+				semDuplicataOk, contatosVis390Aberto,
+			};
+			console.log(`  [R2 Item 3] ${relatorio.checks.r2Item3Encanto.ok ? 'PASS' : 'FAIL'} · tf=${JSON.stringify(tfBox1440)} · setac=${JSON.stringify(setacBox1440)} · parede=${paredeCount1440}/13 · contatos390=${contatosVis390Aberto}`);
+
+			// --- ITEM 4: Contato no celular (topo abre direto; régua do piso 2 toques + convite visível na porta) ---
+			let item4TopoDiretoOk = false, item4Regua2ToquesOk = false, item4ConviteOk = false, item4Info = {};
+			{
+				const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+				const page = await ctx.newPage();
+				anexarErros(page, 'r2-item4');
+				try {
+					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+					await aguardarQuarto(page);
+					// 1) CONTATO do topo abre /contato/ direto
+					await page.click('[data-navbar-contato]');
+					await page.waitForFunction(() => location.pathname === '/contato/', { timeout: 6000 }).catch(() => {});
+					item4TopoDiretoOk = await page.evaluate(() => location.pathname === '/contato/');
+
+					// Volta ao Quarto
+					if (item4TopoDiretoOk) {
+						await page.click('main a[data-voltar-quarto]');
+						await page.waitForFunction(() => location.pathname === '/' && document.documentElement.classList.contains('quarto-ativo') && document.documentElement.dataset.wrPassagem !== '1', { timeout: 10000 });
+						await page.waitForTimeout(300);
+					} else {
+						await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+						await aguardarQuarto(page);
+					}
+
+					// 2) Pela régua do piso: ir até Contato -> 1º toque para na porta com convite visível -> 2º toque abre /contato/
+					await page.click('[data-nav-ant]');
+					await page.waitForTimeout(250);
+					await page.click('[data-nav-ant]');
+					await page.waitForTimeout(600);
+					await page.click('[data-nav-nome-movel]');
+					await page.waitForTimeout(1300);
+					await raf2(page);
+					const domP = await coletarEstadoDom(page);
+					if (SALVAR_CAPTURAS) {
+						await page.screenshot({ path: path.join(OUT_IDEIAS, 'r2-mob-porta-convite-390x844.png') });
+					}
+					const parouNaPorta = await page.evaluate(() => location.pathname === '/' && Boolean(window.__wrPonte?.s?.[6]));
+					item4ConviteOk = Boolean(domP.convite && domP.convite.width >= 44 && domP.convite.height >= 44);
+					if (domP.convite) {
+						await page.click('[data-wr-convite-porta]');
+					} else {
+						await page.evaluate(() => document.querySelector('main [data-porta-contato-link]')?.click());
+					}
+					await page.waitForFunction(() => location.pathname === '/contato/', { timeout: 6000 }).catch(() => {});
+					const abriuApos2 = await page.evaluate(() => location.pathname === '/contato/');
+					item4Regua2ToquesOk = parouNaPorta && abriuApos2;
+					item4Info = { parouNaPorta, convite: domP.convite, abriuApos2 };
+				} finally {
+					await ctx.close();
+				}
+			}
+			relatorio.checks.r2Item4CelularContato = {
+				ok: item4TopoDiretoOk && item4Regua2ToquesOk && item4ConviteOk,
+				topoDiretoOk: item4TopoDiretoOk,
+				regua2ToquesOk: item4Regua2ToquesOk,
+				conviteOk: item4ConviteOk,
+				info: item4Info,
+			};
+			console.log(`  [R2 Item 4] ${relatorio.checks.r2Item4CelularContato.ok ? 'PASS' : 'FAIL'} · topoDireto=${item4TopoDiretoOk} · regua2Toques=${item4Regua2ToquesOk} · convite=${item4ConviteOk}`);
+
+			// --- ITEM 5: Lugar da "Versão simples" (desktop canto livre, celular >=360 topo esq livre do Voltar, <360 header ao lado de OBRAS) ---
+			const item5Res = {};
+			for (const vp of [
+				{ id: '1440x900', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false },
+				{ id: '390x844', width: 390, height: 844, dpr: 3, isMobile: true, hasTouch: true },
+				{ id: '320x568', width: 320, height: 568, dpr: 2, isMobile: true, hasTouch: true },
+			]) {
+				const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: vp.dpr, isMobile: vp.isMobile, hasTouch: vp.hasTouch });
+				const page = await ctx.newPage();
+				anexarErros(page, `r2-item5-${vp.id}`);
+				try {
+					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+					await aguardarQuarto(page);
+					const domS = await coletarEstadoDom(page);
+					let crSimples = 0;
+					if (domS.simplesTxt) {
+						const fgB = await page.screenshot();
+						await esconderNavbar(page, true);
+						const bgB = await page.screenshot();
+						await esconderNavbar(page, false);
+						const m = medirPixelsCaixas(await decodificar(fgB), await decodificar(bgB), [{ label: 'SIMPLES', ...domS.simplesTxt }], vp.dpr);
+						crSimples = m[0]?.contraste ?? 0;
+					}
+					const semCx = semCaixa(domS.simples);
+					let posOk = false;
+					if (domS.simples) {
+						if (vp.id === '1440x900') {
+							// Canto livre (inferior esquerdo ou direito, longe do header)
+							posOk = domS.simples.top > vp.height - 100 && (domS.simples.left < 80 || domS.simples.right > vp.width - 80);
+						} else if (vp.id === '390x844') {
+							// Topo esquerdo livre do Voltar (abaixo da logo, esquerda)
+							posOk = domS.simples.left < 60 && domS.simples.top >= (domS.logo?.bottom ?? 48) - 2 && domS.simples.bottom < 140;
+						} else {
+							// < 360px: no header ao lado de OBRAS, sem overflow, CONTATO oculto no topo
+							posOk = domS.simples.top < 64 && !domS.contato && !domS.overflowX && domS.obras && areaInter(domS.simples, domS.obras) === 0 && areaInter(domS.simples, domS.logo) === 0;
+						}
+					}
+					const colLogo = domS.simples && domS.logo ? areaInter(domS.simples, domS.logo) : 0;
+					const colObras = domS.simples && domS.obras ? areaInter(domS.simples, domS.obras) : 0;
+					const ok5 = Boolean(domS.simples && domS.simplesFs >= 12 && crSimples >= 4.5 && semCx && posOk && colLogo === 0 && colObras === 0 && !domS.overflowX);
+					item5Res[vp.id] = { ok: ok5, fs: domS.simplesFs, cr: crSimples, semCx, posOk, overflowX: domS.overflowX, rect: domS.simples ? { l: Math.round(domS.simples.left), t: Math.round(domS.simples.top), w: Math.round(domS.simples.width), h: Math.round(domS.simples.height) } : null };
+				} finally {
+					await ctx.close();
+				}
+			}
+			relatorio.checks.r2Item5VersaoSimples = {
+				ok: Object.values(item5Res).every((v) => v.ok),
+				porViewport: item5Res,
+			};
+			console.log(`  [R2 Item 5] ${relatorio.checks.r2Item5VersaoSimples.ok ? 'PASS' : 'FAIL'}`, JSON.stringify(item5Res));
+		}
 
 		// =====================================================================
 		// 4. SEM JS + SEM WEBGL + DESEMPENHO CPU 4x (<= 1 ms/quadro)
 		// =====================================================================
-		if (!SOMENTE_CONTROLE) {
-			console.log('[Navbar Gate] 4/5 Sem JS, Sem WebGL, 404 e Desempenho CPU 4x (<= 1 ms/q)...');
+		if (!SOMENTE_CONTROLE && !SOMENTE_R2) {
+			console.log('[Navbar Gate] 5/6 Sem JS, Sem WebGL, 404 e Desempenho CPU 4x (<= 1 ms/q)...');
 			// Sem JS
 			const ctxNoJs = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
 			const pNoJs = await ctxNoJs.newPage();
@@ -1077,6 +1492,16 @@ async function main() {
 			await pPerf.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
 			await aguardarQuarto(pPerf);
 			await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+			await pPerf.evaluate(() => {
+				if (!Array.isArray(window.__wrNavbarPerf) && window.__wrPonte?.o) {
+					const arr = (window.__wrNavbarPerf = []);
+					const origs = [...window.__wrPonte.o];
+					window.__wrPonte.o.clear();
+					for (const fn of origs) {
+						window.__wrPonte.o.add((s) => { const t0 = performance.now(); fn(s); arr.push(performance.now() - t0); });
+					}
+				}
+			});
 			const lerPerf = () => pPerf.evaluate(() => {
 				const a = Array.isArray(window.__wrNavbarPerf) ? [...window.__wrNavbarPerf] : [];
 				a.sort((x, y) => x - y);
@@ -1114,10 +1539,10 @@ async function main() {
 		}
 
 		// =====================================================================
-		// 5. SABOTAGENS REAIS (4/4 DEVEM SER REPROVADAS PELO GATE)
+		// 5. SABOTAGENS REAIS (9/9 DEVEM SER REPROVADAS PELO GATE)
 		// =====================================================================
-		if (!SEM_SABOTAGENS && !SOMENTE_CONTROLE) {
-			console.log('[Navbar Gate] 5/5 Sabotagens reais (4/4 devem reprovar)...');
+		if (!SEM_SABOTAGENS && !SOMENTE_CONTROLE && !SOMENTE_R2) {
+			console.log('[Navbar Gate] 6/6 Sabotagens reais (9/9 devem reprovar)...');
 			const vp = VIEWPORTS_DESK[0];
 			const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1 });
 			const page = await ctx.newPage();
@@ -1177,11 +1602,56 @@ async function main() {
 				const pathSab4 = await page.evaluate(() => location.pathname);
 				const sab4Pegou = pathSab4 !== '/';
 
+				// Sab 5 (Item 1): mira com opacity:0 forçada -> DEVE reprovar
+				await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuarto(page);
+				await abrirMenu(page);
+				await page.hover('[data-menu-obra="tracefarm"]');
+				await page.waitForTimeout(200);
+				await page.evaluate(() => { const g = document.querySelector('.wm'); if (g) g.style.opacity = '0'; });
+				const domS5 = await coletarEstadoDom(page);
+				const sab5MiraPegou = !(domS5.miraAtiva && domS5.miraOp >= 0.9);
+
+				// Sab 6 (Item 2): OBRAS empurrado sobre a quina do teto -> detector por pixel DEVE acusar cruzamento
+				await page.evaluate(() => {
+					const o = document.querySelector('[data-menu-obras-gatilho]');
+					if (o) o.style.transform = 'translate3d(-380px, 0, 0)';
+				});
+				await raf2(page);
+				const rS6 = await auditarEstado(page, vp, 'sab6-cruzamento', { medirPixel: true });
+				const sab6CruzPegou = !rS6.pixel.ok;
+
+				// Sab 7 (Item 3): encolhe TraceFarm na parede para metade -> tamanho v2 DEVE reprovar
+				await page.evaluate(() => {
+					const a = document.querySelector('[data-menu-obra="tracefarm"]');
+					if (a) a.style.fontSize = '8px';
+				});
+				await raf2(page);
+				const domS7 = await coletarEstadoDom(page);
+				const tfS7 = domS7.itens.find((i) => i.id === 'tracefarm')?.textRect;
+				const sab7TamPegou = !(tfS7 && tfS7.width >= 68 && tfS7.height >= 30);
+
+				// Sab 8 (Item 3): duplica CONTATO visível -> detector de duplicata DEVE reprovar
+				await page.evaluate(() => {
+					const c = document.querySelector('[data-navbar-contato]');
+					if (c) { const cl = c.cloneNode(true); c.parentElement?.appendChild(cl); }
+				});
+				const domS8 = await coletarEstadoDom(page);
+				const sab8DupPegou = domS8.contatosVis > 1;
+
+				// Sab 9 (Item 5): reduz fonte de Versão simples para 10px -> slot simples DEVE reprovar
+				await page.evaluate(() => {
+					const s = document.querySelector('[data-wr-slot-simples]');
+					if (s) s.style.fontSize = '10px';
+				});
+				const domS9 = await coletarEstadoDom(page);
+				const sab9SimplesPegou = !(domS9.simples && domS9.simplesFs >= 12);
+
 				relatorio.checks.sabotagens = {
-					ok: sab1Pegou && sab2Pegou && sab3Pegou && sab4Pegou,
-					sab1Pegou, sab2Pegou, sab3Pegou, sab4Pegou,
+					ok: sab1Pegou && sab2Pegou && sab3Pegou && sab4Pegou && sab5MiraPegou && sab6CruzPegou && sab7TamPegou && sab8DupPegou && sab9SimplesPegou,
+					sab1Pegou, sab2Pegou, sab3Pegou, sab4Pegou, sab5MiraPegou, sab6CruzPegou, sab7TamPegou, sab8DupPegou, sab9SimplesPegou,
 				};
-				console.log(`  [Sabotagens] ${relatorio.checks.sabotagens.ok ? '4/4 PASS' : 'FAIL'}`, JSON.stringify(relatorio.checks.sabotagens));
+				console.log(`  [Sabotagens] ${relatorio.checks.sabotagens.ok ? '9/9 PASS' : 'FAIL'}`, JSON.stringify(relatorio.checks.sabotagens));
 			} finally {
 				await ctx.close();
 			}
@@ -1214,7 +1684,7 @@ async function main() {
 					);
 					await sharp({
 						create: { width: cols * (tw + gap) + gap, height: rows * (th + gap) + gap, channels: 4, background: '#e8e7e2' },
-					}).composite(comp).png().toFile(path.join(OUT_IDEIAS, 'folha-navbar-r1.png'));
+					}).composite(comp).png().toFile(path.join(OUT_IDEIAS, 'folha-navbar-r2.png'));
 				}
 			}
 		}
