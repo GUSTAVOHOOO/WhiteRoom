@@ -1,0 +1,212 @@
+{
+  "urlBase": "http://127.0.0.1:4433",
+  "modoControle": false,
+  "checks": {
+    "bytes": {
+      "indexHtml": 5920,
+      "baseCss": 5002,
+      "baseJs": 200,
+      "splashJs": 31916,
+      "rotasJs": 7682,
+      "navbarJs": 5546,
+      "animJs": 4297,
+      "pecasJs": 162205,
+      "modoQuartoJs": 50667,
+      "navJs": 10628,
+      "criticoDireto": 43038,
+      "criticoTransitivo": 50720,
+      "totalHome3d": 284063,
+      "baseTotal3d": 279986,
+      "deltaVsBase": 4077,
+      "ok": true
+    },
+    "desktop": {
+      "ok": true,
+      "total": 40,
+      "falhas": []
+    },
+    "regraNova": {
+      "ok": true,
+      "hoverDestaque3d": true,
+      "mouseParaNaVitrineOk": true,
+      "segundoCliqueNomeFicaNoQuarto": true,
+      "vitrineAbrePaginaOk": true,
+      "exposicaoParaNaVitrineOk": {
+        "ok": true,
+        "splashExecs": 0
+      },
+      "hoverPortaAcende": true,
+      "contatoParaNaPortaOk": true,
+      "portaAbreContatoOk": true,
+      "tecladoOk": true,
+      "erroRegra": null
+    },
+    "celular": {
+      "ok": true,
+      "total": 7,
+      "falhas": []
+    },
+    "r2Item1": {
+      "ok": true,
+      "miraOk": true,
+      "mira": {
+        "ativa": true,
+        "op": 1,
+        "lenPx": 69.7,
+        "pxMiraDiff": 142
+      },
+      "reguaContatoOk": true,
+      "regua": {
+        "nm1": "SETAC² 2026",
+        "stContato": {
+          "nome": "Contato",
+          "yaw": 19
+        },
+        "nm3": "PDE Solver Studio"
+      },
+      "enterContatoOk": true,
+      "enter": {
+        "apos1": {
+          "path": "/",
+          "pAp": true,
+          "voltarVis": true
+        },
+        "apos2": {
+          "path": "/contato/"
+        }
+      }
+    },
+    "r2Item2Varredura": {
+      "ok": true,
+      "pass": 115,
+      "total": 115,
+      "maxSaltoHeaderPx": 123,
+      "passosNaoMultiplo12": 53,
+      "continuoOk": true,
+      "falhas": []
+    },
+    "r2Item3Encanto": {
+      "ok": true,
+      "tamanhoV2Ok": true,
+      "tfBox1440": {
+        "w": 77,
+        "h": 41,
+        "modo": "parede"
+      },
+      "setacBox1440": {
+        "w": 75,
+        "h": 40,
+        "modo": "parede"
+      },
+      "paredeMaioriaOk": true,
+      "paredeCount1440": 7,
+      "semDuplicataOk": true,
+      "contatosVis390Aberto": 1
+    },
+    "r2Item4CelularContato": {
+      "ok": true,
+      "topoDiretoOk": true,
+      "regua2ToquesOk": true,
+      "conviteOk": true,
+      "info": {
+        "parouNaPorta": true,
+        "convite": {
+          "left": 135,
+          "top": 349.359375,
+          "right": 255,
+          "bottom": 393.359375,
+          "width": 120,
+          "height": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "borderW": 0,
+          "shadow": "none"
+        },
+        "abriuApos2": true
+      }
+    },
+    "r2Item5VersaoSimples": {
+      "ok": true,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "fs": 12,
+          "cr": 10.52,
+          "semCx": true,
+          "posOk": true,
+          "overflowX": false,
+          "rect": {
+            "l": 1285,
+            "t": 844,
+            "w": 131,
+            "h": 44
+          }
+        },
+        "390x844": {
+          "ok": true,
+          "fs": 12,
+          "cr": 17.15,
+          "semCx": true,
+          "posOk": true,
+          "overflowX": false,
+          "rect": {
+            "l": 24,
+            "t": 56,
+            "w": 131,
+            "h": 44
+          }
+        },
+        "320x568": {
+          "ok": true,
+          "fs": 12,
+          "cr": 17.15,
+          "semCx": true,
+          "posOk": true,
+          "overflowX": false,
+          "rect": {
+            "l": 238,
+            "t": 10,
+            "w": 58,
+            "h": 44
+          }
+        }
+      }
+    },
+    "semJsWebglPerf": {
+      "ok": true,
+      "noJsObraOk": true,
+      "noJsContOk": true,
+      "noGlOk": true,
+      "perfVoo": {
+        "quadros": 238,
+        "medMs": 0.2,
+        "p95Ms": 0.5,
+        "maxMs": 7.3
+      },
+      "perfParado": {
+        "quadros": 0,
+        "medMs": 0,
+        "p95Ms": 0,
+        "maxMs": 0
+      }
+    },
+    "sabotagens": {
+      "ok": true,
+      "sab1Pegou": true,
+      "sab2Pegou": true,
+      "sab3Pegou": true,
+      "sab4Pegou": true,
+      "sab5MiraPegou": true,
+      "sab6CruzPegou": true,
+      "sab7TamPegou": true,
+      "sab8DupPegou": true,
+      "sab9SimplesPegou": true
+    },
+    "consoleLimpo": {
+      "ok": true,
+      "erros": []
+    }
+  },
+  "consoleErros": [],
+  "ok": true,
+  "duracaoMs": 207815
+}
