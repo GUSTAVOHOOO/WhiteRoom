@@ -383,7 +383,7 @@ html[data-wr-passagem='1'] .wr-btn-simples {
 	}
 }
 @media (max-width: 374.98px), (max-width: 639.98px) and (max-height: 700px) {
-	html:has([data-nav-nivel='obra']) .wr-btn-simples {
+	.wr-btn-simples {
 		top: auto;
 		left: auto;
 		right: max(2px, env(safe-area-inset-right, 0px));
