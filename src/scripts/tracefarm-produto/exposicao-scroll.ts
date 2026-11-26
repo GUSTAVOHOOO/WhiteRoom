@@ -239,6 +239,8 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 		seoSec?.style.setProperty('--seo-p', '1');
 		seoSec?.style.setProperty('--seo-serp', '1');
 		panelSec?.style.setProperty('--dev-p', '0');
+		panelSec?.style.setProperty('--dev-site-o', '1');
+		panelSec?.style.setProperty('--dev-layer-o', '1');
 		panelSec?.style.setProperty('--sig-x', '1');
 		footerSec?.style.setProperty('--horizon-p', '1');
 	};
@@ -317,22 +319,33 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 				journeySec.style.setProperty('--mkt-client', clientPhase.toFixed(4));
 				journeySec.dataset.mktActive = mktP > 0.15 ? '1' : '0';
 			}
-			const flipMid = Math.sin(egoPhase * Math.PI);
-			const isSingleCol = window.innerWidth < 928;
+			const inEgo = egoPhase >= 0.5;
+			const slotPos = inEgo ? 1 : 0;
+			let transitFade = 1;
+			let nudgeY = 0;
+			if (egoPhase > 0 && egoPhase < 1) {
+				if (egoPhase <= 0.45) {
+					const outP = smooth(sub(egoPhase, 0.0, 0.45));
+					transitFade = 1 - outP;
+					nudgeY = -10 * outP;
+				} else if (egoPhase < 0.55) {
+					transitFade = 0;
+				} else {
+					const inP = smooth(sub(egoPhase, 0.55, 1.0));
+					transitFade = inP;
+					nudgeY = 10 * (1 - inP);
+				}
+			}
 			stageCards.forEach((card, idx) => {
 				const threshold = idx / 6;
 				const stO = smooth(sub(railP, Math.max(0, threshold - 0.08), Math.min(1, threshold + 0.12)));
-				const transitFade = isSingleCol ? 1 - flipMid * 0.55 : 1 - flipMid * 0.22;
 				card.style.setProperty('--st-o', (Math.max(0.3, stO) * transitFade).toFixed(3));
 				card.dataset.reached = railP >= threshold - 0.02 ? '1' : '0';
-				card.dataset.inTransit = flipMid > 0.08 ? (idx % 2 === 0 ? 'up' : 'down') : '0';
+				card.dataset.inTransit = '0';
 
 				const d = flipDeltas[idx] ?? { dx: 0, dy: 0 };
-				// Separação em duas raias verticais limpas (sem colisão de texto no meio do FLIP em journeyP=0,46)
-				const arcY = d.dx !== 0 ? flipMid * (idx % 2 === 0 ? -38 : 38) : 0;
-				const arcX = isSingleCol && d.dy !== 0 ? flipMid * (idx % 2 === 0 ? -12 : 12) : 0;
-				card.style.setProperty('--flip-x', `${(d.dx * egoPhase + arcX).toFixed(1)}px`);
-				card.style.setProperty('--flip-y', `${(d.dy * egoPhase + arcY).toFixed(1)}px`);
+				card.style.setProperty('--flip-x', `${(d.dx * slotPos).toFixed(1)}px`);
+				card.style.setProperty('--flip-y', `${(d.dy * slotPos + nudgeY).toFixed(1)}px`);
 			});
 			if (discRails.marketing) {
 				discRails.marketing.style.setProperty('--disc-o', mktP.toFixed(3));
@@ -370,11 +383,15 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 			const devIn = smooth(sub(panelP, 0.40, 0.56));
 			const devOut = smooth(sub(panelP, 0.90, 0.99));
 			const devP = clamp(devIn * (1 - devOut), 0, 1);
+			const devSiteO = clamp(1 - smooth(sub(devP, 0.0, 0.44)), 0, 1);
+			const devLayerO = clamp(smooth(sub(devP, 0.56, 1.0)), 0, 1);
 
 			if (panelSec) {
 				panelSec.style.setProperty('--sig-x', sigX.toFixed(4));
 				panelSec.style.setProperty('--dev-p', devP.toFixed(4));
-				panelSec.dataset.devActive = devP > 0.35 ? '1' : '0';
+				panelSec.style.setProperty('--dev-site-o', devSiteO.toFixed(4));
+				panelSec.style.setProperty('--dev-layer-o', devLayerO.toFixed(4));
+				panelSec.dataset.devActive = devLayerO > 0.35 ? '1' : '0';
 			}
 			normItems.forEach((li, idx) => {
 				const nm = smooth(sub(panelP, 0.01 + idx * 0.07, 0.14 + idx * 0.07));
