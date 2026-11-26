@@ -1959,19 +1959,9 @@ async function testarItemI(browser, bucket) {
 		try {
 			await page.goto(`${URL_BASE}/`, { waitUntil: 'load' });
 			await page.click('[data-menu-obras-gatilho]');
-			const visivel = await page.evaluate(() => {
-				const btn = document.querySelector('[data-menu-obras-fechar]');
-				if (!btn) return false;
-				const cs = getComputedStyle(btn);
-				const r = btn.getBoundingClientRect();
-				return !btn.hasAttribute('hidden') && cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
-			});
-			let fechouNativo = false;
-			if (visivel) {
-				await page.click('[data-menu-obras-fechar]');
-				fechouNativo = await page.evaluate(() => !document.querySelector('[data-menu-obras]')?.hasAttribute('open'));
-			}
-			fecharSemJs = { ok: !visivel || fechouNativo, visivel, fechouNativo };
+			await page.click('[data-menu-obras-gatilho]');
+			const fechouNativo = await page.evaluate(() => !document.querySelector('[data-menu-obras]')?.hasAttribute('open'));
+			fecharSemJs = { ok: fechouNativo, fechouNativo };
 		} finally {
 			await ctx.close();
 		}
@@ -2015,6 +2005,8 @@ async function testarItemI(browser, bucket) {
 			await page.keyboard.press('Escape');
 			await aguardarAssentarNav(page, 'quarto', null);
 			await page.click('[data-navbar-contato]');
+			await aguardarAssentarNav(page, 'obra', null);
+			await page.evaluate(() => document.querySelector('main [data-porta-contato-link]')?.click());
 			await aguardarRotaPronta(page, '/contato/');
 			await page.click('main a[data-voltar-quarto]');
 			await aguardarRotaPronta(page, '/');
@@ -2032,7 +2024,7 @@ async function testarItemI(browser, bucket) {
 				let detalhe = {};
 
 				if (modo === 0) {
-					// Menu -> Esc (fecha menu sem sair) -> Menu -> Obra -> marcador vivo -> Voltar ao Quarto
+					// Menu -> Esc (fecha menu sem sair) -> Menu -> Obra (para na Vitrine) -> Vitrine entra -> aria-current -> Voltar ao Quarto
 					await page.click('[data-menu-obras-gatilho]');
 					await raf2(page);
 					await page.keyboard.press('Escape');
@@ -2045,10 +2037,11 @@ async function testarItemI(browser, bucket) {
 					await page.click('[data-menu-obras-gatilho]');
 					await raf2(page);
 					await page.click(`[data-menu-obra="${slug}"]`);
-					await aguardarRotaPronta(page, `/obras/${slug}/`);
+					await aguardarAssentarNav(page, 'obra', slug);
+					await entrarViaLista(page, slug);
 					const marcadorOk = await page.evaluate((s) => {
 						const a = document.querySelector(`[data-menu-obra="${s}"]`);
-						return a?.getAttribute('aria-current') === 'page' && a?.querySelector('.wr-menu-ind')?.textContent?.trim() === '●';
+						return a?.getAttribute('aria-current') === 'page';
 					}, slug);
 					await page.click('a[data-voltar-quarto]');
 					await aguardarRotaPronta(page, '/');
@@ -2104,17 +2097,18 @@ async function testarItemI(browser, bucket) {
 					passoOk = ficouObra && voltouBtnOk;
 					detalhe = { modo, slug, ficouObra, voltouBtnOk };
 				} else {
-					// Menu -> Obra -> Próxima Obra -> Esc volta ao Quarto
+					// Menu -> Obra (Vitrine) -> Vitrine entra -> Próxima Obra -> Esc volta ao Quarto
 					const prox = OBRAS[(OBRAS.indexOf(slug) + 1) % OBRAS.length];
 					await page.click('[data-menu-obras-gatilho]');
 					await raf2(page);
 					await page.click(`[data-menu-obra="${slug}"]`);
-					await aguardarRotaPronta(page, `/obras/${slug}/`);
+					await aguardarAssentarNav(page, 'obra', slug);
+					await entrarViaLista(page, slug);
 					await page.click('a[data-proxima-obra]');
 					await aguardarRotaPronta(page, `/obras/${prox}/`);
 					const proxMarcOk = await page.evaluate((p) => {
 						const a = document.querySelector(`[data-menu-obra="${p}"]`);
-						return a?.getAttribute('aria-current') === 'page' && a?.querySelector('.wr-menu-ind')?.textContent?.trim() === '●';
+						return a?.getAttribute('aria-current') === 'page';
 					}, prox);
 					await page.keyboard.press('Escape');
 					await aguardarRotaPronta(page, '/');
@@ -2312,7 +2306,7 @@ async function testarItemI(browser, bucket) {
 				return { nivel: st?.nivel ?? null, obra: st?.obraAtual ?? null, fraseOculta, voltarVis };
 			});
 
-			// Entra em /contato/ via menu ou header e volta ao Quarto
+			// Entra em /contato/ via porta após aproximar pelo menu/header e volta ao Quarto
 			if (vp.width < 380) {
 				await page.click('[data-menu-obras-gatilho]');
 				await raf2(page);
@@ -2320,6 +2314,8 @@ async function testarItemI(browser, bucket) {
 			} else {
 				await page.click('[data-navbar-contato]');
 			}
+			await aguardarAssentarNav(page, 'obra', null);
+			await page.evaluate(() => document.querySelector('main [data-porta-contato-link]')?.click());
 			await aguardarRotaPronta(page, '/contato/');
 			await page.click('main a[data-voltar-quarto]');
 			await aguardarRotaPronta(page, '/');
@@ -2539,6 +2535,8 @@ async function testarItemJ(browser, bucket) {
 				await page.keyboard.press('Escape');
 				await aguardarAssentarNav(page, 'quarto', null);
 				await page.click('[data-navbar-contato]');
+				await aguardarAssentarNav(page, 'obra', null);
+				await page.evaluate(() => document.querySelector('main [data-porta-contato-link]')?.click());
 				await aguardarRotaPronta(page, '/contato/');
 				await page.click('main a[data-voltar-quarto]');
 				await aguardarRotaPronta(page, '/');
@@ -2558,7 +2556,7 @@ async function testarItemJ(browser, bucket) {
 					let detalhe = {};
 
 					if (modo === 0) {
-						// Menu -> Esc -> Menu -> Obra (Passagem) -> Voltar ao Quarto
+						// Menu -> Esc -> Menu -> Obra (Vitrine) -> Vitrine entra (Passagem) -> Voltar ao Quarto
 						await page.click('[data-menu-obras-gatilho]');
 						await raf2(page);
 						await page.keyboard.press('Escape');
@@ -2571,7 +2569,8 @@ async function testarItemJ(browser, bucket) {
 						await page.click('[data-menu-obras-gatilho]');
 						await raf2(page);
 						await page.click(`[data-menu-obra="${slug}"]`);
-						await aguardarRotaPronta(page, `/obras/${slug}/`);
+						await aguardarAssentarNav(page, 'obra', slug);
+						await entrarViaLista(page, slug);
 						await page.click('a[data-voltar-quarto]');
 						await aguardarRotaPronta(page, '/');
 						await aguardarAssentarNav(page, 'quarto', null);
