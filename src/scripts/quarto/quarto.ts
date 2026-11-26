@@ -837,6 +837,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 				} finally {
 					gl.colorMask(true, true, true, true);
 					gl.depthMask(true);
+					renderer.setScissor(0, 0, larguraAtual, alturaAtual);
 					renderer.setScissorTest(false);
 					renderer.autoClear = autoClearAnt;
 					renderer.shadowMap.autoUpdate = autoUpdAnt;
