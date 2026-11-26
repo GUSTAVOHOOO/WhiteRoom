@@ -676,6 +676,9 @@ html.tf-em-passagem .tf-passport-book {
 		padding-top: 0.4rem;
 		padding-bottom: 0.45rem;
 	}
+	html:not(.tf-scroll-ativo) .tf-sticky {
+		padding-block: 0.45rem;
+	}
 	.tf-hero-grid {
 		gap: 0.4rem;
 	}
@@ -734,6 +737,32 @@ html.tf-em-passagem .tf-passport-book {
 		font-size: 0.7rem;
 		line-height: 1.24;
 	}
+	.tf-passport-frame {
+		gap: 0.18rem;
+	}
+	.tf-passport-dims {
+		width: min(11rem, 58vw);
+		font-size: 0.52rem;
+		transform: none;
+	}
+	.tf-passport-book {
+		width: auto;
+		height: clamp(8.5rem, calc(100svh - 24.8rem), 12.6rem);
+		aspect-ratio: 242 / 340;
+		margin-block: 0.08rem;
+	}
+	.tf-palette-strip {
+		width: min(14.5rem, 84vw);
+	}
+	.tf-palette-strip span {
+		padding: 0.14rem 0.08rem;
+	}
+	.tf-palette-strip i {
+		font-size: 0.5rem;
+	}
+	.tf-passport-caption {
+		font-size: 0.64rem;
+	}
 }
 
 /* Folha interna amarela (#ffe100): sempre ATRÁS da página direita em 3D (translateZ -18px no Design) para nunca cobrir o texto! */
@@ -764,6 +793,7 @@ html.tf-em-passagem .tf-passport-book {
 	display: flex;
 	flex-direction: column;
 	justify-content: space-between;
+	overflow: hidden;
 	color: var(--tf-ink-deep);
 	box-shadow: 0.35rem 0.35rem 0 rgba(36, 53, 53, 0.14);
 	transform: translateZ(0px);
@@ -772,6 +802,7 @@ html.tf-em-passagem .tf-passport-book {
 	display: flex;
 	justify-content: space-between;
 	align-items: center;
+	gap: 0.25rem;
 	font-size: 0.62rem;
 	font-weight: 700;
 	text-transform: uppercase;
@@ -783,6 +814,8 @@ html.tf-em-passagem .tf-passport-book {
 	background: var(--tf-signal);
 	color: var(--tf-ink-deep);
 	padding: 0.08rem 0.3rem;
+	white-space: nowrap;
+	flex-shrink: 0;
 }
 .tf-pp-title {
 	margin: 0.4rem 0 0;
@@ -1898,6 +1931,174 @@ html:not(.tf-scroll-ativo) .tf-panel-light-dev {
 	cursor: pointer;
 }
 
+/* Celular em retrato (<= 48rem e curto <= 44rem): escala interna do passaporte HTML/SVG apos as regras base */
+@media (max-width: 48rem) {
+	.tf-pp-page,
+	.tf-pp-cover-body,
+	.tf-pp-cover-back {
+		padding: clamp(0.32rem, 1.2vw, 0.5rem);
+	}
+	.tf-pp-head,
+	.tf-pp-back-kicker,
+	.tf-pp-back-stamp,
+	.tf-pp-demo {
+		font-size: clamp(0.4rem, 1.1vw, 0.48rem);
+		letter-spacing: 0.04em;
+	}
+	.tf-pp-head {
+		padding-bottom: 0.16rem;
+	}
+	.tf-pp-lot {
+		padding: 0.04rem 0.2rem;
+	}
+	.tf-pp-title {
+		margin-top: 0.14rem;
+		font-size: clamp(0.62rem, 1.8vw, 0.84rem);
+		line-height: 1.08;
+	}
+	.tf-pp-sub {
+		margin-top: 0.06rem;
+		font-size: clamp(0.42rem, 1.2vw, 0.52rem);
+		line-height: 1.14;
+	}
+	.tf-pp-fields {
+		margin: 0.14rem 0;
+		gap: 0.08rem;
+		padding-top: 0.14rem;
+	}
+	.tf-pp-fields div {
+		font-size: clamp(0.41rem, 1.15vw, 0.52rem);
+		line-height: 1.16;
+		padding-bottom: 0.07rem;
+	}
+	.tf-pp-foot {
+		gap: 0.25rem;
+	}
+	.tf-qr-svg {
+		width: clamp(1.1rem, 3.2vw, 1.4rem);
+		height: clamp(1.1rem, 3.2vw, 1.4rem);
+	}
+	.tf-pp-foot p {
+		font-size: clamp(0.4rem, 1.05vw, 0.48rem);
+		line-height: 1.15;
+	}
+	.tf-pp-cover-top {
+		gap: 0.2rem;
+	}
+	.tf-pp-brand {
+		font-size: clamp(0.56rem, 1.65vw, 0.72rem);
+	}
+	.tf-pp-demo {
+		padding: 0.05rem 0.2rem;
+		white-space: nowrap;
+		flex-shrink: 0;
+	}
+	.tf-pp-heading {
+		margin-top: 0.2rem;
+		font-size: clamp(0.7rem, 2.1vw, 1rem);
+	}
+	.tf-pp-tagline {
+		margin-top: 0.16rem;
+		font-size: clamp(0.41rem, 1.1vw, 0.5rem);
+	}
+	.tf-pp-emblem {
+		width: 3rem;
+		height: 3rem;
+		bottom: 1rem;
+	}
+	.tf-pp-cover-bottom {
+		font-size: clamp(0.41rem, 1.15vw, 0.5rem);
+	}
+	.tf-pp-back-inner {
+		padding: 0.32rem;
+	}
+	.tf-pp-back-quote {
+		font-size: clamp(0.48rem, 1.45vw, 0.64rem);
+		line-height: 1.2;
+		margin: 0.16rem 0;
+	}
+}
+@media (orientation: portrait) and (max-height: 44rem) {
+	.tf-pp-page,
+	.tf-pp-cover-body,
+	.tf-pp-cover-back {
+		padding: 0.26rem;
+	}
+	.tf-pp-head,
+	.tf-pp-back-kicker,
+	.tf-pp-back-stamp,
+	.tf-pp-demo {
+		font-size: 0.37rem;
+		letter-spacing: 0.03em;
+	}
+	.tf-pp-head {
+		gap: 0.15rem;
+		padding-bottom: 0.12rem;
+	}
+	.tf-pp-lot {
+		padding: 0.03rem 0.18rem;
+	}
+	.tf-pp-title {
+		margin-top: 0.1rem;
+		font-size: 0.56rem;
+		line-height: 1.05;
+	}
+	.tf-pp-sub {
+		margin-top: 0.06rem;
+		font-size: 0.39rem;
+		line-height: 1.12;
+	}
+	.tf-pp-fields {
+		margin: 0.1rem 0;
+		gap: 0.06rem;
+		padding-top: 0.1rem;
+	}
+	.tf-pp-fields div {
+		font-size: 0.38rem;
+		line-height: 1.12;
+		gap: 0.2rem;
+		padding-bottom: 0.05rem;
+	}
+	.tf-pp-foot {
+		gap: 0.22rem;
+	}
+	.tf-qr-svg {
+		width: 1rem;
+		height: 1rem;
+	}
+	.tf-pp-foot p {
+		font-size: 0.37rem;
+		line-height: 1.12;
+	}
+	.tf-pp-brand {
+		font-size: 0.54rem;
+	}
+	.tf-pp-heading {
+		margin-top: 0.16rem;
+		font-size: 0.68rem;
+	}
+	.tf-pp-tagline {
+		margin-top: 0.14rem;
+		font-size: 0.38rem;
+	}
+	.tf-pp-emblem {
+		width: 2.5rem;
+		height: 2.5rem;
+		bottom: 0.85rem;
+	}
+	.tf-pp-cover-bottom {
+		font-size: 0.38rem;
+	}
+	.tf-pp-back-inner {
+		padding: 0.25rem;
+	}
+	.tf-pp-back-quote {
+		font-size: 0.46rem;
+		line-height: 1.18;
+		margin: 0.1rem 0;
+	}
+}
+
 /* Celular em paisagem (568x320, 740x360, 844x390): abre 2 colunas e ajusta escala vertical para o passaporte caber inteiro em todos os momentos */
 @media (orientation: landscape) and (max-height: 34rem) {
 	.tf-produto {
@@ -2016,62 +2217,88 @@ html:not(.tf-scroll-ativo) .tf-panel-light-dev {
 	.tf-pp-page,
 	.tf-pp-cover-body,
 	.tf-pp-cover-back {
-		padding: clamp(0.35rem, 0.8vw, 0.65rem);
+		padding: clamp(0.26rem, 0.6vw, 0.5rem);
 	}
 	.tf-pp-head,
 	.tf-pp-back-kicker,
 	.tf-pp-back-stamp,
 	.tf-pp-demo {
-		font-size: 0.44rem;
+		font-size: clamp(0.37rem, 0.62vw, 0.44rem);
+		letter-spacing: 0.03em;
+	}
+	.tf-pp-head {
+		gap: 0.15rem;
+		padding-bottom: 0.12rem;
+	}
+	.tf-pp-lot {
+		padding: 0.03rem 0.18rem;
 	}
 	.tf-pp-title {
-		margin-top: 0.2rem;
-		font-size: clamp(0.65rem, 1.2vw, 0.92rem);
+		margin-top: 0.1rem;
+		font-size: clamp(0.56rem, 1.05vw, 0.86rem);
+		line-height: 1.05;
 	}
 	.tf-pp-sub {
-		font-size: 0.48rem;
+		margin-top: 0.06rem;
+		font-size: clamp(0.39rem, 0.68vw, 0.48rem);
+		line-height: 1.12;
 	}
 	.tf-pp-fields {
-		margin: 0.22rem 0;
-		gap: 0.12rem;
-		padding-top: 0.2rem;
+		margin: 0.12rem 0;
+		gap: 0.06rem;
+		padding-top: 0.12rem;
 	}
 	.tf-pp-fields div {
-		font-size: clamp(0.45rem, 0.76vw, 0.6rem);
-		padding-bottom: 0.1rem;
+		font-size: clamp(0.38rem, 0.66vw, 0.54rem);
+		line-height: 1.12;
+		gap: 0.2rem;
+		padding-bottom: 0.06rem;
+	}
+	.tf-pp-foot {
+		gap: 0.22rem;
 	}
 	.tf-qr-svg {
-		width: 1.2rem;
-		height: 1.2rem;
+		width: clamp(1rem, 1.8vw, 1.25rem);
+		height: clamp(1rem, 1.8vw, 1.25rem);
 	}
 	.tf-pp-foot p {
-		font-size: 0.42rem;
-		line-height: 1.2;
+		font-size: clamp(0.37rem, 0.62vw, 0.44rem);
+		line-height: 1.12;
+	}
+	.tf-pp-cover-top {
+		gap: 0.15rem;
 	}
 	.tf-pp-brand {
-		font-size: 0.64rem;
+		font-size: clamp(0.54rem, 0.95vw, 0.68rem);
+	}
+	.tf-pp-demo {
+		padding: 0.04rem 0.18rem;
+		white-space: nowrap;
+		flex-shrink: 0;
 	}
 	.tf-pp-heading {
-		margin-top: 0.25rem;
-		font-size: clamp(0.72rem, 1.35vw, 1.08rem);
+		margin-top: 0.16rem;
+		font-size: clamp(0.68rem, 1.3vw, 1.05rem);
 	}
 	.tf-pp-tagline {
-		margin-top: 0.2rem;
-		font-size: 0.42rem;
+		margin-top: 0.14rem;
+		font-size: clamp(0.38rem, 0.65vw, 0.45rem);
 	}
 	.tf-pp-emblem {
-		width: 2.8rem;
-		height: 2.8rem;
-		bottom: 1rem;
+		width: 2.5rem;
+		height: 2.5rem;
+		bottom: 0.85rem;
 	}
 	.tf-pp-cover-bottom {
-		font-size: 0.45rem;
+		font-size: clamp(0.38rem, 0.65vw, 0.46rem);
 	}
 	.tf-pp-back-inner {
-		padding: 0.35rem;
+		padding: 0.25rem;
 	}
 	.tf-pp-back-quote {
-		font-size: 0.54rem;
+		font-size: clamp(0.46rem, 0.8vw, 0.56rem);
+		line-height: 1.18;
+		margin: 0.1rem 0;
 	}
 	.tf-palette-strip {
 		width: min(14rem, 40vw);
