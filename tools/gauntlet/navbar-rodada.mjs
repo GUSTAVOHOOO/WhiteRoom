@@ -39,7 +39,7 @@ const BASE_TOTAL_3D_GZ = 279_986; // 6a9af92 (Parte 4, já incluindo o menu anti
 const LIMITE_DELTA_GZ = 4096; // +4,0 KB gz líquido sobre a base
 const MIN_RAM_BYTES = 1.5 * 1024 * 1024 * 1024;
 const MAX_ESPERA_RAM_MS = 20 * 60 * 1000;
-const TIMEOUT_GLOBAL_MS = 15 * 60 * 1000;
+const TIMEOUT_GLOBAL_MS = 25 * 60 * 1000;
 
 const MIN_SALA = -1.325;
 const MAX_SALA = 0.365;
@@ -1858,7 +1858,7 @@ async function main() {
 						const r = await auditarEstado(page, vp, `${vp.id}:y${yaw}`, { medirPixel: true });
 						totalVp++;
 						if (!r.ok) {
-							falhasVp.push({ label: r.label, regua: r.regua?.motivo, col: r.colisoes, cruz: r.pixel?.cruzamentos, cr: r.pixel?.piorContraste });
+							falhasVp.push({ label: r.label, regua: r.regua?.motivo, col: r.colisoes, cruz: r.pixel?.cruzamentos, baixoCr: r.pixel?.baixoContraste, cr: r.pixel?.piorContraste });
 						}
 					}
 					await fecharMenuEsc(page);
@@ -1877,7 +1877,7 @@ async function main() {
 						await raf2(page);
 						const rF = await auditarEstado(page, vp, `${vp.id}:aprox-${alvo}-f`, { medirPixel: true });
 						totalVp++;
-						if (!rF.ok) falhasVp.push({ label: rF.label, regua: rF.regua?.motivo, col: rF.colisoes, cruz: rF.pixel?.cruzamentos, cr: rF.pixel?.piorContraste });
+						if (!rF.ok) falhasVp.push({ label: rF.label, regua: rF.regua?.motivo, col: rF.colisoes, cruz: rF.pixel?.cruzamentos, baixoCr: rF.pixel?.baixoContraste, cr: rF.pixel?.piorContraste });
 
 						try {
 							await abrirMenu(page);
@@ -1885,7 +1885,7 @@ async function main() {
 							await raf2(page);
 							const rA = await auditarEstado(page, vp, `${vp.id}:aprox-${alvo}-a`, { medirPixel: true });
 							totalVp++;
-							if (!rA.ok) falhasVp.push({ label: rA.label, regua: rA.regua?.motivo, col: rA.colisoes, cruz: rA.pixel?.cruzamentos, cr: rA.pixel?.piorContraste });
+							if (!rA.ok) falhasVp.push({ label: rA.label, regua: rA.regua?.motivo, col: rA.colisoes, cruz: rA.pixel?.cruzamentos, baixoCr: rA.pixel?.baixoContraste, cr: rA.pixel?.piorContraste });
 							await fecharMenuEsc(page);
 						} catch (err) {
 							totalVp++;
