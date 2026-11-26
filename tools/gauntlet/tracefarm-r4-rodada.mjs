@@ -963,28 +963,28 @@ async function testarRegressaoR3R2(browser, erros) {
 			for (const ato of ['hero', 'journey', 'seo', 'panel']) {
 				const baseY = spans.tops[ato];
 				const span = spans[ato];
-				await page.evaluate((y) => window.scrollTo(0, y), baseY);
-				await dormir(120);
+				await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), baseY);
+				await dormir(320);
 				await page.mouse.move(720, 450);
 				await page.mouse.wheel(0, 100);
-				await dormir(160);
+				await dormir(220);
 				const yW = await page.evaluate((b) => window.scrollY - b, baseY);
 				const wPct = Number(((yW / span) * 100).toFixed(2));
 
-				await page.evaluate((y) => window.scrollTo(0, y), baseY);
-				await dormir(100);
+				await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), baseY);
+				await dormir(220);
 				for (let k = 0; k < 20; k++) {
 					await page.mouse.wheel(0, 8);
 					await dormir(12);
 				}
-				await dormir(160);
+				await dormir(220);
 				const yT = await page.evaluate((b) => window.scrollY - b, baseY);
 				const tPct = Number(((yT / span) * 100).toFixed(2));
 
-				await page.evaluate((y) => window.scrollTo(0, y), baseY);
-				await dormir(100);
+				await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), baseY);
+				await dormir(220);
 				await page.keyboard.press('PageDown');
-				await dormir(120);
+				await dormir(350);
 				const yP = await page.evaluate((b) => window.scrollY - b, baseY);
 				rolagemPorAto[ato] = {
 					wheelPct: wPct,
