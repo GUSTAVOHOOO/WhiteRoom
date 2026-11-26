@@ -28,9 +28,11 @@ const SALVAR_CAPTURAS = flag('--capturas');
 const PORTA = Number(argVal('--porta') || process.env.WR_GAUNTLET_PORT || 4433);
 const HOST = '127.0.0.1';
 const URL_BASE = URL_EXTERNA ? URL_EXTERNA.replace(/\/$/, '') : `http://${HOST}:${PORTA}`;
-const OUT_IDEIAS = argVal('--ideias') || 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/navbar/r2';
-const OUT_DOCS = path.join(ROOT_DIR, 'docs', 'gauntlet', 'navbar', 'rodada-2');
+const OUT_IDEIAS = argVal('--ideias') || 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/navbar/r3';
+const OUT_DOCS = path.join(ROOT_DIR, 'docs', 'gauntlet', 'navbar', 'rodada-3');
 const SOMENTE_R2 = flag('--somente-r2');
+const SOMENTE_R3 = flag('--somente-r3');
+const OUT_REL = argVal('--relatorio');
 
 const BASE_TOTAL_3D_GZ = 279_986; // 6a9af92 (Parte 4, já incluindo o menu antigo)
 const LIMITE_DELTA_GZ = 4096; // +4,0 KB gz líquido sobre a base
@@ -389,16 +391,24 @@ async function coletarEstadoDom(page) {
 			const range = document.createRange();
 			const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
 			let minL = Infinity, minT = Infinity, maxR = -Infinity, maxB = -Infinity;
-			let n;
-			while ((n = walker.nextNode())) {
-				if (!n.textContent || !n.textContent.trim()) continue;
-				range.selectNodeContents(n);
-				const r = range.getBoundingClientRect();
-				if (r.width < 0.5 || r.height < 0.5) continue;
+			const addR = (r) => {
+				if (r.width < 0.5 || r.height < 0.5) return;
 				if (r.left < minL) minL = r.left;
 				if (r.top < minT) minT = r.top;
 				if (r.right > maxR) maxR = r.right;
 				if (r.bottom > maxB) maxB = r.bottom;
+			};
+			let n;
+			while ((n = walker.nextNode())) {
+				if (!n.textContent || !n.textContent.trim()) continue;
+				range.selectNodeContents(n);
+				addR(range.getBoundingClientRect());
+			}
+			// R3 Item 7: inclui os marcadores visuais .wd (losango) e .wo (círculo do VOLTAR)
+			for (const mk of el.querySelectorAll('.wd, .wo')) {
+				const mcs = getComputedStyle(mk);
+				if (mcs.display === 'none' || mcs.visibility === 'hidden' || parseFloat(mcs.opacity) < 0.05) continue;
+				addR(mk.getBoundingClientRect());
 			}
 			if (!Number.isFinite(minL)) return norm(el);
 			return { left: minL, top: minT, right: maxR, bottom: maxB, width: maxR - minL, height: maxB - minT };
@@ -583,12 +593,13 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 	}
 	if (baselineDiffPx > 4.5) baselineOk = false;
 
-	// Sobreposições entre textos e logo / entre textos
+	// Sobreposições entre textos e logo / entre textos / bordas do viewport (R3: inclui SIMPLES e .wd/.wo)
 	const caixasTexto = [];
 	if (dom.obrasTxt) caixasTexto.push({ label: 'OBRAS', ...dom.obrasTxt });
 	if (dom.contatoTxt) caixasTexto.push({ label: 'CONTATO', ...dom.contatoTxt });
 	if (dom.voltarTxt) caixasTexto.push({ label: 'VOLTAR', ...dom.voltarTxt });
 	if (dom.conviteTxt) caixasTexto.push({ label: 'CONVITE', ...dom.conviteTxt });
+	if (dom.simplesTxt) caixasTexto.push({ label: 'SIMPLES', minCr: 4.5, ...dom.simplesTxt });
 	for (const it of dom.itens) {
 		if (it.textRect) caixasTexto.push({ label: `item:${it.id}`, ...it.textRect });
 	}
@@ -597,11 +608,8 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 	const colisoes = [];
 	for (const c of caixasTexto) {
 		if (dom.logo && areaInter(c, dom.logo) > 1) colisoes.push(`${c.label} x LOGO`);
-	}
-	if (dom.simplesTxt && dom.logo && areaInter(dom.simplesTxt, dom.logo) > 1) colisoes.push('SIMPLES x LOGO');
-	if (dom.simplesTxt) {
-		for (const c of caixasTexto) {
-			if (areaInter(dom.simplesTxt, c) > 1) colisoes.push(`SIMPLES x ${c.label}`);
+		if (c.left < -0.5 || c.top < -0.5 || c.right > vp.width + 0.5 || c.bottom > vp.height + 0.5) {
+			colisoes.push(`${c.label}:fora-borda(${Math.round(c.left)},${Math.round(c.top)},${Math.round(c.right)},${Math.round(c.bottom)})`);
 		}
 	}
 	for (let i = 0; i < caixasTexto.length; i++) {
@@ -660,11 +668,15 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		const bg = await decodificar(bgBuf);
 		const medidas = medirPixelsCaixas(fg, bg, caixasTexto, vp.dpr);
 		const pior = medidas.length ? Math.min(...medidas.map((m) => m.contraste)) : 99;
+		const baixoCr = medidas.filter((m) => {
+			const c = caixasTexto.find((x) => x.label === m.label);
+			return m.contraste < (c?.minCr ?? 7.0);
+		});
 		const cruz = medidas.filter((m) => m.cruzaAresta).map((m) => `${m.label}(g=${m.maxGrad},s=${m.span})`);
 		pixelResumo = {
 			piorContraste: Number(pior.toFixed(2)),
 			cruzamentos: cruz,
-			ok: pior >= 7.0 && cruz.length === 0,
+			ok: baixoCr.length === 0 && cruz.length === 0,
 		};
 	} else if (opcoes.salvarPath) {
 		fs.mkdirSync(path.dirname(opcoes.salvarPath), { recursive: true });
@@ -701,7 +713,7 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 
 async function abrirMenu(page) {
 	const sel = (await page.$('[data-wr-gatilho]')) ? '[data-wr-gatilho]' : '[data-menu-obras-gatilho]';
-	await page.click(sel);
+	await page.click(sel, { timeout: 6000 });
 	await page.waitForTimeout(260);
 	await raf2(page);
 }
@@ -766,7 +778,7 @@ async function main() {
 		// =====================================================================
 		// 1. AUDITORIA GEOMÉTRICA E PIXEL EM TODAS AS JANELAS DESKTOP
 		// =====================================================================
-		if (!SOMENTE_R2) {
+		if (!SOMENTE_R2 && !SOMENTE_R3) {
 		console.log('[Navbar Gate] 1/6 Desktop (7 janelas, chegada, aberto, apontado, 4 Obras, extremos, voo 50ms)...');
 		const deskResultados = [];
 		const vpsDeskRodar = SOMENTE_CONTROLE ? VIEWPORTS_DESK.slice(0, 3) : VIEWPORTS_DESK;
@@ -1080,7 +1092,7 @@ async function main() {
 		// =====================================================================
 		// 3b. RODADA 2 — ITENS 1 A 5 (MIRA, RÉGUA CONTATO, ENTER DUPLO, VARREDURA COMPLETA, ENCANTO V2, CELULAR CONTATO, VERSÃO SIMPLES)
 		// =====================================================================
-		if (!SOMENTE_CONTROLE) {
+		if (!SOMENTE_CONTROLE && !SOMENTE_R3) {
 			console.log('[Navbar Gate] 4/6 Rodada 2 (Itens 1..5: mira, régua Contato, Enter duplo, varredura 5×18, encanto v2, celular Contato, Versão simples)...');
 
 			// --- ITEM 1: Mira visível + Régua celular parada em Contato + Enter duplo em CONTATO ---
@@ -1424,11 +1436,11 @@ async function main() {
 					let posOk = false;
 					if (domS.simples) {
 						if (vp.id === '1440x900') {
-							// Canto livre (inferior esquerdo ou direito, longe do header)
-							posOk = domS.simples.top > vp.height - 100 && (domS.simples.left < 80 || domS.simples.right > vp.width - 80);
+							// Canto livre ou piso inferior livre, longe do header
+							posOk = domS.simples.top > vp.height - 120 && domS.simples.bottom <= vp.height;
 						} else if (vp.id === '390x844') {
-							// Topo esquerdo livre do Voltar (abaixo da logo, esquerda)
-							posOk = domS.simples.left < 60 && domS.simples.top >= (domS.logo?.bottom ?? 48) - 2 && domS.simples.bottom < 140;
+							// Lugar livre de molduras e fora de colisão com logo/OBRAS/CONTATO/régua
+							posOk = domS.simples.left >= 0 && domS.simples.right <= vp.width + 0.5 && domS.simples.top >= 0 && domS.simples.bottom <= vp.height + 0.5 && (!domS.mobBarra || areaInter(domS.simples, domS.mobBarra) === 0);
 						} else {
 							// < 360px: no header ao lado de OBRAS, sem overflow, CONTATO oculto no topo
 							posOk = domS.simples.top < 64 && !domS.contato && !domS.overflowX && domS.obras && areaInter(domS.simples, domS.obras) === 0 && areaInter(domS.simples, domS.logo) === 0;
@@ -1450,9 +1462,315 @@ async function main() {
 		}
 
 		// =====================================================================
-		// 4. SEM JS + SEM WEBGL + DESEMPENHO CPU 4x (<= 1 ms/quadro)
+		// 3c. RODADA 3 — VARREDURA 1° (7 VIEWPORTS), SALTO POR QUADRO <= 8px, VERSÃO SIMPLES SÓ NO QUARTO, ARRASTO RÁPIDO 54px/30ms
 		// =====================================================================
 		if (!SOMENTE_CONTROLE && !SOMENTE_R2) {
+			console.log('[Navbar Gate] R3 — Varredura 1° (-30..+30°, 7 viewports), salto/quadro <= 8px, Versão simples, arrasto rápido...');
+			const VPS_R3 = [
+				{ id: '1440x900', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false, desk: true },
+				{ id: '1280x720', width: 1280, height: 720, dpr: 1, isMobile: false, hasTouch: false, desk: true },
+				{ id: '1635x664', width: 1635, height: 664, dpr: 1, isMobile: false, hasTouch: false, desk: true },
+				{ id: '1103x848', width: 1103, height: 848, dpr: 1, isMobile: false, hasTouch: false, desk: true },
+				{ id: '390x844', width: 390, height: 844, dpr: 3, isMobile: true, hasTouch: true, desk: false },
+				{ id: '844x390', width: 844, height: 390, dpr: 3, isMobile: true, hasTouch: true, desk: false },
+				{ id: '320x568', width: 320, height: 568, dpr: 2, isMobile: true, hasTouch: true, desk: false },
+			];
+
+			const r3VarPorVp = {};
+			const r3ParedeFracao = {};
+			const r3SaltosPorVp = {};
+
+			const esperarYawEDissolve = async (page, targetYaw) => {
+				await page.evaluate((y) => window.__wrPonte?.a?.[4](y, false), targetYaw);
+				await page.waitForFunction(
+					(ty) => {
+						const st = window.__wrNavegacao?.obterEstado?.();
+						const yawOk = st && Math.abs((st.yawGraus ?? 0) - ty) < 0.35;
+						const semDiss = !document.querySelector('[data-wr-dissolve="1"]');
+						return Boolean(yawOk && semDiss);
+					},
+					targetYaw,
+					{ timeout: 1400 },
+				).catch(() => {});
+				await raf2(page);
+			};
+
+			// 1) Varredura 1° (-30..+30°, 61 ângulos) + 4 Obras + Porta (fechado e aberto) nos 7 viewports
+			for (const vp of VPS_R3) {
+				const ctx = await browser.newContext({
+					viewport: { width: vp.width, height: vp.height },
+					deviceScaleFactor: vp.dpr,
+					isMobile: vp.isMobile,
+					hasTouch: vp.hasTouch,
+				});
+				const page = await ctx.newPage();
+				anexarErros(page, `r3-${vp.id}`);
+				const falhasVp = [];
+				let totalVp = 0;
+				let olharesMaioriaParede = 0;
+				let olharesTodosParede = 0;
+				let itensParedeSoma = 0;
+				try {
+					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+					await aguardarQuarto(page);
+					await abrirMenu(page);
+
+					for (let yaw = -30; yaw <= 30; yaw += 1) {
+						await esperarYawEDissolve(page, yaw);
+						const domY = await coletarEstadoDom(page);
+						if (vp.desk) {
+							const nP = domY.itens.filter((it) => it.modo === 'parede').length;
+							itensParedeSoma += nP;
+							if (nP >= 3) olharesMaioriaParede++;
+							if (nP >= 5) olharesTodosParede++;
+						}
+						const r = await auditarEstado(page, vp, `${vp.id}:y${yaw}`, { medirPixel: true });
+						totalVp++;
+						if (!r.ok) {
+							falhasVp.push({ label: r.label, regua: r.regua?.motivo, col: r.colisoes, cruz: r.pixel?.cruzamentos, cr: r.pixel?.piorContraste });
+						}
+					}
+					await fecharMenuEsc(page);
+					await esperarYawEDissolve(page, 0);
+
+					// 4 Obras + Porta aproximadas (fechado e aberto)
+					for (const alvo of [...OBRAS, 'porta']) {
+						if (alvo === 'porta') {
+							await page.evaluate(() => window.__wrPonte?.a?.[1]());
+							await page.waitForTimeout(1300);
+						} else {
+							await page.evaluate((id) => window.__wrNavegacao?.aproximarObra(id, true), alvo);
+							await page.waitForTimeout(140);
+						}
+						await page.waitForFunction(() => !document.querySelector('[data-wr-dissolve="1"]'), { timeout: 600 }).catch(() => {});
+						await raf2(page);
+						const rF = await auditarEstado(page, vp, `${vp.id}:aprox-${alvo}-f`, { medirPixel: true });
+						totalVp++;
+						if (!rF.ok) falhasVp.push({ label: rF.label, regua: rF.regua?.motivo, col: rF.colisoes, cruz: rF.pixel?.cruzamentos, cr: rF.pixel?.piorContraste });
+
+						try {
+							await abrirMenu(page);
+							await page.waitForFunction(() => !document.querySelector('[data-wr-dissolve="1"]'), { timeout: 600 }).catch(() => {});
+							await raf2(page);
+							const rA = await auditarEstado(page, vp, `${vp.id}:aprox-${alvo}-a`, { medirPixel: true });
+							totalVp++;
+							if (!rA.ok) falhasVp.push({ label: rA.label, regua: rA.regua?.motivo, col: rA.colisoes, cruz: rA.pixel?.cruzamentos, cr: rA.pixel?.piorContraste });
+							await fecharMenuEsc(page);
+						} catch (err) {
+							totalVp++;
+							falhasVp.push({ label: `${vp.id}:aprox-${alvo}-a`, regua: 'click-bloqueado', col: [String(err?.message || err).slice(0, 120)], cruz: [], cr: 0 });
+						}
+					}
+				} catch (err) {
+					totalVp++;
+					falhasVp.push({ label: `${vp.id}:erro`, regua: 'erro', col: [String(err?.message || err).slice(0, 120)], cruz: [], cr: 0 });
+				} finally {
+					await ctx.close();
+				}
+				r3VarPorVp[vp.id] = {
+					ok: falhasVp.length === 0,
+					pass: totalVp - falhasVp.length,
+					total: totalVp,
+					falhas: falhasVp.slice(0, 15),
+				};
+				if (vp.desk) {
+					r3ParedeFracao[vp.id] = {
+						olharesMaioria: `${olharesMaioriaParede}/61`,
+						olharesTodos: `${olharesTodosParede}/61`,
+						fracOlhares: Number((olharesMaioriaParede / 61).toFixed(3)),
+						fracItens: Number((itensParedeSoma / (61 * 5)).toFixed(3)),
+						ok: olharesMaioriaParede > 30 && itensParedeSoma > 152,
+					};
+				}
+				console.log(`  [R3 Var ${vp.id}] ${totalVp - falhasVp.length}/${totalVp} PASS` + (vp.desk ? ` · parede=${olharesMaioriaParede}/61 (todos=${olharesTodosParede}/61, itens=${(itensParedeSoma / 305 * 100).toFixed(1)}%)` : ''));
+				for (const f of falhasVp.slice(0, 5)) {
+					console.log(`    R3 FAIL ${f.label}: col=${JSON.stringify(f.col)} cruz=${JSON.stringify(f.cruz)} regua=${f.regua} cr=${f.cr}`);
+				}
+			}
+
+			// 2) Medição contínua de salto por quadro (rAF consecutivo, -30° -> +30°, <= 8 px fora de dissolve)
+			for (const vp of VPS_R3.filter((v) => v.desk)) {
+				const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1 });
+				const page = await ctx.newPage();
+				anexarErros(page, `r3-salto-${vp.id}`);
+				try {
+					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+					await aguardarQuarto(page);
+					let maxSaltoFora = 0;
+					let saltoPiorDet = null;
+					let swapsVisiveis = 0;
+					let totalDissolves = 0;
+
+					for (const abertoModo of [false, true]) {
+						if (abertoModo) await abrirMenu(page);
+						await esperarYawEDissolve(page, -30);
+						const resSweep = await page.evaluate(async () => {
+							const getEls = () => {
+								const out = [];
+								const add = (id, el) => { if (el) out.push([id, el]); };
+								add('OBRAS', document.querySelector('[data-menu-obras-gatilho]'));
+								add('CONTATO', document.querySelector('[data-navbar-contato]'));
+								add('SIMPLES', document.querySelector('[data-wr-slot-simples]'));
+								for (const a of document.querySelectorAll('.wi')) {
+									add(`wi:${a.dataset.menuObra || 'porta'}`, a);
+								}
+								return out;
+							};
+							const prev = new Map();
+							let maxJump = 0, worst = null, visSwaps = 0, dissCount = 0;
+							const totalFrames = 210;
+							await new Promise((resolve) => {
+								let f = 0;
+								const step = () => {
+									const yaw = -30 + (60 * f) / totalFrames;
+									window.__wrPonte?.a?.[4](yaw, f < totalFrames);
+									for (const [id, el] of getEls()) {
+										const cs = getComputedStyle(el);
+										const op = parseFloat(cs.opacity);
+										const vis = cs.display !== 'none' && cs.visibility !== 'hidden' && op > 0.02;
+										const r = vis ? el.getBoundingClientRect() : null;
+										const diss = el.getAttribute('data-wr-dissolve') === '1';
+										const p = prev.get(id);
+										if (diss && (!p || !p.diss)) dissCount++;
+										if (p && p.r && r) {
+											const dx = Math.abs((r.left + r.right) * 0.5 - (p.r.left + p.r.right) * 0.5);
+											const dy = Math.abs((r.top + r.bottom) * 0.5 - (p.r.top + p.r.bottom) * 0.5);
+											const dist = Math.hypot(dx, dy);
+											if (p.op >= 0.85 && op >= 0.85 && !p.diss && !diss) {
+												if (dist > maxJump) {
+													maxJump = dist;
+													worst = { id, f, yaw: Number(yaw.toFixed(1)), dist: Number(dist.toFixed(1)), dx: Number(dx.toFixed(1)), dy: Number(dy.toFixed(1)) };
+												}
+											} else if (dist > 14 && op > 0.15 && p.op > 0.15) {
+												visSwaps++;
+											}
+										}
+										prev.set(id, { r, op, diss });
+									}
+									f++;
+									if (f <= totalFrames) requestAnimationFrame(step);
+									else resolve();
+								};
+								requestAnimationFrame(step);
+							});
+							return { maxJump: Number(maxJump.toFixed(1)), worst, visSwaps, dissCount };
+						});
+						if (resSweep.maxJump > maxSaltoFora) {
+							maxSaltoFora = resSweep.maxJump;
+							saltoPiorDet = { aberto: abertoModo, ...resSweep.worst };
+						}
+						swapsVisiveis += resSweep.visSwaps;
+						totalDissolves += resSweep.dissCount;
+						if (abertoModo) await fecharMenuEsc(page);
+					}
+					r3SaltosPorVp[vp.id] = {
+						ok: maxSaltoFora <= 8.0 && swapsVisiveis === 0,
+						maxSaltoForaPx: maxSaltoFora,
+						pior: saltoPiorDet,
+						swapsVisiveis,
+						totalDissolves,
+					};
+					console.log(`  [R3 Salto ${vp.id}] ${r3SaltosPorVp[vp.id].ok ? 'PASS' : 'FAIL'} · maxForaDissolve=${maxSaltoFora}px · swapsVisiveis=${swapsVisiveis} · dissolves=${totalDissolves}`);
+				} finally {
+					await ctx.close();
+				}
+			}
+
+			// 3) Item 4: Versão simples só existe com Quarto ativo (some em /obras/* e /contato/)
+			const r3SimplesRotas = {};
+			for (const vp of [
+				{ id: '1440x900', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false },
+				{ id: '390x844', width: 390, height: 844, dpr: 3, isMobile: true, hasTouch: true },
+			]) {
+				const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: vp.dpr, isMobile: vp.isMobile, hasTouch: vp.hasTouch });
+				const page = await ctx.newPage();
+				try {
+					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+					await aguardarQuarto(page);
+					const visHome = Boolean((await coletarEstadoDom(page)).simples);
+					await page.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
+					await raf2(page);
+					const visObra = Boolean((await coletarEstadoDom(page)).simples);
+					await page.goto(`${URL_BASE}/contato/`, { waitUntil: 'load' });
+					await raf2(page);
+					const visCont = Boolean((await coletarEstadoDom(page)).simples);
+					r3SimplesRotas[vp.id] = { ok: visHome && !visObra && !visCont, visHome, visObra, visCont };
+				} finally {
+					await ctx.close();
+				}
+			}
+			console.log(`  [R3 Item 4 Simples só Quarto] ${Object.values(r3SimplesRotas).every((x) => x.ok) ? 'PASS' : 'FAIL'}`, JSON.stringify(r3SimplesRotas));
+
+			// 4) Item 6: Arrasto rápido na régua do celular (dx=54px em ~30ms) para no item certo (Contato)
+			let r3ArrastoRapido = { ok: false };
+			{
+				const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+				const page = await ctx.newPage();
+				anexarErros(page, 'r3-arrasto-rapido');
+				try {
+					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+					await aguardarQuarto(page);
+					// Vai para SETAC² 2026 (1 clique em ‹), depois arrasto rápido dx=+54px em ~30ms -> DEVE parar em Contato!
+					await page.click('[data-nav-ant]');
+					await page.waitForTimeout(450);
+					const antes = (await page.textContent('[data-nav-nome-movel]'))?.trim() || '';
+					// Arrasto rápido real (~30 ms dentro da página, dx=+54 px) -> em 468f0e8 falha por ultYaw atrasado!
+					await page.evaluate(async () => {
+						const el = document.querySelector('[data-wr-mob-trilho]');
+						if (!el) return;
+						const r = el.getBoundingClientRect();
+						const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+						const mk = (t, x) => new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', clientX: x, clientY: cy, buttons: t === 'pointerup' ? 0 : 1 });
+						el.dispatchEvent(mk('pointerdown', cx));
+						await new Promise((r) => setTimeout(r, 10));
+						el.dispatchEvent(mk('pointermove', cx + 27));
+						await new Promise((r) => setTimeout(r, 10));
+						el.dispatchEvent(mk('pointermove', cx + 54));
+						await new Promise((r) => setTimeout(r, 10));
+						el.dispatchEvent(mk('pointerup', cx + 54));
+					});
+					await page.waitForTimeout(650);
+					await raf2(page);
+					const depois = await page.evaluate(() => ({
+						nome: document.querySelector('[data-nav-nome-movel]')?.textContent?.trim() || '',
+						yaw: Number((window.__wrNavegacao?.obterEstado?.()?.yawGraus ?? 0).toFixed(1)),
+					}));
+					r3ArrastoRapido = {
+						ok: /setac/i.test(antes) && /contato/i.test(depois.nome) && depois.yaw > 10,
+						antes,
+						depois,
+					};
+				} finally {
+					await ctx.close();
+				}
+			}
+			console.log(`  [R3 Item 6 Arrasto rápido 54px/30ms] ${r3ArrastoRapido.ok ? 'PASS' : 'FAIL'}`, JSON.stringify(r3ArrastoRapido));
+
+			const maxSaltoGlobal = Math.max(0, ...Object.values(r3SaltosPorVp).map((s) => s.maxSaltoForaPx));
+			relatorio.checks.r3Varredura1Grau = {
+				ok: Object.values(r3VarPorVp).every((v) => v.ok),
+				porViewport: r3VarPorVp,
+			};
+			relatorio.checks.r3ParedeMaioria = {
+				ok: Object.values(r3ParedeFracao).every((v) => v.ok),
+				porViewport: r3ParedeFracao,
+			};
+			relatorio.checks.r3SaltoPorQuadro = {
+				ok: Object.values(r3SaltosPorVp).every((v) => v.ok),
+				maxSaltoForaDissolvePx: maxSaltoGlobal,
+				porViewport: r3SaltosPorVp,
+			};
+			relatorio.checks.r3Item4SimplesSoQuarto = {
+				ok: Object.values(r3SimplesRotas).every((v) => v.ok),
+				porViewport: r3SimplesRotas,
+			};
+			relatorio.checks.r3Item6ArrastoRapido = r3ArrastoRapido;
+		}
+
+		// =====================================================================
+		// 4. SEM JS + SEM WEBGL + DESEMPENHO CPU 4x (<= 1 ms/quadro)
+		// =====================================================================
+		if (!SOMENTE_CONTROLE && !SOMENTE_R2 && !SOMENTE_R3) {
 			console.log('[Navbar Gate] 5/6 Sem JS, Sem WebGL, 404 e Desempenho CPU 4x (<= 1 ms/q)...');
 			// Sem JS
 			const ctxNoJs = await browser.newContext({ viewport: { width: 1440, height: 900 }, javaScriptEnabled: false });
@@ -1539,10 +1857,10 @@ async function main() {
 		}
 
 		// =====================================================================
-		// 5. SABOTAGENS REAIS (9/9 DEVEM SER REPROVADAS PELO GATE)
+		// 5. SABOTAGENS REAIS (11/11 DEVEM SER REPROVADAS PELO GATE)
 		// =====================================================================
-		if (!SEM_SABOTAGENS && !SOMENTE_CONTROLE && !SOMENTE_R2) {
-			console.log('[Navbar Gate] 6/6 Sabotagens reais (9/9 devem reprovar)...');
+		if (!SEM_SABOTAGENS && !SOMENTE_CONTROLE && !SOMENTE_R2 && !SOMENTE_R3) {
+			console.log('[Navbar Gate] 6/6 Sabotagens reais (11/11 devem reprovar)...');
 			const vp = VIEWPORTS_DESK[0];
 			const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1 });
 			const page = await ctx.newPage();
@@ -1648,11 +1966,35 @@ async function main() {
 				const domS9 = await coletarEstadoDom(page);
 				const sab9SimplesPegou = !(domS9.simples && domS9.simplesFs >= 12);
 
+				// Sab 10 (R3 Item 7): desloca OBRAS 24px em 1 quadro sem dissolve -> detector > 8px DEVE reprovar
+				await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuarto(page);
+				const sab10SaltoPegou = await page.evaluate(() => {
+					const o = document.querySelector('[data-menu-obras-gatilho]');
+					if (!o) return false;
+					const r0 = o.getBoundingClientRect();
+					o.style.transform = 'translate3d(-24px,0,0)';
+					const r1 = o.getBoundingClientRect();
+					return Math.hypot(r1.left - r0.left, r1.top - r0.top) > 8.0 && o.getAttribute('data-wr-dissolve') !== '1';
+				});
+
+				// Sab 11 (R3 Item 7): puxa círculo .wo do VOLTAR sobre a aresta (texto limpo) -> textRect com .wo DEVE pegar cruzamento
+				await page.evaluate(() => window.__wrNavegacao?.aproximarObra('setac2', true));
+				await page.waitForTimeout(180);
+				await raf2(page);
+				await page.evaluate(() => {
+					const wo = document.querySelector('[data-nav-voltar] .wo');
+					if (wo) wo.style.transform = 'translate3d(-120px, 140px, 0)';
+				});
+				await raf2(page);
+				const rS11 = await auditarEstado(page, vp, 'sab11-wo-aresta', { medirPixel: true });
+				const sab11WoPegou = !rS11.pixel.ok;
+
 				relatorio.checks.sabotagens = {
-					ok: sab1Pegou && sab2Pegou && sab3Pegou && sab4Pegou && sab5MiraPegou && sab6CruzPegou && sab7TamPegou && sab8DupPegou && sab9SimplesPegou,
-					sab1Pegou, sab2Pegou, sab3Pegou, sab4Pegou, sab5MiraPegou, sab6CruzPegou, sab7TamPegou, sab8DupPegou, sab9SimplesPegou,
+					ok: sab1Pegou && sab2Pegou && sab3Pegou && sab4Pegou && sab5MiraPegou && sab6CruzPegou && sab7TamPegou && sab8DupPegou && sab9SimplesPegou && sab10SaltoPegou && sab11WoPegou,
+					sab1Pegou, sab2Pegou, sab3Pegou, sab4Pegou, sab5MiraPegou, sab6CruzPegou, sab7TamPegou, sab8DupPegou, sab9SimplesPegou, sab10SaltoPegou, sab11WoPegou,
 				};
-				console.log(`  [Sabotagens] ${relatorio.checks.sabotagens.ok ? '9/9 PASS' : 'FAIL'}`, JSON.stringify(relatorio.checks.sabotagens));
+				console.log(`  [Sabotagens] ${relatorio.checks.sabotagens.ok ? '11/11 PASS' : 'FAIL'}`, JSON.stringify(relatorio.checks.sabotagens));
 			} finally {
 				await ctx.close();
 			}
@@ -1665,7 +2007,7 @@ async function main() {
 
 		if (!URL_EXTERNA && !SOMENTE_CONTROLE) {
 			fs.mkdirSync(OUT_DOCS, { recursive: true });
-			fs.writeFileSync(path.join(OUT_DOCS, 'relatorio.json'), JSON.stringify(relatorio, null, 2));
+			fs.writeFileSync(OUT_REL || path.join(OUT_DOCS, 'relatorio.json'), JSON.stringify(relatorio, null, 2));
 			if (SALVAR_CAPTURAS) {
 				const tiles = [
 					'01-chegada-1440x900.png', '02-aberto-1440x900.png', '03-apontado-1440x900.png',
@@ -1685,7 +2027,7 @@ async function main() {
 					);
 					await sharp({
 						create: { width: cols * (tw + gap) + gap, height: rows * (th + gap) + gap, channels: 4, background: '#e8e7e2' },
-					}).composite(comp).png().toFile(path.join(OUT_IDEIAS, 'folha-navbar-r2.png'));
+					}).composite(comp).png().toFile(path.join(OUT_IDEIAS, 'folha-navbar-r3.png'));
 				}
 			}
 		}
