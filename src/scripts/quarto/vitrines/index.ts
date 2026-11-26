@@ -456,35 +456,6 @@ export function criarConjuntoVitrinesQuarto(
 			const topoVisivel =
 				visivelNaEntrada && pTopo > 0.002 && elevacaoBaseM + inst.alturaBaseTotalM > 0.05;
 
-			if (!visivelNaEntrada) {
-				if (inst.grupo.visible) {
-					inst.grupo.visible = false;
-					inst.definirSombraContato(false);
-					inst.aplicarFatorSombraContato(0);
-					mudouSombra = true;
-				}
-				if (inst.spec.passaporte) {
-					inst.atualizarPoseMundo({
-						xMundo: inst.obbMundo.cx,
-						zMundo: inst.obbMundo.cz,
-						rotY: c.rotY,
-						elevacaoBaseM: -(inst.alturaBaseTotalM + 0.012),
-						elevacaoTopoM: -(inst.spec.alturaVidroM + 0.01),
-						topoVisivel: false,
-						deslocYPassaporteM: PASSAPORTE_ALTURA_DESCIDA_M,
-						escalaPassaporte: 0,
-						passaporteVisivel: false,
-						passaporteProjSombra: false,
-					});
-				}
-				const ant = estadoAnteriorSombra[c.obraId];
-				if (ant && ant.visivel) {
-					ant.visivel = false;
-					mudouSombra = true;
-				}
-				continue;
-			}
-
 			const { xMundo, zMundo } = calcularPosicaoEntradaSemColisao({
 				uFinalM: c.uMetros,
 				vFinalM: c.vMetros,
@@ -520,14 +491,14 @@ export function criarConjuntoVitrinesQuarto(
 				deslocYPassaporteM = (1 - pDescida) * PASSAPORTE_ALTURA_DESCIDA_M;
 			}
 
-			inst.grupo.visible = true;
-			inst.definirSombraContato(true);
+			inst.grupo.visible = visivelNaEntrada;
+			inst.definirSombraContato(visivelNaEntrada);
 			// A sombra de contato só pode existir sob corpo opaco (base + pedestal) que já cruzou o piso
 			// com folga para o chanfro superior da base branca (8 mm), crescendo junto com ele.
 			const alturaOpacaAcimaPisoM = elevacaoBaseM + inst.alturaBaseTotalM;
 			const folgaChanfroM = 0.008;
 			const fracCorpoOpaco =
-				alturaOpacaAcimaPisoM <= folgaChanfroM
+				!visivelNaEntrada || alturaOpacaAcimaPisoM <= folgaChanfroM
 					? 0
 					: (alturaOpacaAcimaPisoM - folgaChanfroM) /
 						Math.max(0.05, inst.alturaBaseTotalM - folgaChanfroM);
@@ -546,7 +517,12 @@ export function criarConjuntoVitrinesQuarto(
 			});
 
 			let ant = estadoAnteriorSombra[c.obraId];
-			if (!ant) {
+			if (!visivelNaEntrada) {
+				if (ant && ant.visivel) {
+					ant.visivel = false;
+					mudouSombra = true;
+				}
+			} else if (!ant) {
 				ant = {
 					visivel: true,
 					xMundo,
