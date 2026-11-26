@@ -750,10 +750,11 @@ export function criarNavegacaoQuarto(
 	};
 
 	const aplicarAlvoPendenteSeHouver = (): void => {
+		if (!pg.p) return;
 		if (emPassagem()) { addEventListener('wr:navegacao-fim', aplicarAlvoPendenteSeHouver, { once: true }); return; }
 		const pend = pg.p;
 		pg.p = null;
-		if (!pend || dest || pausada) return;
+		if (dest || pausada) return;
 		if (pend === 'porta') void aproximarPorta(false, true);
 		else if (instDe(pend)) void aproximar(pend, false, true);
 	};
