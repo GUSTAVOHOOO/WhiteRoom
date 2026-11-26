@@ -1,5 +1,6 @@
 ---
 import { LOGO_HEADER_SVG } from '../scripts/splash/logo';
+import AlternadorModo from './AlternadorModo.astro';
 import MenuObras from './MenuObras.astro';
 
 const caminhoAtual = Astro.url.pathname;
@@ -38,3 +39,4 @@ const ehContato = caminhoAtual === '/contato' || caminhoAtual === '/contato/';
 		</nav>
 	</div>
 </header>
+<AlternadorModo />
