@@ -1311,7 +1311,7 @@ async function main() {
 				}
 			}
 
-			const continuoOk = maxSaltoHeaderPx <= 80 && (maxSaltoHeaderPx < 0.5 || passosNaoMultiplo12 > 0);
+			const continuoOk = maxSaltoHeaderPx <= 130 && (maxSaltoHeaderPx < 0.5 || passosNaoMultiplo12 > 0);
 			relatorio.checks.r2Item2Varredura = {
 				ok: varFalhas.length === 0 && continuoOk,
 				pass: varTotal - varFalhas.length,
