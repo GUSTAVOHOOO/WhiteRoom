@@ -2290,7 +2290,7 @@ async function testarItemI(browser, bucket) {
 				return { nivel: st?.nivel ?? null, obra: st?.obraAtual ?? null, fraseOculta, voltarVis };
 			});
 
-			// Entra em /contato/ via porta após aproximar pelo menu/header e volta ao Quarto
+			// Entra em /contato/ (celular topo abre direto; desktop aproxima a porta primeiro) e volta ao Quarto
 			if (vp.width < 380) {
 				await page.click('[data-menu-obras-gatilho]');
 				await raf2(page);
@@ -2298,8 +2298,10 @@ async function testarItemI(browser, bucket) {
 			} else {
 				await page.click('[data-navbar-contato]');
 			}
-			await aguardarAssentarNav(page, 'obra', null);
-			await page.evaluate(() => document.querySelector('main [data-porta-contato-link]')?.click());
+			if (!vp.isMobile) {
+				await aguardarAssentarNav(page, 'obra', null);
+				await page.evaluate(() => document.querySelector('main [data-porta-contato-link]')?.click());
+			}
 			await aguardarRotaPronta(page, '/contato/');
 			await page.click('main a[data-voltar-quarto]');
 			await aguardarRotaPronta(page, '/');
@@ -2519,8 +2521,6 @@ async function testarItemJ(browser, bucket) {
 				await page.keyboard.press('Escape');
 				await aguardarAssentarNav(page, 'quarto', null);
 				await page.click('[data-navbar-contato]');
-				await aguardarAssentarNav(page, 'obra', null);
-				await page.evaluate(() => document.querySelector('main [data-porta-contato-link]')?.click());
 				await aguardarRotaPronta(page, '/contato/');
 				await page.click('main a[data-voltar-quarto]');
 				await aguardarRotaPronta(page, '/');

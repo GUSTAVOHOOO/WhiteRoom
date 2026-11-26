@@ -146,7 +146,7 @@ export function iniciarNavbar(): void {
 		if (btnV.dataset.visivel !== vv) { btnV.dataset.visivel = vv; btnV.tabIndex = vVis ? 0 : -1; sa(btnV, 'aria-hidden', !vVis); }
 		const atId: AlvoNavbarId | null = vVis ? (pAp ? 'porta' : obAt) : null;
 		if (ret) carregarMovel();
-		regM?.sync(noQ && ret && !ab && !ehOb, obEnq, yaw, noQ && ret && ab, vVis, w, h, its, dims);
+		regM?.sync(noQ && ret && !ab && !ehOb, obEnq, yaw, noQ && ret && ab, vVis, noQ && ret && pAp && !emV && !ab, w, h, its, dims);
 
 		if (!noQ) {
 			svgR.dataset.vis = '0'; tr(sum, ''); tr(lC, '');
@@ -183,7 +183,8 @@ export function iniciarNavbar(): void {
 			else if (i < 84) { wx0 = min(wx0, lo); wx1 = max(wx1, hi); }
 			else proibH.push([lo - (i === 84 ? 8 : 90), hi + (i === 84 ? 8 : 90)]);
 		}
-		const prR = proj(mvp, mx, Y_T, mn, w, h);
+		const p3 = (par: 0 | 1, sv: number, y = Y_T) => proj(mvp, par ? sv : mn, y, par ? mn : sv, w, h);
+		const prR = p3(1, mx);
 		if (prR && prR[0] > 0 && prR[1] < yH1 + 120) rx0 = min(rx0, prR[0]);
 		if (rx0 < 1e9) proibH.push([rx0 - (atId === 'clipes' ? 94 : wide ? w * (yaw > 0 ? 0.165 : yaw < -15 ? 0.075 : 0.135) : 34), w]);
 		if (jx1 >= jx0) proibH.push([jx0 - (wide && yaw > 0 ? w * 0.068 : 18), jx1 + (wide ? w * 0.033 : 24)]);
@@ -220,7 +221,6 @@ export function iniciarNavbar(): void {
 
 		if (ret) { modo = 'piso'; nav.dataset.modo = 'piso'; svgR.dataset.vis = '0'; setM(false); return; }
 
-		const p3 = (par: 0 | 1, sv: number, y = Y_T) => proj(mvp, par ? sv : mn, y, par ? mn : sv, w, h);
 		const inB = (p: Pt | null) => Boolean(p && p[0] >= 8 && p[0] <= w - 8 && p[1] >= 2 && p[1] <= h - 8);
 		const lS = (sg: Sg | null) => (sg ? Math.hypot(sg[1][0] - sg[0][0], sg[1][1] - sg[0][1]) : 0);
 		if (lS(sE) < 24 && lS(sD) < 24) { svgR.dataset.vis = '0'; sd(pF, ''); sd(pR, ''); }
@@ -313,10 +313,10 @@ export function iniciarNavbar(): void {
 		if (!mVis) setM(false);
 	};
 
-	const escolher = (id: AlvoNavbarId, href: string, ev: Event) => {
+	const escolher = (id: AlvoNavbarId, href: string, ev: Event, dir = false) => {
 		setAb(false);
 		const p = pg.a, r = window.__wrRotas, emQ = norm(location.pathname) === '/';
-		if (emQ && p) {
+		if (emQ && p && !dir) {
 			ev.preventDefault();
 			void (id === 'porta' ? p[1]() : p[0](id));
 			if (id === 'porta') { if (!(ev as MouseEvent).detail) fc(document.querySelector<HTMLElement>('main [data-porta-contato-link]')); else lC.blur(); }
@@ -352,7 +352,9 @@ export function iniciarNavbar(): void {
 	}
 	on(nav, 'click', (ev) => {
 		const e = ev as MouseEvent, a = alvoDe(e.target);
-		if (a && !e.defaultPrevented && !(e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) escolher(a === lC ? 'porta' : idDe(a), a.getAttribute('href') ?? '', e);
+		if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+		const id: AlvoNavbarId = a === lC ? 'porta' : idDe(a);
+		escolher(id, a.getAttribute('href') ?? '', e, id === 'porta' && (bW <= 639 || bH <= 440));
 	});
 	on(btnV, 'click', (ev) => { if (root.dataset.wrPassagem !== '1') { setAb(false); void pg.a?.[2](!(ev as MouseEvent).detail); } });
 	on(window, 'keydown', (ev) => { const e = ev as KeyboardEvent; if (e.key === 'Escape' && ab) { e.preventDefault(); e.stopImmediatePropagation(); setAb(false, true); } }, true);

@@ -13,9 +13,6 @@ const obraDe = (el: EventTarget | null): IdObra | null => {
 	return (g?.dataset.obraBotao || g?.dataset.obraId || null) as IdObra | null;
 };
 
-const ehLinkPorta = (el: EventTarget | null): boolean =>
-	el instanceof Element && Boolean(el.closest('[data-porta-contato-link]'));
-
 const resolver = (c?: HTMLElement | null): HTMLElement | null =>
 	c?.isConnected
 		? c.matches('[data-quarto-obras]')
@@ -108,20 +105,11 @@ export function criarControladorTeclado(
 				],
 				s,
 			);
-			// Foco e acionamento por teclado da porta "Contato" pelo mesmo controlador da Q4
 			ouvir(
 				linkPorta,
 				[
-					['focusin', (ev) => {
-						if (!ehLinkPorta(ev.target)) return;
-						focoPorta = true;
-						onFocoPorta?.(true);
-					}],
-					['focusout', () => {
-						if (!focoPorta) return;
-						focoPorta = false;
-						onFocoPorta?.(false);
-					}],
+					['focusin', () => { focoPorta = true; onFocoPorta?.(true); }],
+					['focusout', () => { if (focoPorta) { focoPorta = false; onFocoPorta?.(false); } }],
 					['click', (ev) => {
 						if (emPassagem() || !onAtivarPorta) return;
 						ev.preventDefault();

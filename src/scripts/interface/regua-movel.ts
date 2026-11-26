@@ -5,7 +5,7 @@ const cl = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const on = (e: EventTarget, ev: string, fn: EventListener) => e.addEventListener(ev, fn);
 
 export interface ReguaMovelApi {
-	sync(vis: boolean, obEnq: AlvoNavbarId | null, yaw: number, ab: boolean, vVis: boolean, w: number, h: number, its: HTMLAnchorElement[], dims: Partial<Record<AlvoNavbarId, readonly [number, number]>>): void;
+	sync(vis: boolean, obEnq: AlvoNavbarId | null, yaw: number, ab: boolean, vVis: boolean, convVis: boolean, w: number, h: number, its: HTMLAnchorElement[], dims: Partial<Record<AlvoNavbarId, readonly [number, number]>>): void;
 }
 
 export function criarReguaMovel(
@@ -17,10 +17,12 @@ export function criarReguaMovel(
 ): ReguaMovelApi {
 	nav.insertAdjacentHTML(
 		'beforeend',
-		`<style>.wmb{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom,0));transform:translateX(-50%);z-index:35;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none}.wmb[hidden]{display:none}.wmb button{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:2.75rem;min-width:2.75rem;border:0;background:transparent;color:var(--color-carbono);cursor:pointer;user-select:none;line-height:1;white-space:nowrap;text-transform:uppercase;-webkit-tap-highlight-color:transparent;font-weight:600}.wmb button:focus-visible{outline:2px solid var(--color-carbono);outline-offset:3px}.wmb>button{gap:.4rem;min-width:120px;padding:0 .75rem;font-size:.8125rem;font-weight:700;letter-spacing:.12em}.wmb>button::before{content:'';width:6px;height:6px;border:1.4px solid var(--color-carbono);background:var(--color-ocre);transform:rotate(45deg);flex-shrink:0}.wmb>div{display:inline-flex;align-items:center;gap:2px}.wmb>div>button{font-size:1.25rem}.wmt{position:relative;width:196px;height:44px;overflow:hidden;display:flex;align-items:center;touch-action:none;cursor:grab}.wmt svg{position:absolute;left:50%;top:11px;width:320px;height:22px;stroke:var(--color-carbono);fill:none;will-change:transform;pointer-events:none}.wmt path{stroke-width:1.4}.wmt line{stroke-width:4;stroke-dasharray:1 8;opacity:.4}.wmt i{position:absolute;left:50%;top:12px;width:7px;height:7px;background:var(--color-ocre);border:1px solid var(--color-carbono);transform:translateX(-50%) rotate(45deg);pointer-events:none}</style>` +
-			`<div data-nav-barra-movel hidden class="wmb"><button type="button" data-nav-nome-movel>TraceFarm</button><div><button type="button" data-nav-ant aria-label="Anterior">‹</button><div data-wr-mob-trilho class="wmt" aria-hidden="true"><svg viewBox="0 0 320 22"><path d="M12,14H308${sp.map((_, i) => `M${52 + i * STEP},7V20`).join('')}"/><line x1="20" y1="16" x2="304" y2="16"/></svg><i></i></div><button type="button" data-nav-prox aria-label="Próxima">›</button></div></div>`,
+		`<style>.wmb{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom,0));transform:translateX(-50%);z-index:35;display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none}.wmb[hidden],.wcp[hidden]{display:none}.wmb>button,.wcp{gap:.4rem;min-width:120px;padding:0 .75rem;font-size:.8125rem;font-weight:700;letter-spacing:.12em}.wmb>button::before,.wcp::before{content:'';width:6px;height:6px;border:1.4px solid var(--color-carbono);background:var(--color-ocre);transform:rotate(45deg);flex-shrink:0}.wcp{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);z-index:35}.wmb>div{display:inline-flex;align-items:center;gap:2px}.wmb>div>button{font-size:1.25rem}.wmt{position:relative;width:196px;height:44px;overflow:hidden;display:flex;align-items:center;touch-action:none;cursor:grab}.wmt svg{position:absolute;left:50%;top:11px;width:320px;height:22px;stroke:var(--color-carbono);fill:none;pointer-events:none}.wmt path{stroke-width:1.4}.wmt line{stroke-width:4;stroke-dasharray:1 8;opacity:.4}.wmt i{position:absolute;left:50%;top:12px;width:7px;height:7px;background:var(--color-ocre);border:1px solid var(--color-carbono);transform:translateX(-50%) rotate(45deg);pointer-events:none}</style>` +
+			`<div data-nav-barra-movel hidden class="wmb"><button type="button" data-nav-nome-movel>TraceFarm</button><div><button type="button" data-nav-ant aria-label="Anterior">‹</button><div data-wr-mob-trilho class="wmt" aria-hidden="true"><svg viewBox="0 0 320 22"><path d="M12,14H308${sp.map((_, i) => `M${52 + i * STEP},7V20`).join('')}"/><line x1="20" y1="16" x2="304" y2="16"/></svg><i></i></div><button type="button" data-nav-prox aria-label="Próxima">›</button></div></div>` +
+			`<button type="button" data-wr-convite-porta hidden class="wcp">Entrar</button>`,
 	);
-	const mDk = nav.lastElementChild as HTMLElement;
+	const mCv = nav.lastElementChild as HTMLButtonElement;
+	const mDk = mCv.previousElementSibling as HTMLElement;
 	const [mNm, mRow] = mDk.children as unknown as [HTMLButtonElement, HTMLElement];
 	const [mAnt, mTr, mProx] = mRow.children as unknown as [HTMLButtonElement, HTMLElement, HTMLButtonElement];
 	const mSv = mTr.firstElementChild as SVGSVGElement;
@@ -59,12 +61,14 @@ export function criarReguaMovel(
 	on(mAnt, 'click', () => snap((mI + 4) % 5));
 	on(mProx, 'click', () => snap((mI + 1) % 5));
 	on(mNm, 'click', (e) => { const id = (sp[mI] ?? sp[3])[0]; escolher(id, byId(id).getAttribute('href') ?? '/', e); });
+	on(mCv, 'click', () => document.querySelector<HTMLElement>('main [data-porta-contato-link]')?.click());
 	upd();
 
 	return {
-		sync(vis, obEnq, yaw, ab, vVis, w, h, its, dims) {
+		sync(vis, obEnq, yaw, ab, vVis, convVis, w, h, its, dims) {
 			ultYaw = yaw;
 			if (mDk.hidden === vis) mDk.hidden = !vis;
+			if (mCv.hidden === convVis) mCv.hidden = !convVis;
 			if (vis && !drag) {
 				const i = sp.findIndex((x) => x[0] === (obEnq ?? 'tracefarm'));
 				if (i >= 0 && i !== mI) { mI = i; upd(); }

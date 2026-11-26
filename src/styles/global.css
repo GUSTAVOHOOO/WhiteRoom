@@ -25,7 +25,7 @@ html.quarto-ativo header :is(a, button, summary, .wmt) { pointer-events: auto; }
 html.quarto-entrada-header header { opacity: 0; }
 html.quarto-entrada-header header, html.quarto-entrada-header header * { pointer-events: none; }
 
-.wt, .wv, .wi {
+.wt, .wv, .wi, .wmb button, .wcp {
 	position: relative; display: inline-flex; align-items: center; justify-content: center;
 	min-height: 2.75rem; min-width: 2.75rem; border: 0; background: transparent; color: inherit;
 	text-decoration: none; cursor: pointer; user-select: none; line-height: 1; white-space: nowrap;
@@ -41,7 +41,7 @@ html.quarto-entrada-header header, html.quarto-entrada-header header * { pointer
 :is(.wt, .wi):is(:hover, :focus-visible, [aria-expanded='true'], [aria-current='page'], [data-ativa='1'])::after,
 [data-menu-obras][open] > .wt::after { transform: scaleX(1); }
 :is(.wt, .wi):is([aria-current='page'], [data-ativa='1'])::after { background: var(--color-ocre); height: 2px; }
-:is(header > div > a, .wt, .wv, .wi):focus-visible { outline: 2px solid var(--color-carbono); outline-offset: 3px; }
+:is(header > div > a, .wt, .wv, .wi, .wmb button, .wcp):focus-visible { outline: 2px solid var(--color-carbono); outline-offset: 3px; }
 
 .wv { position: fixed; top: 10px; left: var(--vx, 380px); z-index: 36; gap: .42rem; color: #000; font-weight: 700; transition: opacity .15s; }
 .wv[data-visivel='0'] { opacity: 0; visibility: hidden; pointer-events: none; }
