@@ -15,6 +15,14 @@ Você é o construtor da integração. Trabalhe só na sua worktree, que nasceu 
 5. **Pouso do passaporte mais calmo** (pedido do dono): em vez de cair 2,25 m em 0,18 s, desce de no máximo 0,45 m acima do repouso, em 0,34 s ou mais, com saída suave, e é a última coisa a parar, até 1,62 s (pode passar do fim da câmera; nada mais se mexe depois). Nasce sem estalo: sugestão, surge subindo de dentro do topo da Vitrine ou crescendo do repouso; escolha o que parecer físico e não fantasma, e diga por quê. Sem furar o vidro e sem sombra solta no ar.
 6. **Vitrines futuras** (5ª Obra e 2 da casa): só são criadas com `?futuras`.
 7. A lista escondida `[data-quarto-obras]` e o `<main>` escondido da Q2 repetem os nomes das Obras para o leitor de tela: fique com uma lista só.
+8. **Header transparente no Quarto (decisão do dono):**
+   - Com o Quarto na tela (`quarto-ativo`, depois da splash), o header não tem fundo, desfoque nem linha de baixo: só a logo e o nome WhiteRoom por cima da sala. A sala aparece inteira até o topo da tela.
+   - Na versão simples em HTML (sem WebGL, falha, 10 s) e em qualquer outra página o header continua como hoje, 0,0000%.
+   - Surge sem estalo: a logo se desenha em traço como já faz e o nome entra junto; nada de faixa branca aparecendo no meio da descida.
+   - Toque e clique passam para o canvas onde não há logo nem link. CLS 0; posição e tamanho da logo e do nome iguais aos de hoje.
+   - Legibilidade: contraste do nome e do contorno da logo contra a sala de pelo menos 7:1, medido nos pixels atrás do texto em 1440x900, 1920x1080, 390x844 e 844x390, parado e nos quadros da descida em que o header já aparece.
+   - Gate: no item "header final" da Q2, compare a logo e o nome (recorte sem fundo) com o de hoje, e o restante da faixa com o Quarto sem header (0,0000%). Sabotagem: fundo branco de volta reprova.
+   - Capturas: chegada final em paisagem e retrato antes e depois.
 
 Não mexa em trajetória, duração da câmera, luz, sombra do W e do R, linhas do cubo, composição, blocos, vidro e header: um analista está medindo defeitos na passagem da splash para a sala (riscos nas emendas, contorno, sombras) e isso será a rodada seguinte.
 

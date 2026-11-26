@@ -1,85 +1,42 @@
 ---
-import { Image } from 'astro:assets';
-import { getCollection } from 'astro:content';
 import Splash from '../components/Splash.astro';
+import { OBRAS_LANCAMENTO } from '../data/obras';
 import Base from '../layouts/Base.astro';
-
-const projetos = (await getCollection('projetos')).sort((a, b) => a.data.ordem - b.data.ordem);
 ---
 
 <Base titulo="WhiteRoom Software House" descricao="Portfólio da WhiteRoom Software House.">
 	<script is:inline slot="head">
-		(() => {
-			const root = document.documentElement;
-			const params = new URLSearchParams(window.location.search);
-			if (params.has('debug')) {
-				root.classList.add('splash-ativa', 'splash-debug');
-				if (params.get('debug') === 'captura') {
-					root.classList.add('splash-captura');
-				}
-				return;
-			}
-
-			if (params.has('quarto')) {
-				const modoQuarto = (params.get('quarto') || '').trim().toLowerCase();
-				if (modoQuarto !== 'entrada') {
-					root.classList.add('quarto-ativo');
-					return;
-				}
-				root.classList.add('quarto-entrada');
-			}
-
-			// Restauração pelo histórico (bfcache) preserva a página como estava, sem repetir a splash
-			window.addEventListener('pageshow', (event) => {
-				if (event.persisted) {
-					root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta');
-					document.querySelector('[data-splash-overlay]')?.remove();
-				}
-			});
-
-			window.__wrSplashHeadInicio = performance.now();
-			root.classList.add('splash-ativa');
-
-			if (
-				typeof window.matchMedia === 'function' &&
-				window.matchMedia('(prefers-reduced-motion: reduce)').matches
-			) {
-				root.classList.add('splash-reduzida');
-			}
-
-			// Rede de segurança compatível com o limite de 10 s de carregamento: só age se o módulo do controlador nunca rodar
-			window.setTimeout(() => {
-				if (window.__wrSplashIniciada !== true) {
-					root.classList.remove('splash-ativa', 'splash-reduzida', 'splash-reduzida-pronta');
-					document.querySelector('[data-splash-overlay]')?.remove();
-					const palco = document.querySelector('[data-palco]');
-					if (palco instanceof HTMLElement) {
-						palco.style.opacity = '0';
-						palco.style.visibility = 'hidden';
-					}
-				}
-			}, 12000);
-		})();
+		(()=>{const r=document.documentElement,p=new URLSearchParams(location.search),c=r.classList;if(p.has('debug')){c.add('splash-ativa','splash-debug');if(p.get('debug')==='captura')c.add('splash-captura');return}if(p.has('quarto')){const m=(p.get('quarto')||'').trim().toLowerCase();if(m!=='entrada'){c.add('quarto-ativo');return}c.add('quarto-entrada')}try{const n=performance.getEntriesByType?.('navigation')?.[0];if(sessionStorage.getItem('wr_voltar_sem_splash')==='1'){sessionStorage.removeItem('wr_voltar_sem_splash');if(!(n&&'type'in n&&n.type==='reload')){r.dataset.wrVoltaSemSplash='1';c.add('quarto-ativo');return}}}catch{}addEventListener('pageshow',e=>{if(e.persisted){c.remove('splash-ativa','splash-reduzida','quarto-entrada-header');document.querySelector('[data-splash-overlay]')?.remove()}});window.__wrSplashHeadInicio=performance.now();c.add('splash-ativa','quarto-ativo');if(matchMedia?.('(prefers-reduced-motion: reduce)').matches)c.add('splash-reduzida');setTimeout(()=>{if(window.__wrSplashIniciada!==true){c.remove('splash-ativa','splash-reduzida','quarto-ativo','quarto-entrada-header');document.querySelector('[data-splash-overlay]')?.remove();const g=document.querySelector('[data-palco]');if(g instanceof HTMLElement){g.style.opacity='0';g.style.visibility='hidden'}}},12000)})();
 	</script>
 
 	<Splash />
 
-	<main class="relative z-10 mx-auto max-w-5xl px-6 py-24">
-		<h1 class="text-5xl font-bold">WhiteRoom</h1>
+	<main id="wr-conteudo" data-wr-pagina="quarto" class="relative z-10 mx-auto max-w-5xl px-6 py-24">
+		<h1 tabindex="-1" class="text-5xl font-bold outline-none">WhiteRoom</h1>
 		<p class="mt-2 text-ocre">Software House</p>
 
-		<ul class="mt-16 grid gap-8 sm:grid-cols-2">
+		<ul data-quarto-obras="1" aria-label="Obras no Quarto" class="mt-16 grid gap-8 sm:grid-cols-2">
 			{
-				projetos.map(({ data }) => (
-					<li>
-						<a href={data.link} target="_blank" rel="noopener">
-							<Image src={data.capa} alt={data.capaAlt} widths={[480, 960]} sizes="(min-width: 640px) 50vw, 100vw" />
-							<h2 class="mt-4 text-xl font-semibold">{data.titulo}</h2>
+				OBRAS_LANCAMENTO.map((obra) => (
+					<li data-obra-estatica="1" data-obra-id={obra.id} data-tipo={obra.tipo} class="border border-parede p-6">
+						<a href={obra.url} data-obra-link={obra.id} class="block text-carbono no-underline">
+							<h2 class="text-xl font-semibold">{obra.nome}</h2>
+							<p class="mt-1 text-sm text-carbono/70">{obra.subtitulo}</p>
 						</a>
-						<p>{data.resumo}</p>
 					</li>
 				))
 			}
 		</ul>
+
+		<p class="mt-12">
+			<a
+				href="/contato/"
+				data-porta-contato-link="1"
+				aria-label="Porta Contato — abrir página de contato"
+				class="wr-nav-item border border-parede px-4"
+			>
+				Porta: Contato
+			</a>
+		</p>
 	</main>
 </Base>

@@ -25,17 +25,8 @@ const DIM_1024 = 1024;
 const LIMIAR_PIXELMATCH = 0.1;
 const META_SVG_MAX_BYTES = 30 * 1024;
 const META_DIFF_SVG_PCT = 0.5;
-const META_DIFF_TROCA_PCT = 0.5;
 const META_DIFF_POSE_FINAL_PCT = 0.3;
 const META_HLR_MEDIA_MS = 4.0;
-
-const TEMPOS_VOO = [
-	{ t: 2.6, arquivo: 'voo-2.60s-desktop.png', label: '2,60 s · Troca 3D → SVG' },
-	{ t: 2.75, arquivo: 'voo-2.75s-desktop.png', label: '2,75 s · Início voo + fade' },
-	{ t: 2.9, arquivo: 'voo-2.90s-desktop.png', label: '2,90 s · Sem linhas de construção' },
-	{ t: 3.0, arquivo: 'voo-3.00s-desktop.png', label: '3,00 s · Aproximação header' },
-	{ t: 3.1, arquivo: 'voo-3.10s-desktop.png', label: '3,10 s · Pouso final SVG' },
-];
 
 const argRodada = process.argv[2];
 if (!argRodada || !/^\d+$/.test(argRodada)) {
@@ -647,115 +638,6 @@ async function gerarFolhaFavicon(dirSaida, chromiumRenders) {
 	return favPath;
 }
 
-async function gerarFolhaContato(dirSaida, resumoTroca, resumoHeaderCrop) {
-	const thumbW = 600;
-	const thumbH = 375;
-	const headerH = 28;
-	const pad = 16;
-	const tituloH = 44;
-	const cropBoxH = 280;
-
-	const larguraTotal = pad * 3 + thumbW * 2;
-	const linhasVoo = Math.ceil(TEMPOS_VOO.length / 2); // 3 linhas (5 quadros + 1 slot de opacidade/resumo ou 6º quadro)
-	const alturaTotal =
-		tituloH +
-		pad +
-		linhasVoo * (headerH + thumbH + pad) +
-		(headerH + cropBoxH + pad) +
-		pad;
-
-	const composites = [
-		{
-			input: criarEtiquetaSvg(
-				larguraTotal,
-				tituloH,
-				`T5 Rodada ${rodada} — Voo SVG (2,60–3,10 s), Fade do Fundo e Recortes 4× do Header`,
-				'#171717',
-				'#FAFAF8',
-			),
-			left: 0,
-			top: 0,
-		},
-	];
-
-	const cartoesVoo = [
-		...TEMPOS_VOO,
-		{
-			arquivo: 'pos-splash-desktop.png',
-			label: 'Pós-splash · Header com whiteroom-logo-header.svg',
-		},
-	];
-
-	let y = tituloH + pad;
-	for (let i = 0; i < cartoesVoo.length; i += 2) {
-		for (let col = 0; col < 2 && i + col < cartoesVoo.length; col++) {
-			const item = cartoesVoo[i + col];
-			const buf = await sharp(path.join(dirSaida, item.arquivo))
-				.resize(thumbW, thumbH, { fit: 'contain', background: { r: 250, g: 250, b: 248, alpha: 1 } })
-				.png()
-				.toBuffer();
-			const x = col === 0 ? pad : pad * 2 + thumbW;
-			composites.push(
-				{ input: criarEtiquetaSvg(thumbW, headerH, item.label, '#262624', '#FAFAF8'), left: x, top: y },
-				{ input: buf, left: x, top: y + headerH },
-			);
-		}
-		y += headerH + thumbH + pad;
-	}
-
-	// Linha inferior: recortes ampliados 4× nearest-neighbor do header (3,10 s vs pós-splash)
-	const crop310 = await sharp(path.join(dirSaida, 'header-3.10s-4x.png'))
-		.resize(thumbW, cropBoxH, { fit: 'contain', background: { r: 235, g: 234, b: 230, alpha: 1 } })
-		.png()
-		.toBuffer();
-	const cropPos = await sharp(path.join(dirSaida, 'header-pos-splash-4x.png'))
-		.resize(thumbW, cropBoxH, { fit: 'contain', background: { r: 235, g: 234, b: 230, alpha: 1 } })
-		.png()
-		.toBuffer();
-
-	composites.push(
-		{
-			input: criarEtiquetaSvg(
-				thumbW,
-				headerH,
-				`Recorte 4× nearest · Header em 3,10 s (troca desktop ${resumoTroca.desktop.porcentagem}% · mobile ${resumoTroca.mobile.porcentagem}%)`,
-				'#262624',
-				'#FAFAF8',
-			),
-			left: pad,
-			top: y,
-		},
-		{ input: crop310, left: pad, top: y + headerH },
-		{
-			input: criarEtiquetaSvg(
-				thumbW,
-				headerH,
-				`Recorte 4× nearest · Header pós-splash (diff pouso↔header: ${resumoHeaderCrop.porcentagem}%)`,
-				'#262624',
-				'#FAFAF8',
-			),
-			left: pad * 2 + thumbW,
-			top: y,
-		},
-		{ input: cropPos, left: pad * 2 + thumbW, top: y + headerH },
-	);
-
-	const folhaPath = path.join(dirSaida, 'folha-contato.png');
-	await sharp({
-		create: {
-			width: larguraTotal,
-			height: alturaTotal,
-			channels: 4,
-			background: { r: 226, g: 225, b: 220, alpha: 1 },
-		},
-	})
-		.composite(composites)
-		.png()
-		.toFile(folhaPath);
-
-	return folhaPath;
-}
-
 console.log(`[T5 rodada ${rodada}] 1/8 Executando astro check e astro build...`);
 const checkRes = rodarComandoRaiz('npx', ['astro', 'check']);
 const buildRes = rodarComandoRaiz('npx', ['astro', 'build']);
@@ -799,16 +681,12 @@ process.on('SIGTERM', () => {
 let erroGate = null;
 let geradorResumo = null;
 let fidelidadeSvgResumo = null;
-let trocaResumo = null;
-let vooResumo = null;
-let headerRecorteResumo = null;
 let poseFinalResumo = null;
 let desempenhoDesktop = null;
 let desempenhoMobile = null;
 let testesFluxoReal = null;
 let faviconResumo = null;
 let chromiumFaviconRenders = null;
-let folhaPathRel = null;
 let faviconFolhaPathRel = null;
 
 try {
@@ -926,258 +804,8 @@ try {
 			);
 		}
 
-		// --- 5/8 Troca 3D→SVG (2,59 vs 2,61), voo (2,6..3,1), fundo 2,85, recortes 4× e pose final 2,4 ---
-		console.log(`[T5 rodada ${rodada}] 5/8 Capturando troca 3D→SVG, voo, fundo em 2,85 s, header 4× e pose final 2,4 s...`);
-
-		let alvoRectDesktop = null;
-		let alinhamentoPouso = null;
-		let fundoEm285 = null;
-		let estadosVoo = {};
-
-		// 5a. Desktop 1280×800 dpr 1
-		{
-			const context = await browser.newContext({
-				viewport: { width: 1280, height: 800 },
-				deviceScaleFactor: 1,
-			});
-			const page = await context.newPage();
-			anexarColetaConsole(page, 'capturas-desktop', consoleMensagens);
-
-			const lerEstadoDom = async () =>
-				page.evaluate(() => {
-					const fundo = document.querySelector('[data-splash-fundo]');
-					const canvas = document.querySelector('[data-palco]');
-					const linhas = document.querySelector('[data-splash-linhas]');
-					const svgFinal = document.querySelector('[data-splash-svg-final]');
-					const constPath = svgFinal?.querySelector('[data-logo-camada="construcao"]');
-					const contPath = svgFinal?.querySelector('[data-logo-camada="contorno"]');
-					const alvo = document.querySelector('[data-splash-alvo]');
-					const alvoCont = alvo?.querySelector('[data-logo-camada="contorno"]');
-
-					const rAlvo = alvo?.getBoundingClientRect();
-					const rSvgCont = contPath?.getBoundingClientRect();
-					const rAlvoCont = alvoCont?.getBoundingClientRect();
-
-					return {
-						fundoOpacity: fundo ? Number(Number(getComputedStyle(fundo).opacity).toFixed(4)) : null,
-						canvasVisivel: canvas
-							? getComputedStyle(canvas).visibility === 'visible' && Number(getComputedStyle(canvas).opacity) > 0
-							: false,
-						linhasVisivel: linhas
-							? getComputedStyle(linhas).visibility === 'visible' && Number(getComputedStyle(linhas).opacity) > 0
-							: false,
-						svgFinalVisivel: svgFinal
-							? getComputedStyle(svgFinal).display !== 'none' && getComputedStyle(svgFinal).visibility === 'visible'
-							: false,
-						construcaoOpacity: constPath ? Number(Number(getComputedStyle(constPath).opacity).toFixed(4)) : null,
-						contornoStrokeWidth: contPath ? contPath.getAttribute('stroke-width') : null,
-						alvoRect: rAlvo
-							? {
-									left: Number(rAlvo.left.toFixed(2)),
-									top: Number(rAlvo.top.toFixed(2)),
-									width: Number(rAlvo.width.toFixed(2)),
-									height: Number(rAlvo.height.toFixed(2)),
-								}
-							: null,
-						erroPousoContornoPx:
-							rSvgCont && rAlvoCont && rSvgCont.width > 0
-								? {
-										dx: Number(((rSvgCont.left + rSvgCont.width / 2) - (rAlvoCont.left + rAlvoCont.width / 2)).toFixed(2)),
-										dy: Number(((rSvgCont.top + rSvgCont.height / 2) - (rAlvoCont.top + rAlvoCont.height / 2)).toFixed(2)),
-										dw: Number((rSvgCont.width - rAlvoCont.width).toFixed(2)),
-										dh: Number((rSvgCont.height - rAlvoCont.height).toFixed(2)),
-									}
-								: null,
-					};
-				});
-
-			// Troca desktop: 2,59 vs 2,61
-			await page.goto(`${URL_BASE}/?debug=t4&t=2.59`, { waitUntil: 'networkidle' });
-			await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-			const est259Desk = await lerEstadoDom();
-			const p259Desk = path.join(outDir, 'troca-2.59s-desktop.png');
-			await page.screenshot({ path: p259Desk });
-
-			await page.goto(`${URL_BASE}/?debug=t4&t=2.61`, { waitUntil: 'networkidle' });
-			await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-			const est261Desk = await lerEstadoDom();
-			const p261Desk = path.join(outDir, 'troca-2.61s-desktop.png');
-			await page.screenshot({ path: p261Desk });
-
-			const diffTrocaDesk = await compararImagensPng(
-				p259Desk,
-				p261Desk,
-				path.join(outDir, 'troca-diff-desktop.png'),
-			);
-
-			// Medição de opacidade do fundo em 2,85 s
-			await page.goto(`${URL_BASE}/?debug=t4&t=2.85`, { waitUntil: 'networkidle' });
-			await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-			const est285 = await lerEstadoDom();
-			fundoEm285 = {
-				tempo: 2.85,
-				opacity: est285.fundoOpacity,
-				ok: est285.fundoOpacity !== null && est285.fundoOpacity > 0.15 && est285.fundoOpacity < 0.85,
-			};
-
-			// Capturas do voo: 2,6 · 2,75 · 2,9 · 3,0 · 3,1 s
-			for (const item of TEMPOS_VOO) {
-				await page.goto(`${URL_BASE}/?debug=t4&t=${item.t}`, { waitUntil: 'networkidle' });
-				await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-				const est = await lerEstadoDom();
-				estadosVoo[String(item.t)] = est;
-				if (item.t === 3.1) {
-					alvoRectDesktop = est.alvoRect;
-					alinhamentoPouso = est.erroPousoContornoPx;
-				}
-				await page.screenshot({ path: path.join(outDir, item.arquivo) });
-			}
-
-			// Captura do header depois de a splash sair (página normal pós-reload ou pós-fim)
-			await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
-			await page.waitForFunction(
-				() => !document.documentElement.classList.contains('splash-ativa') && !document.querySelector('[data-splash-overlay]'),
-				undefined,
-				{ timeout: 8000 },
-			);
-			await page.waitForTimeout(120);
-			const posSplashPath = path.join(outDir, 'pos-splash-desktop.png');
-			await page.screenshot({ path: posSplashPath });
-
-			await context.close();
-
-			// Recortes 4× nearest-neighbor do header (56×56 ao redor do alvo 40×40 → 224×224)
-			const r = alvoRectDesktop ?? { left: 144, top: 12, width: 40, height: 40 };
-			const cropSize = 56;
-			const cropLeft = Math.max(0, Math.round(r.left + r.width / 2 - cropSize / 2));
-			const cropTop = Math.max(0, Math.round(r.top + r.height / 2 - cropSize / 2));
-
-			const rawCrop310Path = path.join(outDir, 'header-3.10s-1x.png');
-			const rawCropPosPath = path.join(outDir, 'header-pos-splash-1x.png');
-			const zoom310Path = path.join(outDir, 'header-3.10s-4x.png');
-			const zoomPosPath = path.join(outDir, 'header-pos-splash-4x.png');
-
-			await sharp(path.join(outDir, 'voo-3.10s-desktop.png'))
-				.extract({ left: cropLeft, top: cropTop, width: cropSize, height: cropSize })
-				.png()
-				.toFile(rawCrop310Path);
-			await sharp(posSplashPath)
-				.extract({ left: cropLeft, top: cropTop, width: cropSize, height: cropSize })
-				.png()
-				.toFile(rawCropPosPath);
-
-			await sharp(rawCrop310Path).resize(cropSize * 4, cropSize * 4, { kernel: 'nearest' }).png().toFile(zoom310Path);
-			await sharp(rawCropPosPath).resize(cropSize * 4, cropSize * 4, { kernel: 'nearest' }).png().toFile(zoomPosPath);
-
-			const diffPousoVsHeader = await compararImagensPng(rawCrop310Path, rawCropPosPath, null);
-			fs.unlinkSync(rawCrop310Path);
-			fs.unlinkSync(rawCropPosPath);
-
-			headerRecorteResumo = {
-				cropRect: { left: cropLeft, top: cropTop, width: cropSize, height: cropSize },
-				zoomFator: 4,
-				imagem310: path.relative(ROOT_DIR, zoom310Path).replace(/\\/g, '/'),
-				imagemPosSplash: path.relative(ROOT_DIR, zoomPosPath).replace(/\\/g, '/'),
-				...diffPousoVsHeader,
-				ok: diffPousoVsHeader.porcentagem <= 0.5,
-			};
-
-			trocaResumo = {
-				desktop: {
-					...diffTrocaDesk,
-					metaPct: META_DIFF_TROCA_PCT,
-					estado259Ok: est259Desk.canvasVisivel && est259Desk.linhasVisivel && !est259Desk.svgFinalVisivel,
-					estado261Ok: !est261Desk.canvasVisivel && !est261Desk.linhasVisivel && est261Desk.svgFinalVisivel,
-					ok:
-						diffTrocaDesk.porcentagem <= META_DIFF_TROCA_PCT &&
-						est259Desk.canvasVisivel &&
-						!est259Desk.svgFinalVisivel &&
-						!est261Desk.canvasVisivel &&
-						est261Desk.svgFinalVisivel,
-				},
-			};
-		}
-
-		// 5b. Troca mobile 390×844 dpr 3: 2,59 vs 2,61
-		{
-			const context = await browser.newContext({
-				viewport: { width: 390, height: 844 },
-				deviceScaleFactor: 3,
-			});
-			const page = await context.newPage();
-			anexarColetaConsole(page, 'troca-mobile', consoleMensagens);
-
-			const lerFlagsSwap = () =>
-				page.evaluate(() => {
-					const canvas = document.querySelector('[data-palco]');
-					const svgFinal = document.querySelector('[data-splash-svg-final]');
-					return {
-						canvasVisivel: canvas ? getComputedStyle(canvas).visibility === 'visible' && Number(getComputedStyle(canvas).opacity) > 0 : false,
-						svgFinalVisivel: svgFinal ? getComputedStyle(svgFinal).display !== 'none' && getComputedStyle(svgFinal).visibility === 'visible' : false,
-					};
-				});
-
-			await page.goto(`${URL_BASE}/?debug=t4&t=2.59`, { waitUntil: 'networkidle' });
-			await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-			const est259Mob = await lerFlagsSwap();
-			const p259Mob = path.join(outDir, 'troca-2.59s-mobile.png');
-			await page.screenshot({ path: p259Mob });
-
-			await page.goto(`${URL_BASE}/?debug=t4&t=2.61`, { waitUntil: 'networkidle' });
-			await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-			const est261Mob = await lerFlagsSwap();
-			const p261Mob = path.join(outDir, 'troca-2.61s-mobile.png');
-			await page.screenshot({ path: p261Mob });
-
-			await context.close();
-
-			const diffTrocaMob = await compararImagensPng(
-				p259Mob,
-				p261Mob,
-				path.join(outDir, 'troca-diff-mobile.png'),
-			);
-			trocaResumo.mobile = {
-				...diffTrocaMob,
-				metaPct: META_DIFF_TROCA_PCT,
-				estado259Ok: est259Mob.canvasVisivel && !est259Mob.svgFinalVisivel,
-				estado261Ok: !est261Mob.canvasVisivel && est261Mob.svgFinalVisivel,
-				ok:
-					diffTrocaMob.porcentagem <= META_DIFF_TROCA_PCT &&
-					est259Mob.canvasVisivel &&
-					!est259Mob.svgFinalVisivel &&
-					!est261Mob.canvasVisivel &&
-					est261Mob.svgFinalVisivel,
-			};
-			trocaResumo.ok = trocaResumo.desktop.ok && trocaResumo.mobile.ok;
-		}
-
-		console.log(
-			`  troca 3D→SVG: desktop=${trocaResumo.desktop.porcentagem}% (${trocaResumo.desktop.ok ? 'OK' : 'FALHOU'}) · mobile=${trocaResumo.mobile.porcentagem}% (${trocaResumo.mobile.ok ? 'OK' : 'FALHOU'})`,
-		);
-		console.log(
-			`  fundo em 2,85 s: opacity=${fundoEm285.opacity} (${fundoEm285.ok ? 'OK' : 'FALHOU'}) · diff pouso↔header=${headerRecorteResumo.porcentagem}%`,
-		);
-
-		vooResumo = {
-			fundoEm285,
-			alinhamentoPouso,
-			construcaoEm260: estadosVoo['2.6']?.construcaoOpacity ?? null,
-			construcaoEm275: estadosVoo['2.75']?.construcaoOpacity ?? null,
-			construcaoEm290: estadosVoo['2.9']?.construcaoOpacity ?? null,
-			construcaoEm310: estadosVoo['3.1']?.construcaoOpacity ?? null,
-			fundoEm310: estadosVoo['3.1']?.fundoOpacity ?? null,
-			ok:
-				fundoEm285.ok &&
-				(estadosVoo['2.6']?.construcaoOpacity ?? 0) >= 0.99 &&
-				(estadosVoo['2.9']?.construcaoOpacity ?? 1) <= 0.01 &&
-				(estadosVoo['3.1']?.fundoOpacity ?? 1) <= 0.01 &&
-				alinhamentoPouso !== null &&
-				Math.abs(alinhamentoPouso.dx) <= 0.5 &&
-				Math.abs(alinhamentoPouso.dy) <= 0.5 &&
-				headerRecorteResumo.ok,
-		};
-
-		// 5c. Pose final T4 em t = 2,4 s (1024×1024 dpr 1 vs T2 rodada 7)
+		// --- 5/8 Pose final T4 em t = 2,4 s (1024×1024 dpr 1 vs T2 rodada 7) ---
+		console.log(`[T5 rodada ${rodada}] 5/8 Capturando pose final 2,4 s (voo/pouso/troca SVG removidos na Q2)...`);
 		{
 			const context = await browser.newContext({
 				viewport: { width: DIM_1024, height: DIM_1024 },
@@ -1262,72 +890,11 @@ try {
 		console.log(`[T5 rodada ${rodada}] 7/8 Executando testes de fluxo real, regressão e favicons...`);
 		const resultados = {};
 
-		// 7a. Fluxo normal + reload + logo reserva oculta + troca SVG + fade do fundo durante o voo
+		// 7a. Fluxo normal + reload (entrada no Quarto como padrão; reload toca novamente)
 		{
 			const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 			const page = await context.newPage();
 			anexarColetaConsole(page, 'fluxo-normal', consoleMensagens);
-
-			await page.addInitScript(() => {
-				const amostras = [];
-				let encerrado = false;
-				const coletar = () => {
-					if (encerrado) return;
-					const overlay = document.querySelector('[data-splash-overlay]');
-					const logo = document.querySelector('[data-splash-logo]');
-					const canvas = document.querySelector('[data-palco]');
-					const svgLinhas = document.querySelector('[data-splash-linhas]');
-					const svgFinal = document.querySelector('[data-splash-svg-final]');
-					const fundo = document.querySelector('[data-splash-fundo]');
-					if (!overlay && amostras.length > 0) {
-						encerrado = true;
-						return;
-					}
-					if (!logo) return;
-
-					const csLogo = getComputedStyle(logo);
-					const csCanvas = canvas ? getComputedStyle(canvas) : null;
-					const csLinhas = svgLinhas ? getComputedStyle(svgLinhas) : null;
-					const csFinal = svgFinal ? getComputedStyle(svgFinal) : null;
-					const csFundo = fundo ? getComputedStyle(fundo) : null;
-
-					const anim3dAtiva = Boolean(
-						csCanvas && csCanvas.visibility === 'visible' && Number(csCanvas.opacity) > 0 && csLinhas && csLinhas.display !== 'none',
-					);
-					const svgFinalAtivo = Boolean(
-						csFinal && csFinal.display !== 'none' && csFinal.visibility === 'visible',
-					);
-					const reservaVisivel =
-						csLogo.display !== 'none' && csLogo.visibility !== 'hidden' && Number(csLogo.opacity) > 0;
-
-					amostras.push({
-						tMs: Number(performance.now().toFixed(2)),
-						reservaVisivel,
-						anim3dAtiva,
-						svgFinalAtivo,
-						fundoOpacity: csFundo ? Number(Number(csFundo.opacity).toFixed(3)) : 1,
-					});
-				};
-				const tick = () => {
-					coletar();
-					if (!encerrado) window.requestAnimationFrame(tick);
-				};
-				window.requestAnimationFrame(tick);
-
-				window.__wrProbeNormalT5 = () => {
-					const antes3D = amostras.filter((a) => !a.anim3dAtiva && !a.svgFinalAtivo);
-					const comSvg = amostras.filter((a) => a.svgFinalAtivo);
-					const fundoEmFadeDuranteSvg = comSvg.some((a) => a.fundoOpacity > 0.05 && a.fundoOpacity < 0.95);
-					return {
-						amostrasTotais: amostras.length,
-						amostrasAntes3D: antes3D.length,
-						quadrosReservaVisivelAntes3D: antes3D.filter((a) => a.reservaVisivel).length,
-						quadrosReservaVisivelTotal: amostras.filter((a) => a.reservaVisivel).length,
-						quadrosSvgFinal: comSvg.length,
-						fundoEmFadeDuranteSvg,
-					};
-				};
-			});
 
 			const t0 = Date.now();
 			await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
@@ -1339,58 +906,61 @@ try {
 					return c instanceof HTMLCanvasElement && Number(getComputedStyle(c).opacity) > 0 && s instanceof SVGSVGElement && getComputedStyle(s).display !== 'none';
 				},
 				undefined,
-				{ timeout: 3000 },
+				{ timeout: 5000 },
 			);
 			await page.waitForFunction(
-				() => !document.documentElement.classList.contains('splash-ativa') && !document.querySelector('[data-splash-overlay]'),
+				() =>
+					!document.documentElement.classList.contains('splash-ativa') &&
+					!document.querySelector('[data-splash-overlay]') &&
+					document.documentElement.dataset.headerLogoPronta === '1',
 				undefined,
-				{ timeout: 7000 },
+				{ timeout: 10000 },
 			);
 			const duracaoTotalMs = Date.now() - t0;
-			const probe = await page.evaluate(() => window.__wrProbeNormalT5?.() ?? null);
 			const estadoPosFim = await page.evaluate(() => {
 				const alvo = document.querySelector('[data-splash-alvo]');
 				const r = alvo?.getBoundingClientRect();
 				return {
 					alvoVisivel: alvo ? getComputedStyle(alvo).visibility === 'visible' : false,
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
 					alvoDim: r ? { width: Math.round(r.width), height: Math.round(r.height) } : null,
-					sessionFlag: window.sessionStorage.getItem('wr-splash-vista'),
 				};
 			});
 
-			await page.reload({ waitUntil: 'networkidle' });
-			await page.waitForTimeout(250);
+			await page.reload({ waitUntil: 'domcontentloaded' });
+			const reloadIniciou = await page.evaluate(() => document.documentElement.classList.contains('splash-ativa'));
+			await page.waitForFunction(
+				() =>
+					!document.documentElement.classList.contains('splash-ativa') &&
+					!document.querySelector('[data-splash-overlay]') &&
+					document.documentElement.dataset.headerLogoPronta === '1',
+				undefined,
+				{ timeout: 10000 },
+			);
 			const estadoAposReload = await page.evaluate(() => ({
 				splashAtiva: document.documentElement.classList.contains('splash-ativa'),
 				overlayPresente: Boolean(document.querySelector('[data-splash-overlay]')),
+				quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
 				alvoVisivel: (() => {
 					const alvo = document.querySelector('[data-splash-alvo]');
 					return alvo ? getComputedStyle(alvo).visibility === 'visible' : false;
 				})(),
 			}));
 
-			const probeOk = Boolean(
-				probe &&
-					probe.amostrasTotais >= 5 &&
-					probe.quadrosReservaVisivelAntes3D === 0 &&
-					probe.quadrosReservaVisivelTotal === 0 &&
-					probe.quadrosSvgFinal >= 3 &&
-					probe.fundoEmFadeDuranteSvg,
-			);
-
 			resultados.fluxoNormalEReload = {
 				ok:
 					iniciouSplash &&
-					probeOk &&
 					estadoPosFim.alvoVisivel &&
-					estadoPosFim.sessionFlag === '1' &&
+					estadoPosFim.quartoAtivo &&
+					reloadIniciou &&
 					!estadoAposReload.splashAtiva &&
 					!estadoAposReload.overlayPresente &&
+					estadoAposReload.quartoAtivo &&
 					estadoAposReload.alvoVisivel,
 				iniciouSplash,
 				duracaoTotalMs,
-				probe: { ok: probeOk, ...probe },
 				estadoPosFim,
+				reloadIniciou,
 				estadoAposReload,
 			};
 			await context.close();
@@ -1402,7 +972,11 @@ try {
 			const page = await context.newPage();
 			anexarColetaConsole(page, 'header-logo-nova', consoleMensagens);
 			await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
-			await page.waitForFunction(() => !document.querySelector('[data-splash-overlay]'), undefined, { timeout: 7000 });
+			await page.waitForFunction(
+				() => !document.querySelector('[data-splash-overlay]') && document.documentElement.dataset.headerLogoPronta === '1',
+				undefined,
+				{ timeout: 10000 },
+			);
 			const infoHeader = await page.evaluate(() => {
 				const alvo = document.querySelector('[data-splash-alvo]');
 				const svg = alvo?.querySelector('svg');
@@ -1435,48 +1009,11 @@ try {
 			await context.close();
 		}
 
-		// 7c. Pular no meio da montagem (clique): SVG aparece na pose final, 3D faz fade em ~100 ms e nunca encolhe, SVG voa ~300 ms
+		// 7c. Pular no meio da montagem (clique): pousa no Quarto com esmaecimento curto e header pronto
 		{
 			const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 			const page = await context.newPage();
 			anexarColetaConsole(page, 'pular-meio-montagem', consoleMensagens);
-
-			await page.addInitScript(() => {
-				const amostras = [];
-				let gravando = false;
-				let encerrado = false;
-				const coletar = () => {
-					if (!gravando || encerrado) return;
-					const overlay = document.querySelector('[data-splash-overlay]');
-					if (!overlay) {
-						encerrado = true;
-						return;
-					}
-					const canvas = document.querySelector('[data-palco]');
-					const svgFinal = document.querySelector('[data-splash-svg-final]');
-					const fundo = document.querySelector('[data-splash-fundo]');
-					const csC = canvas ? getComputedStyle(canvas) : null;
-					const csS = svgFinal ? getComputedStyle(svgFinal) : null;
-					const csF = fundo ? getComputedStyle(fundo) : null;
-					const rS = svgFinal ? svgFinal.getBoundingClientRect() : null;
-					amostras.push({
-						tMs: Number(performance.now().toFixed(2)),
-						canvasOpacity: csC ? Number(Number(csC.opacity).toFixed(3)) : 0,
-						svgFinalVisivel: Boolean(csS && csS.display !== 'none' && csS.visibility === 'visible'),
-						svgFinalW: rS ? Number(rS.width.toFixed(2)) : 0,
-						fundoOpacity: csF ? Number(Number(csF.opacity).toFixed(3)) : 1,
-					});
-				};
-				const tick = () => {
-					coletar();
-					if (!encerrado) window.requestAnimationFrame(tick);
-				};
-				window.requestAnimationFrame(tick);
-				window.__wrIniciarSondaPularMeio = () => {
-					gravando = true;
-				};
-				window.__wrLerSondaPularMeio = () => amostras;
-			});
 
 			await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
 			await page.waitForFunction(
@@ -1485,112 +1022,32 @@ try {
 					return c instanceof HTMLCanvasElement && Number(getComputedStyle(c).opacity) === 1;
 				},
 				undefined,
-				{ timeout: 3000 },
+				{ timeout: 5000 },
 			);
-			await page.waitForTimeout(350); // meio da montagem (W entrando / R ainda não chegou)
-			await page.evaluate(() => window.__wrIniciarSondaPularMeio?.());
+			await page.waitForTimeout(350);
 			const tClique = Date.now();
 			await page.mouse.click(640, 400);
 			await page.waitForFunction(
-				() => !document.documentElement.classList.contains('splash-ativa') && !document.querySelector('[data-splash-overlay]'),
+				() =>
+					!document.documentElement.classList.contains('splash-ativa') &&
+					!document.querySelector('[data-splash-overlay]') &&
+					document.documentElement.dataset.headerLogoPronta === '1',
 				undefined,
 				{ timeout: 2500 },
 			);
 			const tempoAposCliqueMs = Date.now() - tClique;
-			const amostras = await page.evaluate(() => window.__wrLerSondaPularMeio?.() ?? []);
-			const alvoVisivel = await page.evaluate(() => {
+			const estadoPular = await page.evaluate(() => {
 				const alvo = document.querySelector('[data-splash-alvo]');
-				return alvo ? getComputedStyle(alvo).visibility === 'visible' : false;
+				return {
+					alvoVisivel: alvo ? getComputedStyle(alvo).visibility === 'visible' : false,
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+				};
 			});
-
-			const visSvg = amostras.filter((a) => a.svgFinalVisivel && a.svgFinalW > 0);
-			const primeiroW = visSvg[0]?.svgFinalW ?? 0;
-			const ultimoW = visSvg[visSvg.length - 1]?.svgFinalW ?? 0;
-			const canvasSumiu = amostras.some((a) => a.canvasOpacity <= 0.05);
-			const svgVoou = visSvg.length >= 3 && ultimoW < primeiroW * 0.5;
 
 			resultados.pularMeioMontagem = {
-				ok: tempoAposCliqueMs < 1200 && alvoVisivel && svgVoou && canvasSumiu,
+				ok: tempoAposCliqueMs < 1200 && estadoPular.alvoVisivel && estadoPular.quartoAtivo,
 				tempoAposCliqueMs,
-				alvoVisivel,
-				amostras: amostras.length,
-				quadrosSvgFinal: visSvg.length,
-				svgLarguraInicialPx: primeiroW,
-				svgLarguraFinalPx: ultimoW,
-				canvasSumiu,
-			};
-			await context.close();
-		}
-
-		// 7d. Pular depois de 2,6 s (já no voo SVG): acelera voo do SVG até o header sem reexibir 3D
-		{
-			const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-			const page = await context.newPage();
-			anexarColetaConsole(page, 'pular-pos-troca', consoleMensagens);
-
-			await page.addInitScript(() => {
-				const amostras = [];
-				let gravando = false;
-				let encerrado = false;
-				const coletar = () => {
-					if (!gravando || encerrado) return;
-					const overlay = document.querySelector('[data-splash-overlay]');
-					if (!overlay) {
-						encerrado = true;
-						return;
-					}
-					const canvas = document.querySelector('[data-palco]');
-					const svgFinal = document.querySelector('[data-splash-svg-final]');
-					const csC = canvas ? getComputedStyle(canvas) : null;
-					const csS = svgFinal ? getComputedStyle(svgFinal) : null;
-					amostras.push({
-						canvasVisivel: Boolean(csC && csC.visibility === 'visible' && Number(csC.opacity) > 0),
-						svgFinalVisivel: Boolean(csS && csS.display !== 'none' && csS.visibility === 'visible'),
-					});
-				};
-				const tick = () => {
-					coletar();
-					if (!encerrado) window.requestAnimationFrame(tick);
-				};
-				window.requestAnimationFrame(tick);
-				window.__wrIniciarSondaPularPos = () => {
-					gravando = true;
-				};
-				window.__wrLerSondaPularPos = () => amostras;
-			});
-
-			await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
-			// Aguarda a troca real em t = 2,60 s acontecer
-			await page.waitForFunction(
-				() => {
-					const s = document.querySelector('[data-splash-svg-final]');
-					return s instanceof HTMLElement && getComputedStyle(s).display !== 'none';
-				},
-				undefined,
-				{ timeout: 5000 },
-			);
-			await page.evaluate(() => window.__wrIniciarSondaPularPos?.());
-			const tClique = Date.now();
-			await page.mouse.click(640, 400);
-			await page.waitForFunction(
-				() => !document.documentElement.classList.contains('splash-ativa') && !document.querySelector('[data-splash-overlay]'),
-				undefined,
-				{ timeout: 2000 },
-			);
-			const tempoAposCliqueMs = Date.now() - tClique;
-			const amostras = await page.evaluate(() => window.__wrLerSondaPularPos?.() ?? []);
-			const alvoVisivel = await page.evaluate(() => {
-				const alvo = document.querySelector('[data-splash-alvo]');
-				return alvo ? getComputedStyle(alvo).visibility === 'visible' : false;
-			});
-			const reexibiu3D = amostras.some((a) => a.canvasVisivel);
-
-			resultados.pularPosTroca = {
-				ok: tempoAposCliqueMs < 900 && alvoVisivel && !reexibiu3D,
-				tempoAposCliqueMs,
-				alvoVisivel,
-				amostras: amostras.length,
-				reexibiu3D,
+				...estadoPular,
 			};
 			await context.close();
 		}
@@ -1607,13 +1064,16 @@ try {
 					return c instanceof HTMLCanvasElement && Number(getComputedStyle(c).opacity) === 1;
 				},
 				undefined,
-				{ timeout: 3000 },
+				{ timeout: 5000 },
 			);
 			await page.waitForTimeout(200);
 			const tTecla = Date.now();
 			await page.keyboard.press('Escape');
 			await page.waitForFunction(
-				() => !document.documentElement.classList.contains('splash-ativa') && !document.querySelector('[data-splash-overlay]'),
+				() =>
+					!document.documentElement.classList.contains('splash-ativa') &&
+					!document.querySelector('[data-splash-overlay]') &&
+					document.documentElement.dataset.headerLogoPronta === '1',
 				undefined,
 				{ timeout: 2500 },
 			);
@@ -1630,7 +1090,7 @@ try {
 			await context.close();
 		}
 
-		// 7f. Movimento reduzido (usa whiteroom-logo.svg parada + fade)
+		// 7f. Movimento reduzido (Quarto montado com esmaecimento de 0,26 s, sem viagem)
 		{
 			const context = await browser.newContext({
 				viewport: { width: 1280, height: 800 },
@@ -1639,140 +1099,39 @@ try {
 			const page = await context.newPage();
 			anexarColetaConsole(page, 'fluxo-reduzido', consoleMensagens);
 
-			await page.addInitScript(() => {
-				const amostras = [];
-				let encerrado = false;
-				const coletar = () => {
-					if (encerrado) return;
-					const overlay = document.querySelector('[data-splash-overlay]');
-					const logo = document.querySelector('[data-splash-logo]');
-					if (!overlay && amostras.length > 0) {
-						encerrado = true;
-						return;
-					}
-					if (!overlay || !logo) return;
-					const csLogo = getComputedStyle(logo);
-					const csOverlay = getComputedStyle(overlay);
-					const rect = logo.getBoundingClientRect();
-					amostras.push({
-						visivel: csLogo.display !== 'none' && csLogo.visibility === 'visible' && Number(csLogo.opacity) > 0 && Number(csOverlay.opacity) > 0,
-						overlayOpacity: Number(Number(csOverlay.opacity).toFixed(3)),
-						cx: Number((rect.left + rect.width / 2).toFixed(2)),
-						cy: Number((rect.top + rect.height / 2).toFixed(2)),
-						width: Number(rect.width.toFixed(2)),
-						temLogoFinal: Boolean(logo.querySelector('[data-logo-camada="contorno"]') && logo.querySelector('[data-logo-camada="construcao"]')),
-					});
-				};
-				const tick = () => {
-					coletar();
-					if (!encerrado) window.requestAnimationFrame(tick);
-				};
-				window.requestAnimationFrame(tick);
-				window.__wrProbeReduzidoT5 = () => {
-					const vis = amostras.filter((a) => a.visivel && a.width > 0);
-					const p0 = vis[0] ?? null;
-					let maxDesloc = 0;
-					if (p0) {
-						for (const a of vis) {
-							maxDesloc = Math.max(maxDesloc, Math.hypot(a.cx - p0.cx, a.cy - p0.cy));
-						}
-					}
-					const ops = amostras.map((a) => a.overlayOpacity);
-					return {
-						quadrosVisiveis: vis.length,
-						visivelDesdeInicio: Boolean(amostras[0]?.visivel),
-						usaWhiteroomLogoSvg: Boolean(p0?.temLogoFinal),
-						maxDeslocamentoPx: Number(maxDesloc.toFixed(2)),
-						fezFade: ops.length > 0 && Math.max(...ops) >= 0.99 && Math.min(...ops) < 0.9,
-					};
-				};
-			});
-
 			const t0 = Date.now();
 			await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
 			const iniciouReduzida = await page.evaluate(() => document.documentElement.classList.contains('splash-reduzida'));
 			await page.waitForFunction(
-				() => !document.documentElement.classList.contains('splash-ativa') && !document.querySelector('[data-splash-overlay]'),
+				() =>
+					!document.documentElement.classList.contains('splash-ativa') &&
+					!document.querySelector('[data-splash-overlay]') &&
+					document.documentElement.dataset.headerLogoPronta === '1',
 				undefined,
-				{ timeout: 3000 },
+				{ timeout: 4000 },
 			);
 			const duracaoMs = Date.now() - t0;
-			const probe = await page.evaluate(() => window.__wrProbeReduzidoT5?.() ?? null);
-			const alvoVisivel = await page.evaluate(() => {
+			const estadoRed = await page.evaluate(() => {
 				const alvo = document.querySelector('[data-splash-alvo]');
-				return alvo ? getComputedStyle(alvo).visibility === 'visible' : false;
+				return {
+					alvoVisivel: alvo ? getComputedStyle(alvo).visibility === 'visible' : false,
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+				};
 			});
-			const probeOk = Boolean(
-				probe &&
-					probe.visivelDesdeInicio &&
-					probe.usaWhiteroomLogoSvg &&
-					probe.quadrosVisiveis >= 5 &&
-					probe.maxDeslocamentoPx < 1 &&
-					probe.fezFade,
-			);
 			resultados.movimentoReduzido = {
-				ok: iniciouReduzida && duracaoMs >= 600 && duracaoMs < 2500 && alvoVisivel && probeOk,
+				ok: iniciouReduzida && duracaoMs < 2500 && estadoRed.alvoVisivel && estadoRed.quartoAtivo,
 				iniciouReduzida,
 				duracaoMs,
-				alvoVisivel,
-				...probe,
+				...estadoRed,
 			};
 			await context.close();
 		}
 
-		// 7g. Fallback (?splash=falha) usando whiteroom-logo.svg
+		// 7g. Fallback (?splash=falha): esmaece para a página HTML visível e rolável com header pronto
 		{
 			const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 			const page = await context.newPage();
 			anexarColetaConsole(page, 'fluxo-fallback', consoleMensagens);
-
-			await page.addInitScript(() => {
-				const amostras = [];
-				let encerrado = false;
-				const coletar = () => {
-					if (encerrado) return;
-					const overlay = document.querySelector('[data-splash-overlay]');
-					const logo = document.querySelector('[data-splash-logo]');
-					const alvo = document.querySelector('[data-splash-alvo]');
-					if (!overlay && amostras.length > 0) {
-						encerrado = true;
-						return;
-					}
-					if (!overlay || !logo || !alvo) return;
-					const csLogo = getComputedStyle(logo);
-					const cont = logo.querySelector('[data-logo-camada="contorno"]');
-					const rect = (cont ?? logo).getBoundingClientRect();
-					const aRect = alvo.getBoundingClientRect();
-					const cx = rect.left + rect.width / 2;
-					const cy = rect.top + rect.height / 2;
-					const visivel = csLogo.display !== 'none' && csLogo.visibility === 'visible' && Number(csLogo.opacity) > 0;
-					amostras.push({
-						visivel,
-						cx,
-						cy,
-						width: rect.width,
-						distAlvoPx: Math.hypot(cx - (aRect.left + aRect.width / 2), cy - (aRect.top + aRect.height / 2)),
-						usaWhiteroomLogoSvg: Boolean(cont && logo.querySelector('[data-logo-camada="construcao"]')),
-					});
-				};
-				const tick = () => {
-					coletar();
-					if (!encerrado) window.requestAnimationFrame(tick);
-				};
-				window.requestAnimationFrame(tick);
-				window.__wrProbeFallbackT5 = () => {
-					const vis = amostras.filter((a) => a.visivel && a.width > 0);
-					const p0 = vis[0] ?? null;
-					const pN = vis[vis.length - 1] ?? null;
-					return {
-						quadrosVisiveis: vis.length,
-						usaWhiteroomLogoSvg: Boolean(p0?.usaWhiteroomLogoSvg),
-						deslocamentoPx: p0 && pN ? Number(Math.hypot(pN.cx - p0.cx, pN.cy - p0.cy).toFixed(2)) : 0,
-						diminuiuTamanho: Boolean(p0 && pN && pN.width < p0.width * 0.6),
-						aproximouDoHeader: Boolean(p0 && pN && pN.distAlvoPx < p0.distAlvoPx * 0.25),
-					};
-				};
-			});
 
 			await page.goto(`${URL_BASE}/?splash=falha`, { waitUntil: 'domcontentloaded' });
 			await page.waitForFunction(
@@ -1780,23 +1139,16 @@ try {
 				undefined,
 				{ timeout: 3500 },
 			);
-			const probe = await page.evaluate(() => window.__wrProbeFallbackT5?.() ?? null);
-			const alvoVisivel = await page.evaluate(() => {
+			const estadoFall = await page.evaluate(() => {
 				const alvo = document.querySelector('[data-splash-alvo]');
-				return alvo ? getComputedStyle(alvo).visibility === 'visible' : false;
+				return {
+					alvoVisivel: alvo ? getComputedStyle(alvo).visibility === 'visible' : false,
+					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
+				};
 			});
-			const probeOk = Boolean(
-				probe &&
-					probe.usaWhiteroomLogoSvg &&
-					probe.quadrosVisiveis >= 5 &&
-					probe.deslocamentoPx > 50 &&
-					probe.diminuiuTamanho &&
-					probe.aproximouDoHeader,
-			);
 			resultados.fallbackFalha = {
-				ok: alvoVisivel && probeOk,
-				alvoVisivel,
-				...probe,
+				ok: estadoFall.alvoVisivel && !estadoFall.quartoAtivo,
+				...estadoFall,
 			};
 			await context.close();
 		}
@@ -1829,7 +1181,7 @@ try {
 			await context.close();
 		}
 
-		// 7i. Determinismo do seek(t) (3D + SVG) e redimensionamento durante o voo
+		// 7i. Determinismo do seek(t) (3D) e redimensionamento
 		{
 			const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
 			const page = await context.newPage();
@@ -1840,46 +1192,34 @@ try {
 
 			const det = await page.evaluate(() => {
 				const c1 = document.querySelector('[data-hlr-camada="contorno"]')?.getAttribute('d') ?? '';
-				window.__wrT4Bench?.seek(2.85);
-				const tr285a = document.querySelector('[data-splash-svg-final]')?.style.transform ?? '';
-				const fd285a = document.querySelector('[data-splash-fundo]')?.style.opacity ?? '';
+				window.__wrT4Bench?.seek(2.4);
+				const c24a = document.querySelector('[data-hlr-camada="contorno"]')?.getAttribute('d') ?? '';
 				window.__wrT4Bench?.seek(1.9);
 				const c2 = document.querySelector('[data-hlr-camada="contorno"]')?.getAttribute('d') ?? '';
-				window.__wrT4Bench?.seek(2.85);
-				const tr285b = document.querySelector('[data-splash-svg-final]')?.style.transform ?? '';
-				const fd285b = document.querySelector('[data-splash-fundo]')?.style.opacity ?? '';
+				window.__wrT4Bench?.seek(2.4);
+				const c24b = document.querySelector('[data-hlr-camada="contorno"]')?.getAttribute('d') ?? '';
 				return {
 					igual3d: c1 === c2 && c1.length > 100,
-					igualSvgTransform: tr285a === tr285b && tr285a.includes('translate('),
-					igualFundoOpacity: fd285a === fd285b && Number(fd285a) > 0.2 && Number(fd285a) < 0.8,
+					igualPose24: c24a === c24b && c24a.length > 100,
 				};
 			});
 
-			await page.evaluate(() => window.__wrT4Bench?.seek(3.1));
 			await page.setViewportSize({ width: 900, height: 700 });
 			await page.waitForTimeout(200);
 			const aposResize = await page.evaluate(() => {
-				const alvoCont = document.querySelector('[data-splash-alvo] [data-logo-camada="contorno"]');
-				const svgCont = document.querySelector('[data-splash-svg-final] [data-logo-camada="contorno"]');
-				if (!alvoCont || !svgCont) return null;
-				const rA = alvoCont.getBoundingClientRect();
-				const rS = svgCont.getBoundingClientRect();
-				return {
-					dx: Number(Math.abs((rS.left + rS.width / 2) - (rA.left + rA.width / 2)).toFixed(2)),
-					dy: Number(Math.abs((rS.top + rS.height / 2) - (rA.top + rA.height / 2)).toFixed(2)),
-				};
+				const ov = document.querySelector('[data-splash-overlay]');
+				return ov ? { largura: ov.clientWidth, altura: ov.clientHeight } : null;
 			});
 
 			resultados.determinismoEResize = {
 				ok:
 					det.igual3d &&
-					det.igualSvgTransform &&
-					det.igualFundoOpacity &&
+					det.igualPose24 &&
 					aposResize !== null &&
-					aposResize.dx <= 1 &&
-					aposResize.dy <= 1,
+					aposResize.largura > 0 &&
+					aposResize.altura === 700,
 				...det,
-				erroCentroAposResizePx: aposResize,
+				dimAposResize: aposResize,
 			};
 			await context.close();
 		}
@@ -2298,14 +1638,10 @@ try {
 		await browser.close();
 	}
 
-	// --- 8/8 Montar folha-contato.png e favicon.png ---
-	console.log(`[T5 rodada ${rodada}] 8/8 Montando folha-contato.png e favicon.png...`);
-	const folhaPath = await gerarFolhaContato(outDir, trocaResumo, headerRecorteResumo);
-	folhaPathRel = path.relative(ROOT_DIR, folhaPath).replace(/\\/g, '/');
-
+	// --- 8/8 Montar favicon.png ---
+	console.log(`[T5 rodada ${rodada}] 8/8 Montando favicon.png...`);
 	const favFolhaPath = await gerarFolhaFavicon(outDir, chromiumFaviconRenders);
 	faviconFolhaPathRel = path.relative(ROOT_DIR, favFolhaPath).replace(/\\/g, '/');
-	console.log(`  salvo: ${folhaPathRel}`);
 	console.log(`  salvo: ${faviconFolhaPathRel}`);
 } catch (err) {
 	erroGate = err instanceof Error ? err.message : String(err);
@@ -2334,12 +1670,8 @@ const metricas = {
 	},
 	gerador: geradorResumo,
 	fidelidadeSvg1024: fidelidadeSvgResumo,
-	troca3dParaSvg: trocaResumo,
-	vooEFundo: vooResumo,
-	headerRecorte4x: headerRecorteResumo,
 	poseFinalT4: poseFinalResumo,
 	evidencias: {
-		folhaContato: folhaPathRel,
 		favicon: faviconFolhaPathRel,
 	},
 	desempenho: {
@@ -2373,9 +1705,6 @@ const tudoOk =
 	buildRes.ok &&
 	geradorResumo?.ok === true &&
 	fidelidadeSvgResumo?.ok === true &&
-	trocaResumo?.ok === true &&
-	vooResumo?.ok === true &&
-	headerRecorteResumo?.ok === true &&
 	poseFinalResumo?.ok === true &&
 	faviconResumo?.ok === true &&
 	totalErrosConsole === 0 &&

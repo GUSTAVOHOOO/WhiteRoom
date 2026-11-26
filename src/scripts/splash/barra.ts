@@ -29,42 +29,35 @@ export interface BarraCarregamento {
 	destruir(): void;
 }
 
+const clamp = (v: number, a: number, b: number): number => Math.max(a, Math.min(b, v));
+
 export function aplicarVisualBarraNoDom(
 	barraEl: HTMLElement,
 	progresso: number,
 	porcentagem: number,
 	fase: FaseBarra,
 	visivel: boolean,
+	preenchimentoEl?: HTMLElement | null,
+	pctEl?: HTMLElement | null,
 ): void {
-	const pClamp = Math.max(0, Math.min(100, progresso));
-	const pctClamp = Math.max(0, Math.min(100, Math.round(porcentagem)));
-	const preenchimentoEl = barraEl.querySelector<HTMLElement>('[data-barra-preenchimento]');
-	const pctEl = barraEl.querySelector<HTMLElement>('[data-barra-porcentagem]');
-
-	if (preenchimentoEl) {
-		preenchimentoEl.style.transform = `scaleX(${(pClamp / 100).toFixed(5)})`;
-	}
-	if (pctEl) {
-		pctEl.textContent = `${pctClamp}%`;
-	}
-
-	barraEl.setAttribute('aria-valuenow', String(pctClamp));
-	barraEl.dataset.barraProgresso = pClamp.toFixed(2);
-	barraEl.dataset.barraPct = String(pctClamp);
-	barraEl.dataset.barraVisivel = visivel ? '1' : '0';
-	barraEl.dataset.barraFase = fase;
+	const p = clamp(progresso, 0, 100);
+	const pct = clamp(Math.round(porcentagem), 0, 100);
+	const fill = preenchimentoEl !== undefined ? preenchimentoEl : barraEl.querySelector<HTMLElement>('[data-barra-preenchimento]');
+	const pctNode = pctEl !== undefined ? pctEl : barraEl.querySelector<HTMLElement>('[data-barra-porcentagem]');
+	if (fill) fill.style.transform = `scaleX(${(p / 100).toFixed(5)})`;
+	if (pctNode) pctNode.textContent = `${pct}%`;
+	barraEl.setAttribute('aria-valuenow', String(pct));
+	const d = barraEl.dataset;
+	d.barraProgresso = p.toFixed(2);
+	d.barraPct = String(pct);
+	d.barraVisivel = visivel ? '1' : '0';
+	d.barraFase = fase;
 }
 
-function easeOutQuad(t: number): number {
-	const u = Math.max(0, Math.min(1, t));
-	return 1 - (1 - u) * (1 - u);
-}
-
-export function criarBarraCarregamento(
-	overlayEl: HTMLElement,
-	opcoes?: { reduzida?: boolean },
-): BarraCarregamento {
+export function criarBarraCarregamento(overlayEl: HTMLElement, opcoes?: { reduzida?: boolean }): BarraCarregamento {
 	const barraEl = overlayEl.querySelector<HTMLElement>('[data-splash-barra]');
+	const fillEl = barraEl?.querySelector<HTMLElement>('[data-barra-preenchimento]') ?? null;
+	const pctEl = barraEl?.querySelector<HTMLElement>('[data-barra-porcentagem]') ?? null;
 	const reduzida = opcoes?.reduzida === true;
 
 	let destruida = false;
@@ -72,74 +65,62 @@ export function criarBarraCarregamento(
 	let foiExibida = false;
 	let visivel = false;
 	let fase: FaseBarra = 'oculta';
-
 	let marcoReal = 0;
 	let tetoCreep = 0;
 	let tudoPronto = false;
-
 	let progressoExibido = 0;
 	let porcentagemExibida = 0;
-
 	let tExibiuMs: number | null = null;
 	let tFimMs: number | null = null;
-
 	let timerExibir: number | null = null;
 	let timerPausa100: number | null = null;
 	let rafId = 0;
 	let ultimoTickMs = 0;
-
 	let sweepInicioMs = 0;
 	let sweepDuracaoMs = 220;
 	let sweepProgressoBase = 0;
-
 	let tweenBarra: gsap.core.Tween | null = null;
 	let promessaConclusao: Promise<void> | null = null;
 	let resolverConclusao: (() => void) | null = null;
 
 	const resolverSePendente = (): void => {
-		if (resolverConclusao) {
-			const resolve = resolverConclusao;
-			resolverConclusao = null;
-			resolve();
-		}
+		const r = resolverConclusao;
+		resolverConclusao = null;
+		r?.();
 	};
 
 	const limparTimersERaf = (): void => {
 		if (timerExibir !== null) {
-			window.clearTimeout(timerExibir);
+			clearTimeout(timerExibir);
 			timerExibir = null;
 		}
 		if (timerPausa100 !== null) {
-			window.clearTimeout(timerPausa100);
+			clearTimeout(timerPausa100);
 			timerPausa100 = null;
 		}
-		if (rafId !== 0) {
-			window.cancelAnimationFrame(rafId);
+		if (rafId) {
+			cancelAnimationFrame(rafId);
 			rafId = 0;
 		}
 	};
 
 	const sincronizarDom = (): void => {
-		if (!barraEl) return;
-		aplicarVisualBarraNoDom(barraEl, progressoExibido, porcentagemExibida, fase, visivel);
+		if (barraEl) aplicarVisualBarraNoDom(barraEl, progressoExibido, porcentagemExibida, fase, visivel, fillEl, pctEl);
 	};
 
 	const avancarValor = (novoProgresso: number): void => {
-		const limite = tudoPronto ? 100 : 95;
-		const clamped = Math.max(progressoExibido, Math.min(limite, novoProgresso));
-		progressoExibido = clamped;
-
-		const pctBruto =
-			tudoPronto && clamped >= 99.5 ? 100 : Math.min(99, Math.floor(clamped + 1e-6));
-		porcentagemExibida = Math.max(porcentagemExibida, pctBruto);
+		const c = Math.max(progressoExibido, Math.min(tudoPronto ? 100 : 95, novoProgresso));
+		progressoExibido = c;
+		porcentagemExibida = Math.max(
+			porcentagemExibida,
+			tudoPronto && c >= 99.5 ? 100 : Math.min(99, Math.floor(c + 1e-6)),
+		);
 		sincronizarDom();
 	};
 
-	const encerrarVisibilidadeBarra = (): void => {
-		if (destruida) return;
+	const esconderDom = (): void => {
 		visivel = false;
 		fase = 'encerrada';
-		tFimMs = performance.now();
 		if (barraEl) {
 			barraEl.style.opacity = '0';
 			barraEl.style.visibility = 'hidden';
@@ -148,32 +129,25 @@ export function criarBarraCarregamento(
 		resolverSePendente();
 	};
 
+	const encerrarVisibilidadeBarra = (): void => {
+		if (destruida) return;
+		tFimMs = performance.now();
+		esconderDom();
+	};
+
 	const iniciarSaida = (): void => {
 		if (destruida || pausada) return;
 		limparTimersERaf();
-
-		progressoExibido = 100;
-		porcentagemExibida = 100;
+		progressoExibido = porcentagemExibida = 100;
 		sincronizarDom();
-
-		const decorridoVisivel = tExibiuMs !== null ? performance.now() - tExibiuMs : TEMPO_MINIMO_BARRA_MS;
-		const esperaRestante = Math.max(
-			reduzida ? 0 : PAUSA_100_BARRA_MS,
-			TEMPO_MINIMO_BARRA_MS - decorridoVisivel,
-		);
-
-		timerPausa100 = window.setTimeout(() => {
+		const dec = tExibiuMs !== null ? performance.now() - tExibiuMs : TEMPO_MINIMO_BARRA_MS;
+		const espera = Math.max(reduzida ? 0 : PAUSA_100_BARRA_MS, TEMPO_MINIMO_BARRA_MS - dec);
+		timerPausa100 = setTimeout(() => {
 			timerPausa100 = null;
 			if (destruida || pausada) return;
-
-			if (!barraEl || reduzida) {
-				encerrarVisibilidadeBarra();
-				return;
-			}
-
+			if (!barraEl || reduzida) return encerrarVisibilidadeBarra();
 			fase = 'saindo';
 			sincronizarDom();
-
 			tweenBarra?.kill();
 			tweenBarra = gsap.to(barraEl, {
 				opacity: 0,
@@ -184,63 +158,40 @@ export function criarBarraCarregamento(
 					encerrarVisibilidadeBarra();
 				},
 			});
-		}, esperaRestante);
+		}, espera);
 	};
 
 	const tick = (agora: number): void => {
 		rafId = 0;
 		if (destruida || pausada || !visivel) return;
-
-		const dt = ultimoTickMs > 0 ? Math.min(0.05, Math.max(0.001, (agora - ultimoTickMs) / 1000)) : 0.016;
+		const dt = ultimoTickMs > 0 ? clamp((agora - ultimoTickMs) / 1000, 0.001, 0.05) : 0.016;
 		ultimoTickMs = agora;
 
 		if (tudoPronto) {
-			const elapsed = Math.max(0, agora - sweepInicioMs);
-			const t = sweepDuracaoMs > 0 ? Math.min(1, elapsed / sweepDuracaoMs) : 1;
-			const alvo = sweepProgressoBase + (100 - sweepProgressoBase) * easeOutQuad(t);
-			avancarValor(alvo);
-
-			if (t >= 1 || progressoExibido >= 99.95) {
-				iniciarSaida();
-				return;
-			}
-		} else {
-			if (progressoExibido < marcoReal) {
-				// Avança suave em direção ao marco real concluído sem salto brusco
-				const falta = marcoReal - progressoExibido;
-				const passoExp = falta * (1 - Math.exp(-3.4 * dt));
-				const passo = Math.min(falta, Math.min(55 * dt, Math.max(16 * dt, passoExp)));
-				avancarValor(progressoExibido + passo);
-			} else if (progressoExibido < tetoCreep) {
-				// Dentro de uma etapa demorada, rasteja devagar em direção ao próximo marco
-				const falta = tetoCreep - progressoExibido;
-				const passo = falta * (1 - Math.exp(-0.55 * dt));
-				avancarValor(progressoExibido + passo);
-			}
+			const t = sweepDuracaoMs > 0 ? clamp((agora - sweepInicioMs) / sweepDuracaoMs, 0, 1) : 1;
+			avancarValor(sweepProgressoBase + (100 - sweepProgressoBase) * (1 - (1 - t) * (1 - t)));
+			if (t >= 1 || progressoExibido >= 99.95) return iniciarSaida();
+		} else if (progressoExibido < marcoReal) {
+			const falta = marcoReal - progressoExibido;
+			avancarValor(progressoExibido + Math.min(falta, clamp(falta * (1 - Math.exp(-3.4 * dt)), 16 * dt, 55 * dt)));
+		} else if (progressoExibido < tetoCreep) {
+			avancarValor(progressoExibido + (tetoCreep - progressoExibido) * (1 - Math.exp(-0.55 * dt)));
 		}
-
-		rafId = window.requestAnimationFrame(tick);
+		rafId = requestAnimationFrame(tick);
 	};
 
 	const exibir = (): void => {
 		if (destruida || pausada || foiExibida || tudoPronto || !barraEl) return;
-
-		foiExibida = true;
-		visivel = true;
+		foiExibida = visivel = true;
 		fase = 'visivel';
 		tExibiuMs = performance.now();
-
 		barraEl.style.visibility = 'visible';
-
 		if (reduzida) {
 			barraEl.style.opacity = '1';
-			avancarValor(marcoReal);
-			return;
+			return avancarValor(marcoReal);
 		}
-
 		barraEl.style.opacity = '0';
 		sincronizarDom();
-
 		tweenBarra?.kill();
 		tweenBarra = gsap.to(barraEl, {
 			opacity: 1,
@@ -250,93 +201,8 @@ export function criarBarraCarregamento(
 				tweenBarra = null;
 			},
 		});
-
-		ultimoTickMs = performance.now();
-		rafId = window.requestAnimationFrame(tick);
-	};
-
-	const iniciar = (inicioReferenciaMs?: number): void => {
-		if (destruida || !barraEl || foiExibida || tudoPronto) return;
-		sincronizarDom();
-
-		const decorrido =
-			inicioReferenciaMs !== undefined
-				? Math.max(0, performance.now() - inicioReferenciaMs)
-				: 0;
-		const atraso = Math.max(0, LIMIAR_EXIBIR_BARRA_MS - decorrido);
-
-		if (atraso === 0) {
-			exibir();
-			return;
-		}
-
-		timerExibir = window.setTimeout(() => {
-			timerExibir = null;
-			exibir();
-		}, atraso);
-	};
-
-	const atualizarProgresso = (novoMarco: number, novoTetoCreep?: number): void => {
-		if (destruida) return;
-		const m = Math.max(0, Math.min(100, novoMarco));
-		marcoReal = Math.max(marcoReal, m);
-
-		const tetoPadrao = marcoReal >= 100 ? 100 : Math.min(94, marcoReal + 36);
-		const teto = novoTetoCreep !== undefined ? Math.max(marcoReal, Math.min(95, novoTetoCreep)) : tetoPadrao;
-		tetoCreep = Math.max(tetoCreep, teto);
-
-		if (reduzida && visivel && !pausada && !tudoPronto) {
-			// Movimento reduzido: preenchimento salta direto entre etapas sem animação decorativa
-			avancarValor(marcoReal);
-		}
-	};
-
-	const concluir = (): Promise<void> => {
-		if (promessaConclusao) return promessaConclusao;
-
-		tudoPronto = true;
-		marcoReal = 100;
-		tetoCreep = 100;
-
-		if (timerExibir !== null) {
-			window.clearTimeout(timerExibir);
-			timerExibir = null;
-		}
-
-		// Carregamento rápido (< ~150 ms): a barra nunca apareceu e não pisca
-		if (!foiExibida || !barraEl || destruida || pausada) {
-			fase = 'encerrada';
-			visivel = false;
-			sincronizarDom();
-			promessaConclusao = Promise.resolve();
-			return promessaConclusao;
-		}
-
-		promessaConclusao = new Promise<void>((resolve) => {
-			resolverConclusao = resolve;
-		});
-
-		if (reduzida) {
-			avancarValor(100);
-			iniciarSaida();
-			return promessaConclusao;
-		}
-
-		const agora = performance.now();
-		const decorridoVisivel = tExibiuMs !== null ? agora - tExibiuMs : 0;
-		const faltaMinimo = Math.max(0, TEMPO_MINIMO_BARRA_MS - decorridoVisivel);
-
-		sweepInicioMs = agora;
-		sweepProgressoBase = progressoExibido;
-		// Garante transição suave até 100% (passando por ~90%) respeitando o mínimo de 500 ms visível
-		sweepDuracaoMs = Math.max(200, Math.min(340, faltaMinimo > 100 ? faltaMinimo - PAUSA_100_BARRA_MS : 240));
-
-		if (rafId === 0) {
-			ultimoTickMs = agora;
-			rafId = window.requestAnimationFrame(tick);
-		}
-
-		return promessaConclusao;
+		ultimoTickMs = tExibiuMs;
+		rafId = requestAnimationFrame(tick);
 	};
 
 	const pausar = (): void => {
@@ -348,50 +214,77 @@ export function criarBarraCarregamento(
 	};
 
 	const ocultarImediatamente = (): void => {
-		pausada = true;
-		limparTimersERaf();
-		tweenBarra?.kill();
-		tweenBarra = null;
-		visivel = false;
-		fase = 'encerrada';
-		if (tExibiuMs !== null && tFimMs === null) {
-			tFimMs = performance.now();
-		}
-		if (barraEl) {
-			barraEl.style.opacity = '0';
-			barraEl.style.visibility = 'hidden';
-		}
-		sincronizarDom();
-		resolverSePendente();
+		pausar();
+		if (tExibiuMs !== null && tFimMs === null) tFimMs = performance.now();
+		esconderDom();
 	};
-
-	const destruir = (): void => {
-		if (destruida) return;
-		destruida = true;
-		ocultarImediatamente();
-	};
-
-	const obterMetricas = (): MetricasBarra => ({
-		foiExibida,
-		tExibiuMs,
-		tFimMs,
-		duracaoVisivelMs:
-			tExibiuMs !== null
-				? Number(((tFimMs ?? performance.now()) - tExibiuMs).toFixed(1))
-				: null,
-		progressoAtual: Number(progressoExibido.toFixed(2)),
-		porcentagemAtual: porcentagemExibida,
-		fase,
-	});
 
 	return {
-		iniciar,
-		atualizarProgresso,
-		concluir,
+		iniciar(inicioReferenciaMs) {
+			if (destruida || !barraEl || foiExibida || tudoPronto) return;
+			sincronizarDom();
+			const dec = inicioReferenciaMs !== undefined ? Math.max(0, performance.now() - inicioReferenciaMs) : 0;
+			const atraso = Math.max(0, LIMIAR_EXIBIR_BARRA_MS - dec);
+			if (!atraso) return exibir();
+			timerExibir = setTimeout(() => {
+				timerExibir = null;
+				exibir();
+			}, atraso);
+		},
+		atualizarProgresso(novoMarco, novoTetoCreep) {
+			if (destruida) return;
+			marcoReal = Math.max(marcoReal, clamp(novoMarco, 0, 100));
+			const pad = marcoReal >= 100 ? 100 : Math.min(94, marcoReal + 36);
+			tetoCreep = Math.max(tetoCreep, novoTetoCreep !== undefined ? clamp(novoTetoCreep, marcoReal, 95) : pad);
+			if (reduzida && visivel && !pausada && !tudoPronto) avancarValor(marcoReal);
+		},
+		concluir() {
+			if (promessaConclusao) return promessaConclusao;
+			tudoPronto = true;
+			marcoReal = tetoCreep = 100;
+			if (timerExibir !== null) {
+				clearTimeout(timerExibir);
+				timerExibir = null;
+			}
+			if (!foiExibida || !barraEl || destruida || pausada) {
+				fase = 'encerrada';
+				visivel = false;
+				sincronizarDom();
+				return (promessaConclusao = Promise.resolve());
+			}
+			promessaConclusao = new Promise<void>((r) => (resolverConclusao = r));
+			if (reduzida) {
+				avancarValor(100);
+				iniciarSaida();
+				return promessaConclusao;
+			}
+			const agora = performance.now();
+			const faltaMin = Math.max(0, TEMPO_MINIMO_BARRA_MS - (tExibiuMs !== null ? agora - tExibiuMs : 0));
+			sweepInicioMs = agora;
+			sweepProgressoBase = progressoExibido;
+			sweepDuracaoMs = clamp(faltaMin > 100 ? faltaMin - PAUSA_100_BARRA_MS : 240, 200, 340);
+			if (!rafId) {
+				ultimoTickMs = agora;
+				rafId = requestAnimationFrame(tick);
+			}
+			return promessaConclusao;
+		},
 		pausar,
 		ocultarImediatamente,
 		estaVisivel: () => visivel,
-		obterMetricas,
-		destruir,
+		obterMetricas: () => ({
+			foiExibida,
+			tExibiuMs,
+			tFimMs,
+			duracaoVisivelMs: tExibiuMs !== null ? Number(((tFimMs ?? performance.now()) - tExibiuMs).toFixed(1)) : null,
+			progressoAtual: Number(progressoExibido.toFixed(2)),
+			porcentagemAtual: porcentagemExibida,
+			fase,
+		}),
+		destruir() {
+			if (destruida) return;
+			destruida = true;
+			ocultarImediatamente();
+		},
 	};
 }

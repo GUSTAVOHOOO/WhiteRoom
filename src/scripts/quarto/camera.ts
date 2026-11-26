@@ -41,12 +41,15 @@ export interface EstadoCameraQuarto {
 	viewOffsetX: number;
 	viewOffsetY: number;
 	opacidadeHlr: number;
+	opacidadeConstrucao: number;
 	opacidadeLine2: number;
 	fatorEspessuraLine2: number;
 	suavizacaoCorLine2: number;
 	opacidadePiso: number;
+	tomSalaPiso: number;
 	misturaMateriais: number;
 	mascaraDireitaRAtiva: boolean;
+	pesoMascaraDireitaR: number;
 	direcaoSol: THREE.Vector3;
 	progressoSol: number;
 	expansaoQuarto: number;
@@ -227,6 +230,14 @@ export function avaliar(
 					(t - PARAMETROS_QUARTO.hlrFadeOutInicioS) /
 						(PARAMETROS_QUARTO.hlrFimS - PARAMETROS_QUARTO.hlrFadeOutInicioS),
 				);
+	const opacidadeConstrucao =
+		t <= PARAMETROS_QUARTO.construcaoFadeOutInicioS
+			? 1
+			: 1 -
+				smootherstep(
+					(t - PARAMETROS_QUARTO.construcaoFadeOutInicioS) /
+						(PARAMETROS_QUARTO.construcaoFimS - PARAMETROS_QUARTO.construcaoFadeOutInicioS),
+				);
 	const line2FadeIn = smootherstep(t / PARAMETROS_QUARTO.line2FadeInFimS);
 	const suavizacaoCorLine2 = smootherstep(
 		(t - PARAMETROS_QUARTO.line2SuavizaInicioS) /
@@ -244,11 +255,18 @@ export function avaliar(
 		(t - PARAMETROS_QUARTO.pisoInicioS) /
 			(PARAMETROS_QUARTO.pisoFimS - PARAMETROS_QUARTO.pisoInicioS),
 	);
+	const tomSalaPiso = smootherstep(
+		(t - PARAMETROS_QUARTO.pisoTomSalaInicioS) /
+			(PARAMETROS_QUARTO.pisoTomSalaFimS - PARAMETROS_QUARTO.pisoTomSalaInicioS),
+	);
 	const misturaMateriais = smootherstep(
 		(t - PARAMETROS_QUARTO.materiaisInicioS) /
 			(PARAMETROS_QUARTO.materiaisFimS - PARAMETROS_QUARTO.materiaisInicioS),
 	);
-	const mascaraDireitaRAtiva = t < PARAMETROS_QUARTO.desmascaraDireitaRS;
+	const mascaraDireitaRAtiva = posicao.x > 0.501;
+	const pesoMascaraDireitaR = mascaraDireitaRAtiva
+		? smootherstep((posicao.x - 0.501) / 0.14)
+		: 0;
 
 	const sol = avaliarDirecaoSol(t);
 
@@ -270,12 +288,15 @@ export function avaliar(
 		viewOffsetX,
 		viewOffsetY,
 		opacidadeHlr,
+		opacidadeConstrucao,
 		opacidadeLine2,
 		fatorEspessuraLine2,
 		suavizacaoCorLine2,
 		opacidadePiso,
+		tomSalaPiso,
 		misturaMateriais,
 		mascaraDireitaRAtiva,
+		pesoMascaraDireitaR,
 		direcaoSol: sol.direcao,
 		progressoSol: sol.progresso,
 		expansaoQuarto,

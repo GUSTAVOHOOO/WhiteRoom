@@ -1,10 +1,19 @@
 ---
 import { LOGO_HEADER_SVG } from '../scripts/splash/logo';
+import MenuObras from './MenuObras.astro';
+
+const caminhoAtual = Astro.url.pathname;
+const ehHome = caminhoAtual === '/' || caminhoAtual === '/index.html';
+const ehContato = caminhoAtual === '/contato' || caminhoAtual === '/contato/';
 ---
 
-<header class="relative z-10 h-16 border-b border-parede bg-papel">
-	<div class="mx-auto flex h-full max-w-5xl items-center px-6">
-		<a href="/" class="inline-flex items-center gap-3 text-carbono no-underline">
+<header class="relative z-30 h-16 border-b border-parede bg-papel">
+	<div class="mx-auto flex h-full max-w-5xl items-center justify-between gap-4 px-6">
+		<a
+			href="/"
+			aria-current={ehHome ? 'page' : undefined}
+			class="inline-flex items-center gap-3 rounded-sm text-carbono no-underline"
+		>
 			<span
 				data-splash-alvo
 				aria-hidden="true"
@@ -14,5 +23,18 @@ import { LOGO_HEADER_SVG } from '../scripts/splash/logo';
 			</span>
 			<span class="text-lg font-semibold tracking-tight">WhiteRoom</span>
 		</a>
+
+		<nav aria-label="Navegação principal" class="flex items-center gap-1 sm:gap-2">
+			<MenuObras caminhoAtual={caminhoAtual} />
+			<a
+				href="/contato/"
+				data-navbar-contato
+				aria-current={ehContato ? 'page' : undefined}
+				class="wr-nav-item wr-nav-contato"
+			>
+				Contato
+			</a>
+			<div data-navbar-idioma="fase-6" hidden></div>
+		</nav>
 	</div>
 </header>

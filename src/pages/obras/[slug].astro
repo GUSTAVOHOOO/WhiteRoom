@@ -1,0 +1,24 @@
+---
+import BarraDireta from '../../components/BarraDireta.astro';
+import ExposicaoCasca from '../../components/ExposicaoCasca.astro';
+import { OBRAS_LANCAMENTO, type ObraPublicada } from '../../data/obras';
+import Base from '../../layouts/Base.astro';
+
+export function getStaticPaths() {
+	return OBRAS_LANCAMENTO.map((obra) => ({
+		params: { slug: obra.slug },
+		props: { obra },
+	}));
+}
+
+interface Props {
+	obra: ObraPublicada;
+}
+
+const { obra } = Astro.props;
+---
+
+<Base titulo={obra.tituloPagina} descricao={obra.descricaoPagina}>
+	<BarraDireta />
+	<ExposicaoCasca obra={obra} />
+</Base>

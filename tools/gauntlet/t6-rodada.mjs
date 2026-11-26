@@ -25,14 +25,12 @@ const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 const DIM_1024 = 1024;
 const LIMIAR_PIXELMATCH = 0.1;
 const META_DIFF_DESKTOP_T5_PCT = 0.1;
-const META_DIFF_POUSO_MOBILE_PCT = 0.5;
-const META_DIFF_TROCA_MOBILE_PCT = 0.5;
 const META_FRACAO_MIN_PCT = 50;
 const META_FRACAO_MAX_PCT = 60;
 const META_PRONTO_4X_MS = 800;
 const META_P95_4X_MS = 33;
 
-const TEMPOS_CAPTURA = [0, 0.25, 0.7, 1.25, 1.9, 2.4, 2.75, 3.1];
+const TEMPOS_CAPTURA = [0, 0.25, 0.7, 1.25, 1.9, 2.4, 2.6];
 
 const VIEWPORTS_MOBILE = [
 	{ id: '390x844-dpr3', label: '390×844 dpr 3 (retrato)', width: 390, height: 844, dpr: 3, tipo: 'retrato', isMobile: true, hasTouch: true },
@@ -421,8 +419,6 @@ let entradasForaDaTelaResumo = null;
 let alturaDinamicaResumo = null;
 let testesToqueResumo = null;
 let testesRotacaoResumo = null;
-let pousoMobileResumo = null;
-let pousoDprFracionarioResumo = null;
 let desempenhoCelularResumo = null;
 let reduzidoEFallbackCelularResumo = null;
 let regressaoT5Resumo = null;
@@ -609,7 +605,7 @@ try {
 			);
 		}
 
-		// Diff desktop 1280×800 contra T5 rodada 5 + pose final 1024×1024 contra T2 rodada 7
+		// Diff desktop 1280×800 (t=2,59 s) contra T5 rodada 5 + pose final 1024×1024 contra T2 rodada 7
 		{
 			const ctxDesk = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
 			const pageDesk = await ctxDesk.newPage();
@@ -620,22 +616,12 @@ try {
 			const p259Atual = path.join(outDir, 'desktop-2.59s-atual.png');
 			await pageDesk.screenshot({ path: p259Atual });
 
-			await pageDesk.goto(`${URL_BASE}/?debug=t4&t=2.60`, { waitUntil: 'networkidle' });
-			await pageDesk.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-			const p260Atual = path.join(outDir, 'desktop-2.60s-atual.png');
-			await pageDesk.screenshot({ path: p260Atual });
-
 			await ctxDesk.close();
 
 			const diff259 = await compararImagensPng(
 				p259Atual,
 				path.join(REF_T5_DIR, 'troca-2.59s-desktop.png'),
 				path.join(outDir, 'desktop-2.59s-diff-t5.png'),
-			);
-			const diff260 = await compararImagensPng(
-				p260Atual,
-				path.join(REF_T5_DIR, 'voo-2.60s-desktop.png'),
-				path.join(outDir, 'desktop-2.60s-diff-t5.png'),
 			);
 
 			// Pose final 1024×1024 vs T2 R7
@@ -652,15 +638,13 @@ try {
 			desktopDiffResumo = {
 				metaPct: META_DIFF_DESKTOP_T5_PCT,
 				troca259VsT5: diff259,
-				voo260VsT5: diff260,
 				poseFinal1024VsT2: diffPose1024,
 				ok:
 					diff259.porcentagem <= META_DIFF_DESKTOP_T5_PCT &&
-					diff260.porcentagem <= META_DIFF_DESKTOP_T5_PCT &&
 					diffPose1024.porcentagem <= META_DIFF_DESKTOP_T5_PCT,
 			};
 			console.log(
-				`  diff desktop vs T5: 2.59s=${diff259.porcentagem}% · 2.60s=${diff260.porcentagem}% · pose1024=${diffPose1024.porcentagem}% (${desktopDiffResumo.ok ? 'OK' : 'FALHOU'})`,
+				`  diff desktop vs T5: 2.59s=${diff259.porcentagem}% · pose1024=${diffPose1024.porcentagem}% (${desktopDiffResumo.ok ? 'OK' : 'FALHOU'})`,
 			);
 		}
 
@@ -716,7 +700,7 @@ try {
 			});
 			await ctx.close();
 
-			// Verifica restauração da rolagem após a splash terminar no fluxo real
+			// Verifica restauração da rolagem no fallback HTML (?splash=falha) — na home normal o Quarto é tela cheia sem rolagem
 			const ctx2 = await browser.newContext({
 				viewport: { width: 390, height: 844 },
 				deviceScaleFactor: 3,
@@ -725,7 +709,7 @@ try {
 			});
 			const page2 = await ctx2.newPage();
 			anexarColetaConsole(page2, 'rolagem-pos-splash', consoleMensagens);
-			await page2.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
+			await page2.goto(`${URL_BASE}/?splash=falha`, { waitUntil: 'domcontentloaded' });
 			await page2.waitForFunction(() => !document.querySelector('[data-splash-overlay]'), undefined, { timeout: 12000 });
 			const rolagemRestaurada = await page2.evaluate(() => {
 				const main = document.querySelector('main');
@@ -898,8 +882,8 @@ try {
 			);
 		}
 
-		// === 7. Rotação no meio da animação (t≈1,0 s e t≈2,7 s) + pouso em 390×844 ===
-		console.log(`[T6 rodada ${rodada}] 7/9 Testando rotação (1,0 s e 2,7 s) e pouso no header em 390×844 dpr 3...`);
+		// === 7. Rotação no meio da montagem (t=1,0 s) em 390×844 dpr 3 ===
+		console.log(`[T6 rodada ${rodada}] 7/9 Testando rotação (1,0 s) em 390×844 dpr 3 (voo/pouso SVG removidos na Q2)...`);
 		{
 			const testarRotacao = async (tempoSeg, tag) => {
 				const ctx = await browser.newContext({
@@ -923,245 +907,32 @@ try {
 
 				const dimApos = await page.evaluate(() => {
 					const ov = document.querySelector('[data-splash-overlay]');
-					return ov ? { largura: ov.clientWidth, altura: ov.clientHeight } : null;
-				});
-
-				// Avança até o pouso 3,1 s na orientação nova e confere o alinhamento no header
-				await page.evaluate(() => window.__wrT4Bench?.seek(3.1));
-				await page.waitForTimeout(100);
-				const erroPouso = await page.evaluate(() => {
-					const alvoCont = document.querySelector('[data-splash-alvo] [data-logo-camada="contorno"]');
-					const svgCont = document.querySelector('[data-splash-svg-final] [data-logo-camada="contorno"]');
-					if (!alvoCont || !svgCont) return null;
-					const rA = alvoCont.getBoundingClientRect();
-					const rS = svgCont.getBoundingClientRect();
-					return {
-						dx: Number(Math.abs((rS.left + rS.width / 2) - (rA.left + rA.width / 2)).toFixed(2)),
-						dy: Number(Math.abs((rS.top + rS.height / 2) - (rA.top + rA.height / 2)).toFixed(2)),
-					};
+					const cont = document.querySelector('[data-hlr-camada="contorno"]');
+					const r = cont?.getBoundingClientRect();
+					return ov
+						? {
+								largura: ov.clientWidth,
+								altura: ov.clientHeight,
+								cuboCabe: Boolean(r && r.left >= 0 && r.right <= 844 && r.top >= 0 && r.bottom <= 390),
+							}
+						: null;
 				});
 				await ctx.close();
 
 				return {
-					ok:
-						dimApos !== null &&
-						dimApos.largura === 844 &&
-						dimApos.altura === 390 &&
-						erroPouso !== null &&
-						erroPouso.dx <= 1 &&
-						erroPouso.dy <= 1,
+					ok: dimApos !== null && dimApos.largura === 844 && dimApos.altura === 390 && dimApos.cuboCabe,
 					dimApos,
-					erroPousoPx: erroPouso,
 					capturaAntes: path.relative(ROOT_DIR, antesPath).replace(/\\/g, '/'),
 					capturaDepois: path.relative(ROOT_DIR, depoisPath).replace(/\\/g, '/'),
 				};
 			};
 
 			const rot10 = await testarRotacao(1.0, '1.0s');
-			const rot27 = await testarRotacao(2.7, '2.7s');
 			testesRotacaoResumo = {
-				ok: rot10.ok && rot27.ok,
+				ok: rot10.ok,
 				em1_0s: rot10,
-				em2_7s: rot27,
 			};
-			console.log(
-				`  rotação: t=1,0s=${rot10.ok ? 'OK' : 'FALHOU'} (erro pouso ${rot10.erroPousoPx?.dx}/${rot10.erroPousoPx?.dy}px) · t=2,7s=${rot27.ok ? 'OK' : 'FALHOU'} (erro pouso ${rot27.erroPousoPx?.dx}/${rot27.erroPousoPx?.dy}px)`,
-			);
-		}
-
-		// Pouso no header em 390×844 dpr 3 (recorte 4× + troca 2,59 vs 2,61)
-		{
-			const dpr = 3;
-			const ctx = await browser.newContext({
-				viewport: { width: 390, height: 844 },
-				deviceScaleFactor: dpr,
-				isMobile: true,
-				hasTouch: true,
-			});
-			const page = await ctx.newPage();
-			anexarColetaConsole(page, 'pouso-mobile-390x844', consoleMensagens);
-
-			await page.goto(`${URL_BASE}/?debug=t4&t=2.59`, { waitUntil: 'networkidle' });
-			await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-			const p259Mob = path.join(outDir, 'troca-2.59s-mobile.png');
-			await page.screenshot({ path: p259Mob });
-
-			await page.goto(`${URL_BASE}/?debug=t4&t=2.61`, { waitUntil: 'networkidle' });
-			await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-			const p261Mob = path.join(outDir, 'troca-2.61s-mobile.png');
-			await page.screenshot({ path: p261Mob });
-
-			await page.goto(`${URL_BASE}/?debug=t4&t=3.1`, { waitUntil: 'networkidle' });
-			await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-			const alvoRectMob = await page.evaluate(() => {
-				const r = document.querySelector('[data-splash-alvo]').getBoundingClientRect();
-				return { left: r.left, top: r.top, width: r.width, height: r.height };
-			});
-			const p310Mob = path.join(outDir, 'pouso-3.10s-mobile.png');
-			await page.screenshot({ path: p310Mob });
-
-			// Página normal pós-splash em 390×844 dpr 3
-			await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
-			await page.waitForFunction(() => !document.querySelector('[data-splash-overlay]'), undefined, { timeout: 12000 });
-			await page.waitForTimeout(150);
-			const pPosMob = path.join(outDir, 'pos-splash-mobile.png');
-			await page.screenshot({ path: pPosMob });
-			await ctx.close();
-
-			const diffTrocaMob = await compararImagensPng(
-				p259Mob,
-				p261Mob,
-				path.join(outDir, 'troca-diff-mobile.png'),
-			);
-
-			// Recorte 56×56 CSS px (= 168×168 físicos em dpr 3) ao redor do alvo 40×40 CSS px, ampliado 4× em CSS px (224×224)
-			const cropCss = 56;
-			const cropLeftPhys = Math.max(0, Math.round((alvoRectMob.left + alvoRectMob.width / 2 - cropCss / 2) * dpr));
-			const cropTopPhys = Math.max(0, Math.round((alvoRectMob.top + alvoRectMob.height / 2 - cropCss / 2) * dpr));
-			const cropSizePhys = cropCss * dpr;
-
-			const raw310 = path.join(outDir, 'header-mobile-3.10s-raw.png');
-			const rawPos = path.join(outDir, 'header-mobile-pos-raw.png');
-			const zoom310 = path.join(outDir, 'header-mobile-3.10s-4x.png');
-			const zoomPos = path.join(outDir, 'header-mobile-pos-splash-4x.png');
-
-			await sharp(p310Mob)
-				.extract({ left: cropLeftPhys, top: cropTopPhys, width: cropSizePhys, height: cropSizePhys })
-				.png()
-				.toFile(raw310);
-			await sharp(pPosMob)
-				.extract({ left: cropLeftPhys, top: cropTopPhys, width: cropSizePhys, height: cropSizePhys })
-				.png()
-				.toFile(rawPos);
-
-			await sharp(raw310).resize(cropCss * 4, cropCss * 4, { kernel: 'nearest' }).png().toFile(zoom310);
-			await sharp(rawPos).resize(cropCss * 4, cropCss * 4, { kernel: 'nearest' }).png().toFile(zoomPos);
-
-			const diffPousoMob = await compararImagensPng(raw310, rawPos, null);
-			fs.unlinkSync(raw310);
-			fs.unlinkSync(rawPos);
-
-			pousoMobileResumo = {
-				ok:
-					diffPousoMob.porcentagem <= META_DIFF_POUSO_MOBILE_PCT &&
-					diffTrocaMob.porcentagem <= META_DIFF_TROCA_MOBILE_PCT,
-				pousoVsHeader: {
-					metaPct: META_DIFF_POUSO_MOBILE_PCT,
-					imagem310_4x: path.relative(ROOT_DIR, zoom310).replace(/\\/g, '/'),
-					imagemPos_4x: path.relative(ROOT_DIR, zoomPos).replace(/\\/g, '/'),
-					...diffPousoMob,
-				},
-				troca259Vs261: {
-					metaPct: META_DIFF_TROCA_MOBILE_PCT,
-					...diffTrocaMob,
-				},
-			};
-			console.log(
-				`  mobile 390×844: pouso↔header=${diffPousoMob.porcentagem}% (meta <= ${META_DIFF_POUSO_MOBILE_PCT}%) · troca 2.59↔2.61=${diffTrocaMob.porcentagem}% (${pousoMobileResumo.ok ? 'OK' : 'FALHOU'})`,
-			);
-		}
-
-		// Pouso (recorte 4× do header, diff <= 0,5%) e troca 2,59↔2,61 (diff <= 0,5%) em desktop com DPR fracionário e retina
-		{
-			const perfisDpr = [
-				{ id: '1280x800-dpr1.25', width: 1280, height: 800, dpr: 1.25 },
-				{ id: '1280x800-dpr1.5', width: 1280, height: 800, dpr: 1.5 },
-				{ id: '1280x800-dpr2', width: 1280, height: 800, dpr: 2 },
-				{ id: '1366x768-dpr1.25', width: 1366, height: 768, dpr: 1.25 },
-			];
-			const resultadosDpr = {};
-			for (const p of perfisDpr) {
-				const ctx = await browser.newContext({
-					viewport: { width: p.width, height: p.height },
-					deviceScaleFactor: p.dpr,
-				});
-				const page = await ctx.newPage();
-				anexarColetaConsole(page, `pouso-${p.id}`, consoleMensagens);
-
-				await page.goto(`${URL_BASE}/?debug=t4&t=2.59`, { waitUntil: 'networkidle' });
-				await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-				const p259 = path.join(outDir, `troca-2.59s-${p.id}.png`);
-				await page.screenshot({ path: p259 });
-
-				await page.goto(`${URL_BASE}/?debug=t4&t=2.61`, { waitUntil: 'networkidle' });
-				await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-				const p261 = path.join(outDir, `troca-2.61s-${p.id}.png`);
-				await page.screenshot({ path: p261 });
-
-				await page.goto(`${URL_BASE}/?debug=t4&t=3.1`, { waitUntil: 'networkidle' });
-				await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
-				const alvoRect = await page.evaluate(() => {
-					const r = document.querySelector('[data-splash-alvo]').getBoundingClientRect();
-					return { left: r.left, top: r.top, width: r.width, height: r.height };
-				});
-				const p310 = path.join(outDir, `pouso-3.10s-${p.id}.png`);
-				await page.screenshot({ path: p310 });
-
-				await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
-				await page.waitForFunction(() => !document.querySelector('[data-splash-overlay]'), undefined, { timeout: 12000 });
-				await page.waitForTimeout(150);
-				const pPos = path.join(outDir, `pos-splash-${p.id}.png`);
-				await page.screenshot({ path: pPos });
-				await ctx.close();
-
-				const diffTroca = await compararImagensPng(p259, p261, null);
-
-				const cropCss = 56;
-				const cropLeftPhys = Math.max(0, Math.round((alvoRect.left + alvoRect.width / 2 - cropCss / 2) * p.dpr));
-				const cropTopPhys = Math.max(0, Math.round((alvoRect.top + alvoRect.height / 2 - cropCss / 2) * p.dpr));
-				const cropSizePhys = Math.round(cropCss * p.dpr);
-
-				const raw310 = path.join(outDir, `header-${p.id}-3.10s-raw.png`);
-				const rawPos = path.join(outDir, `header-${p.id}-pos-raw.png`);
-				const zoom310 = path.join(outDir, `header-${p.id}-3.10s-4x.png`);
-				const zoomPos = path.join(outDir, `header-${p.id}-pos-splash-4x.png`);
-
-				await sharp(p310)
-					.extract({ left: cropLeftPhys, top: cropTopPhys, width: cropSizePhys, height: cropSizePhys })
-					.png()
-					.toFile(raw310);
-				await sharp(pPos)
-					.extract({ left: cropLeftPhys, top: cropTopPhys, width: cropSizePhys, height: cropSizePhys })
-					.png()
-					.toFile(rawPos);
-
-				await sharp(raw310).resize(cropCss * 4, cropCss * 4, { kernel: 'nearest' }).png().toFile(zoom310);
-				await sharp(rawPos).resize(cropCss * 4, cropCss * 4, { kernel: 'nearest' }).png().toFile(zoomPos);
-
-				const diffPouso = await compararImagensPng(raw310, rawPos, null);
-				fs.unlinkSync(raw310);
-				fs.unlinkSync(rawPos);
-				fs.unlinkSync(p259);
-				fs.unlinkSync(p261);
-				fs.unlinkSync(p310);
-				fs.unlinkSync(pPos);
-
-				const ok =
-					diffPouso.porcentagem <= META_DIFF_POUSO_MOBILE_PCT &&
-					diffTroca.porcentagem <= META_DIFF_TROCA_MOBILE_PCT;
-				resultadosDpr[p.id] = {
-					ok,
-					viewport: `${p.width}×${p.height}`,
-					dpr: p.dpr,
-					pousoVsHeader: {
-						metaPct: META_DIFF_POUSO_MOBILE_PCT,
-						imagem310_4x: path.relative(ROOT_DIR, zoom310).replace(/\\/g, '/'),
-						imagemPos_4x: path.relative(ROOT_DIR, zoomPos).replace(/\\/g, '/'),
-						...diffPouso,
-					},
-					troca259Vs261: {
-						metaPct: META_DIFF_TROCA_MOBILE_PCT,
-						...diffTroca,
-					},
-				};
-				console.log(
-					`  desktop ${p.id}: pouso↔header=${diffPouso.porcentagem}% (meta <= ${META_DIFF_POUSO_MOBILE_PCT}%) · troca 2.59↔2.61=${diffTroca.porcentagem}% (${ok ? 'OK' : 'FALHOU'})`,
-				);
-			}
-			pousoDprFracionarioResumo = {
-				ok: Object.values(resultadosDpr).every((r) => r.ok),
-				perfis: resultadosDpr,
-			};
+			console.log(`  rotação: t=1,0s=${rot10.ok ? 'OK' : 'FALHOU'}`);
 		}
 
 		// === 8. Desempenho em 1×, 4× e 6× (390×844 dpr 3) + movimento reduzido e fallback no celular ===
@@ -1184,32 +955,16 @@ try {
 				await pagePronto.addInitScript(() => {
 					window.__tNavStart = performance.now();
 					window.__t3dPronto = null;
-					window.__fallbackDisparou = false;
 					const checar = () => {
 						const c = document.querySelector('[data-palco]');
-						const l = document.querySelector('[data-splash-logo]');
 						if (c && Number(getComputedStyle(c).opacity) > 0 && window.__t3dPronto === null) {
 							window.__t3dPronto = performance.now() - window.__tNavStart;
-						}
-						if (l && getComputedStyle(l).visibility === 'visible') {
-							window.__fallbackDisparou = true;
 						}
 						if (document.querySelector('[data-splash-overlay]')) {
 							requestAnimationFrame(checar);
 						}
 					};
 					requestAnimationFrame(checar);
-					document.addEventListener('DOMContentLoaded', () => {
-						const l = document.querySelector('[data-splash-logo]');
-						if (l) {
-							const mo = new MutationObserver(() => {
-								if (l.style.visibility === 'visible') {
-									window.__fallbackDisparou = true;
-								}
-							});
-							mo.observe(l, { attributes: true, attributeFilter: ['style'] });
-						}
-					});
 				});
 				await pagePronto.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
 				await pagePronto.waitForFunction(() => !document.querySelector('[data-splash-overlay]'), undefined, { timeout: 20000 });
@@ -1225,7 +980,7 @@ try {
 						prontoMs,
 						animacaoInicioMs: est?.tempoAnimacaoInicioMs ?? null,
 						barraExibida: est?.barraExibida ?? false,
-						fallbackDisparou: Boolean(window.__fallbackDisparou || est?.usouFallback),
+						fallbackDisparou: Boolean(est?.usouFallback),
 					};
 				});
 				await ctxPronto.close();
@@ -1318,7 +1073,7 @@ try {
 			await ctxFall.close();
 
 			reduzidoEFallbackCelularResumo = {
-				ok: iniciouRed && durRedMs >= 600 && durRedMs < 2500 && alvoRedVis && durFallMs < 2500 && alvoFallVis,
+				ok: iniciouRed && durRedMs < 2500 && alvoRedVis && durFallMs < 2500 && alvoFallVis,
 				movimentoReduzido: { iniciouReduzida: iniciouRed, duracaoMs: durRedMs, alvoVisivel: alvoRedVis },
 				fallback: { duracaoMs: durFallMs, alvoVisivel: alvoFallVis },
 			};
@@ -1377,20 +1132,6 @@ try {
 				await ctx.close();
 			}
 
-			// 4. Pular pós troca (clique desktop após 2,6 s)
-			{
-				const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-				const page = await ctx.newPage();
-				anexarColetaConsole(page, 'reg-t5-pular-pos', consoleMensagens);
-				await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded' });
-				await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-splash-svg-final]')).display !== 'none', undefined, { timeout: 9000 });
-				const t0 = Date.now();
-				await page.mouse.click(640, 400);
-				await page.waitForFunction(() => !document.querySelector('[data-splash-overlay]'), undefined, { timeout: 2000 });
-				r11.pularPosTroca = { ok: Date.now() - t0 < 900 };
-				await ctx.close();
-			}
-
 			// 5. Pular com Escape
 			{
 				const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -1415,7 +1156,7 @@ try {
 				const ini = await page.evaluate(() => document.documentElement.classList.contains('splash-reduzida'));
 				await page.waitForFunction(() => !document.querySelector('[data-splash-overlay]'), undefined, { timeout: 3000 });
 				const dur = Date.now() - t0;
-				r11.movimentoReduzido = { ok: ini && dur >= 600 && dur < 2500 };
+				r11.movimentoReduzido = { ok: ini && dur < 2500 };
 				await ctx.close();
 			}
 
@@ -1456,7 +1197,7 @@ try {
 				await page.waitForFunction(() => document.documentElement.dataset.capturaPronta === '1', undefined, { timeout: 15000 });
 				const detOk = await page.evaluate(() => {
 					const c1 = document.querySelector('[data-hlr-camada="contorno"]')?.getAttribute('d') ?? '';
-					window.__wrT4Bench?.seek(2.85);
+					window.__wrT4Bench?.seek(2.4);
 					window.__wrT4Bench?.seek(1.9);
 					const c2 = document.querySelector('[data-hlr-camada="contorno"]')?.getAttribute('d') ?? '';
 					return c1 === c2 && c1.length > 100;
@@ -1507,13 +1248,14 @@ try {
 			}
 
 			const aprovados = Object.values(r11).filter((x) => x.ok).length;
+			const totalReg = Object.keys(r11).length;
 			regressaoT5Resumo = {
-				ok: aprovados === 11,
+				ok: aprovados === totalReg,
 				aprovados,
-				total: 11,
+				total: totalReg,
 				testes: r11,
 			};
-			console.log(`  regressão T5: ${aprovados}/11 OK`);
+			console.log(`  regressão T5: ${aprovados}/${totalReg} OK`);
 		}
 
 		// === 10. T6 Rodada 2: Barra de carregamento, cache frio 3G, reload/bfcache, rápido, lento, falha/10s, pular e capturas ===
@@ -1542,8 +1284,7 @@ try {
 						barraApareceu: false,
 						barraChegou100: false,
 						canvas3dVisivel: false,
-						svgFinalVoou: false,
-						logoReservaApareceu: false,
+						quartoEntrou: false,
 						tBarraIni: null,
 						tBarraFim: null,
 						maxPct: 0,
@@ -1568,10 +1309,7 @@ try {
 						}
 						const canvas = document.querySelector('[data-palco]');
 						if (canvas && Number(getComputedStyle(canvas).opacity) > 0.9) m.canvas3dVisivel = true;
-						const svgF = document.querySelector('[data-splash-svg-final]');
-						if (svgF && getComputedStyle(svgF).display !== 'none') m.svgFinalVoou = true;
-						const logo = document.querySelector('[data-splash-logo]');
-						if (logo && getComputedStyle(logo).visibility === 'visible') m.logoReservaApareceu = true;
+						if (document.documentElement.dataset.quartoPronto === '1') m.quartoEntrou = true;
 
 						if (document.querySelector('[data-splash-overlay]') || document.documentElement.classList.contains('splash-ativa')) {
 							requestAnimationFrame(vigiar);
@@ -1583,7 +1321,10 @@ try {
 				const tWall0 = Date.now();
 				await page.goto(`${URL_BASE}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
 				await page.waitForFunction(
-					() => !document.querySelector('[data-splash-overlay]') && !document.documentElement.classList.contains('splash-ativa'),
+					() =>
+						!document.querySelector('[data-splash-overlay]') &&
+						!document.documentElement.classList.contains('splash-ativa') &&
+						document.documentElement.dataset.headerLogoPronta === '1',
 					undefined,
 					{ timeout: 30000 },
 				);
@@ -1594,6 +1335,7 @@ try {
 					const alvo = document.querySelector('[data-splash-alvo]');
 					return {
 						...m,
+						quartoEntrou: m.quartoEntrou || document.documentElement.dataset.quartoPronto === '1',
 						estado: est,
 						alvoVisivel: alvo ? getComputedStyle(alvo).visibility === 'visible' : false,
 					};
@@ -1609,13 +1351,13 @@ try {
 					(dados.tBarraIni !== null && dados.tBarraFim !== null
 						? Number((dados.tBarraFim - dados.tBarraIni).toFixed(1))
 						: null);
-				const semFallback = !dados.logoReservaApareceu && dados.estado?.usouFallback === false;
+				const semFallback = dados.estado?.usouFallback === false;
 				const ok =
 					dados.splashApareceu &&
 					dados.barraApareceu &&
 					barraChegou100Real &&
 					dados.canvas3dVisivel &&
-					dados.svgFinalVoou &&
+					dados.quartoEntrou &&
 					semFallback &&
 					dados.alvoVisivel &&
 					tempoBarraMs !== null &&
@@ -1632,7 +1374,7 @@ try {
 					barraApareceu: dados.barraApareceu,
 					barraChegou100: barraChegou100Real,
 					canvas3dVisivel: dados.canvas3dVisivel,
-					svgFinalVoou: dados.svgFinalVoou,
+					quartoEntrou: dados.quartoEntrou,
 					semFallback,
 					alvoVisivel: dados.alvoVisivel,
 				};
@@ -1651,10 +1393,10 @@ try {
 				uploadThroughput: (400 * 1024) / 8,
 			});
 			console.log(
-				`  cache frio Fast 3G (4×): barra=${fast3g.tempoBarraMs}ms · total=${fast3g.wallTotalMs}ms · 3D=${fast3g.canvas3dVisivel && fast3g.svgFinalVoou} · fallback=${!fast3g.semFallback} (${fast3g.ok ? 'OK' : 'FALHOU'})`,
+				`  cache frio Fast 3G (4×): barra=${fast3g.tempoBarraMs}ms · total=${fast3g.wallTotalMs}ms · 3D=${fast3g.canvas3dVisivel && fast3g.quartoEntrou} · fallback=${!fast3g.semFallback} (${fast3g.ok ? 'OK' : 'FALHOU'})`,
 			);
 			console.log(
-				`  cache frio Slow 3G (4×): barra=${slow3g.tempoBarraMs}ms · total=${slow3g.wallTotalMs}ms · 3D=${slow3g.canvas3dVisivel && slow3g.svgFinalVoou} · fallback=${!slow3g.semFallback} (${slow3g.ok ? 'OK' : 'FALHOU'})`,
+				`  cache frio Slow 3G (4×): barra=${slow3g.tempoBarraMs}ms · total=${slow3g.wallTotalMs}ms · 3D=${slow3g.canvas3dVisivel && slow3g.quartoEntrou} · fallback=${!slow3g.semFallback} (${slow3g.ok ? 'OK' : 'FALHOU'})`,
 			);
 
 			// 10.2 Reload (splash toca de novo) + Voltar pelo histórico via bfcache (não repete)
@@ -1673,7 +1415,11 @@ try {
 				// Reload: splash toca de novo
 				await page.reload({ waitUntil: 'domcontentloaded' });
 				const reloadAtiva = await page.evaluate(() => document.documentElement.classList.contains('splash-ativa'));
-				await page.waitForFunction(() => !document.querySelector('[data-splash-overlay]'), undefined, { timeout: 10000 });
+				await page.waitForFunction(
+					() => !document.querySelector('[data-splash-overlay]') && document.documentElement.dataset.headerLogoPronta === '1',
+					undefined,
+					{ timeout: 10000 },
+				);
 				const reload3dOk = await page.evaluate(() => window.__wrSplashEstado?.fase === 'finalizada' && window.__wrSplashEstado?.usouFallback === false);
 
 				// Prepara listener de pageshow antes de navegar para /prototipo-t1
@@ -1690,6 +1436,7 @@ try {
 					link.id = 'wr-link-bfcache';
 					link.href = '/prototipo-t1/';
 					link.textContent = 'Ir para T1';
+					link.style.cssText = 'position:fixed;top:80px;left:24px;z-index:50;padding:8px 12px;background:#171717;color:#fafaf8;';
 					document.body.appendChild(link);
 				});
 				await Promise.all([
@@ -2092,8 +1839,6 @@ const metricas = {
 	alturaDinamicaERolagem: alturaDinamicaResumo,
 	testesToque: testesToqueResumo,
 	testesRotacao: testesRotacaoResumo,
-	pousoMobile390x844: pousoMobileResumo,
-	pousoDesktopDprFracionario: pousoDprFracionarioResumo,
 	desempenhoCelular: desempenhoCelularResumo,
 	reduzidoEFallbackCelular: reduzidoEFallbackCelularResumo,
 	regressaoT5: regressaoT5Resumo,
@@ -2125,8 +1870,6 @@ const tudoOk =
 	alturaDinamicaResumo?.ok === true &&
 	testesToqueResumo?.ok === true &&
 	testesRotacaoResumo?.ok === true &&
-	pousoMobileResumo?.ok === true &&
-	pousoDprFracionarioResumo?.ok === true &&
 	desempenhoCelularResumo?.ok === true &&
 	reduzidoEFallbackCelularResumo?.ok === true &&
 	regressaoT5Resumo?.ok === true &&

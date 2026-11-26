@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import refJpgUrl from '../../../../75bd2ea1-dad6-4791-aad9-9eb8a08a2b09.jpg?url';
 import {
 	criarAnimacaoControlavel,
 	DURACAO_SPLASH_S,
@@ -13,11 +14,8 @@ import { POSICOES_FINAIS } from './pecas';
 export interface ElementosDebugSplash {
 	overlayEl: HTMLElement;
 	fundoEl: HTMLElement;
-	logoEl: HTMLElement;
 	canvasEl: HTMLCanvasElement;
 	linhasEl: SVGSVGElement;
-	svgFinalEl?: HTMLElement;
-	alvoEl?: HTMLElement;
 }
 
 export interface RelatorioBenchHlr {
@@ -284,9 +282,8 @@ function resumirAmostrasMs(amostras: readonly number[]): ResumoMetricaMs {
  *   e ms por quadro (além de expor `window.__wrT4Bench` para o gate de desempenho).
  */
 function iniciarModoT4(elementos: ElementosDebugSplash): void {
-	const { overlayEl, fundoEl, logoEl, canvasEl, linhasEl, svgFinalEl, alvoEl } = elementos;
+	const { overlayEl, fundoEl, canvasEl, linhasEl } = elementos;
 
-	logoEl.style.display = 'none';
 	fundoEl.style.opacity = '1';
 	canvasEl.style.visibility = 'visible';
 	canvasEl.style.opacity = '1';
@@ -298,10 +295,6 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 	const params = new URLSearchParams(window.location.search);
 	const paramT = params.get('t');
 	const modoCapturaT = paramT !== null && paramT.trim() !== '' && Number.isFinite(Number(paramT));
-
-	const obterAlvo = () => ({
-		rect: alvoEl ? alvoEl.getBoundingClientRect() : new DOMRect(0, 0, 40, 40),
-	});
 
 	if (modoCapturaT) {
 		const tAlvo = Math.max(0, Math.min(DURACAO_SPLASH_S, Number(paramT)));
@@ -329,10 +322,8 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 			linhasEl.style.height = `${REFERENCIA_PX}px`;
 		}
 
-		const anim = criarAnimacaoControlavel(canvasEl, obterAlvo, {
+		const anim = criarAnimacaoControlavel(canvasEl, {
 			svgLinhas: linhasEl,
-			svgFinal: svgFinalEl,
-			fundo: fundoEl,
 			container: overlayEl,
 			dpr: ehReferencia1024 ? 1 : undefined,
 		});
@@ -382,7 +373,7 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 	painel.innerHTML = `
 		<div style="display:flex;align-items:center;justify-content:space-between;font-weight:600;">
 			<span>Splash T4 (loop)</span>
-			<span data-t4-tempo style="font-family:monospace;font-size:12px;">0,00 / 3,10 s</span>
+			<span data-t4-tempo style="font-family:monospace;font-size:12px;">0,00 / 2,60 s</span>
 		</div>
 		<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-family:monospace;font-size:12px;">
 			<span>Quadro (rAF):</span><strong data-t4-quadro>—</strong>
@@ -449,10 +440,8 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 		};
 	};
 
-	const anim = criarAnimacaoControlavel(canvasEl, obterAlvo, {
+	const anim = criarAnimacaoControlavel(canvasEl, {
 		svgLinhas: linhasEl,
-		svgFinal: svgFinalEl,
-		fundo: fundoEl,
 		container: overlayEl,
 		loop: true,
 		onQuadro: ({ tempo, hlrMs, trabalhoMs, hlrExecutado }) => {
@@ -516,7 +505,7 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
  *   (`res × res`, padrão `4096`, `dpr = 1`) e expõe os dados em `window.__wrExportSvg`.
  */
 function iniciarModoExportSvg(elementos: ElementosDebugSplash): void {
-	const { overlayEl, fundoEl, logoEl, canvasEl, linhasEl, svgFinalEl } = elementos;
+	const { overlayEl, fundoEl, canvasEl, linhasEl } = elementos;
 
 	const params = new URLSearchParams(window.location.search);
 	const resParam = Number(params.get('res'));
@@ -525,8 +514,6 @@ function iniciarModoExportSvg(elementos: ElementosDebugSplash): void {
 			? Math.min(4096, Math.round(resParam))
 			: 4096;
 
-	logoEl.style.display = 'none';
-	if (svgFinalEl) svgFinalEl.style.display = 'none';
 	fundoEl.style.display = 'none';
 	overlayEl.style.position = 'absolute';
 	overlayEl.style.top = '0';
@@ -615,12 +602,10 @@ function iniciarModoExportSvg(elementos: ElementosDebugSplash): void {
  * - `/?debug=export-svg`: exportação da pose final (HLR 1024 + render 4096 transparente).
  */
 function iniciarModoBarra(elementos: ElementosDebugSplash): void {
-	const { overlayEl, fundoEl, logoEl, canvasEl, linhasEl, svgFinalEl } = elementos;
+	const { overlayEl, fundoEl, canvasEl, linhasEl } = elementos;
 	const barraEl = overlayEl.querySelector<HTMLElement>('[data-splash-barra]');
 	if (!barraEl) return;
 
-	logoEl.style.display = 'none';
-	if (svgFinalEl) svgFinalEl.style.display = 'none';
 	canvasEl.style.opacity = '0';
 	linhasEl.style.display = 'none';
 	fundoEl.style.opacity = '1';
@@ -660,10 +645,8 @@ export function iniciarModoDebug(
 		return;
 	}
 
-	const { overlayEl, fundoEl, logoEl, canvasEl, linhasEl, svgFinalEl } = elementos;
+	const { overlayEl, fundoEl, canvasEl, linhasEl } = elementos;
 
-	logoEl.style.display = 'none';
-	if (svgFinalEl) svgFinalEl.style.display = 'none';
 	fundoEl.style.opacity = '1';
 	canvasEl.style.visibility = 'visible';
 	canvasEl.style.opacity = '1';
@@ -711,10 +694,8 @@ export function iniciarModoDebug(
 	}
 
 	// Modo interativo `/?debug`
-	const refJpgSrc = overlayEl.dataset.splashRefJpg ?? '';
-
 	const imgRef = document.createElement('img');
-	imgRef.src = refJpgSrc;
+	imgRef.src = refJpgUrl;
 	imgRef.alt = 'Referência JPG da logo WhiteRoom';
 	imgRef.draggable = false;
 	imgRef.style.position = 'fixed';

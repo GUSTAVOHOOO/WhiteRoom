@@ -1,0 +1,868 @@
+{
+  "rodada": 3,
+  "data": "2026-11-25T14:43:31.125Z",
+  "porta": 4426,
+  "commitBase": "e797f78",
+  "commitR1": "232c831",
+  "ok": true,
+  "resultados": {
+    "controleBase": {
+      "ok": true,
+      "commitBase": "e797f78",
+      "temMenuObras": false,
+      "temFraseInicial": false,
+      "temPortaInterativa": false,
+      "contatoStatusBase": 404
+    },
+    "headerContrasteEPosicao": {
+      "ok": true,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "navAtiva": true,
+          "cls": 0,
+          "maxDeltaLogoPx": 0,
+          "svgIdentico": true,
+          "temEnOuEmBreve": false,
+          "sobreposicaoVitrinesPx2": 0,
+          "sobreposicaoBarraMovelFrasePx2": 0,
+          "voltarOk": true,
+          "voltarDetalhes": {
+            "tracefarm": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "clipes": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "pde": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "setac2": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            }
+          },
+          "menu844CobreObrasPx2": 0,
+          "piorContrasteParado": 10.98,
+          "piorContrasteDescida": 16.27,
+          "fraseVisivelParado": true
+        },
+        "1920x1080-dpr125": {
+          "ok": true,
+          "navAtiva": true,
+          "cls": 0,
+          "maxDeltaLogoPx": 0,
+          "svgIdentico": true,
+          "temEnOuEmBreve": false,
+          "sobreposicaoVitrinesPx2": 0,
+          "sobreposicaoBarraMovelFrasePx2": 0,
+          "voltarOk": true,
+          "voltarDetalhes": {
+            "tracefarm": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "clipes": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "pde": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "setac2": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            }
+          },
+          "menu844CobreObrasPx2": 0,
+          "piorContrasteParado": 10.98,
+          "piorContrasteDescida": 16.26,
+          "fraseVisivelParado": true
+        },
+        "390x844-dpr3": {
+          "ok": true,
+          "navAtiva": true,
+          "cls": 0,
+          "maxDeltaLogoPx": 0,
+          "svgIdentico": true,
+          "temEnOuEmBreve": false,
+          "sobreposicaoVitrinesPx2": 0,
+          "sobreposicaoBarraMovelFrasePx2": 0,
+          "voltarOk": true,
+          "voltarDetalhes": {
+            "tracefarm": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "clipes": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "pde": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "setac2": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            }
+          },
+          "menu844CobreObrasPx2": 0,
+          "piorContrasteParado": 10.76,
+          "piorContrasteDescida": 16.99,
+          "fraseVisivelParado": true
+        },
+        "844x390-dpr3": {
+          "ok": true,
+          "navAtiva": true,
+          "cls": 0,
+          "maxDeltaLogoPx": 0,
+          "svgIdentico": true,
+          "temEnOuEmBreve": false,
+          "sobreposicaoVitrinesPx2": 0,
+          "sobreposicaoBarraMovelFrasePx2": 0,
+          "voltarOk": true,
+          "voltarDetalhes": {
+            "tracefarm": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "clipes": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "pde": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "setac2": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            }
+          },
+          "menu844CobreObrasPx2": 0,
+          "piorContrasteParado": 9.48,
+          "piorContrasteDescida": 9.48,
+          "fraseVisivelParado": true
+        },
+        "720x450": {
+          "ok": true,
+          "navAtiva": true,
+          "cls": 0,
+          "maxDeltaLogoPx": 0,
+          "svgIdentico": true,
+          "temEnOuEmBreve": false,
+          "sobreposicaoVitrinesPx2": 0,
+          "sobreposicaoBarraMovelFrasePx2": 0,
+          "voltarOk": true,
+          "voltarDetalhes": {
+            "tracefarm": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "clipes": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "pde": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "setac2": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            }
+          },
+          "menu844CobreObrasPx2": 0,
+          "piorContrasteParado": 7,
+          "piorContrasteDescida": 7,
+          "fraseVisivelParado": true
+        },
+        "320x568": {
+          "ok": true,
+          "navAtiva": true,
+          "cls": 0,
+          "maxDeltaLogoPx": 0,
+          "svgIdentico": true,
+          "temEnOuEmBreve": false,
+          "sobreposicaoVitrinesPx2": 0,
+          "sobreposicaoBarraMovelFrasePx2": 0,
+          "voltarOk": true,
+          "voltarDetalhes": {
+            "tracefarm": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 671,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "clipes": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 0,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "pde": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 703,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            },
+            "setac2": {
+              "ok": true,
+              "visivel": true,
+              "clicavel": true,
+              "hitTag": "SPAN",
+              "fraseVisivel": false,
+              "ovHeader": 0,
+              "ovBarra": 0,
+              "ovVitrine": 111,
+              "ovPeca": 0,
+              "ovPlaqueta": 0,
+              "ovBase": 0,
+              "pontosOpacosSobVoltar": 0
+            }
+          },
+          "menu844CobreObrasPx2": 0,
+          "piorContrasteParado": 7,
+          "piorContrasteDescida": 7,
+          "fraseVisivelParado": true
+        }
+      }
+    },
+    "menuDeObras": {
+      "ok": true,
+      "quatroObrasOk": true,
+      "aposCliqueObra": {
+        "path": "/obras/tracefarm/",
+        "mesmoCanvas": true,
+        "contextoId": 1,
+        "splashExecucoes": 1,
+        "origemMenu": "menu-obras",
+        "headerSolido": true,
+        "ariaCurrentTf": "page",
+        "indTf": "●",
+        "indPde": "→",
+        "estiloDistinto": true
+      },
+      "aposTrocaPde": {
+        "path": "/obras/pde/",
+        "menuFechado": true,
+        "ariaCurrentTf": null,
+        "indTf": "→",
+        "ariaCurrentPde": "page",
+        "indPde": "●"
+      },
+      "infoContato": {
+        "path": "/contato/",
+        "h1": "Contato",
+        "temFormOuInput": false,
+        "temVoltar": true,
+        "ariaCurrentContato": "page",
+        "ariaCurrentMenuContato": "page",
+        "indMenuContato": "●",
+        "nenhumaObraAtual": true,
+        "mesmoCanvas": true,
+        "splashExecucoes": 1
+      },
+      "voltouOk": {
+        "path": "/",
+        "quartoAtivo": true,
+        "splashExecucoes": 1
+      },
+      "noJsObraOk": true,
+      "noJsContatoOk": true
+    },
+    "acessibilidade": {
+      "ok": true,
+      "tecladoOk": true,
+      "q4Isolado": true,
+      "disclosureCoerente": true,
+      "painelRole": null,
+      "alvos44Ok": true,
+      "zoomOk": true,
+      "zoom320Aberto": {
+        "scrollW": 305,
+        "innerW": 320,
+        "contatoHorizontal": true,
+        "rTxt": {
+          "l": 28,
+          "t": 424,
+          "r": 76
+        },
+        "rInd": {
+          "l": 267,
+          "t": 425,
+          "r": 277
+        }
+      },
+      "aposEsc1NaObra": {
+        "menuFechado": true,
+        "focoNoGatilho": true,
+        "q4": {
+          "ativa": true,
+          "pausada": false,
+          "nivel": "obra",
+          "obraAtual": "tracefarm",
+          "obraEnquadrada": "tracefarm",
+          "obraHover": null,
+          "obraFocoTeclado": null,
+          "emMovimento": false,
+          "emViagem": false,
+          "movimentoReduzido": false,
+          "yawGraus": 0,
+          "pitchGraus": 0,
+          "ultimoEntrarObra": null,
+          "contagemEntrar": 0
+        }
+      },
+      "aposEsc2Nivel": "quarto",
+      "reduzidoOk": {
+        "quartoAtivo": true,
+        "fraseOk": true
+      }
+    },
+    "fraseInicial": {
+      "ok": true,
+      "temFraseNoBuild": true,
+      "visEm259": false,
+      "visNaDescida": false,
+      "estadoAposChegada": {
+        "existe": true,
+        "texto": "Software sob medida, exposto como obra.",
+        "visivel": true
+      },
+      "aposCliqueRapido": {
+        "existe": true,
+        "visivel": false,
+        "dispensada": "1",
+        "op": 0
+      },
+      "aposTecladoObra": {
+        "existe": true,
+        "visivel": false,
+        "dispensada": "1",
+        "op": 0
+      },
+      "aposTecladoVolta": {
+        "existe": true,
+        "visivel": false,
+        "dispensada": "1",
+        "op": 0
+      },
+      "aposMenuEVolta": {
+        "existe": true,
+        "visivel": false,
+        "dispensada": "1",
+        "op": 0
+      },
+      "aposLinkDiretoVolta": {
+        "existe": false,
+        "visivel": false,
+        "dispensada": "1",
+        "op": 0
+      },
+      "aposToqueObra": {
+        "existe": true,
+        "visivel": false,
+        "dispensada": "1",
+        "op": 0
+      },
+      "aposToqueVolta": {
+        "existe": true,
+        "visivel": false,
+        "dispensada": "1",
+        "op": 0
+      }
+    },
+    "portaContato": {
+      "ok": true,
+      "geomPorta": {
+        "ok": true,
+        "amostras": [
+          {
+            "progresso": 0,
+            "xMinFolha": -0.023,
+            "xMaxFolha": -0.007,
+            "zMinFolha": -0.1248,
+            "zMaxFolha": 0.1269,
+            "atravessa": false,
+            "conflitos": []
+          },
+          {
+            "progresso": 0.25,
+            "xMinFolha": -0.04,
+            "xMaxFolha": -0.007,
+            "zMinFolha": -0.1248,
+            "zMaxFolha": 0.1274,
+            "atravessa": false,
+            "conflitos": []
+          },
+          {
+            "progresso": 0.5,
+            "xMinFolha": -0.0568,
+            "xMaxFolha": -0.0071,
+            "zMinFolha": -0.1236,
+            "zMaxFolha": 0.128,
+            "atravessa": false,
+            "conflitos": []
+          },
+          {
+            "progresso": 0.75,
+            "xMinFolha": -0.0735,
+            "xMaxFolha": -0.0072,
+            "zMinFolha": -0.1213,
+            "zMaxFolha": 0.1285,
+            "atravessa": false,
+            "conflitos": []
+          },
+          {
+            "progresso": 1,
+            "xMinFolha": -0.0898,
+            "xMaxFolha": -0.0073,
+            "zMinFolha": -0.1178,
+            "zMaxFolha": 0.129,
+            "atravessa": false,
+            "conflitos": []
+          }
+        ]
+      },
+      "portaUnificadaOk": true,
+      "folhaCorDaParedeOk": true,
+      "frestaQuenteOk": true,
+      "feixePisoOk": true,
+      "portaMobOk": true,
+      "cursorPorta": {
+        "cursor": "pointer",
+        "bodyCursorInline": "",
+        "isSup": true
+      },
+      "aposArrastoNaPorta": {
+        "path": "/",
+        "yaw": 12.365
+      },
+      "deltaHover": {
+        "maxDelta": 211,
+        "p95Delta": 31,
+        "mediaDelta": 3.93,
+        "pixelsAlterados": 7602,
+        "total": 86524,
+        "pctAlterados": 8.786,
+        "warmShiftMedia": 3.74,
+        "quentePixelsAlterados": 28
+      },
+      "deltaCentroFolha": {
+        "maxDelta": 2,
+        "p95Delta": 2,
+        "mediaDelta": 2,
+        "pixelsAlterados": 0,
+        "total": 4350,
+        "pctAlterados": 0,
+        "warmShiftMedia": 4,
+        "quentePixelsAlterados": 0
+      },
+      "deltaFrestaBorda": {
+        "maxDelta": 211,
+        "p95Delta": 58,
+        "mediaDelta": 20.48,
+        "pixelsAlterados": 5497,
+        "total": 11552,
+        "pctAlterados": 47.5848,
+        "warmShiftMedia": 19.18,
+        "quentePixelsAlterados": 37.03
+      },
+      "deltaFeixePiso": {
+        "maxDelta": 34,
+        "p95Delta": 2,
+        "mediaDelta": 0.52,
+        "pixelsAlterados": 598,
+        "total": 13266,
+        "pctAlterados": 4.5078,
+        "warmShiftMedia": 0.55,
+        "quentePixelsAlterados": 12.25
+      },
+      "deltaFoco": {
+        "maxDelta": 211,
+        "p95Delta": 31,
+        "mediaDelta": 3.93,
+        "pixelsAlterados": 7602,
+        "total": 86524,
+        "pctAlterados": 8.786,
+        "warmShiftMedia": 3.74,
+        "quentePixelsAlterados": 28
+      },
+      "deltaFocoFresta": {
+        "maxDelta": 211,
+        "p95Delta": 58,
+        "mediaDelta": 20.48,
+        "pixelsAlterados": 5497,
+        "total": 11552,
+        "pctAlterados": 47.5848,
+        "warmShiftMedia": 19.18,
+        "quentePixelsAlterados": 37.03
+      },
+      "deltaMobFoco": {
+        "maxDelta": 215,
+        "p95Delta": 38,
+        "mediaDelta": 5.07,
+        "pixelsAlterados": 33149,
+        "total": 296514,
+        "pctAlterados": 11.1796,
+        "warmShiftMedia": 4.43,
+        "quentePixelsAlterados": 30.41
+      },
+      "toquePortaMob": {
+        "ativou": true,
+        "desativou": true,
+        "path": "/"
+      },
+      "janela": {
+        "cursor": "grab",
+        "diffPixels": 0
+      },
+      "paredeW": {
+        "cursor": "grab",
+        "diffPixels": 0
+      },
+      "paredeR": {
+        "cursor": "grab",
+        "diffPixels": 0
+      },
+      "paradoAposHover": {
+        "renders": 0,
+        "passesSombra": 0
+      },
+      "cliquePortaRes": {
+        "path": "/contato/",
+        "mesmoCanvas": true,
+        "contextoId": 1,
+        "splashExecucoes": 1,
+        "cursorLimpo": true
+      }
+    },
+    "corrida3gETrocaDom": {
+      "ok": true,
+      "interceptouNavbar": true,
+      "escAntesNavbar": {
+        "path": "/obras/tracefarm/",
+        "menuFechado": true
+      },
+      "cliqueAntesNavbar": {
+        "path": "/obras/pde/",
+        "origem": "menu-obras",
+        "menuFechado": true
+      },
+      "trocaDom": {
+        "capturado": true,
+        "antesDeNavFim": true,
+        "pdeAria": "page",
+        "pdeInd": "●",
+        "tfAria": null,
+        "tfInd": "→"
+      }
+    },
+    "sabotagens": {
+      "ok": true,
+      "fundoEContrasteGatilhoDetectado": true,
+      "escQuebradoDetectado": true,
+      "fraseNaSplashDetectada": true,
+      "portaMudaDetectada": true,
+      "janelaHitboxDetectada": true
+    },
+    "checkBuildBytes": {
+      "ok": true,
+      "bytesBase": {
+        "htmlGz": 5983,
+        "critAssetsGz": 37589,
+        "preloadGz": 0,
+        "homeCriticoGz": 43572,
+        "homeCriticoTransitivoGz": 51326,
+        "totalHome3dGz": 283227,
+        "scriptsHome": [
+          "/_astro/Splash.astro_astro_type_script_index_0_lang.COG6J_Xu.js",
+          "/_astro/Base.astro_astro_type_script_index_0_lang.BqbVTick.js"
+        ],
+        "scriptsObra": [
+          "/_astro/Base.astro_astro_type_script_index_0_lang.BqbVTick.js"
+        ],
+        "headerScriptSeparado": 0
+      },
+      "bytesR1": {
+        "htmlGz": 6838,
+        "critAssetsGz": 39977,
+        "preloadGz": 0,
+        "homeCriticoGz": 46815,
+        "homeCriticoTransitivoGz": 54132,
+        "totalHome3dGz": 288400,
+        "scriptsHome": [
+          "/_astro/Header.astro_astro_type_script_index_0_lang.B5b9E2A7.js",
+          "/_astro/Splash.astro_astro_type_script_index_0_lang.Cuwzas-D.js",
+          "/_astro/Base.astro_astro_type_script_index_0_lang.Cbb9rqKx.js"
+        ],
+        "scriptsObra": [
+          "/_astro/Header.astro_astro_type_script_index_0_lang.B5b9E2A7.js",
+          "/_astro/Base.astro_astro_type_script_index_0_lang.Cbb9rqKx.js"
+        ],
+        "headerScriptSeparado": 1
+      },
+      "bytesAtual": {
+        "htmlGz": 6562,
+        "critAssetsGz": 38586,
+        "preloadGz": 0,
+        "homeCriticoGz": 45148,
+        "homeCriticoTransitivoGz": 53010,
+        "totalHome3dGz": 289174,
+        "scriptsHome": [
+          "/_astro/Splash.astro_astro_type_script_index_0_lang.Bk3lMx7V.js",
+          "/_astro/Base.astro_astro_type_script_index_0_lang.9pcWhGg4.js"
+        ],
+        "scriptsObra": [
+          "/_astro/Base.astro_astro_type_script_index_0_lang.9pcWhGg4.js"
+        ],
+        "headerScriptSeparado": 0
+      },
+      "deltaCriticoGz": 1576,
+      "deltaCriticoTransitivoGz": 1684,
+      "deltaTotal3dGz": 5947,
+      "economiaCriticoVsR1Gz": 1667,
+      "economiaCriticoTransitivoVsR1Gz": 1122,
+      "umScriptSo": true,
+      "limiteCriticoDiretoGz": 45150,
+      "limiteExtrasGz": 6144,
+      "metaEconomiaCriticoGz": 1600
+    },
+    "consoleLimpo": {
+      "ok": true,
+      "erros": [],
+      "avisosWebglX4000ConhecidosQ24": 0,
+      "avisosWebglOutros": []
+    }
+  }
+}

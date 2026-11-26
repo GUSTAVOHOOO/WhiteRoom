@@ -1,0 +1,30 @@
+---
+import BarraDireta from '../components/BarraDireta.astro';
+import Base from '../layouts/Base.astro';
+---
+
+<Base
+	titulo="Contato — WhiteRoom"
+	descricao="Página provisória de contato da WhiteRoom Software House."
+>
+	<BarraDireta />
+	<main id="wr-conteudo" data-wr-pagina="contato" class="relative z-10 mx-auto max-w-3xl px-6 py-16 sm:py-24">
+		<div class="border-t border-parede pt-10">
+			<p class="text-xs tracking-widest text-ocre uppercase">WhiteRoom</p>
+			<h1 tabindex="-1" class="mt-3 text-4xl font-semibold tracking-tight text-carbono outline-none sm:text-5xl">
+				Contato
+			</h1>
+			<p class="mt-5 text-base text-carbono/75">Página de contato e time em preparação.</p>
+
+			<nav aria-label="Retorno ao Quarto" class="mt-14 border-t border-parede pt-8">
+				<a
+					href="/"
+					data-voltar-quarto="1"
+					class="inline-flex min-h-11 items-center border border-carbono px-5 py-2.5 text-sm font-semibold text-carbono no-underline hover:bg-carbono hover:text-papel focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-carbono"
+				>
+					Voltar ao Quarto
+				</a>
+			</nav>
+		</div>
+	</main>
+</Base>

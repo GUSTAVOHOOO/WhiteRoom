@@ -1,17 +1,19 @@
 ---
 import Header from '../components/Header.astro';
+import NavegacaoQuarto from '../components/NavegacaoQuarto.astro';
 import '../styles/global.css';
 
 interface Props {
 	titulo: string;
 	descricao: string;
+	lang?: string;
 }
 
-const { titulo, descricao } = Astro.props;
+const { titulo, descricao, lang = 'pt-BR' } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="pt-BR">
+<html lang={lang}>
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -30,6 +32,13 @@ const { titulo, descricao } = Astro.props;
 			class="pointer-events-none fixed inset-0 z-0 block h-full w-full opacity-0"
 		></canvas>
 		<Header />
+		<NavegacaoQuarto />
+		<div id="wr-anuncio" data-wr-anuncio aria-live="polite" aria-atomic="true" class="sr-only"></div>
 		<slot />
+		<script>
+			import { iniciarRotas } from '../scripts/rotas';
+			iniciarRotas();
+			void import('../scripts/interface/navbar').then((m) => m.iniciarNavbar());
+		</script>
 	</body>
 </html>

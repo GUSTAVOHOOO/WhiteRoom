@@ -1,0 +1,822 @@
+{
+  "rodada": 1,
+  "timestamp": "2026-11-25T03:18:53.992Z",
+  "porta": 4419,
+  "commitsReferencia": {
+    "q2": "c6857de",
+    "q3": "551cbad"
+  },
+  "criterios": {
+    "checkBuildConsole": true,
+    "engasgoIntercalado4x": true,
+    "zeroCompilacoesETexturas": true,
+    "contatoSemCaixaEscura": true,
+    "passaporteCalmo": true,
+    "excecoesParadoMemoriaA11yFuturas": true,
+    "artefatosAte8Mb": true
+  },
+  "engasgo": {
+    "ok": true,
+    "metaMs": 50,
+    "voltas": 5,
+    "cenarios": {
+      "1440x900-dpr1_cpu1x": {
+        "ok": true,
+        "q23": {
+          "piorMaxMs": 16.7,
+          "piorMedianaMs": 9,
+          "p95MedianaMs": 8.4,
+          "acima50Total": 0,
+          "voltas": [
+            {
+              "volta": 1,
+              "quadros": 223,
+              "piorMs": 16.7,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 2,
+              "quadros": 204,
+              "piorMs": 8.4,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 3,
+              "quadros": 197,
+              "piorMs": 16.5,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 4,
+              "quadros": 195,
+              "piorMs": 8.5,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 5,
+              "quadros": 203,
+              "piorMs": 9,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            }
+          ]
+        },
+        "q2Sozinha": {
+          "piorMaxMs": 8.5,
+          "piorMedianaMs": 8.5,
+          "p95MedianaMs": 8.4,
+          "voltas": [
+            {
+              "volta": 1,
+              "quadros": 228,
+              "piorMs": 8.5,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 2,
+              "quadros": 212,
+              "piorMs": 8.5,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 3,
+              "quadros": 216,
+              "piorMs": 8.5,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 4,
+              "quadros": 210,
+              "piorMs": 8.5,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 5,
+              "quadros": 216,
+              "piorMs": 8.4,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            }
+          ]
+        }
+      },
+      "1440x900-dpr1_cpu4x": {
+        "ok": true,
+        "q23": {
+          "piorMaxMs": 24.9,
+          "piorMedianaMs": 16.7,
+          "p95MedianaMs": 16.6,
+          "acima50Total": 0,
+          "voltas": [
+            {
+              "volta": 1,
+              "quadros": 222,
+              "piorMs": 16.7,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 2,
+              "quadros": 209,
+              "piorMs": 16.7,
+              "p95Ms": 16.6,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 3,
+              "quadros": 212,
+              "piorMs": 16.7,
+              "p95Ms": 16.6,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 4,
+              "quadros": 199,
+              "piorMs": 16.8,
+              "p95Ms": 16.7,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 5,
+              "quadros": 213,
+              "piorMs": 24.9,
+              "p95Ms": 16.6,
+              "medianaMs": 8.3,
+              "acima50": []
+            }
+          ]
+        },
+        "q2Sozinha": {
+          "piorMaxMs": 24.9,
+          "piorMedianaMs": 16.7,
+          "p95MedianaMs": 8.4,
+          "voltas": [
+            {
+              "volta": 1,
+              "quadros": 228,
+              "piorMs": 16.6,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 2,
+              "quadros": 227,
+              "piorMs": 16.7,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 3,
+              "quadros": 223,
+              "piorMs": 16.7,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 4,
+              "quadros": 224,
+              "piorMs": 24.9,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 5,
+              "quadros": 228,
+              "piorMs": 16.6,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            }
+          ]
+        }
+      },
+      "390x844-dpr3_cpu1x": {
+        "ok": true,
+        "q23": {
+          "piorMaxMs": 16.8,
+          "piorMedianaMs": 16.6,
+          "p95MedianaMs": 8.4,
+          "acima50Total": 0,
+          "voltas": [
+            {
+              "volta": 1,
+              "quadros": 209,
+              "piorMs": 8.5,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 2,
+              "quadros": 207,
+              "piorMs": 8.5,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 3,
+              "quadros": 198,
+              "piorMs": 16.8,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 4,
+              "quadros": 198,
+              "piorMs": 16.6,
+              "p95Ms": 8.5,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 5,
+              "quadros": 197,
+              "piorMs": 16.7,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            }
+          ]
+        },
+        "q2Sozinha": {
+          "piorMaxMs": 16.6,
+          "piorMedianaMs": 8.6,
+          "p95MedianaMs": 8.4,
+          "voltas": [
+            {
+              "volta": 1,
+              "quadros": 212,
+              "piorMs": 16.6,
+              "p95Ms": 8.5,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 2,
+              "quadros": 203,
+              "piorMs": 8.4,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 3,
+              "quadros": 214,
+              "piorMs": 8.5,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 4,
+              "quadros": 216,
+              "piorMs": 8.6,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 5,
+              "quadros": 215,
+              "piorMs": 16.5,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            }
+          ]
+        }
+      },
+      "390x844-dpr3_cpu4x": {
+        "ok": true,
+        "q23": {
+          "piorMaxMs": 49.9,
+          "piorMedianaMs": 25,
+          "p95MedianaMs": 8.4,
+          "acima50Total": 0,
+          "voltas": [
+            {
+              "volta": 1,
+              "quadros": 185,
+              "piorMs": 49.9,
+              "p95Ms": 16.7,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 2,
+              "quadros": 221,
+              "piorMs": 25,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 3,
+              "quadros": 224,
+              "piorMs": 16.7,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 4,
+              "quadros": 224,
+              "piorMs": 33.2,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 5,
+              "quadros": 211,
+              "piorMs": 25,
+              "p95Ms": 16.6,
+              "medianaMs": 8.3,
+              "acima50": []
+            }
+          ]
+        },
+        "q2Sozinha": {
+          "piorMaxMs": 58.3,
+          "piorMedianaMs": 33.3,
+          "p95MedianaMs": 8.5,
+          "voltas": [
+            {
+              "volta": 1,
+              "quadros": 219,
+              "piorMs": 33.3,
+              "p95Ms": 8.5,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 2,
+              "quadros": 209,
+              "piorMs": 33.3,
+              "p95Ms": 16.6,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 3,
+              "quadros": 219,
+              "piorMs": 33.3,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 4,
+              "quadros": 217,
+              "piorMs": 41.7,
+              "p95Ms": 8.4,
+              "medianaMs": 8.3,
+              "acima50": []
+            },
+            {
+              "volta": 5,
+              "quadros": 175,
+              "piorMs": 58.3,
+              "p95Ms": 16.8,
+              "medianaMs": 8.3,
+              "acima50": [
+                {
+                  "relS": 2.669,
+                  "dtMs": 58.3
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "compilacoesETexturas": {
+    "ok": true,
+    "desktop": {
+      "totalAntes255": 77,
+      "totalNaJanela": 0,
+      "contagem": {
+        "compileShader": 0,
+        "linkProgram": 0,
+        "texImage2D": 0,
+        "texSubImage2D": 0,
+        "texStorage2D": 0,
+        "compressedTexImage2D": 0
+      },
+      "amostrasJanela": [],
+      "ok": true
+    },
+    "mobile": {
+      "totalAntes255": 77,
+      "totalNaJanela": 0,
+      "contagem": {
+        "compileShader": 0,
+        "linkProgram": 0,
+        "texImage2D": 0,
+        "texSubImage2D": 0,
+        "texStorage2D": 0,
+        "compressedTexImage2D": 0
+      },
+      "amostrasJanela": [],
+      "ok": true
+    },
+    "diffT0": {
+      "1440x900-dpr1": {
+        "largura": 1440,
+        "altura": 900,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0
+      },
+      "390x844-dpr3": {
+        "largura": 1170,
+        "altura": 2532,
+        "pixelsDiferentes": 0,
+        "porcentagem": 0
+      }
+    }
+  },
+  "contatoSemCaixaEscura": {
+    "ok": true,
+    "quadrosAmostrados60Hz": 33,
+    "maxEscurecimentoSemCorpoHeadSrgb": 1.21,
+    "limiteSrgb": 12,
+    "violacoesTelemetria": [],
+    "violacoesPixel": [],
+    "regressao551cbad": {
+      "reprovouComoEsperado": true,
+      "piorEscurecimentoSrgb": 45.14,
+      "amostras": [
+        {
+          "t": 1.2,
+          "p25Srgb": -2.72,
+          "medianaSrgb": -2.72,
+          "maxSrgb": -2.72,
+          "n": 6
+        },
+        {
+          "t": 1.24,
+          "p25Srgb": 21.28,
+          "medianaSrgb": 21.28,
+          "maxSrgb": 25.14,
+          "n": 9
+        },
+        {
+          "t": 1.26,
+          "p25Srgb": 37.43,
+          "medianaSrgb": 42.14,
+          "maxSrgb": 43.14,
+          "n": 9
+        },
+        {
+          "t": 1.28,
+          "p25Srgb": 45.14,
+          "medianaSrgb": 45.86,
+          "maxSrgb": 89.15,
+          "n": 9
+        }
+      ]
+    }
+  },
+  "passaporte": {
+    "ok": true,
+    "alturaMaxDescidaM": 0.3399,
+    "duracaoMovimentoS": 0.3834,
+    "tInicioMovS": 1.2333,
+    "ultimaParadaPassaporteS": 1.6167,
+    "ultimaParadaVitrinesS": 1.4333,
+    "velMaxMs": 1.666,
+    "d2MaxAbsM": 0.00376,
+    "saltoD2MaxM": 0.00127,
+    "folgaMinVidroM": 0.084,
+    "sombraSoltaNoAr": false,
+    "paradoApos162": true
+  },
+  "excecoesParadoMemoriaBytes": {
+    "ok": true,
+    "caminhosExcecao": {
+      "pular-1-barra": {
+        "ok": true,
+        "durMs": 635,
+        "fantasmas": 0,
+        "obrasVisiveis": 4,
+        "passaporteEmRepouso": true,
+        "quartoAtivo": true,
+        "aceitaClique": true
+      },
+      "pular-2-montagem-ini": {
+        "ok": true,
+        "durMs": 273,
+        "fantasmas": 0,
+        "obrasVisiveis": 4,
+        "passaporteEmRepouso": true,
+        "quartoAtivo": true,
+        "aceitaClique": true
+      },
+      "pular-3-montagem-fim": {
+        "ok": true,
+        "durMs": 251,
+        "fantasmas": 0,
+        "obrasVisiveis": 4,
+        "passaporteEmRepouso": true,
+        "quartoAtivo": true,
+        "aceitaClique": true
+      },
+      "pular-4-descida-ini": {
+        "ok": true,
+        "durMs": 127,
+        "fantasmas": 0,
+        "obrasVisiveis": 4,
+        "passaporteEmRepouso": true,
+        "quartoAtivo": true,
+        "aceitaClique": true
+      },
+      "pular-5-descida-fim": {
+        "ok": true,
+        "durMs": 130,
+        "fantasmas": 0,
+        "obrasVisiveis": 4,
+        "passaporteEmRepouso": true,
+        "quartoAtivo": true,
+        "aceitaClique": true
+      },
+      "reduzido": {
+        "ok": true,
+        "quartoAtivo": true,
+        "cameraMoveu": false,
+        "obrasVisiveis": 4,
+        "passaporteEmRepouso": true,
+        "aceitaClique": true
+      },
+      "sem-webgl": {
+        "ok": true,
+        "quartoAtivo": false,
+        "mainVisivel": true,
+        "scrollY": 220,
+        "itensDinamicosRestantes": 0,
+        "aceitaClique": true
+      },
+      "falha": {
+        "ok": true,
+        "quartoAtivo": false,
+        "mainVisivel": true,
+        "scrollY": 220,
+        "itensDinamicosRestantes": 0,
+        "aceitaClique": true
+      },
+      "timeout-10s": {
+        "ok": true,
+        "quartoAtivo": false,
+        "mainVisivel": true,
+        "scrollY": 220,
+        "itensDinamicosRestantes": 0,
+        "aceitaClique": true
+      },
+      "reload": {
+        "ok": true
+      },
+      "bfcache": {
+        "ok": true,
+        "tentativas": [
+          {
+            "tent": 1,
+            "persisted": true,
+            "splashAtiva": false,
+            "obras": 4,
+            "diffPct": 0,
+            "aceitaClique": true,
+            "notUsed": []
+          }
+        ]
+      },
+      "abaOculta": {
+        "ok": true,
+        "pausou": true,
+        "durMs": 2082,
+        "obras": 4,
+        "aceitaClique": true
+      },
+      "rotacaoDescida": {
+        "ok": true,
+        "w": 844,
+        "h": 390,
+        "obras": 4,
+        "aceitaClique": true
+      },
+      "perdaContexto": {
+        "ok": true,
+        "restaurou": true,
+        "diffPct": 0,
+        "aceitaClique": true
+      }
+    },
+    "parado1200ms": {
+      "renders": 0,
+      "passesSombra": 0
+    },
+    "memoria10Ciclos": {
+      "antes": {
+        "geometries": 49,
+        "textures": 7,
+        "programs": 15
+      },
+      "depois": {
+        "geometries": 43,
+        "textures": 7,
+        "programs": 15
+      },
+      "estavel": true
+    },
+    "listaAcessivelUnica": {
+      "totalListas": 1,
+      "dentroMain": 1,
+      "navDuplicada": 0,
+      "qtdObras": 4,
+      "nomes": [
+        "TraceFarm",
+        "Clipes",
+        "PDE Solver Studio",
+        "SETAC² 2026"
+      ],
+      "ok": true
+    },
+    "vitrinesFuturasSobDemanda": {
+      "padrao4": {
+        "obras": 4,
+        "mem": {
+          "geometries": 49,
+          "textures": 7,
+          "programs": 19
+        }
+      },
+      "comFuturas7": {
+        "obras": 7,
+        "mem": {
+          "geometries": 61,
+          "textures": 10,
+          "programs": 15
+        }
+      },
+      "ok": true
+    },
+    "bytesHome": {
+      "antesQ2": {
+        "indexHtmlRaw": 12262,
+        "indexHtmlGz": 5118,
+        "cssGz": 3961,
+        "controladorGz": 32568,
+        "animacaoGz": 4290,
+        "threeBaseGz": 168102,
+        "modoQuartoGz": 24678,
+        "vitrinesGz": 0,
+        "telemetriaGz": 2952,
+        "medidorGz": 2908,
+        "debugGz": 4524,
+        "totalHomeGz": 238717,
+        "arquivos": {
+          "75bd2ea1-dad6-4791-aad9-9eb8a08a2b09.C1XIjCZ_.jpg": {
+            "raw": 145870,
+            "gz": 145296
+          },
+          "Splash.astro_astro_type_script_index_0_lang.CSAhBfdK.js": {
+            "raw": 85579,
+            "gz": 32568
+          },
+          "animacao.BXQTpQFs.js": {
+            "raw": 12345,
+            "gz": 4290
+          },
+          "debug.CkNHdRgv.js": {
+            "raw": 15465,
+            "gz": 4524
+          },
+          "index.Bx_PesyO.css": {
+            "raw": 15825,
+            "gz": 3961
+          },
+          "medidor.DNWh-mDn.js": {
+            "raw": 7707,
+            "gz": 2908
+          },
+          "modo-quarto.DeW5SVGb.js": {
+            "raw": 77313,
+            "gz": 24678
+          },
+          "pecas.D0iEThXs.js": {
+            "raw": 647364,
+            "gz": 168102
+          },
+          "telemetria.DUZc8MCS.js": {
+            "raw": 7322,
+            "gz": 2952
+          }
+        }
+      },
+      "depoisQ23": {
+        "indexHtmlRaw": 12313,
+        "indexHtmlGz": 5139,
+        "cssGz": 3961,
+        "controladorGz": 32610,
+        "animacaoGz": 4297,
+        "threeBaseGz": 169990,
+        "modoQuartoGz": 16268,
+        "vitrinesGz": 25068,
+        "telemetriaGz": 8669,
+        "medidorGz": 2908,
+        "debugGz": 4538,
+        "totalHomeGz": 257333,
+        "arquivos": {
+          "75bd2ea1-dad6-4791-aad9-9eb8a08a2b09.C1XIjCZ_.jpg": {
+            "raw": 145870,
+            "gz": 145296
+          },
+          "Splash.astro_astro_type_script_index_0_lang.8zlSdGiG.js": {
+            "raw": 85682,
+            "gz": 32610
+          },
+          "animacao.Bi3w7GCA.js": {
+            "raw": 12453,
+            "gz": 4297
+          },
+          "debug.hl6pF6_5.js": {
+            "raw": 15465,
+            "gz": 4538
+          },
+          "index.Bx_PesyO.css": {
+            "raw": 15825,
+            "gz": 3961
+          },
+          "medidor.DNWh-mDn.js": {
+            "raw": 7707,
+            "gz": 2908
+          },
+          "modo-quarto.DHiqRjee.js": {
+            "raw": 48796,
+            "gz": 16268
+          },
+          "pecas.BqTRaNmD.js": {
+            "raw": 652954,
+            "gz": 169990
+          },
+          "telemetria.BxLYM0Xc.js": {
+            "raw": 7373,
+            "gz": 2970
+          },
+          "telemetria.C-UAhUQ_.js": {
+            "raw": 14344,
+            "gz": 5699
+          },
+          "vitrines.B5MZTEOP.js": {
+            "raw": 79843,
+            "gz": 25068
+          }
+        }
+      },
+      "deltaTotalHomeGz": 18616
+    }
+  },
+  "artefatos": {
+    "bytes": 1612026,
+    "mb": 1.54,
+    "limiteMb": 8,
+    "ok": true
+  },
+  "console": {
+    "erros": 0,
+    "avisosWebgl": 0,
+    "detalhesErros": [],
+    "detalhesPageErrors": [],
+    "detalhesAvisosWebgl": [],
+    "ok": true
+  },
+  "erroGate": null,
+  "passou": true
+}

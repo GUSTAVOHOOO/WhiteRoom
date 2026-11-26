@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import fundoDireitaSvgRaw from '../../../assets/logo/perfis/fundo-direita.svg?raw';
 import fundoEsquerdaSvgRaw from '../../../assets/logo/perfis/fundo-esquerda.svg?raw';
 import rSvgRaw from '../../../assets/logo/perfis/r.svg?raw';
@@ -120,14 +119,114 @@ export const POSICOES_FINAIS = {
 	quarto: new THREE.Vector3(-0.15, 0, -0.15),
 } as const;
 
+function anguloSvg(ux: number, uy: number, vx: number, vy: number): number {
+	const dot = ux * vx + uy * vy;
+	const len = Math.sqrt(ux * ux + uy * uy) * Math.sqrt(vx * vx + vy * vy);
+	const ang = Math.acos(Math.max(-1, Math.min(1, dot / len)));
+	return ux * vy - uy * vx < 0 ? -ang : ang;
+}
+
 function carregarFormasSvg(svgRaw: string): THREE.Shape[] {
-	const loader = new SVGLoader();
-	const resultado = loader.parse(svgRaw);
-	const formas: THREE.Shape[] = [];
-	for (const path of resultado.paths) {
-		formas.push(...path.toShapes());
+	const m = svgRaw.match(/\bd="([^"]+)"/);
+	if (!m) return [];
+	const tokens = m[1].match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g) ?? [];
+	const sp = new THREE.ShapePath();
+	let i = 0;
+	let cmd = '';
+	let cx = 0;
+	let cy = 0;
+	let sx = 0;
+	let sy = 0;
+	const num = (): number => parseFloat(tokens[i++]);
+	while (i < tokens.length) {
+		if (/^[a-zA-Z]$/.test(tokens[i])) cmd = tokens[i++];
+		switch (cmd) {
+			case 'M':
+				cx = sx = num();
+				cy = sy = num();
+				sp.moveTo(cx, cy);
+				cmd = 'L';
+				break;
+			case 'L':
+				cx = num();
+				cy = num();
+				sp.lineTo(cx, cy);
+				break;
+			case 'H':
+				cx = num();
+				sp.lineTo(cx, cy);
+				break;
+			case 'V':
+				cy = num();
+				sp.lineTo(cx, cy);
+				break;
+			case 'C': {
+				const x1 = num();
+				const y1 = num();
+				const x2 = num();
+				const y2 = num();
+				const x = num();
+				const y = num();
+				sp.bezierCurveTo(x1, y1, x2, y2, x, y);
+				cx = x;
+				cy = y;
+				break;
+			}
+			case 'A': {
+				let rx = Math.abs(num());
+				let ry = Math.abs(num());
+				const rot = (num() * Math.PI) / 180;
+				const laf = num();
+				const sf = num();
+				const ex = num();
+				const ey = num();
+				if (rx === 0 || ry === 0) {
+					sp.lineTo(ex, ey);
+				} else {
+					const dx2 = (cx - ex) / 2;
+					const dy2 = (cy - ey) / 2;
+					const cR = Math.cos(rot);
+					const sR = Math.sin(rot);
+					const x1p = cR * dx2 + sR * dy2;
+					const y1p = -sR * dx2 + cR * dy2;
+					let rxs = rx * rx;
+					let rys = ry * ry;
+					const x1ps = x1p * x1p;
+					const y1ps = y1p * y1p;
+					const cr = x1ps / rxs + y1ps / rys;
+					if (cr > 1) {
+						const s = Math.sqrt(cr);
+						rx *= s;
+						ry *= s;
+						rxs = rx * rx;
+						rys = ry * ry;
+					}
+					const dq = rxs * y1ps + rys * x1ps;
+					let q = Math.sqrt(Math.max(0, (rxs * rys - dq) / dq));
+					if (laf === sf) q = -q;
+					const cxp = (q * rx * y1p) / ry;
+					const cyp = (-q * ry * x1p) / rx;
+					const ax = cR * cxp - sR * cyp + (cx + ex) / 2;
+					const ay = sR * cxp + cR * cyp + (cy + ey) / 2;
+					const th = anguloSvg(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry);
+					const dth =
+						anguloSvg((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry) %
+						(Math.PI * 2);
+					sp.currentPath?.absellipse(ax, ay, rx, ry, th, th + dth, sf === 0, rot);
+				}
+				cx = ex;
+				cy = ey;
+				break;
+			}
+			case 'Z':
+			case 'z':
+				if (sp.currentPath) sp.currentPath.autoClose = true;
+				cx = sx;
+				cy = sy;
+				break;
+		}
 	}
-	return formas;
+	return sp.toShapes();
 }
 
 /**

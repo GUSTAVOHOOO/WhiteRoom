@@ -11,6 +11,8 @@ export {
 	clonarEstadoLuz,
 	criarEstadoLuzAprovado,
 	type EstadoLuz,
+	type InfoSombraQuarto,
+	type OpcoesSombraQuarto,
 } from './luz';
 export {
 	BORDA_INTERNA,
@@ -22,8 +24,17 @@ export {
 	PORTA_LARGURA,
 } from './parametros';
 export {
+	acionarDestinoPortaContato,
+	criarPortaContato,
+	registrarGanchoPortaContato,
+	type GanchoPortaContato,
+	type PortaInterativa,
+} from './porta';
+export {
 	criarQuarto,
 	type InstanciaQuarto,
+	type LinhasHlrReaproveitadas,
+	type OpcoesAtivarQuarto,
 	type OpcoesCriarQuarto,
 	type PecasReaproveitadas,
 } from './quarto';

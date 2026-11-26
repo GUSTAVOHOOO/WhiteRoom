@@ -15,6 +15,8 @@ import {
 	type InstanciaQuarto,
 } from './index';
 
+import { anexarTelemetriaVitrines } from './vitrines/telemetria';
+
 export interface MetricaTrocaProjecaoQuarto {
 	largura: number;
 	altura: number;
@@ -93,6 +95,28 @@ export interface ApiTelemetriaQuarto {
 	};
 	forcarPerdaContexto: () => Promise<boolean>;
 	pular: () => Promise<number>;
+	sinalizarMovimento: (
+		ativo: boolean,
+		opcoes?: { travarDegrau?: boolean; semDesenhoInicial?: boolean },
+	) => void;
+	obterQualidade: () => ReturnType<InstanciaQuarto['obterQualidade']>;
+	obterInfoSombra: () => { tamanhoMapa: number; momentosAtivos: boolean };
+	desenharComTempo: (tempoMs: number) => void;
+	obterCamera: () => {
+		posicao: [number, number, number];
+		quaternion: [number, number, number, number];
+		fov: number;
+		aspect: number;
+		near: number;
+		far: number;
+		matrixWorld: number[];
+		projectionMatrix: number[];
+	};
+	obterHistoricoMovimento: () => Array<{ ativo: boolean; tMs: number }>;
+	zerarHistoricoMovimento: () => void;
+	obterEstatisticasPalco: () => ReturnType<InstanciaQuarto['palco']['obterEstatisticas']>;
+	fixarDimensoes: (largura: number, altura: number, dpr: number) => void;
+	liberarDimensoes: () => void;
 }
 
 declare global {
@@ -111,6 +135,7 @@ export interface ContextoTelemetriaQuarto {
 		cameraMoveuEmReduzido: boolean;
 	};
 	cancelarAnimacao: () => void;
+	aoSeek?: (tSeg: number) => void;
 	pularAnimacao: () => Promise<number>;
 }
 
@@ -118,9 +143,43 @@ export interface ContextoTelemetriaQuarto {
  * Módulo de telemetria carregado exclusivamente em `/?quarto*` para o gate Q1.
  * Não é importado pelo produto na home normal.
  */
-export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
+export function anexarTelemetriaQuarto(
+	obterQuarto: () => InstanciaQuarto | null,
+	definirQuarto: (novo: InstanciaQuarto | null) => void,
+	obterSvgHlr: () => SVGSVGElement | null,
+	obterFlags: () => readonly [boolean, boolean, boolean],
+	cancelarAnimacao: () => void,
+	aoSeek: (tSeg: number) => void,
+	pularAnimacao: () => Promise<number>,
+): void {
+	const ctx: ContextoTelemetriaQuarto = {
+		obterQuarto,
+		definirQuarto,
+		obterSvgHlr,
+		obterFlagsAnimacao: () => {
+			const [concluida, movimentoReduzido, cameraMoveuEmReduzido] = obterFlags();
+			return { concluida, movimentoReduzido, cameraMoveuEmReduzido };
+		},
+		cancelarAnimacao,
+		aoSeek,
+		pularAnimacao,
+	};
+	anexarTelemetriaVitrines(obterQuarto);
 	const quartoInicial = ctx.obterQuarto();
 	if (!quartoInicial) return;
+
+	const historicoMovimento: Array<{ ativo: boolean; tMs: number }> = [];
+	const movInstrumentados = new WeakSet<InstanciaQuarto>();
+	const instrumentarMovimento = (q: InstanciaQuarto | null): void => {
+		if (!q || movInstrumentados.has(q)) return;
+		movInstrumentados.add(q);
+		const orig = q.sinalizarMovimento;
+		q.sinalizarMovimento = (ativo, opcoes) => {
+			historicoMovimento.push({ ativo, tMs: performance.now() });
+			orig(ativo, opcoes);
+		};
+	};
+	instrumentarMovimento(quartoInicial);
 
 	const { palco } = quartoInicial;
 	const { renderer } = palco;
@@ -155,7 +214,7 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 	});
 
 	const renderizarNoModoAtual = (quarto: InstanciaQuarto): void => {
-		const { estado, largura, altura } = quarto.obterEstado();
+		const { estado, tempoEntrada, largura, altura } = quarto.obterEstado();
 		if (modoCamera === 'ortho') {
 			const escala = calcularEscalaEnquadramento(largura, altura);
 			atualizarEnquadramentoCamera(cameraOrthoAux, largura, altura, escala);
@@ -177,7 +236,7 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 			cameraTopoAux.updateProjectionMatrix();
 			quarto.renderizarComCamera(cameraTopoAux, 0);
 		} else {
-			quarto.aplicarEntrada(estado.t, true);
+			quarto.aplicarEntrada(tempoEntrada, true);
 		}
 	};
 
@@ -188,6 +247,7 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 			if (!q) return;
 			q.aplicarEntrada(tSeg, false);
 			renderizarNoModoAtual(q);
+			ctx.aoSeek?.(tSeg);
 		},
 
 		aplicarPoseFinal() {
@@ -196,6 +256,7 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 			if (!q) return;
 			q.aplicarPoseFinal(false);
 			renderizarNoModoAtual(q);
+			ctx.aoSeek?.(99);
 		},
 
 		definirModoCamera(modo: 'persp' | 'ortho' | 'topo') {
@@ -481,7 +542,7 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 			}
 			const st = q.obterEstado();
 			return {
-				t: st.estado.t,
+				t: st.tempoEntrada,
 				largura: st.largura,
 				altura: st.altura,
 				dpr: st.dpr,
@@ -523,6 +584,7 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 					iniciarNaPoseFinal: true,
 				});
 				ctx.definirQuarto(novo);
+				instrumentarMovimento(novo);
 				luzBaseAprovada = novo.obterLuz();
 
 				const m = lerInfoMemoria();
@@ -597,6 +659,72 @@ export function anexarTelemetriaQuarto(ctx: ContextoTelemetriaQuarto): void {
 
 		pular() {
 			return ctx.pularAnimacao();
+		},
+
+		sinalizarMovimento(ativo, opcoes) {
+			const q = ctx.obterQuarto();
+			q?.sinalizarMovimento(ativo, opcoes);
+		},
+
+		obterQualidade() {
+			const q = ctx.obterQuarto();
+			return q ? q.obterQualidade() : palco.obterQualidade();
+		},
+
+		obterInfoSombra() {
+			const q = ctx.obterQuarto();
+			return q ? q.luz.obterInfoSombra() : { tamanhoMapa: 0, momentosAtivos: false };
+		},
+
+		desenharComTempo(tempoMs: number) {
+			palco.desenharAgora(tempoMs);
+		},
+
+		obterCamera() {
+			const q = ctx.obterQuarto();
+			if (!q) {
+				return {
+					posicao: [0, 0, 0],
+					quaternion: [0, 0, 0, 1],
+					fov: 0,
+					aspect: 1,
+					near: 0,
+					far: 0,
+					matrixWorld: [],
+					projectionMatrix: [],
+				};
+			}
+			const c = q.camera;
+			return {
+				posicao: [c.position.x, c.position.y, c.position.z],
+				quaternion: [c.quaternion.x, c.quaternion.y, c.quaternion.z, c.quaternion.w],
+				fov: c.fov,
+				aspect: c.aspect,
+				near: c.near,
+				far: c.far,
+				matrixWorld: Array.from(c.matrixWorld.elements),
+				projectionMatrix: Array.from(c.projectionMatrix.elements),
+			};
+		},
+
+		obterHistoricoMovimento() {
+			return historicoMovimento.slice();
+		},
+
+		zerarHistoricoMovimento() {
+			historicoMovimento.length = 0;
+		},
+
+		obterEstatisticasPalco() {
+			return palco.obterEstatisticas();
+		},
+
+		fixarDimensoes(largura: number, altura: number, dpr: number) {
+			palco.fixarDimensoes(largura, altura, dpr);
+		},
+
+		liberarDimensoes() {
+			palco.liberarDimensoes();
 		},
 	};
 

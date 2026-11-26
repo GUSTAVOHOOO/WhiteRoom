@@ -32,7 +32,7 @@ export interface UniformesMaterialChapado {
  * (abaixo da borda superior T_front -> T_right), onde o 3D mostraria a parede
  * `fundo-direita` mas a logo oficial não mostra.
  */
-const GLSL_MASCARA_DIREITA_R = /* glsl */ `
+export const GLSL_MASCARA_DIREITA_R_ORTO = /* glsl */ `
 float wrBezierX(float t) {
 	float u = 1.0 - t;
 	return u*u*u*1000.0 + 3.0*u*u*t*1000.0 + 3.0*u*t*t*845.0 + t*t*t*735.0;
@@ -57,34 +57,56 @@ float wrBordaDireitaBojoR(float yAlvo) {
 	return wrBezierX(0.5 * (lo + hi));
 }
 
-bool wrEstaADireitaDoR(vec3 localPos, float razaoProjYX) {
-	float X = (localPos.x + 0.5) * 1000.0;
-	float Y = (localPos.y + 0.5) * 1000.0;
-	float Z = (localPos.z + 0.5) * 1000.0;
-
-	// Projeção ortográfica no plano X = 1000 (sistema 2D de r.svg: x_r = 1000 - Z_proj, y_r = 1000 - Y_proj)
-	float xR = X - Z;
-	float yR = 1000.0 - (Y + razaoProjYX * (1000.0 - X));
-
-	// Preserva integralmente a borda branca superior (T_back -> T_right) e acima dela
+bool wrTestarSilhuetaR(float xR, float yR) {
 	if (yR <= 0.5) return false;
-
-	// Faixa superior do bojo (arco elíptico A 340 336 centrado em (660, 336))
 	if (yR <= 336.0) {
 		if (xR <= 660.0) return false;
 		float dx = (xR - 660.0) / 340.0;
 		float dy = (yR - 336.0) / 336.0;
 		return (dx * dx + dy * dy) > 1.0;
 	}
-
-	// Curva inferior do bojo (Bézier cúbica até (735, 635))
 	if (yR <= 635.0) {
 		return xR > wrBordaDireitaBojoR(yR);
 	}
-
-	// Perna diagonal externa do R: (735, 635) -> (1000, 1000)
 	float xPerna = 735.0 + ((yR - 635.0) / 365.0) * 265.0;
 	return xR > xPerna;
+}
+
+bool wrEstaADireitaDoR(vec3 localPos, float razaoProjYX) {
+	float X = (localPos.x + 0.5) * 1000.0;
+	float Y = (localPos.y + 0.5) * 1000.0;
+	float Z = (localPos.z + 0.5) * 1000.0;
+	float xR = X - Z;
+	float yR = 1000.0 - (Y + razaoProjYX * (1000.0 - X));
+	return wrTestarSilhuetaR(xR, yR);
+}
+`;
+
+export const GLSL_AMOSTRA_SOMBRA_SPLASH = /* glsl */ `
+float wrAmostrarSombraSplash8x() {
+	float wrEmSombra = 0.0;
+	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+		if ( receiveShadow ) {
+			vec4 wrSc = vDirectionalShadowCoord[ 0 ];
+			vec3 wrDdx = dFdx( wrSc.xyz );
+			vec3 wrDdy = dFdy( wrSc.xyz );
+			vec2 wrSmSize = directionalLightShadows[ 0 ].shadowMapSize;
+			float wrSmInt = directionalLightShadows[ 0 ].shadowIntensity;
+			float wrSmBias = directionalLightShadows[ 0 ].shadowBias;
+			float wrSmRad = directionalLightShadows[ 0 ].shadowRadius;
+			float wrSom = 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.0625 + wrDdy * -0.1875, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.0625 + wrDdy *  0.1875, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.3125 + wrDdy *  0.0625, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.1875 + wrDdy * -0.3125, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.3125 + wrDdy *  0.3125, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.4375 + wrDdy * -0.0625, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.1875 + wrDdy *  0.4375, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.4375 + wrDdy * -0.4375, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
+			wrEmSombra = wrSom * 0.125;
+		}
+	#endif
+	return wrEmSombra;
 }
 `;
 
@@ -122,8 +144,9 @@ export function criarMaterialChapado(opcoes: OpcoesMaterialChapado): THREE.MeshL
 		color: 0xffffff,
 	});
 
-	const chaveCache = `wr-chapado-${opcoes.corExterna ?? 'quarto'}-${opcoes.ignoraSombraInternaX ? 1 : 0}-${opcoes.mascaraDireitaR ? 1 : 0}-${opcoes.mascaraOmbroR ? 1 : 0}`;
-	material.customProgramCacheKey = () => chaveCache;
+	// Todos os parâmetros variáveis (cor externa, máscaras, normal) já são uniforms:
+	// um único programa WebGL atende W, R, FE e FD (4→1 compilações a frio).
+	material.customProgramCacheKey = () => 'wr-chapado-v1';
 
 	material.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, uniformes);
@@ -169,8 +192,12 @@ export function criarMaterialChapado(opcoes: OpcoesMaterialChapado): THREE.MeshL
 				varying vec3 vWrLocalPos;
 				varying vec3 vWrLocalNormal;
 				varying vec3 vWrWorldNormal;
-				${GLSL_MASCARA_DIREITA_R}
+				${GLSL_MASCARA_DIREITA_R_ORTO}
 				`,
+			)
+			.replace(
+				'#include <shadowmap_pars_fragment>',
+				`#include <shadowmap_pars_fragment>\n${GLSL_AMOSTRA_SOMBRA_SPLASH}`,
 			)
 			.replace(
 				'#include <opaque_fragment>',
@@ -265,30 +292,7 @@ export function criarMaterialChapado(opcoes: OpcoesMaterialChapado): THREE.MeshL
 					bool wrIgnorar = ( uIgnoraSombraInternaX > 0.5 && wrNLocal.x > 0.85 );
 
 					if ( !wrIgnorar ) {
-						#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-							if ( receiveShadow ) {
-								// Superamostragem 8x em subpixel de tela (padrao MSAA 8x em [-0.4375, +0.4375] px)
-								// sobre o BasicShadowMap 4096^2: mantem sombra dura em dois tons sem borrao
-								// e aplica antialiasing exato de 1 pixel fisico nas bordas diagonais da sombra.
-								vec4 wrSc = vDirectionalShadowCoord[ 0 ];
-								vec3 wrDdx = dFdx( wrSc.xyz );
-								vec3 wrDdy = dFdy( wrSc.xyz );
-								vec2 wrSmSize = directionalLightShadows[ 0 ].shadowMapSize;
-								float wrSmInt = directionalLightShadows[ 0 ].shadowIntensity;
-								float wrSmBias = directionalLightShadows[ 0 ].shadowBias;
-								float wrSmRad = directionalLightShadows[ 0 ].shadowRadius;
-								float wrSom = 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.0625 + wrDdy * -0.1875, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.0625 + wrDdy *  0.1875, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.3125 + wrDdy *  0.0625, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.1875 + wrDdy * -0.3125, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.3125 + wrDdy *  0.3125, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.4375 + wrDdy * -0.0625, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.1875 + wrDdy *  0.4375, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.4375 + wrDdy * -0.4375, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-								wrEmSombra = wrSom * 0.125;
-							}
-						#endif
+						wrEmSombra = wrAmostrarSombraSplash8x();
 
 						// Faces voltadas para baixo (sob W, sob perna do R)
 						// ou contra a luz direcional (ombreira esquerda da janela, entalhe esquerdo do W)

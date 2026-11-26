@@ -1,0 +1,269 @@
+{
+  "controleBase": {
+    "ok": true,
+    "commitBase": "04dde46",
+    "temMenuObras": false,
+    "temFraseInicial": false,
+    "temPortaInterativa": false,
+    "contatoStatusBase": 404
+  },
+  "headerContrasteEPosicao": {
+    "ok": true,
+    "porViewport": {
+      "1440x900": {
+        "ok": true,
+        "cls": 0,
+        "clsSources": [],
+        "maxDeltaLogoPx": 0,
+        "svgIdentico": true,
+        "temEnOuEmBreve": false,
+        "sobreposicaoVitrinesPx2": 0,
+        "sobreposicaoQ4VoltarPx2": 0,
+        "piorContrasteParado": 10.98,
+        "piorContrasteDescida": 16.27,
+        "contrasteDetalhes": {
+          "obrasTexto": 16.56,
+          "obrasIcone": 16.56,
+          "contato": 16.41,
+          "frase": 10.98
+        },
+        "fraseVisivelParado": true
+      },
+      "1920x1080-dpr125": {
+        "ok": true,
+        "cls": 0,
+        "clsSources": [],
+        "maxDeltaLogoPx": 0,
+        "svgIdentico": true,
+        "temEnOuEmBreve": false,
+        "sobreposicaoVitrinesPx2": 0,
+        "sobreposicaoQ4VoltarPx2": 0,
+        "piorContrasteParado": 10.98,
+        "piorContrasteDescida": 16.26,
+        "contrasteDetalhes": {
+          "obrasTexto": 16.69,
+          "obrasIcone": 16.7,
+          "contato": 16.41,
+          "frase": 10.98
+        },
+        "fraseVisivelParado": true
+      },
+      "390x844-dpr3": {
+        "ok": true,
+        "cls": 0,
+        "clsSources": [],
+        "maxDeltaLogoPx": 0,
+        "svgIdentico": true,
+        "temEnOuEmBreve": false,
+        "sobreposicaoVitrinesPx2": 0,
+        "sobreposicaoQ4VoltarPx2": 0,
+        "piorContrasteParado": 10.64,
+        "piorContrasteDescida": 16.99,
+        "contrasteDetalhes": {
+          "obrasTexto": 16.99,
+          "obrasIcone": 17.15,
+          "contato": 16.99,
+          "frase": 10.64
+        },
+        "fraseVisivelParado": true
+      },
+      "844x390-dpr3": {
+        "ok": true,
+        "cls": 0,
+        "clsSources": [],
+        "maxDeltaLogoPx": 0,
+        "svgIdentico": true,
+        "temEnOuEmBreve": false,
+        "sobreposicaoVitrinesPx2": 0,
+        "sobreposicaoQ4VoltarPx2": 0,
+        "piorContrasteParado": 9.48,
+        "piorContrasteDescida": 9.48,
+        "contrasteDetalhes": {
+          "obrasTexto": 15.57,
+          "obrasIcone": 15.58,
+          "contato": 9.48,
+          "frase": 10.76
+        },
+        "fraseVisivelParado": true
+      }
+    }
+  },
+  "menuDeObras": {
+    "ok": true,
+    "quatroObrasOk": true,
+    "aposCliqueObra": {
+      "path": "/obras/tracefarm/",
+      "mesmoCanvas": true,
+      "contextoId": 1,
+      "splashExecucoes": 1,
+      "origemMenu": "menu-obras",
+      "headerSolido": true,
+      "ariaCurrentObra": "page",
+      "menuFechado": true
+    },
+    "infoContato": {
+      "path": "/contato/",
+      "h1": "Contato",
+      "temFormOuInput": false,
+      "temVoltar": true,
+      "ariaCurrentContato": "page",
+      "mesmoCanvas": true,
+      "splashExecucoes": 1
+    },
+    "voltouOk": {
+      "path": "/",
+      "quartoAtivo": true,
+      "splashExecucoes": 1
+    },
+    "noJsObraOk": true,
+    "noJsContatoOk": true
+  },
+  "acessibilidade": {
+    "ok": true,
+    "tecladoOk": true,
+    "alvos44Ok": true,
+    "alvosTodos": [
+      {
+        "texto": "Obras",
+        "w": 75,
+        "h": 44
+      },
+      {
+        "texto": "Contato",
+        "w": 70,
+        "h": 44
+      },
+      {
+        "texto": "Fechar",
+        "w": 44,
+        "h": 44
+      },
+      {
+        "texto": "TraceFarm→Terreno e pass",
+        "w": 342,
+        "h": 58
+      },
+      {
+        "texto": "PDE Solver Studio→Superf",
+        "w": 342,
+        "h": 58
+      },
+      {
+        "texto": "SETAC² 2026→Monitor de t",
+        "w": 342,
+        "h": 58
+      },
+      {
+        "texto": "Clipes→Tira de timeline ",
+        "w": 342,
+        "h": 58
+      }
+    ],
+    "zoomOk": true,
+    "zoom720": {
+      "scrollW": 705,
+      "innerW": 720
+    },
+    "zoom720Aberto": {
+      "scrollW": 705,
+      "innerW": 720
+    },
+    "zoom320Aberto": {
+      "scrollW": 305,
+      "innerW": 320
+    },
+    "reduzidoOk": {
+      "quartoAtivo": true,
+      "fraseOk": true
+    }
+  },
+  "fraseInicial": {
+    "ok": true,
+    "temFraseNoBuild": true,
+    "visEm259": false,
+    "visNaDescida": false,
+    "estadoAposChegada": {
+      "existe": true,
+      "visivel": true,
+      "texto": "Software sob medida, exposto como obra."
+    },
+    "visAposGesto": false
+  },
+  "portaContato": {
+    "ok": true,
+    "cursorPorta": "pointer",
+    "deltaHover": {
+      "maxDelta": 197,
+      "p95Delta": 51,
+      "mediaDelta": 12.14,
+      "pixelsAlterados": 31048,
+      "total": 38674,
+      "pctAlterados": 80.2813
+    },
+    "deltaFoco": {
+      "maxDelta": 197,
+      "p95Delta": 51,
+      "mediaDelta": 12.14,
+      "pixelsAlterados": 31049,
+      "total": 38674,
+      "pctAlterados": 80.2839
+    },
+    "janela": {
+      "cursor": "auto",
+      "diffPixels": 0
+    },
+    "paredeW": {
+      "cursor": "auto",
+      "diffPixels": 0
+    },
+    "paredeR": {
+      "cursor": "auto",
+      "diffPixels": 0
+    },
+    "paradoAposHover": {
+      "renders": 0,
+      "passesSombra": 0
+    },
+    "cliquePortaRes": {
+      "path": "/contato/",
+      "mesmoCanvas": true,
+      "contextoId": 1,
+      "splashExecucoes": 1,
+      "cursorLimpo": true
+    }
+  },
+  "sabotagens": {
+    "ok": true,
+    "fundoNoGatilhoDetectado": true,
+    "escQuebradoDetectado": true,
+    "fraseNaSplashDetectada": true,
+    "portaMudaDetectada": true,
+    "janelaPointerDetectada": true
+  },
+  "checkBuildBytes": {
+    "ok": true,
+    "bytesBase": {
+      "htmlGz": 5805,
+      "critAssetsGz": 43113,
+      "preloadGz": 880,
+      "homeCriticoGz": 49798,
+      "totalHome3dGz": 270643
+    },
+    "bytesAtual": {
+      "htmlGz": 6666,
+      "critAssetsGz": 45534,
+      "preloadGz": 880,
+      "homeCriticoGz": 53080,
+      "totalHome3dGz": 276527
+    },
+    "deltaCriticoGz": 3282,
+    "deltaTotal3dGz": 5884,
+    "limiteExtrasGz": 6144
+  },
+  "consoleLimpo": {
+    "ok": true,
+    "erros": [],
+    "avisosWebglX4000ConhecidosQ24": 0,
+    "avisosWebglOutros": []
+  }
+}

@@ -1,0 +1,79 @@
+---
+import { OBRAS_LANCAMENTO } from '../data/obras';
+import { normalizarCaminho } from '../scripts/rotas/caminho';
+
+interface Props {
+	caminhoAtual: string;
+}
+
+const { caminhoAtual } = Astro.props;
+const rotaAtual = normalizarCaminho(caminhoAtual);
+---
+
+<details data-menu-obras class="relative">
+	<summary
+		data-menu-obras-gatilho
+		aria-expanded="false"
+		aria-controls="wr-menu-obras-painel"
+		class="wr-nav-item"
+	>
+		<span>Obras</span>
+		<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" data-menu-seta>
+			<path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"></path>
+		</svg>
+	</summary>
+
+	<div id="wr-menu-obras-painel" data-menu-obras-painel>
+		<div class="wr-menu-cabeca">
+			<span>Menu de Obras</span>
+			<button
+				type="button"
+				data-menu-obras-fechar
+				hidden
+				aria-label="Fechar Menu de Obras"
+				class="wr-nav-item"
+			>
+				Fechar
+			</button>
+		</div>
+
+		<ul data-menu-obras-lista>
+			{
+				OBRAS_LANCAMENTO.map((obra) => {
+					const ativa = rotaAtual === normalizarCaminho(obra.url);
+					return (
+						<li>
+							<a
+								href={obra.url}
+								data-menu-obra={obra.id}
+								data-origem-navegacao="menu-obras"
+								aria-current={ativa ? 'page' : undefined}
+								class="wr-menu-link"
+							>
+								<span class="wr-menu-row">
+									<span class="wr-menu-nome">{obra.nome}</span>
+									<span aria-hidden="true" class="wr-menu-ind">{ativa ? '●' : '→'}</span>
+								</span>
+								<span class="wr-menu-sub">{obra.subtitulo}</span>
+							</a>
+						</li>
+					);
+				})
+			}
+		</ul>
+
+		<div class="wr-menu-contato-mob">
+			<a
+				href="/contato/"
+				data-menu-contato
+				aria-current={rotaAtual === '/contato/' ? 'page' : undefined}
+				class="wr-menu-link"
+			>
+				<span class="wr-menu-row">
+					<span class="wr-menu-nome">Contato</span>
+					<span aria-hidden="true" class="wr-menu-ind">{rotaAtual === '/contato/' ? '●' : '→'}</span>
+				</span>
+			</a>
+		</div>
+	</div>
+</details>

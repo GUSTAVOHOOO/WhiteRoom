@@ -1,0 +1,274 @@
+{
+  "checkBuildBytes": {
+    "ok": true,
+    "homeCriticoGz": 49457,
+    "deltaCriticoGz": 7663,
+    "totalHome3dGz": 265443,
+    "deltaTotal3dGz": 8110,
+    "obraCriticoGz": 14986,
+    "obraSemThree": true,
+    "p404CriticoGz": 14725
+  },
+  "semJsESemWebGL": {
+    "ok": true,
+    "semJsOk": true,
+    "semWebglOk": true,
+    "titulosUnicos": 6,
+    "descricoesUnicas": 6
+  },
+  "vinteIdasEVoltas": {
+    "ok": true,
+    "desktop": {
+      "ok": true,
+      "piorQuadro4xMs": 25.1,
+      "passoPior": "volta-0",
+      "piorIda0Ms": 8.4,
+      "piorDemaisMs": 25.1,
+      "mediana4xMs": 8.3,
+      "p95_4xMs": 8.4,
+      "meta50Ms": true,
+      "mesmoCanvasSempre": true,
+      "contextoId": 1,
+      "perdasContexto": 0,
+      "novasCompilacoes": 0,
+      "novosLinks": 0,
+      "drawsNaExposicao": 0,
+      "memEstavel": true,
+      "recursosAtivos": 4,
+      "q4StatePreservado": true,
+      "q4RemontagensOk": true,
+      "obrasPrebuscadas": [
+        "tracefarm"
+      ],
+      "splashExecucoes": 1,
+      "focoOkTodas": true,
+      "anuncioUnicoOk": true,
+      "voltouParaHomeTodas": true
+    },
+    "mobile": {
+      "ok": true,
+      "piorQuadro4xMs": 25,
+      "passoPior": "volta-14",
+      "piorIda0Ms": 8.5,
+      "piorDemaisMs": 25,
+      "mediana4xMs": 8.3,
+      "p95_4xMs": 8.4,
+      "meta50Ms": true,
+      "mesmoCanvasSempre": true,
+      "contextoId": 1,
+      "perdasContexto": 0,
+      "novasCompilacoes": 0,
+      "novosLinks": 0,
+      "drawsNaExposicao": 0,
+      "memEstavel": true,
+      "recursosAtivos": 4,
+      "q4StatePreservado": true,
+      "q4RemontagensOk": true,
+      "obrasPrebuscadas": [
+        "tracefarm"
+      ],
+      "splashExecucoes": 1,
+      "focoOkTodas": true,
+      "anuncioUnicoOk": true,
+      "voltouParaHomeTodas": true
+    }
+  },
+  "cancelamentosEBordas": {
+    "ok": true,
+    "cancelDuploOk": true,
+    "cancelMeioOk": true,
+    "avancarOk": true,
+    "duasVoltasOk": true,
+    "escOk": true,
+    "hashOk": true,
+    "reloadObraOk": true,
+    "novaAbaOk": true,
+    "semMainOk": true,
+    "erroRedeOk": true,
+    "reduzidoOk": true,
+    "durRedMs": 125,
+    "voltaQuartoParadoOk": true,
+    "voltaQuartoParadoDetalhe": {
+      "path": "/",
+      "search": "?quarto=parado",
+      "caminhoAtual": "/",
+      "pagina": "quarto",
+      "quartoAtivo": true,
+      "pausado": false,
+      "navegacaoFim": 1,
+      "montada": true,
+      "semInert": true
+    },
+    "voltaVazioOk": true,
+    "abortarDuranteAwaitOk": true,
+    "abortarDuranteAwaitDetalhe": {
+      "path": "/obras/pde/",
+      "caminhoAtual": "/obras/pde/",
+      "quartoAtivo": false,
+      "palcoPausado": true,
+      "montada": true,
+      "semInert": true,
+      "temFoco": true
+    },
+    "pageshowMeioPassagemOk": true,
+    "pageshowMeioPassagemDetalhe": {
+      "mesmoDocumento": true,
+      "persistedReal": true,
+      "path": "/obras/tracefarm/",
+      "caminhoAtual": "/obras/tracefarm/",
+      "consistente": true,
+      "montada": true,
+      "semInert": true,
+      "temFoco": true,
+      "opacidadeOk": true
+    }
+  },
+  "splashEModoSemApi": {
+    "ok": true,
+    "comApiOk": true,
+    "semApiOk": true,
+    "comApi": {
+      "sHome": {
+        "execucoesNaPagina": 1,
+        "execucoesNaSessao": 1,
+        "puladaPorVolta": false,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": false
+      },
+      "sVolta": {
+        "execucoesNaPagina": 1,
+        "execucoesNaSessao": 1,
+        "puladaPorVolta": false,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": false
+      },
+      "sBf": {
+        "execucoesNaPagina": 1,
+        "execucoesNaSessao": 1,
+        "puladaPorVolta": false,
+        "puladaPorBfcache": true,
+        "barraDiretaExibida": false,
+        "mesmoDocumento": true,
+        "persistedReal": true
+      },
+      "sReload": {
+        "execucoesNaPagina": 1,
+        "execucoesNaSessao": 2,
+        "puladaPorVolta": false,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": false
+      },
+      "sDireto": {
+        "execucoesNaPagina": 0,
+        "execucoesNaSessao": 0,
+        "puladaPorVolta": false,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": true
+      }
+    },
+    "semApi": {
+      "semHome": {
+        "modo": "carga",
+        "splash": {
+          "execucoesNaPagina": 1,
+          "execucoesNaSessao": 1,
+          "puladaPorVolta": false,
+          "puladaPorBfcache": false,
+          "barraDiretaExibida": false
+        }
+      },
+      "semObra": {
+        "path": "/obras/tracefarm/",
+        "splash": {
+          "execucoesNaPagina": 0,
+          "execucoesNaSessao": 1,
+          "puladaPorVolta": false,
+          "puladaPorBfcache": false,
+          "barraDiretaExibida": true
+        }
+      },
+      "semVoltaLink": {
+        "execucoesNaPagina": 0,
+        "execucoesNaSessao": 1,
+        "puladaPorVolta": true,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": false
+      },
+      "semVoltaBack": {
+        "execucoesNaPagina": 0,
+        "execucoesNaSessao": 1,
+        "puladaPorVolta": true,
+        "puladaPorBfcache": true,
+        "barraDiretaExibida": false
+      },
+      "semReload": {
+        "execucoesNaPagina": 1,
+        "execucoesNaSessao": 2,
+        "puladaPorVolta": false,
+        "puladaPorBfcache": false,
+        "barraDiretaExibida": false
+      }
+    }
+  },
+  "linkDireto3GLento": {
+    "ok": true,
+    "h1VisivelMs": 671,
+    "primeiroByteThreeMs": 2365,
+    "h1AntesDoThree": true,
+    "piorQuadroVolta1xMs": 16.7,
+    "splashExecucoes": 0
+  },
+  "canvasDepoisDaVolta": {
+    "ok": true,
+    "diffNormalPct": 0,
+    "diffAbaOcultaPct": 0,
+    "abaOcultaRealProvada": false,
+    "abaOcultaSemProva": "Chromium headless não emite visibilitychange real para hidden (nem 2ª aba, nem Browser.setWindowBounds minimized, nem Page.setWebLifecycleState); ciclo CDP frozen→active + 0,0% diff validado, mas visibilitychange real ficou sem prova em headless",
+    "diffRotacaoPct": 0,
+    "rotacaoMantidaOk": true,
+    "dimsRotacao": {
+      "w": 900,
+      "h": 600,
+      "cw": 900,
+      "ch": 600
+    },
+    "diffContextoPerdidoPct": 0,
+    "perdaSimulada": true
+  },
+  "seguranca404": {
+    "ok": true,
+    "spa": {
+      "xssExecutou": false,
+      "imgsNoMain": 0,
+      "textoCode": "/%3Cimg%20src=x%20onerror=window.__xss404=1%3E/",
+      "h1": "Página não encontrada"
+    },
+    "direto": {
+      "xssExecutou": false,
+      "imgsNoMain": 0,
+      "textoCode": "/%3Cimg%20src%3Dx%20onerror%3Dwindow.__xss404%3D1%3E/"
+    }
+  },
+  "sabotagens": {
+    "ok": true,
+    "recriarCanvasDetectada": true,
+    "repetirSplashDetectada": true,
+    "desmontarAntesDetectada": true,
+    "innerHtml404Detectada": true,
+    "mutacoesConfirmadas": {
+      "sab1Mutou": true,
+      "sab2Mutou": true,
+      "sab3Mutou": true,
+      "sab4Mutou": true
+    }
+  },
+  "consoleLimpo": {
+    "ok": true,
+    "erros": []
+  },
+  "artefatosAte5Mb": {
+    "ok": true,
+    "bytes": 341158,
+    "mb": 0.33
+  }
+}
