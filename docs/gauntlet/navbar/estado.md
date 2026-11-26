@@ -174,3 +174,38 @@ Ajuste a partir do retorno do dono (26/11) sobre a Etapa 2, mantendo o cabeçalh
   1. `r3Varredura1Grau` em `844x390:y-25..-21`: contraste `6,02–6,04 < 7,0` em 4 ângulos extremos da tela paisagem baixa (`390 px` de altura).
   2. `regraNova`: `tecladoOk` sofreu timeout transitório sob carga do SwiftShader no run completo (`erroRegra: Timeout 30000ms`), embora os 8 sub-itens anteriores tenham passado e a reprodução isolada do fluxo completo de teclado (`Voltar ao Quarto -> ArrowDown x2 -> Enter -> Clipes`) tenha passado integralmente.
   3. Em `1440x900:yaw0` após `yaw=-10`, `PDE` havia ocultado por borda da AABB inclinada contra o logo (`0,3 px` de margem); corrigido em seguida trocando o teste de AABB pelo quadrilátero inclinado real (`hitQuad`) em `navbar.ts` (recompilado e verificado nas capturas finais e na prévia `navbar-r5`).
+
+---
+
+## Etapa 5a — Modo parede da Home sem defeitos (`f4e38af` → atual)
+
+Correção exclusiva dos Defeitos 1 e 2 de `docs/gauntlet/navbar/rodada-5/gate.md` (`r5HomeParede` de `2/8` para `8/8` PASS), mantendo `tools/gauntlet/` intocado e zero números mágicos por tela, sala ou `yaw`.
+
+### O que mudou (solução geral, 0 números mágicos)
+- **Escala e altura uniformes no conjunto (`src/scripts/interface/navbar.ts`):** `resolverParede` passou a testar `(hM, yMid)` em laço externo único para os 4 itens juntos (`hM` de `0,100` a `0,080` em passos de `0,005`; `yMid` de `0,300` a `0,190` em passos de `0,022`), eliminando a divergência de escala individual que quebrava `alturaMundo` em `900x460` e nunca ocultando item em tela baixa (`844x390`).
+- **Obstáculos reais medidos + AABB real do texto (`navbar.ts`):**
+  - Removido `hitQuad` (que deixava a AABB inclinada de `PDE SOLVER STUDIO` invadir `LOGO` em `1440x900`, `1920x1080` e `2560x1080`); o teste agora usa a AABB real da faixa de texto medida via `Range` (`trc`) contra `hdrObs` (`logoA` inteiro + texto medido de `OBRAS`/`CONTATO`), vitrines projetadas (`projAlvoBox`), arestas arquitetônicas reais projetadas via `segs3` (teto, quina central, moldura da janela `[xJ ± 0,19]` e batente da porta via `alvos` `'porta'`) e o limite geométrico da sombra solar projetada pelas paredes frontais (azimute `51°`, elevação `41°`, penumbra `PEN_SOL = 0,07`).
+  - Escolha conjunta por parede preservando a ordem espacial natural dos alvos e minimizando o deslocamento a partir do raio câmera→vitrine (`hitWall`).
+- **Quebra tipográfica geral para títulos longos na parede (`src/styles/global.css`):** `.wi[data-modo='parede']` recebeu regra tipográfica única (`white-space: normal; max-width: 9.6rem; line-height: .96; padding: 0`), quebrando títulos longos em duas linhas de mesma escala (`PDE SOLVER / STUDIO`) enquanto títulos curtos seguem em linha única, com fração vertical real `tf` medida do DOM em `medirItens()`.
+- **Economia de bytes na navbar (sem tocar fora dela):** simplificações em `navbar.ts` e `global.css` (remoção de `hitQuad`, unificação de `hitWall`, `segs3`, `drawM`, `mkSl` e laços L/R na coluna) economizaram **`-268 B` gz** sobre o primeiro protótipo (`+4.315 B` → **`+4.047 B`** vs base `6a9af92`, limite `+4.096 B`, folga **`49 B`**).
+
+### `r5HomeParede` antes → depois por tela (`2/8` → `8/8 PASS`)
+| Tela | Antes (R5 — `e99e152`) | Depois (R6 — `f4e38af`) |
+| --- | --- | --- |
+| `1440x900` | **FAIL** (`pde x LOGO`, `pde` sombra `g=14,1 s=43,2`) | **PASS** (`4/4`, `altM=0,100`, `yM=0,300`, `cr=14,60`, `0` cruzamentos) |
+| `1635x664` | **FAIL** (`pde` aresta porta `g=95`) | **PASS** (`4/4`, `altM=0,100`, `yM=0,278`, `cr=14,48`, `0` cruzamentos) |
+| `1103x848` | **PASS** (`4/4`, `cr=14,48`) | **PASS** (`4/4`, `altM=0,100`, `yM=0,300`, `cr=14,61`, `0` cruzamentos) |
+| `1920x1080` | **FAIL** (`pde x LOGO`, `pde` sombra `g=15,3 s=43,2`) | **PASS** (`4/4`, `altM=0,100`, `yM=0,300`, `cr=14,61`, `0` cruzamentos) |
+| `1280x720` | **PASS** (`4/4`, `cr=14,47`) | **PASS** (`4/4`, `altM=0,100`, `yM=0,300`, `cr=14,61`, `0` cruzamentos) |
+| `900x460` | **FAIL** (`altM 0,08..0,10`, `clipes`/`pde` aresta) | **PASS** (`4/4`, `altM=0,090`, `yM=0,234`, `cr=14,47`, `0` cruzamentos) |
+| `2560x1080` | **FAIL** (`pde x LOGO`, `pde` sombra `g=15,2 s=43,2`) | **PASS** (`4/4`, `altM=0,100`, `yM=0,300`, `cr=14,61`, `0` cruzamentos) |
+| `844x390` | **FAIL** (`3/4`, falta `clipes`) | **PASS** (`4/4`, `altM=0,100`, `yM=0,212`, `cr=14,34`, `0` cruzamentos) |
+
+### Prova, prévia e capturas
+- **`npm run check`:** PASS (`0 errors, 0 warnings`, 140 arquivos).
+- **`npm run build`:** PASS (`8` páginas estáticas).
+- **Bundle (`bytes`):** `284.033 B` (`+4.047 B <= +4.096 B`, folga `49 B`; `navbarJs = 6.794 B`, `baseCss = 5.048 B`).
+- **Suíte direcionada (`r5HomeParede` + `sabotagens`):** `node tools/gauntlet/navbar-rodada.mjs --somente-r5 --sem-build` → **PASS (`190,3 s`)**: `bytes` PASS, `r4CabecalhoFixo` **10/10**, `r5HomeParede` **8/8**, `r4ListaColunas` **8/8**, `r4VersaoSimples` **10/10**, `sabotagens` **15/15**, `consoleLimpo` **0 erros**.
+- **Rodada completa (`node tools/gauntlet/navbar-rodada.mjs --sem-build --relatorio=docs/gauntlet/navbar/rodada-6/relatorio.json`, `808,4 s`):** **FAIL** apenas nos 3 defeitos pré-existentes fora do escopo da Etapa 5a (`regraNova.tecladoOk` timeout `30000 ms`; `r2Item2Varredura` `108/115` apenas em `aprox-*` de coluna/piso; `r3Varredura1Grau` `479/497` apenas em `aprox-*` + contraste `< 7:1` no header em `844x390` ângulos extremos). **Passaram 100%:** `bytes`, `desktop` (**40/40**, antes `34/40`), `celular` (**7/7**), `r2Item1`, `r2Item3ColunaSemDuplicata`, `r2Item4CelularContato`, `r2Item5VersaoSimples`, `r3SaltoPorQuadro` (**4/4**, `max=6,8 px`, `swaps=0`), `r3Item4SimplesSoQuarto`, `r3Item6ArrastoRapido`, `r4CabecalhoFixo` (**10/10**), `r5HomeParede` (**8/8**), `r4ListaColunas` (**8/8**), `r4VersaoSimples` (**10/10**), `semJsWebglPerf` (`p95=0,4 ms`), `sabotagens` (**15/15**) e `consoleLimpo`. Todas as varreduras da Home (`yaw -30..+30°` em `r2Item2` e `r3Var` fora o contraste fixo de `844x390`) ficaram com **0 falhas**.
+- **Prévia:** `dist/` copiado para `C:/Users/Windows 11/.orca/bots/orquestrador/previa-whiteroom/navbar-r6/`.
+- **Capturas (`docs/gauntlet/navbar/rodada-6/`):** `1440x900-home-obras.png`, `1920x1080-home-obras.png`, `844x390-home-obras.png`, `900x460-home-obras.png` + `relatorio.json`.
