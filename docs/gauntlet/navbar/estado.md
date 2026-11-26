@@ -209,3 +209,39 @@ Correção exclusiva dos Defeitos 1 e 2 de `docs/gauntlet/navbar/rodada-5/gate.m
 - **Rodada completa (`node tools/gauntlet/navbar-rodada.mjs --sem-build --relatorio=docs/gauntlet/navbar/rodada-6/relatorio.json`, `808,4 s`):** **FAIL** apenas nos 3 defeitos pré-existentes fora do escopo da Etapa 5a (`regraNova.tecladoOk` timeout `30000 ms`; `r2Item2Varredura` `108/115` apenas em `aprox-*` de coluna/piso; `r3Varredura1Grau` `479/497` apenas em `aprox-*` + contraste `< 7:1` no header em `844x390` ângulos extremos). **Passaram 100%:** `bytes`, `desktop` (**40/40**, antes `34/40`), `celular` (**7/7**), `r2Item1`, `r2Item3ColunaSemDuplicata`, `r2Item4CelularContato`, `r2Item5VersaoSimples`, `r3SaltoPorQuadro` (**4/4**, `max=6,8 px`, `swaps=0`), `r3Item4SimplesSoQuarto`, `r3Item6ArrastoRapido`, `r4CabecalhoFixo` (**10/10**), `r5HomeParede` (**8/8**), `r4ListaColunas` (**8/8**), `r4VersaoSimples` (**10/10**), `semJsWebglPerf` (`p95=0,4 ms`), `sabotagens` (**15/15**) e `consoleLimpo`. Todas as varreduras da Home (`yaw -30..+30°` em `r2Item2` e `r3Var` fora o contraste fixo de `844x390`) ficaram com **0 falhas**.
 - **Prévia:** `dist/` copiado para `C:/Users/Windows 11/.orca/bots/orquestrador/previa-whiteroom/navbar-r6/`.
 - **Capturas (`docs/gauntlet/navbar/rodada-6/`):** `1440x900-home-obras.png`, `1920x1080-home-obras.png`, `844x390-home-obras.png`, `900x460-home-obras.png` + `relatorio.json`.
+
+---
+
+## Etapa 5b — Fechamento dos 3 defeitos finais (`67a2610` → atual)
+
+Correção exclusiva dos 3 defeitos residuais da Rodada 6 (`regraNova.tecladoOk`, cruzamentos em `aprox-*` de coluna/piso e contraste `< 7:1` do cabeçalho em `844x390`), mantendo `tools/gauntlet/` intocado, zero números mágicos por tela, sala ou `yaw`, e reduzindo o bundle em `-97 B` gz frente à Etapa 5a.
+
+### Causa e correção de cada defeito
+1. **`regraNova.tecladoOk` (defeito real do site — não era lentidão do teste):**
+   - **Causa:** Ao retornar de `/contato/` (aberto pela Porta, com `st.n = 'obra'`, `st.p = true` e câmera `st.c` apontando para a Porta), `ligarTodos(lista, true)` redefinia `st.n = 'quarto'` e chamava `reaplicar()`. Em `src/scripts/quarto/navegacao/index.ts` (`L696–699`), o ramo `else` (`yaw === 0 && pit === 0`) copiava `poseBase` para `poseAtual` e chamava apenas `emitirCam()` **sem** chamar `aplicarEDesenhar()`. A matriz `mvp` da câmera Three.js continuava presa na pose da Porta, levando `navbar.ts` a projetar os 4 itens da parede fora da tela (`data-vis="0"`), de modo que `ArrowDown` deixava o foco preso em `<summary>` e `Enter` fechava o menu em vez de navegar para `Clipes`. (Obs. sobre o timeout de 30 s no log: `navbar-rodada.mjs` passa `{ timeout: 8_000 }` como 2º argumento `arg` de `page.waitForFunction(fn, arg, options)`, caindo no padrão de 30 s do Playwright quando a condição nunca se cumpre.)
+   - **Correção:** `reaplicar()` em `src/scripts/quarto/navegacao/index.ts` passou a chamar `aplicarEDesenhar()` no ramo `else`; em `src/scripts/interface/navbar.ts`, o handler `keydown` de `det` passou a abrir o menu (`if (ds) setAb(true)`) antes de ler `visIts()`.
+2. **Cruzamento de arestas/sombras 3D na coluna lateral e piso (`aprox-*` em `r2Item2Varredura` e `r3Varredura1Grau`):**
+   - **Causa:** (a) Em `>= 600 px`, `MODO 2` centralizava a coluna verticalmente bem sobre a faixa de rodapé/vitrines, usava 3 segmentos diagonais incorretos em `arestas` sem os rodapés/porta reais, e `projAlvoBox` projetava vitrines atrás da câmera (`cw <= 0.12`), gerando caixas fantasmas (como `setac2` em `844x390:aprox-pde`); (b) em `390x844:aprox-porta`, a grade do piso (`y = h - 102`) cruzava a borda inferior/lateral da porta aberta.
+   - **Correção geral (0 números mágicos):** Unificado `archPts(sala, alvos, floor)` entre modo parede e modo coluna (arestas reais do cubo, rodapés, janela e porta) + filtro `cw <= 0.12` em `projAlvoBox`. A coluna dentro das obras (`font-size: .75rem`, `padding: 0 .1875rem`, `stepY = 20`, `clip-path: inset(12px 0)` para alvos sem sobreposição de clique mantendo caixa `44 px`) ancora na faixa livre do piso (`colY = h - 3 * stepY - 38`) entre `xL = ceil(trc(lS).right) + 3` (recuo medido de `Versão simples`) e `xR = w - padR - colW` (`padR = clamp(round(w * 0.014), 10, 32)`), escolhendo o lado pela penalidade de obstáculos reais projetados (vitrines + arestas em texto e margem). Em `< 600 px`, `navbar.ts` projeta os batentes reais da porta no piso inferior e passa `yAlt` a `regua-movel.ts` para posicionar a grade acima de `Versão simples` quando o batente ocupa o rodapé.
+3. **Contraste `< 7:1` do cabeçalho fixo transparente em `844x390` nos yaws extremos (`OBRAS` 6,02–6,91; `CONTATO` 6,65–6,83):**
+   - **Causa:** `.wt` herdava `#171717` (`lInk = 0,0086`), derrubando o contraste logo abaixo de `7:1` quando o fundo cinza/sombra subia atrás da tinta em altura baixa (`390 px`), enquanto `.wv` já usava `#000` em `font-weight: 700`.
+   - **Correção geral (sem caixa nem faixa):** `.quarto-ativo .wt` unificado à regra de `.wv` (`color: #000; font-weight: 700`), elevando o pior contraste em `844x390` para **`7,70:1`** (`>= 7,0:1` em todos os ângulos) com cabeçalho 100% transparente.
+
+### Antes → Depois das suítes e rodada completa (`docs/gauntlet/navbar/rodada-7/relatorio.json`)
+| Suíte | Antes (Rodada 6 — `67a2610`) | Depois (Rodada 7 — Etapa 5b) |
+| --- | --- | --- |
+| `bytes` | PASS (`284.033 B`, `+4.047 B`, folga `49 B`) | **PASS** (`283.936 B`, `+3.950 B`, folga **`146 B`**) |
+| `regraNova` | FAIL (`8/9`, `tecladoOk=false`, timeout 30 s) | **PASS** (`9/9`, `tecladoOk=true`, `erroRegra=null`) |
+| `r2Item2Varredura` | FAIL (`108/115`, 7 `aprox-*`) | **PASS** (**`115/115`**, `maxSalto=0,00 px`) |
+| `r3Varredura1Grau` | FAIL (`479/497`, 11 `aprox-*` + 7 contraste `844x390`) | **PASS** (**`497/497`**, `71/71` nos 7 viewports) |
+| Demais 16 suítes | PASS (`desktop 40/40`, `celular 7/7`, `r2Item1/3/4/5`, `r3Salto 4/4`, `r3Item4/6`, `r4Cabecalho 10/10`, `r5HomeParede 8/8`, `r4ListaColunas 8/8`, `r4VersaoSimples 10/10`, `semJsWebglPerf`, `sabotagens 15/15`, `consoleLimpo`) | **PASS 16/16** (`desktop 40/40`, `celular 7/7`, `r3Salto 4/4 max=6,7 px`, `r4Cabecalho 10/10`, `r5HomeParede 8/8`, `r4ListaColunas 8/8`, `r4VersaoSimples 10/10`, `perf p95=0,4 ms`, `sabotagens 15/15`, `consoleLimpo 0 erros`) |
+| **Veredito global** | **FAIL** | **PASS (`20/20` suítes, `809,6 s`)** |
+
+### Prova e prévia
+- **`npm run check`:** PASS (`0 errors, 0 warnings`, 140 arquivos).
+- **`npm run build`:** PASS (`8` páginas estáticas).
+- **Bundle (`bytes`):** `283.936 B` (`+3.950 B <= +4.096 B`, folga `146 B`; `-97 B` vs Etapa 5a, após remoção de `uniaoLarg`, `rowH` e unificação de `archPts` e `.wi`).
+- **Suíte direcionada (`--somente-r5 --sem-build`):** **PASS (`181,0 s`)** — `bytes` PASS, `r4CabecalhoFixo 10/10`, `r5HomeParede 8/8`, `r4ListaColunas 8/8`, `r4VersaoSimples 10/10`, `sabotagens 15/15`, `consoleLimpo`.
+- **Rodada completa (`node tools/gauntlet/navbar-rodada.mjs --sem-build --relatorio=docs/gauntlet/navbar/rodada-7/relatorio.json`):** **PASS (`809,6 s`, `20/20` suítes PASS)**.
+- **Prévia:** `dist/` copiado para `C:/Users/Windows 11/.orca/bots/orquestrador/previa-whiteroom/navbar-r7/`.
+- **Números mágicos:** `0` ramos ou constantes por tela, sala ou `yaw` em `src/scripts/interface/navbar.ts`, `src/scripts/quarto/navegacao/index.ts` e `src/styles/global.css`; `tools/gauntlet/` intocado (`git diff 67a2610 -- tools/gauntlet/` vazio).
