@@ -826,9 +826,9 @@ html.tf-exposicao-ativa .tf-hero-copy [data-tf-beat='4'] { animation-delay: 180m
 	font-weight: 600;
 	color: #dbe3e1;
 }
-.tf-pp-hex {
-	width: 1rem;
-	height: 0.85rem;
+.tf-pp-mark {
+	width: 0.9rem;
+	height: 0.9rem;
 	flex-shrink: 0;
 }
 
@@ -1646,7 +1646,7 @@ html:not(.tf-scroll-ativo) .tf-panel-light-dev {
 	border: 1px solid var(--tf-ink-deep);
 }
 
-/* A paisagem (colinas, árvore, Casa do Mel) vive na metade superior do SVG -> center top! */
+/* A paisagem rural (colinas, árvore, galpão) vive na metade superior do SVG -> center top! */
 .tf-horizon-wrap {
 	position: relative;
 	height: clamp(8.5rem, 19vw, 15.5rem);

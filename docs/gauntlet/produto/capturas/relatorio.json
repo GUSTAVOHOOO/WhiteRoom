@@ -1,6 +1,6 @@
 {
   "url": "http://127.0.0.1:4532",
-  "mode": "all",
+  "rodada": "r2",
   "consoleErrors": [],
   "pageErrors": [],
   "directLink": {
@@ -31,13 +31,11 @@
     "detailsCount": 5
   },
   "reducedMotion": {
-    "scrollHeight": 3781,
+    "scrollHeight": 3819,
     "overflowX": -15,
     "scrollAtivoClass": false
   },
   "morph": {
-    "idaCount": 12,
-    "voltaCount": 12,
     "handoffDeltaPx": 0
   },
   "scrollDesktop": {
@@ -57,9 +55,9 @@
   },
   "fps": {
     "desktopMorphFps": 119.8,
-    "desktopScrollFps": 120.2,
-    "mobile4xMorphFps": 45.5,
-    "mobile4xScrollFps": 110.7
+    "desktopScrollFps": 117.7,
+    "mobile4xMorphFps": 30.3,
+    "mobile4xScrollFps": 91.4
   },
-  "contactSheet": "C:\\Users\\Windows 11\\.gemini\\antigravity-cli\\brain\\a21651a0-683d-4888-ac33-dbe6b66d5267\\scratch\\capturas-r1b\\folha-20-momentos.png"
+  "contactSheet": "docs\\gauntlet\\produto\\capturas\\folha-20-momentos.png"
 }

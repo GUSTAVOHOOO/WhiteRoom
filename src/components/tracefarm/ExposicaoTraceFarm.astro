@@ -111,7 +111,7 @@ const { obra } = Astro.props;
 
 				<div class="tf-hero-copy">
 					<div class="tf-stage-wrap" data-tf-beat="1">
-						<p class="tf-stage">Site institucional · Lote fictício TF-0426</p>
+						<p class="tf-stage">Rastreabilidade agrícola · Lote fictício TF-0426</p>
 						<span class="tf-spec-tag" aria-hidden="true">fio 2 px · #ffe100</span>
 					</div>
 
@@ -126,7 +126,7 @@ const { obra } = Astro.props;
 					</div>
 
 					<p class="tf-hero-desc" data-tf-beat="3">
-						A TraceFarm organiza origem, lotes e evidências do mel de cooperativas no oeste do Paraná — nascida de um hackathon e construída para comprovar cada etapa.
+						Plataforma de rastreabilidade para qualquer produto agrícola: organiza origem, lotes e evidências de cooperativas e produtores em um dossiê verificável.
 					</p>
 
 					<div class="tf-hero-actions" data-tf-beat="4">
@@ -162,15 +162,15 @@ const { obra } = Astro.props;
 									<span class="tf-pp-lot">TF-0426</span>
 								</div>
 								<p class="tf-pp-title">Passaporte de origem</p>
-								<p class="tf-pp-sub">Lote fictício de demonstração · Oeste do Paraná</p>
+								<p class="tf-pp-sub">Lote fictício de demonstração · Cadeia agrícola</p>
 								<dl class="tf-pp-fields">
 									<div>
 										<dt>Território</dt>
 										<dd>Oeste do Paraná</dd>
 									</div>
 									<div>
-										<dt>Florada</dt>
-										<dd>Exemplo: nativas da região</dd>
+										<dt>Cultura</dt>
+										<dd>Ex.: frutas, café ou mel</dd>
 									</div>
 									<div>
 										<dt>Cadeia</dt>
@@ -220,7 +220,7 @@ const { obra } = Astro.props;
 										<p class="tf-pp-heading">Passaporte<br />de origem</p>
 										<p class="tf-pp-tagline">RASTREABILIDADE<br />COMPROVADA</p>
 
-										<!-- Selo botânico circular + hexágono de topo plano (sem selo proibido) -->
+										<!-- Selo botânico circular + marca quadrada de verificação (sem selo proibido) -->
 										<svg class="tf-pp-emblem" viewBox="0 0 120 120" aria-hidden="true">
 											<circle cx="60" cy="60" r="50" fill="none" stroke="#dbe3e1" stroke-opacity="0.38" stroke-width="1.3" stroke-dasharray="4 4" />
 											<circle cx="60" cy="60" r="39" fill="none" stroke="#dbe3e1" stroke-opacity="0.62" stroke-width="1" />
@@ -235,10 +235,11 @@ const { obra } = Astro.props;
 										</svg>
 
 										<div class="tf-pp-cover-bottom">
-											<svg class="tf-pp-hex" viewBox="0 0 28 24" aria-hidden="true">
-												<polygon points="7,2 21,2 26,12 21,22 7,22 2,12" fill="none" stroke="#ffe100" stroke-width="2" />
+											<svg class="tf-pp-mark" viewBox="0 0 24 24" aria-hidden="true">
+												<rect x="2" y="2" width="20" height="20" fill="none" stroke="#ffe100" stroke-width="2" />
+												<path d="M7 12.5L10.5 16L17.5 8.5" fill="none" stroke="#ffe100" stroke-width="2" stroke-linecap="square" />
 											</svg>
-											<span>Lote TF-0426 · Oeste do Paraná</span>
+											<span>Lote TF-0426 · Exemplo</span>
 										</div>
 									</div>
 								</div>
@@ -298,7 +299,7 @@ const { obra } = Astro.props;
 
 					<div class="tf-journey-title-morph">
 						<h2 id="tf-caminho-h2" class="tf-h2 tf-h2-site">
-							Seis etapas conectadas, do apiário ao dossiê.
+							Seis etapas conectadas, da origem ao dossiê.
 						</h2>
 						<p class="tf-h2 tf-h2-ego" aria-hidden="true">
 							<s>Plataforma com tecnologia de ponta e blockchain.</s>
@@ -310,7 +311,7 @@ const { obra } = Astro.props;
 
 					<div class="tf-mkt-cuts" aria-hidden="true">
 						<span><s>Blockchain</s> fora da operação</span>
-						<span><s>Venda direta de mel</s> foco em cooperativas</span>
+						<span><s>Venda direta ao consumidor</s> foco em cooperativas e produtores</span>
 						<span><s>Prazo sem garantia</s> cortado</span>
 					</div>
 				</div>
@@ -327,15 +328,15 @@ const { obra } = Astro.props;
 							<div class="tf-stage-text">
 								<span class="tf-stage-ego-tag" aria-hidden="true">Antes: falar do sistema</span>
 								<h3>Origem e produtor</h3>
-								<p>A propriedade e quem responde pelo mel entram identificados desde o primeiro registro.</p>
+								<p>A propriedade e quem responde pela produção entram identificados desde o primeiro registro.</p>
 							</div>
 						</li>
 						<li class="tf-stage-card" data-stage="2" data-ego-slot="2" data-client-slot="1">
 							<span class="tf-stage-num">02</span>
 							<div class="tf-stage-text">
 								<span class="tf-stage-ego-tag" aria-hidden="true">Antes: abrir com prêmio</span>
-								<h3>Cadastro do apiário</h3>
-								<p>O lugar exato onde as abelhas trabalham entra no mapa como dado verificável.</p>
+								<h3>Cadastro da área produtiva</h3>
+								<p>O local exato de produção — talhão, pomar ou unidade rural — entra no mapa como dado verificável.</p>
 							</div>
 						</li>
 						<li class="tf-stage-card" data-stage="3" data-ego-slot="5" data-client-slot="2">
@@ -343,15 +344,15 @@ const { obra } = Astro.props;
 							<div class="tf-stage-text">
 								<span class="tf-stage-ego-tag" aria-hidden="true">Antes: vender escala</span>
 								<h3>Lote de produção</h3>
-								<p>Cada colheita ganha identidade própria. Não existe mel genérico: existe este lote.</p>
+								<p>Cada colheita ou safra ganha identidade própria. Não existe produto genérico: existe este lote.</p>
 							</div>
 						</li>
 						<li class="tf-stage-card" data-stage="4" data-ego-slot="1" data-client-slot="3">
 							<span class="tf-stage-num">04</span>
 							<div class="tf-stage-text">
 								<span class="tf-stage-ego-tag" aria-hidden="true">Antes: citar blockchain</span>
-								<h3>Processamento e envase</h3>
-								<p>Cada passagem do favo ao pote fica registrada na mesma linha do tempo.</p>
+								<h3>Processamento e embalagem</h3>
+								<p>Cada passagem da colheita à embalagem fica registrada na mesma linha do tempo.</p>
 							</div>
 						</li>
 						<li class="tf-stage-card" data-stage="5" data-ego-slot="3" data-client-slot="4">
@@ -422,19 +423,19 @@ const { obra } = Astro.props;
 						<details class="tf-faq-item" data-faq-idx="0" open>
 							<summary>O que é a TraceFarm?</summary>
 							<div class="tf-faq-ans">
-								<p>Plataforma de rastreabilidade para cooperativas que reúne origem, documentos e qualidade de cada lote em um registro verificável, aplicada hoje à cadeia do mel no oeste do Paraná.</p>
+								<p>Plataforma de rastreabilidade para qualquer produto agrícola: reúne origem, documentos e qualidade de cada lote em um registro verificável para cooperativas, produtores e cadeias agroindustriais.</p>
 							</div>
 						</details>
 						<details class="tf-faq-item" data-faq-idx="1">
 							<summary>Em que estágio o projeto está hoje?</summary>
 							<div class="tf-faq-ans">
-								<p>Em piloto com cooperativa de apicultores no oeste do Paraná. O projeto venceu um hackathon regional de inovação em 2025 — reconhecimento público que não substitui validação em escala.</p>
+								<p>Em piloto operacional na cadeia do mel com uma cooperativa no oeste do Paraná — nosso primeiro caso em campo. Venceu o Hackathon Fruit Cultura 2025, reconhecimento que não substitui validação em escala.</p>
 							</div>
 						</details>
 						<details class="tf-faq-item" data-faq-idx="2">
 							<summary>O lote TF-0426 é um produto à venda?</summary>
 							<div class="tf-faq-ans">
-								<p>Não. O passaporte TF-0426 é demonstração ilustrativa e não há venda direta de mel no site. Dados reais entram apenas após autorização.</p>
+								<p>Não. O passaporte TF-0426 é demonstração ilustrativa do formato de registro — não há venda direta de produtos no site. Dados reais entram apenas após autorização.</p>
 							</div>
 						</details>
 						<details class="tf-faq-item" data-faq-idx="3">
@@ -462,20 +463,20 @@ const { obra } = Astro.props;
 							<p class="tf-sub-kicker">4 páginas publicadas por pergunta real</p>
 							<ul class="tf-topic-list">
 								<li data-topic="0">
-									<code>/rastreabilidade-mel</code>
-									<span>O que é rastreabilidade na cadeia do mel?</span>
+									<code>/rastreabilidade-para-cooperativas</code>
+									<span>Por que cooperativas precisam de rastreabilidade de lote?</span>
 								</li>
 								<li data-topic="1">
 									<code>/passaporte-digital-qr-code</code>
-									<span>Como funciona o passaporte com QR code?</span>
+									<span>Como funciona o passaporte digital com QR code?</span>
 								</li>
 								<li data-topic="2">
-									<code>/rastreabilidade-para-cooperativas</code>
-									<span>Por que cooperativas precisam comprovar lote?</span>
+									<code>/hackathon-fruit-cultura-2025</code>
+									<span>O que o prêmio no setor frutícola significa e o que não substitui.</span>
 								</li>
 								<li data-topic="3">
-									<code>/hackathon-fruit-cultura-2025</code>
-									<span>O que o prêmio significa e o que não substitui.</span>
+									<code>/rastreabilidade-mel</code>
+									<span>Caso piloto hoje: rastreabilidade na cadeia do mel.</span>
 								</li>
 							</ul>
 						</div>
@@ -488,12 +489,12 @@ const { obra } = Astro.props;
 							</div>
 							<p class="tf-serp-title">TraceFarm — Rastreabilidade para Cooperativas</p>
 							<p class="tf-serp-desc">
-								Plataforma de rastreabilidade para cooperativas: origem, lotes e evidências em passaporte digital com QR code — hoje aplicada ao mel.
+								Plataforma de rastreabilidade agrícola para cooperativas e produtores: origem, lotes e evidências em passaporte digital com QR code.
 							</p>
 							<div class="tf-serp-sitelinks">
-								<span>Rastreabilidade do mel</span>
-								<span>Passaporte QR code</span>
 								<span>Para cooperativas</span>
+								<span>Passaporte QR code</span>
+								<span>Hackathon Fruit Cultura</span>
 								<span>Perguntas frequentes</span>
 							</div>
 						</div>
@@ -590,7 +591,7 @@ const { obra } = Astro.props;
 									<span class="tf-norm-num">02</span>
 									<div>
 										<h3>Registrar</h3>
-										<p>Recebimento, envase e expedição como eventos críticos. <em>GS1 2.0</em></p>
+										<p>Recebimento, embalagem, transporte e expedição como eventos críticos. <em>GS1 2.0</em></p>
 									</div>
 								</li>
 								<li data-norm="2">
@@ -611,7 +612,7 @@ const { obra } = Astro.props;
 
 							<div class="tf-ficha-strip">
 								<span class="tf-ficha-badge">Ficha TF-0426 · Exemplo</span>
-								<span>Oeste do Paraná · Florada nativa · 6 eventos registrados</span>
+								<span>Oeste do Paraná · Origem agrícola · 6 eventos registrados</span>
 							</div>
 						</div>
 
