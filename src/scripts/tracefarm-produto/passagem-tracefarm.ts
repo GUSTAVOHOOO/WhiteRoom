@@ -571,7 +571,7 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 		const camForward = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).normalize();
 		const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion).normalize();
 		const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion).normalize();
-		const dAlvo = 0.55;
+		const dAlvo = w < 768 ? 0.26 : 0.50;
 		const pr = alvos.passportRect;
 		const ndcX = ((pr.left + pr.width * 0.5) / w) * 2 - 1;
 		const ndcY = 1 - ((pr.top + pr.height * 0.5) / h) * 2;
@@ -890,9 +890,9 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 				elStageNodes.forEach((n) => n.g.setAttribute('opacity', '0'));
 			}
 
-			// 8. Porta de Contato -> Botão amarelo (#tf-hero-cta)
-			const pDoor = easeInOut(sub(t, 0.12, 0.80));
-			const doorOp = clamp(sub(t, 0.04, 0.18), 0, 1) * (1 - sub(t, 0.84, 0.94));
+			// 8. Porta de Contato -> Botão amarelo (#tf-hero-cta) — encerra antes de mainAtual assumir (0 dupla exposição!)
+			const pDoor = easeInOut(sub(t, 0.12, 0.74));
+			const doorOp = clamp(sub(t, 0.04, 0.18), 0, 1) * (1 - sub(t, 0.68, 0.80));
 			elDoorCta.setAttribute('points', quadPoints(lerpQuad(proj3D.doorQuad, ctaQuad, pDoor)));
 			elDoorCta.setAttribute(
 				'fill',
@@ -901,10 +901,10 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 					: lerpHex('#cd9016', '#ffe100', (pDoor - 0.45) / 0.55),
 			);
 			elDoorCta.setAttribute('opacity', doorOp.toFixed(3));
-			elDoorLabel.setAttribute('opacity', (sub(pDoor, 0.65, 0.92) * (1 - sub(t, 0.84, 0.94))).toFixed(3));
+			elDoorLabel.setAttribute('opacity', (sub(pDoor, 0.60, 0.90) * (1 - sub(t, 0.68, 0.80))).toFixed(3));
 
-			// 9. Letras "WhiteRoom" + cubo -> Logotipo "traceFarm" (traço a traço com stagger por letra!)
-			const logoOp = clamp(sub(t, 0.04, 0.16), 0, 1) * (1 - sub(t, 0.76, 0.88));
+			// 9. Letras "WhiteRoom" + cubo -> Logotipo "traceFarm" — encerra antes do header DOM revelar
+			const logoOp = clamp(sub(t, 0.04, 0.16), 0, 1) * (1 - sub(t, 0.66, 0.78));
 			if (logoOp > 0.002) {
 				prevLogoVis = true;
 				const pLogo = easeInOut(sub(t, 0.12, 0.78));

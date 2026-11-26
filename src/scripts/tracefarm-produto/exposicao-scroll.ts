@@ -322,13 +322,15 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 			stageCards.forEach((card, idx) => {
 				const threshold = idx / 6;
 				const stO = smooth(sub(railP, Math.max(0, threshold - 0.08), Math.min(1, threshold + 0.12)));
-				const transitFade = isSingleCol ? 1 - flipMid * 0.55 : 1;
+				const transitFade = isSingleCol ? 1 - flipMid * 0.55 : 1 - flipMid * 0.22;
 				card.style.setProperty('--st-o', (Math.max(0.3, stO) * transitFade).toFixed(3));
 				card.dataset.reached = railP >= threshold - 0.02 ? '1' : '0';
+				card.dataset.inTransit = flipMid > 0.08 ? (idx % 2 === 0 ? 'up' : 'down') : '0';
 
 				const d = flipDeltas[idx] ?? { dx: 0, dy: 0 };
-				const arcY = d.dx !== 0 ? flipMid * (idx % 2 === 0 ? -14 : 14) : 0;
-				const arcX = isSingleCol && d.dy !== 0 ? flipMid * (idx % 2 === 0 ? -8 : 8) : 0;
+				// Separação em duas raias verticais limpas (sem colisão de texto no meio do FLIP em journeyP=0,46)
+				const arcY = d.dx !== 0 ? flipMid * (idx % 2 === 0 ? -38 : 38) : 0;
+				const arcX = isSingleCol && d.dy !== 0 ? flipMid * (idx % 2 === 0 ? -12 : 12) : 0;
 				card.style.setProperty('--flip-x', `${(d.dx * egoPhase + arcX).toFixed(1)}px`);
 				card.style.setProperty('--flip-y', `${(d.dy * egoPhase + arcY).toFixed(1)}px`);
 			});
@@ -475,6 +477,9 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 		() => {
 			medirSecoes();
 			medirFlipEtapas();
+			visualY = alvoY = window.scrollY;
+			lastHeroP = -1;
+			atualizarQuadrosRolagem(visualY);
 			tentarAtivarPassaporte3D();
 		},
 		{ signal },

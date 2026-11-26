@@ -246,10 +246,13 @@ export function montarPassaporte3DNaPagina(mainEl: HTMLElement): ControladorPass
 		polygonOffsetFactor: -1,
 		polygonOffsetUnits: -1,
 	});
-	const geomDossie = new THREE.PlaneGeometry(wPainel * 0.92, pAlt * 0.92);
+	const geomDossie = new THREE.PlaneGeometry(wPainel * 0.91, pAlt * 0.91);
 	const meshDossie = new THREE.Mesh(geomDossie, matDossie);
 	meshDossie.name = 'passaporte-dossie-pagina';
-	meshDossie.position.set(xDob + wPainel * 0.48, 0, pEsp * 0.29);
+	// Z=+0.41*pEsp com rotY=-0.045: borda esquerda (+0.31*pEsp) fica à frente do miolo (+0.17)
+	// e borda direita (+0.51*pEsp) fica à frente da folha amarela (+0.475) -> 100% legível com moldura #ffe100!
+	meshDossie.position.set(xDob + wPainel * 0.49, 0, pEsp * 0.41);
+	meshDossie.rotation.y = -0.045;
 	meshDossie.visible = false;
 
 	const texVerso = criarTexturaVersoCapa3D();
@@ -345,7 +348,9 @@ export function montarPassaporte3DNaPagina(mainEl: HTMLElement): ControladorPass
 		camRight.set(1, 0, 0).applyQuaternion(cam.quaternion).normalize();
 		camUp.set(0, 1, 0).applyQuaternion(cam.quaternion).normalize();
 
-		const dAlvo = 0.55;
+		// Em retrato mobile, aproxima dAlvo para 0.26 m mantendo toda a malha bem acima de Y_PISO_MUNDO (-0.50)
+		// e livre do recorte de piso do material do Quarto!
+		const dAlvo = isNarrow ? 0.26 : 0.50;
 		const ndcX = (cx / w) * 2 - 1;
 		const ndcY = 1 - (cy / h) * 2;
 		const effFovRad = THREE.MathUtils.degToRad(cam.getEffectiveFOV());

@@ -333,6 +333,10 @@ html:not(.tf-scroll-ativo) .tf-sticky {
 	opacity: var(--disc-o, 1);
 	transform: translateY(calc((1 - var(--disc-o, 1)) * 10px));
 }
+html.tf-scroll-ativo .tf-discipline-rail {
+	opacity: var(--disc-o, 0);
+	transform: translateY(calc((1 - var(--disc-o, 0)) * 10px));
+}
 .tf-disc-index {
 	font-size: 0.7rem;
 	font-weight: 700;
@@ -586,7 +590,7 @@ html.tf-exposicao-ativa .tf-hero-copy [data-tf-beat='4'] { animation-delay: 180m
 	position: relative;
 	display: grid;
 	justify-items: center;
-	gap: 1.05rem;
+	gap: 1.25rem;
 	width: 100%;
 	max-width: 28rem;
 }
@@ -625,13 +629,26 @@ html.tf-em-passagem .tf-passport-book {
 	pointer-events: none;
 }
 @media (max-width: 48rem) {
+	.tf-passport-frame {
+		gap: 0.65rem;
+	}
 	.tf-passport-book {
-		width: min(10.6rem, 45vw);
-		margin-block: 0.55rem;
+		width: min(10.2rem, 43vw);
+		margin-block: 0.35rem;
 		transform:
 			translateX(calc(var(--pp-shift, 0) * 46%))
 			rotateY(calc(-10deg * var(--hero-design, 0)))
 			rotateX(calc(5deg * var(--hero-design, 0)));
+	}
+	.tf-hero-copy {
+		gap: 0.45rem;
+	}
+	.tf-stage-wrap {
+		margin-bottom: 0.55rem;
+	}
+	.tf-discipline-rail {
+		margin-top: 0.45rem;
+		padding-top: 0.45rem;
 	}
 }
 
@@ -1019,12 +1036,24 @@ html.tf-em-passagem .tf-passport-book {
 }
 
 .tf-stage-card {
+	position: relative;
 	display: grid;
 	align-content: start;
 	gap: 0.55rem;
 	opacity: var(--st-o, 1);
 	transform: translate3d(var(--flip-x, 0px), var(--flip-y, 0px), 0);
 	will-change: transform, opacity;
+	background: var(--tf-paper);
+}
+.tf-stage-card[data-in-transit='up'] {
+	z-index: 4;
+	padding: 0.35rem;
+	outline: 1px solid rgba(50, 70, 70, 0.2);
+}
+.tf-stage-card[data-in-transit='down'] {
+	z-index: 2;
+	padding: 0.35rem;
+	outline: 1px solid rgba(50, 70, 70, 0.14);
 }
 .tf-stage-num {
 	display: inline-grid;

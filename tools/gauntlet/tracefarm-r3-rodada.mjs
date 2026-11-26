@@ -1048,7 +1048,7 @@ async function capturar20Momentos(browser) {
 			[8, 0.10, 'hero-3d-dossie'],
 			[9, 0.16, 'design-3d-camadas'],
 			[10, 0.30, 'caminho-etapas'],
-			[11, 0.355, 'mkt-flip-meio'],
+			[11, 0.337, 'mkt-flip-meio'],
 			[12, 0.40, 'mkt-ego-assentado'],
 			[13, 0.46, 'mkt-cliente-final'],
 			[14, 0.64, 'seo-arvore-serp'],
