@@ -14,7 +14,7 @@ export type SnapshotCameraQuarto = readonly [
 	number,
 	boolean,
 	IdObra | null,
-	IdObra | null,
+	AlvoNavbarId | null,
 	boolean,
 	boolean,
 	number,

@@ -282,7 +282,15 @@ export function iniciarNavbar(): void {
 	const escolher = (id: AlvoNavbarId, href: string, ev: Event) => {
 		setAb(false);
 		const p = pg.a, r = window.__wrRotas, emQ = norm(location.pathname) === '/';
-		if (emQ && p) { ev.preventDefault(); void (id === 'porta' ? p[1]() : p[0](id)); return; }
+		if (emQ && p) {
+			ev.preventDefault();
+			void (id === 'porta' ? p[1]() : p[0](id));
+			if (id === 'porta') {
+				if ((ev as MouseEvent).detail === 0) document.querySelector<HTMLElement>('main [data-porta-contato-link]')?.focus({ preventScroll: true });
+				else lC.blur();
+			}
+			return;
+		}
 		if (!emQ && id !== 'porta' && (inQ() || window.__wrSplashEstado?.motivoFallback !== 'sem-webgl') && r?.navegarPara) { ev.preventDefault(); pg.p = id; r.navegarPara('/'); return; }
 		if (r?.navegarPara && href) { ev.preventDefault(); r.navegarPara(href); }
 	};

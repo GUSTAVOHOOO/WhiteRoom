@@ -98,6 +98,7 @@ export function criarNavegacaoQuarto(
 	const porta = quarto.obterPorta();
 	let portaAnimando = false;
 	let navHoverExterno: IdObra | null = null;
+	let alvoMovel: AlvoNavbarId | null = null;
 	const pg: PonteQuartoGlobal = (window.__wrPonte ??= { a: null, s: null, o: new Set(), p: null });
 	const mvpMat = st.c.projectionMatrix.clone();
 	let alvosCache: AlvoSala3D[] = [];
@@ -113,7 +114,7 @@ export function criarNavegacaoQuarto(
 		c.updateMatrixWorld(true);
 		mvpMat.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
 		return [
-			ativa, st.w, st.ht, st.n === 'obra', st.o, st.e, st.p, st.v, yaw,
+			ativa, st.w, st.ht, st.n === 'obra', st.o, alvoMovel ?? st.e, st.p, st.v, yaw,
 			poseAtual.p.x, poseAtual.p.z, poseAtual.a.x, poseAtual.a.z,
 			mvpMat.elements, salaCache, alvosCache,
 		];
@@ -358,7 +359,7 @@ export function criarNavegacaoQuarto(
 						checarParada(movSinal && !arrast, !mov);
 						aplicarEDesenhar();
 						desenhouPorta = false;
-						const c = mov ? calcularObraMaisCentralNoQuadro(st.c, st.a) : null;
+						const c = mov && !alvoMovel ? calcularObraMaisCentralNoQuadro(st.c, st.a) : null;
 						if (c && c !== st.e) st.e = c;
 						if (!mov || c || st.f !== null || st.h !== null) syncUi();
 						segCam = mov;
@@ -424,6 +425,7 @@ export function criarNavegacaoQuarto(
 		yawR = pitR = yaw = pit = 0;
 		st.h = null;
 		navHoverExterno = null;
+		alvoMovel = null;
 		atualizarPorta(ehPorta, undefined);
 		setDest(nNiv, nOb, ehPorta);
 
@@ -506,12 +508,14 @@ export function criarNavegacaoQuarto(
 	};
 	const enquadrarAlvoMovel = (alvo: AlvoNavbarId): void => {
 		if (dest || pausada) return;
+		alvoMovel = alvo;
 		if (alvo === 'porta') {
 			if (!porta || st.n !== 'quarto') return;
 			olharPara(porta.grupo.position.x, porta.grupo.position.z);
 			atualizarPorta(true, undefined);
 			ui.anunciar('Porta Contato.');
 			agendar();
+			emitirCam();
 			return;
 		}
 		if (!st.p) atualizarPorta(false, undefined);
@@ -606,6 +610,7 @@ export function criarNavegacaoQuarto(
 		st,
 		(dx, dy) => {
 			arrast = true;
+			alvoMovel = null;
 			const rx = 1 - 0.65 * Math.min(1, Math.abs(yawR) / (LIM_YAW * 1.15));
 			const ry = 1 - 0.65 * Math.min(1, Math.abs(pitR) / (LIM_PITCH * 1.15));
 			yawR = MU.clamp(yawR + dx * 0.14 * rx, -LIM_YAW * 1.35, LIM_YAW * 1.35);
@@ -787,7 +792,7 @@ export function criarNavegacaoQuarto(
 		ui.noFade(quarto.palco.canvas);
 		emFade = arrast = false;
 		syncVg();
-		st.h = st.f = navHoverExterno = null;
+		st.h = st.f = navHoverExterno = alvoMovel = null;
 		limparPorta();
 		quarto.definirOuvintePosSincronizacao(null);
 		vitrines.definirDestaque(null);
