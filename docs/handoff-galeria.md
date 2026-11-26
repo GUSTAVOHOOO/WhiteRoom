@@ -24,7 +24,21 @@ Você é o **orquestrador**. Não implemente: escreva briefings, despache worker
 
 Material do dono, fora do git e das worktrees: `C:/Users/Windows 11/Documents/WhiteRoom/ideias` (caminho absoluto nos briefings).
 
-## Atualização do sexto orquestrador (2026-11-25)
+## Encerramento da Fase 4 — TraceFarm (2026-11-26)
+- **Fase 4 encerrada na `main`:** em **26/11**, a integração parte 6 entrou na `main` pelo merge `898b909` (a partir de `12c2099` em `GUSTAVOHOOO/galeria-integra`, crítica PASS `8,9/10`). A Fase 3 já havia sido mergeada antes em `e450c7c` (parte 5).
+- **Aprovado pelo dono:** a Home, as sombras, os efeitos, as vitrines e a vitrine da TraceFarm (com o mini-mundo completo e o passaporte em código).
+- **Marcado para refazer (sem proposta ainda):** o dono **não gostou** da página da TraceFarm nem da transição da vitrine para ela ("não fazem sentido"). Ficam para refazer numa etapa futura, só depois de conversa com o dono — não proponha desenho novo antes disso.
+- **Pendente:**
+  - Teste em **iPhone 13** e **Redmi Note 9S** físicos (precisa de túnel; ainda não há túnel no ar).
+  - **3 pontos menores da crítica 6:** (1) `docs/gauntlet/integra/parte-6.md` tinha afirmação desatualizada sobre `poseFinalParada` (corrigida no fechamento da fase; falta só atualizar o gate depois); (2) pico isolado de `67–75 ms` em CPU 4× na chegada do pedaço (`detalhado.*.js`); (3) folga líquida de bytes de `+1.153 B` até o teto da Fase 3 (`292.149 B`).
+- **Navbar nova:** segue em branch própria (`galeria-navbar`), fora da `main`, em etapas pequenas.
+- **Próximas frentes (todas esperando o dono):**
+  1. Refazer a página e a transição da TraceFarm (após conversa com o dono).
+  2. Fase 5 (PDE, SETAC², Clipes).
+  3. Fase 6 (acabamento e deploy).
+  4. Tipografia.
+
+## Atualização anterior (sexto orquestrador, 2026-11-25 — histórico)
 - **Feito:** as 9 worktrees da seção 1 foram apagadas (git limpo, sem junction, sem processo); as branches estão todas lá.
 - **Disparada:** A4, as cinco juntas, em `galeria-a4-juntas` (`ctx_92453a676f8f`, porta 4422, briefing `docs/gauntlet/a4/juntas.md`). Começa com a pedra da rodada 2; avise o worker por mensagem quando a rodada 3 for aceita.
 - **q23 rodada 1 revisada e aceita** (`0981091`: caixa escura sumiu, passaporte calmo, pior quadro 49,9 ms no celular com CPU 4x; carga em CPU 4x subiu para 2,09 s). O recado do header transparente tinha ficado preso na fila: foi reenviado e roda como rodada 2 na mesma worktree (`ctx_770a68048733`).
@@ -33,20 +47,17 @@ Material do dono, fora do git e das worktrees: `C:/Users/Windows 11/Documents/Wh
 - O PC dormiu da 01:02 às 02:09 (25/11) e a rede caiu: só a pedra parou; a tentativa foi encerrada e reaberta com worker novo.
 - **Pedra rodada 3 (`5351062`) revisada:** boa de todo lado, limites de volta; aceita para a montagem. Rodada 4 curta na mesma worktree (`ctx_bb044c8ff3fa`): corte menos dominante (6,34x para 1,6 a 3,0x), cunha mais alta, pequenas do tamanho da A3, pontilhado em `apoio-2`.
 
-## Estado agora
-Run `run_3c9ec08f0a41`. **Primeira ação:** `orca orchestration run-use --id run_3c9ec08f0a41` e `orca orchestration check --run run_3c9ec08f0a41`. Worktrees em `C:/Users/Windows 11/orca/workspaces/WhiteRoom/galeria-<nome>`.
-
-| Tarefa | Estado |
+## Estado agora (2026-11-26)
+| Frente / Fase | Estado |
 |---|---|
-| A1, A2, Q1 | Mergeadas |
-| **Q2 + Q3, a home com Vitrines** | **Rodando** em `galeria-q23-home` (`ctx_5f1a946d26dd`, porta 4419). Commits até `49927cd` (só a entrada A, contato, passaporte calmo, pré-aquecimento, futuras, lista única), gates finais; ainda faltava o **header transparente** (item 8, mandado por mensagem). Confira no `worker_done` se ele o recebeu; se não, mande de novo |
-| **Q24, conserto da passagem** | **Rodando** em `galeria-q24-passagem` (`ctx_9121a36731b5`, 4421), nascida da `49927cd`. Na metade (contorno, topo e sombra feitos). Tem uma mensagem minha na fila sobre "o detalhe quando a câmera vai começar a entrar" (trechos 2,55 a 3,00 s e 3,30 a 3,70 s, também em 390x666 dpr 3) |
-| **A4 pedra**, rodada 3 | **Rodando** em `galeria-a4-pedra` (`ctx_d62a634a57b5`, 4416): boa de todo lado, corte mais claro, gate sem afrouxar |
-| A4 ipê / passaporte / Casa / colmeia | **Prontas e aceitas por mim** (`2b9c294`, `95f80fd` canto reto, `1b989cf`, `7538ae6`). O dono ainda não viu as cinco juntas |
-| Q2 sozinha (`c6857de`), Q3 sozinha (`551cbad`) | Contidas na q23. **Nada mergeado na `main`** |
-| P3, P4 | Testadas no iPhone 13 e no Redmi Note 9S: P3 aprovada (Q5 liberada); teto de 20 mil triângulos e 25 chamadas confirmado; o Redmi sofre com resolução e sombra |
+| Fase 1 (P1–P4), Fase 2 (A1–A5) e Fase 3 (Q1–Q6, Q24, Qualidade) | Mergeadas na `main` (integração parte 5 em `e450c7c`) |
+| **Fase 4 — Vitrine, mini-mundo e passaporte da TraceFarm** | **Encerrada e aprovada na `main`** (integração parte 6 em `898b909`, `12c2099`) |
+| **Fase 4 — Página da TraceFarm e transição da vitrine para ela** | **Reprovadas pelo dono ("não fazem sentido")**; ficam para refazer em etapa futura, após conversa com o dono |
+| **Navbar nova** | Em branch própria (`galeria-navbar`), fora da `main`, em etapas pequenas |
+| **Testes físicos (iPhone 13 e Redmi Note 9S)** | Pendentes (precisam de túnel) |
+| **Refazer TraceFarm (página e transição), Fase 5 (PDE, SETAC², Clipes), Fase 6 (acabamento e deploy), Tipografia** | Próximas frentes, todas esperando o dono |
 
-Não mexa nas worktrees de quem está rodando até o `worker_done`.
+*(Histórico da 6ª passagem em 2026-11-25 preservado abaixo apenas como referência de decisões antigas e armadilhas.)*
 
 ### O que revisar quando chegarem
 - **q23:** o pedido de cada item do briefing, a caixa escura (t = 1,20 a 1,28 s), o passaporte (até 0,45 m, 0,34 s ou mais, última coisa a parar até 1,62 s), header transparente legível, e se `animacao.ts`/`controlador.ts` mudaram por causa dos picos de 83 a 99 ms que ele estava caçando em desktop.
@@ -87,8 +98,8 @@ Nesta ordem, conforme a memória (2,6 GB livres às 00:25, com 3 workers; apagar
 - Q2: `tempo3dProntoMs` 1350 ms com CPU 4x (a T6 pedia 800) e a rotação em 1,0 s da T6 reprovam; segundo o worker, a segunda já reprovava antes.
 - `#0f1012` do Clipes apaga facetas; o verde da TraceFarm e o teal do SETAC² têm matiz parecido. SETAC²: sem logo da Microsoft nem BonziBuddy. TraceFarm: nada dos repositórios privados. Nenhuma imagem de terceiro nem estudo no git.
 
-## Pendências do dono
-- "Sim" para a qualidade automática no celular.
-- Ver a home (Vitrines, header transparente, consertos) e as cinco peças juntas.
-- Qual era "o detalhe" no começo da entrada (perguntei; sem resposta).
+## Pendências do dono (em 2026-11-26)
+- Teste em iPhone 13 e Redmi Note 9S físicos (precisa de túnel).
+- Conversa com o dono antes de refazer a página da TraceFarm e a transição da vitrine para ela.
+- Decisão/liberação para as próximas frentes: Fase 5 (PDE, SETAC², Clipes), Fase 6 (acabamento e deploy) e tipografia.
 - Fase 6: LinkedIn do Gustavo, dados do resto do time, WhatsApp e e-mail, domínio. GitHub do Caio: `maiocacedo`.
