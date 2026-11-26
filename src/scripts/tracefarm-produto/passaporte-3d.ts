@@ -237,43 +237,75 @@ export function montarPassaporte3DNaPagina(mainEl: HTMLElement): ControladorPass
 	quarto.scene.attach(passExterno);
 	passExterno.visible = true;
 
-	// Cria páginas internas (dossiê direito + verso da capa esquerda) com o MESMO MeshBasicMaterial+map já compilado!
-	const texDossie = criarTexturaDossie3D();
-	const matDossie = new THREE.MeshBasicMaterial({
-		map: texDossie,
-		polygonOffset: true,
-		polygonOffsetFactor: -1,
-		polygonOffsetUnits: -1,
-	});
-	const geomDossie = new THREE.PlaneGeometry(wPainel * 0.91, pAlt * 0.91);
-	const meshDossie = new THREE.Mesh(geomDossie, matDossie);
-	meshDossie.name = 'passaporte-dossie-pagina';
-	// Z=+0.41*pEsp com rotY=-0.045: borda esquerda (+0.31*pEsp) fica à frente do miolo (+0.17)
-	// e borda direita (+0.51*pEsp) fica à frente da folha amarela (+0.475) -> 100% legível com moldura #ffe100!
-	meshDossie.position.set(xDob + wPainel * 0.49, 0, pEsp * 0.41);
-	meshDossie.rotation.y = -0.045;
-	meshDossie.visible = false;
+	interface InternosPassaporte3D {
+		texDossie: THREE.CanvasTexture;
+		matDossie: THREE.MeshBasicMaterial;
+		geomDossie: THREE.PlaneGeometry;
+		meshDossie: THREE.Mesh;
+		texVerso: THREE.CanvasTexture;
+		matVerso: THREE.MeshBasicMaterial;
+		geomVerso: THREE.PlaneGeometry;
+		meshVerso: THREE.Mesh;
+	}
 
-	const texVerso = criarTexturaVersoCapa3D();
-	const matVerso = new THREE.MeshBasicMaterial({
-		map: texVerso,
-		polygonOffset: true,
-		polygonOffsetFactor: -1,
-		polygonOffsetUnits: -1,
-	});
-	const geomVerso = new THREE.PlaneGeometry(wPainel * 0.94, pAlt * 0.94);
-	const meshVerso = new THREE.Mesh(geomVerso, matVerso);
-	meshVerso.name = 'passaporte-capa-verso';
-	meshVerso.position.set(wPainel * 0.5, 0, -espCapa * 0.5 - 0.0014);
-	meshVerso.rotation.y = Math.PI;
+	const criarInternos = (): InternosPassaporte3D => {
+		// Cria páginas internas (dossiê direito + verso da capa esquerda) com o MESMO MeshBasicMaterial+map já compilado!
+		const texDossie = criarTexturaDossie3D();
+		const matDossie = new THREE.MeshBasicMaterial({
+			map: texDossie,
+			polygonOffset: true,
+			polygonOffsetFactor: -1,
+			polygonOffsetUnits: -1,
+		});
+		const geomDossie = new THREE.PlaneGeometry(wPainel * 0.91, pAlt * 0.91);
+		const meshDossie = new THREE.Mesh(geomDossie, matDossie);
+		meshDossie.name = 'passaporte-dossie-pagina';
+		// Z=+0.41*pEsp com rotY=-0.045: borda esquerda (+0.31*pEsp) fica à frente do miolo (+0.17)
+		// e borda direita (+0.51*pEsp) fica à frente da folha amarela (+0.475) -> 100% legível com moldura #ffe100!
+		meshDossie.position.set(xDob + wPainel * 0.49, 0, pEsp * 0.41);
+		meshDossie.rotation.y = -0.045;
+		meshDossie.visible = false;
 
-	meshSimbolo?.add(meshDossie);
-	dobradica?.add(meshVerso);
+		const texVerso = criarTexturaVersoCapa3D();
+		const matVerso = new THREE.MeshBasicMaterial({
+			map: texVerso,
+			polygonOffset: true,
+			polygonOffsetFactor: -1,
+			polygonOffsetUnits: -1,
+		});
+		const geomVerso = new THREE.PlaneGeometry(wPainel * 0.94, pAlt * 0.94);
+		const meshVerso = new THREE.Mesh(geomVerso, matVerso);
+		meshVerso.name = 'passaporte-capa-verso';
+		meshVerso.position.set(wPainel * 0.5, 0, -espCapa * 0.5 - 0.0014);
+		meshVerso.rotation.y = Math.PI;
+
+		meshSimbolo?.add(meshDossie);
+		dobradica?.add(meshVerso);
+		return { texDossie, matDossie, geomDossie, meshDossie, texVerso, matVerso, geomVerso, meshVerso };
+	};
+
+	const descartarInternos = (inst: InternosPassaporte3D, liberarGl: boolean): void => {
+		inst.meshDossie.removeFromParent();
+		inst.meshVerso.removeFromParent();
+		if (!liberarGl) return;
+		inst.geomDossie.dispose();
+		inst.matDossie.dispose();
+		inst.texDossie.dispose();
+		inst.geomVerso.dispose();
+		inst.matVerso.dispose();
+		inst.texVerso.dispose();
+	};
 
 	// Mantém o palco pausado (0 draws em repouso) e aplica pixelRatio seguro em celular (CPU 4x >= 30 fps)
 	if (!palco.estaPausado()) palco.pausar();
 
-	root.dataset.tfPassport3d = '1';
+	let contextoPerdido = palco.estaContextoPerdido();
+	let internos: InternosPassaporte3D | null = contextoPerdido ? null : criarInternos();
+	if (!contextoPerdido) {
+		root.dataset.tfPassport3d = '1';
+	} else {
+		delete root.dataset.tfPassport3d;
+	}
 
 	const camForward = new THREE.Vector3();
 	const camRight = new THREE.Vector3();
@@ -287,6 +319,9 @@ export function montarPassaporte3DNaPagina(mainEl: HTMLElement): ControladorPass
 	let visivelAgora = false;
 	let lastW = 0;
 	let lastH = 0;
+	let lastHeroP = 0;
+	let lastDesignP = 0;
+	let lastOpenDeg = 0;
 
 	const sincronizarViewport = (w: number, h: number): void => {
 		const isMobile = w <= 520;
@@ -306,16 +341,36 @@ export function montarPassaporte3DNaPagina(mainEl: HTMLElement): ControladorPass
 		cam.updateMatrixWorld(true);
 	};
 
-	const ocultarCanvas = (): void => {
-		if (!visivelAgora) return;
+	const ocultarCanvas = (forcar = false): void => {
+		if (!visivelAgora && !forcar) return;
 		visivelAgora = false;
 		canvasWebgl.style.opacity = '0';
 		canvasWebgl.style.visibility = 'hidden';
 		canvasWebgl.style.clipPath = '';
 	};
 
-	const atualizar = (_heroP: number, designP: number, openDeg: number): void => {
+	const entrarFallbackHtml = (): void => {
+		contextoPerdido = true;
+		delete root.dataset.tfPassport3d;
+		ocultarCanvas(true);
+		if (internos) {
+			// Contexto perdido: nunca chama .dispose() em recursos de gerações antigas (evita 12 INVALID_OPERATION do Three)
+			descartarInternos(internos, false);
+			internos = null;
+		}
+	};
+
+	const atualizar = (heroP: number, designP: number, openDeg: number): void => {
 		if (desmontado || root.classList.contains('tf-em-passagem')) return;
+		lastHeroP = heroP;
+		lastDesignP = designP;
+		lastOpenDeg = openDeg;
+
+		if (contextoPerdido || palco.estaContextoPerdido()) {
+			entrarFallbackHtml();
+			return;
+		}
+
 		const w = Math.max(1, window.innerWidth);
 		const h = Math.max(1, window.innerHeight);
 		const slotR = slotEl.getBoundingClientRect();
@@ -331,6 +386,11 @@ export function montarPassaporte3DNaPagina(mainEl: HTMLElement): ControladorPass
 			ocultarCanvas();
 			return;
 		}
+
+		if (!internos) {
+			internos = criarInternos();
+		}
+		root.dataset.tfPassport3d = '1';
 
 		sincronizarViewport(w, h);
 
@@ -392,7 +452,7 @@ export function montarPassaporte3DNaPagina(mainEl: HTMLElement): ControladorPass
 		if (dobradica) {
 			dobradica.rotation.y = -THREE.MathUtils.degToRad(openDeg);
 		}
-		meshDossie.visible = openDeg >= 8;
+		internos.meshDossie.visible = openDeg >= 8;
 
 		// Clipa o canvas abaixo do header da TraceFarm e dentro do sticky do Capítulo 1
 		const clipTop = Math.max(0, Math.round(hdrBot));
@@ -406,19 +466,37 @@ export function montarPassaporte3DNaPagina(mainEl: HTMLElement): ControladorPass
 		palco.renderer.render(quarto.scene, cam);
 	};
 
+	const onContextLost = (): void => {
+		if (desmontado) return;
+		entrarFallbackHtml();
+	};
+
+	const onContextRestored = (): void => {
+		if (desmontado) return;
+		contextoPerdido = false;
+		lastW = 0;
+		lastH = 0;
+		if (!internos) {
+			internos = criarInternos();
+		}
+		root.dataset.tfPassport3d = '1';
+		atualizar(lastHeroP, lastDesignP, lastOpenDeg);
+	};
+
+	canvasWebgl.addEventListener('webglcontextlost', onContextLost, false);
+	canvasWebgl.addEventListener('webglcontextrestored', onContextRestored, false);
+
 	const desmontar = (): void => {
 		if (desmontado) return;
 		desmontado = true;
+		canvasWebgl.removeEventListener('webglcontextlost', onContextLost, false);
+		canvasWebgl.removeEventListener('webglcontextrestored', onContextRestored, false);
 		delete root.dataset.tfPassport3d;
 
-		meshDossie.removeFromParent();
-		meshVerso.removeFromParent();
-		geomDossie.dispose();
-		matDossie.dispose();
-		texDossie.dispose();
-		geomVerso.dispose();
-		matVerso.dispose();
-		texVerso.dispose();
+		if (internos) {
+			descartarInternos(internos, !(contextoPerdido || palco.estaContextoPerdido()));
+			internos = null;
+		}
 
 		if (parentOrig) parentOrig.add(passExterno);
 		passExterno.position.copy(posOrig);
