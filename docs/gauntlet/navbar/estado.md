@@ -102,3 +102,37 @@ Cada constante específica (`atId === 'setac2'`, `yaw > 8 && yaw <= 10.5`, `w < 
     3. `r2Item3Encanto`: `paredeMaioriaOk = false` (`paredeCount1440 = 3/13` com **todos** os itens na parede vs `>= 7/13` exigido em `84c6363`).
     4. `r3Varredura1Grau` (`493/497`): `1280x720:y-23` (`cr=5,24`), `1635x664:y-29` (`cr=1,41`), `1103x848:y27` (`cr=1,88`), `844x390:y-27` (`cr=5,24`) — contraste baixo por corrida em `esperarYawEDissolve` de `84c6363` (lê `!data-wr-dissolve` antes do próximo rAF iniciar o dissolve e captura o quadro durante o fade; `col=[]` e `cruz=[]` em todas).
 - **Atenção para Etapa 2:** `900x460`, `1920x1080` e `2560x1080` só rodaram os 4 quadros sem medição de pixel do bloco `desktop` (não entram na varredura `1°` nem em `r3SaltoPorQuadro`), e a folga de bundle está em apenas `6 B` (`+4.090 B / +4.096 B`).
+
+---
+
+## Etapa 2 — Posições simples e previsíveis (protótipo `navbar-r4`)
+
+Direção adotada a partir do feedback do dono (26/11): substitui as "âncoras na parede" e o cabeçalho deslizante da R3 por posições fixas e previsíveis, mantendo a mudança de lado apenas na lista de obras.
+
+### O que mudou
+- **Cabeçalho sempre fixo (`Header.astro`, `global.css`, `navbar.ts`):** logo + `WhiteRoom` à esquerda; `OBRAS`, `CONTATO` e `VOLTAR` sempre na mesma ordem, espaçamento (`gap-5`) e posição em todas as obras e na Home (`VOLTAR` reserva seu lugar no flex do Quarto com `visibility: hidden` na Home e só aparece dentro de uma obra, sem deslocar `OBRAS`/`CONTATO`). Removido `--vx` e todo deslocamento horizontal do cabeçalho (`maxSaltoHeaderPx = 0,0 px`).
+- **Lista de obras com 2 posições fixas (`navbar.ts`, `global.css`):** apenas os 4 itens de obra mudam de lado entre coluna à esquerda (`padX`) ou coluna à direita (`w - padX - colW`), sempre na mesma altura vertical centralizada na área livre entre o cabeçalho e `Versão simples`, com alinhamento uniforme à esquerda (`justify-content: flex-start`). Escolha geral por medição 2D projetada das vitrines (`alvos`) + arestas reais do cubo da sala (`sala = [mn, mx]`), histerese espacial (`HYST_PX = 48 px`) + debounce temporal (`4` quadros) e troca coordenada com o dissolve existente (`100 + 115 = 215 ms`).
+- **`Versão simples` em lugar fixo reservado (`global.css`):** fixada no canto inferior esquerdo (`left: max(24px, safe-area)`, `bottom: max(16px, safe-area)`), sem `translate3d` nem `simK` no desktop, nunca cortada.
+- **Celular (`< 600 px`):** preservado o comportamento que já passava na R3 (`regua-movel.ts`, `VOLTAR` no rodapé esquerdo e `Versão simples` acima da régua/rodapé sem cortes em `390x844` e `320x568`).
+
+### Números mágicos removidos vs mantidos
+- **Removidos:** todos os **19/19** grupos de números mágicos por sala / `yaw` / tela listados na seção 2 deste arquivo em `src/scripts/interface/navbar.ts` (`SP` com âncoras por obra, breakpoints de `--vx`, `arFix` extra, ramos `k===2/4/5`, multiplicadores de `proibH`, cortes percentuais de `clipes`, faixas fixas de `setac2`/`yaw 8..10.5`, `minX=372` de `pde`, `simK` em 5 cantos, `testA` por obra, `colD`/`colY` por obra e grade/coords fixas de `tracefarm`/`setac2`).
+- **Restantes (com motivo):**
+  - Em `navbar.ts`: apenas constantes gerais de layout/física independentes de sala ou viewport (`Y_T/Y_P = ±0,5`, `HYST_PX = 48 px`, recuo proporcional `cl(w*0.025, 24, 48)`, folga vertical `12 px`, altura mínima de toque `44 px`, proporção geral da caixa de vitrine `(topoY - Y_P) * 0.34`, quebra celular `w < 600` e dissolve `100 + 115 ms` / `4` quadros).
+  - Em `regua-movel.ts` e `global.css` (`@media (max-width: 599px)`): mantidas intencionalmente as regras do celular `< 600 px` (`YAWS`, `STEP = 54`, layout compacto `< 360 px`) conforme instrução de preservar o que já passava no celular.
+
+### Prova, prévia e capturas
+- **`npm run check`:** PASS (`0 errors, 0 warnings`, 140 arquivos).
+- **`npm run build`:** PASS (`8` páginas estáticas).
+- **Bundle (`bytes`):** `281.954 B` (`+1.968 B` vs base `279.986 B`, limite `+4.096 B` — redução de `-2.122 B` gz frente à Etapa 1).
+- **Prévia para o dono:** `dist/` copiado para `C:/Users/Windows 11/.orca/bots/orquestrador/previa-whiteroom/navbar-r4/`.
+- **Capturas (`docs/gauntlet/navbar/rodada-4/`):** `1440x900` e `1920x1080` (`home-repouso`, `home`, `tracefarm`, `clipes`, `pde`, `setac2`) e `390x844` (`home`, `home-aberto`, `tracefarm`).
+
+### Auditoria no gate R3 sem alterações (`tools/gauntlet/navbar-rodada.mjs --sem-build --sem-sabotagens`)
+- **Passaram:** `bytes` (`+1.968 B`), `regraNova` (`10/10`), `r2Item1` (mira `559 px`, régua Contato, Enter duplo), `r2Item4CelularContato`, `r2Item5VersaoSimples` (`1440x900`, `390x844`, `320x568`), `r3SaltoPorQuadro` (`0,0 px` fora de dissolve, `0` swaps visíveis, `4` dissolves nos 4 viewports), `r3Item4SimplesSoQuarto`, `r3Item6ArrastoRapido`, `semJsWebglPerf` (CPU 4× `p95 = 0,4 ms`), `consoleLimpo` (`0` erros) e `390x844` retrato em `celular` (`4/4`).
+- **Falham por causa da direção nova:**
+  1. `r3ParedeMaioria` (`0/61`) e `r2Item3Encanto` (`paredeMaioriaOk=false`, `0/13`; `tamanhoV2Ok=false` por `h=17 px` de texto em coluna `0.8125rem` vs texto grande `1.1875rem` na parede; `semDuplicataOk=true`): âncoras na parede foram substituídas pelas 2 colunas laterais fixas.
+  2. `desktop` (`24/40`), `celular` (os 3 quadros de `844x390` paisagem `>= 600 px`), `r2Item2Varredura` (`35/115`, com `maxSaltoHeaderPx = 0,0 px` e `continuoOk = true`) e `r3Varredura1Grau` (incl. `390x844` `65/71` e `320x568` `67/71`): falhas por `cruzamentos` de pixel de `OBRAS`/`CONTATO`/`VOLTAR`/`SIMPLES` fixos e da coluna lateral sobre arestas/sombras 3D do cenário (`col = []`, `alvosPequenos = []`, `overflowX = false`, `baselineOk = true`, `regua = ok`).
+- **Defeitos reais observados (contraste `< 7,0` em telas estreitas/baixas):**
+  1. `1103x848:aberto` (`desktop`, `cr = 5,60 < 7,0`) e `844x390:y-25..-22` (`r3Varredura1Grau`, `cr = 6,67..6,92 < 7,0`): em larguras menores com menu aberto na Home, quando há vitrines próximas das duas bordas, a coluna lateral (`~170 px`) encosta sobre a borda acinzentada de uma vitrine vizinha, reduzindo o contraste abaixo de `7:1` (embora acima de `4,5:1`).
+  2. `390x844:aprox-porta-f` (`r3Varredura1Grau`): `Versão simples` no canto inferior esquerdo (`bottom: 92 px`) cruza a aresta vertical do batente da porta (`cr = 14,52`, sem corte nem colisão de UI).
