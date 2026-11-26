@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import gsap from 'gsap';
 import { obterModoQuartoAtivo } from '../quarto/modo-quarto';
 import { JANELA_ALTURA, JANELA_LARGURA, PORTA_ALTURA, PORTA_LARGURA } from '../quarto/parametros';
 import { U_POR_METRO, Y_PISO_MUNDO, type IdObra } from '../quarto/vitrines/medidas';
@@ -392,7 +391,7 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 	const root = document.documentElement;
 
 	let cancelado = false;
-	let tween: gsap.core.Tween | null = null;
+	let rafMorph = 0;
 	let resolverTroca!: () => void;
 	let resolverFim!: () => void;
 	const promessaTroca = new Promise<void>((r) => (resolverTroca = r));
@@ -483,9 +482,9 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 
 		const { raiz, snapCanvas, svg, btnAbortar } = criarMorphOverlay(w, h);
 		const isMobileViewport = w <= 520;
-		const dpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.5 : 2);
-		snapCanvas.width = Math.round(w * dpr);
-		snapCanvas.height = Math.round(h * dpr);
+		const dpr = isMobileViewport ? 0.75 : 1;
+		snapCanvas.width = Math.max(1, Math.round(w * dpr));
+		snapCanvas.height = Math.max(1, Math.round(h * dpr));
 
 		const vitTF = quarto.vitrines?.instancias.tracefarm ?? null;
 		const passExterno = vitTF?.grupo.getObjectByName('vitrine-tracefarm-passaporte-externo') ?? null;
@@ -499,8 +498,6 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 		const prevCanvasOp = canvasWebgl.style.opacity;
 		const prevPixelRatio = palco.renderer.getPixelRatio();
 
-		if (palco.estaPausado()) palco.retomar();
-		palco.desenharAgora();
 		quarto.camera.updateMatrixWorld(true);
 		quarto.camera.updateProjectionMatrix();
 
@@ -565,7 +562,7 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 
 		// WebGL transparente (só o Passaporte 3D!) fica acima do overlay (950) e do site real (952)
 		canvasWebgl.style.visibility = 'visible';
-		canvasWebgl.style.opacity = '1';
+		canvasWebgl.style.opacity = '0.995';
 		canvasWebgl.style.zIndex = '956';
 
 		// Pose 3D exata: resolve a perspectiva da FACE FRONTAL da capa para casar 0,0 px com #tf-hero-passport!
@@ -976,9 +973,9 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 					if (ppDom) {
 						ppDom.style.opacity = ppHandoff > 0.02 ? '1' : '0';
 					}
-					canvasWebgl.style.opacity = (1 - ppHandoff).toFixed(3);
+					canvasWebgl.style.opacity = Math.min(0.995, 1 - ppHandoff).toFixed(3);
 				} else {
-					canvasWebgl.style.opacity = '1';
+					canvasWebgl.style.opacity = '0.995';
 				}
 				palco.renderer.render(quarto.scene, quarto.camera);
 			}
@@ -986,7 +983,7 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			// 11. Site real da TraceFarm revelado com nitidez (z-index 948 abaixo dos fios 950 e Passaporte 956)
 			if (indoParaTrace) {
 				const pSite = easeOut(sub(t, 0.70, 0.92));
-				mainAtual.style.opacity = pSite.toFixed(3);
+				mainAtual.style.opacity = Math.min(0.995, pSite).toFixed(3);
 				mainAtual.style.zIndex = '948';
 				const abortOp = 1 - sub(t, 0.74, 0.86);
 				btnAbortar.style.opacity = abortOp.toFixed(3);
@@ -994,19 +991,11 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			}
 		};
 
-		const onKeyAbort = (ev: KeyboardEvent): void => {
-			if (ev.key === 'Escape' && indoParaTrace && !cancelado) {
-				ev.preventDefault();
-				ev.stopImmediatePropagation();
-				window.__wrRotas?.navegarPara('/');
-			}
-		};
-		window.addEventListener('keydown', onKeyAbort, true);
 		if (!indoParaTrace) {
 			btnAbortar.hidden = true;
 		}
 
-		const restaurarCena3D = (): void => {
+		const restaurarCena3D = (opacidadeFinal: string): void => {
 			if (capturaPP) {
 				if (capturaPP.parentOrig) {
 					capturaPP.parentOrig.add(capturaPP.grupoExterno);
@@ -1026,23 +1015,22 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 				obj.visible = vis;
 			}
 			canvasWebgl.style.zIndex = prevCanvasZ;
-			canvasWebgl.style.visibility = prevCanvasVis;
-			canvasWebgl.style.opacity = prevCanvasOp;
+			canvasWebgl.style.visibility = prevCanvasVis || 'visible';
+			canvasWebgl.style.opacity = opacidadeFinal;
 			if (palco.renderer.getPixelRatio() !== prevPixelRatio) {
 				palco.renderer.setPixelRatio(prevPixelRatio);
 			}
 		};
 
-		const limparTudo = (destinoFinalEhTrace: boolean): void => {
-			window.removeEventListener('keydown', onKeyAbort, true);
-			if (tween) {
-				tween.kill();
-				tween = null;
+		const limparTudo = (concluiuEmTrace: boolean, cancelada: boolean): void => {
+			if (rafMorph) {
+				cancelAnimationFrame(rafMorph);
+				rafMorph = 0;
 			}
 			delete (window as Window & { __tfMorphDebug?: unknown }).__tfMorphDebug;
 			raiz.remove();
 			root.classList.remove('tf-em-passagem');
-			if (!destinoFinalEhTrace) {
+			if (!concluiuEmTrace) {
 				root.classList.remove('tf-exposicao-ativa', 'tf-scroll-ativo');
 			}
 			if (ppDom) ppDom.style.opacity = '';
@@ -1050,20 +1038,22 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			mainAtual.style.zIndex = '';
 			limparOpacidade(headerGlobal);
 			limparOpacidadeControlesNav();
-			restaurarCena3D();
-			if (destinoFinalEhTrace) {
+			const noQuartoFinal = cancelada ? ehRotaQuarto(location.pathname) : !concluiuEmTrace;
+			restaurarCena3D(concluiuEmTrace ? '0' : noQuartoFinal ? '1' : prevCanvasOp);
+			if (concluiuEmTrace) {
 				pausarQuartoForaDaPassagem();
-			} else {
+			} else if (noQuartoFinal) {
 				if (quarto.palco.estaPausado()) quarto.palco.retomar();
-				quarto.palco.desenharAgora();
+				else quarto.palco.renderer.render(quarto.scene, quarto.camera);
 			}
 		};
 
-		estadoLimpeza.fn = () => limparTudo(indoParaTrace);
+		estadoLimpeza.fn = () => limparTudo(false, true);
 
 		btnAbortar.addEventListener('click', () => {
 			if (cancelado) return;
-			window.__wrRotas?.navegarPara('/');
+			if (window.history.length > 1) window.history.back();
+			else window.__wrRotas?.navegarPara('/');
 		});
 
 		const stateObj = { t: indoParaTrace ? 0 : 1 };
@@ -1082,13 +1072,18 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 		};
 		wDbg.__tfMorphDebug = {
 			setProgress(t: number) {
-				tween?.pause();
+				if (rafMorph) {
+					cancelAnimationFrame(rafMorph);
+					rafMorph = 0;
+				}
 				stateObj.t = clamp(t, 0, 1);
 				renderizarMorph(stateObj.t);
 			},
 			finish() {
-				tween?.kill();
-				tween = null;
+				if (rafMorph) {
+					cancelAnimationFrame(rafMorph);
+					rafMorph = 0;
+				}
 				resolverManual?.();
 			},
 			direcao: indoParaTrace ? 'ida' : 'volta',
@@ -1126,22 +1121,28 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 		await new Promise<void>((resolve) => {
 			resolverManual = resolve;
 			if (wDbg.__tfMorphTravar) return;
-			tween = gsap.to(stateObj, {
-				t: indoParaTrace ? 1 : 0,
-				duration: indoParaTrace ? 2.35 : 1.55,
-				ease: 'none',
-				onUpdate: () => {
-					if (!cancelado) renderizarMorph(stateObj.t);
-				},
-				onComplete: () => {
-					tween = null;
+			const durMs = indoParaTrace ? 2350 : 1550;
+			const de = indoParaTrace ? 0 : 1;
+			const para = indoParaTrace ? 1 : 0;
+			let inicioMs = 0;
+			const passo = (agora: number): void => {
+				rafMorph = 0;
+				if (cancelado) {
 					resolve();
-				},
-			});
+					return;
+				}
+				if (inicioMs === 0) inicioMs = agora;
+				const f = clamp((agora - inicioMs) / durMs, 0, 1);
+				stateObj.t = de + (para - de) * f;
+				renderizarMorph(stateObj.t);
+				if (f >= 1) resolve();
+				else rafMorph = requestAnimationFrame(passo);
+			};
+			rafMorph = requestAnimationFrame(passo);
 		});
 
 		if (!cancelado) {
-			limparTudo(indoParaTrace);
+			limparTudo(indoParaTrace, false);
 			estadoLimpeza.fn = null;
 		}
 		resolverFim();

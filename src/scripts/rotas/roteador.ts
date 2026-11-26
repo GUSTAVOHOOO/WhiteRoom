@@ -545,7 +545,7 @@ export function criarRoteador(): Roteador {
 		travaPassagem = null;
 		passagemAtual = null;
 		abortAtual = null;
-		if (!ehRotaQuarto(destinoCaminho) && extrairSlugObra(destinoCaminho) !== 'tracefarm' && modoAtivo === 'navigation-api') {
+		if (!ehRotaQuarto(destinoCaminho) && modoAtivo === 'navigation-api') {
 			agendarPreloadQuartoOcioso(() => !ehRotaQuarto(caminhoAtual));
 		}
 		dispatchEvent(
@@ -606,9 +606,7 @@ export function criarRoteador(): Roteador {
 	if (!ehRotaQuarto(caminhoAtual)) {
 		limparMarcaVoltaSemSplash();
 		iniciarBarraDireta();
-		if (extrairSlugObra(caminhoAtual) !== 'tracefarm' && modoAtivo === 'navigation-api') {
-			agendarPreloadQuartoOcioso(() => !ehRotaQuarto(caminhoAtual));
-		}
+		if (modoAtivo === 'navigation-api') agendarPreloadQuartoOcioso(() => !ehRotaQuarto(caminhoAtual));
 	}
 
 	if (modoAtivo === 'navigation-api' && navApi) {

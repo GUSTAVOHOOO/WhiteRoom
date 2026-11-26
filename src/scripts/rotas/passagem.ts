@@ -139,52 +139,33 @@ export const passagemNeutra: ProvedorPassagem = {
 
 const provedorComTraceFarm: ProvedorPassagem = {
 	iniciar(ctx: ContextoPassagem): ControlePassagem {
-		const ehTraceQuarto =
+		const ehTf =
 			(ehRotaQuarto(ctx.origem) && ctx.obraDestino === 'tracefarm') ||
 			(ctx.obraOrigem === 'tracefarm' && ehRotaQuarto(ctx.destino));
-		if (!ehTraceQuarto || ctx.reduzido || ctx.transicaoSistema) {
-			return passagemNeutra.iniciar(ctx);
-		}
-		let cancelado = false;
-		let subControle: ControlePassagem | null = null;
-		let resolverTroca!: () => void;
-		let resolverFim!: () => void;
-		const promessaTroca = new Promise<void>((r) => (resolverTroca = r));
-		const promessaFim = new Promise<void>((r) => (resolverFim = r));
-
+		if (!ehTf || ctx.reduzido || ctx.transicaoSistema) return passagemNeutra.iniciar(ctx);
+		let canc = false;
+		let sub: ControlePassagem | null = null;
+		let resT!: () => void;
+		let resF!: () => void;
+		const promessaTroca = new Promise<void>((r) => (resT = r));
+		const promessaFim = new Promise<void>((r) => (resF = r));
+		const ligar = (c: ControlePassagem): void => {
+			sub = c;
+			void c.promessaTroca.then(resT);
+			void c.promessaFim.then(resF);
+		};
 		void import('../tracefarm-produto/passagem-tracefarm')
-			.then(({ iniciarPassagemTraceFarm }) => {
-				if (cancelado) {
-					resolverTroca();
-					resolverFim();
-					return;
-				}
-				const ctrl = iniciarPassagemTraceFarm(ctx);
-				subControle = ctrl;
-				void ctrl.promessaTroca.then(resolverTroca);
-				void ctrl.promessaFim.then(resolverFim);
-			})
-			.catch(() => {
-				if (cancelado) {
-					resolverTroca();
-					resolverFim();
-					return;
-				}
-				const fb = passagemNeutra.iniciar(ctx);
-				subControle = fb;
-				void fb.promessaTroca.then(resolverTroca);
-				void fb.promessaFim.then(resolverFim);
-			});
-
+			.then((m) => (canc ? (resT(), resF()) : ligar(m.iniciarPassagemTraceFarm(ctx))))
+			.catch(() => (canc ? (resT(), resF()) : ligar(passagemNeutra.iniciar(ctx))));
 		return {
 			promessaTroca,
 			promessaFim,
 			gerenciaPalco: true,
 			cancelar: () => {
-				cancelado = true;
-				subControle?.cancelar();
-				resolverTroca();
-				resolverFim();
+				canc = true;
+				sub?.cancelar();
+				resT();
+				resF();
 			},
 		};
 	},

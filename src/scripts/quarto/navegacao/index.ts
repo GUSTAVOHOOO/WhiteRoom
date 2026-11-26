@@ -512,10 +512,6 @@ export function criarNavegacaoQuarto(
 	};
 
 	const ativarObra = (id: IdObra): void => {
-		if (id === 'tracefarm') {
-			entrar(id);
-			return;
-		}
 		if (st.n === 'obra' && st.o === id && !st.v) entrar(id);
 		else void aproximar(id, false, true);
 	};
@@ -527,6 +523,7 @@ export function criarNavegacaoQuarto(
 
 	const ativarAlvo = (alvo: AlvoQuarto): void => {
 		if (alvo === 'porta') acionarPorta();
+		else if (alvo === 'tracefarm') entrar('tracefarm');
 		else ativarObra(alvo);
 	};
 

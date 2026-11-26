@@ -333,12 +333,26 @@ async function testarItemA(browser, bucket) {
 			} else {
 				await entrarViaLista(page, 'tracefarm');
 			}
-			const naExposicao = await page.evaluate(() => ({
-				path: location.pathname,
-				h1: document.querySelector('main h1')?.textContent?.trim() ?? '',
-				ctxId: window.__wrRotas?.obterEstatisticasPalco()?.contextoId ?? null,
-				navHidden: document.querySelector('[data-quarto-nav]')?.hidden ?? null,
-			}));
+			const naExposicao = await page.evaluate(() => {
+				const main = document.querySelector('main');
+				const h1 = main?.querySelector('h1');
+				const h1r = h1?.getBoundingClientRect();
+				const hdr = document.querySelector('body > header');
+				const voltar = main?.querySelector('a[data-voltar-quarto="1"]');
+				const vr = voltar?.getBoundingClientRect();
+				return {
+					path: location.pathname,
+					titulo: document.title,
+					obraId: main?.dataset.obraId ?? null,
+					tfProduto: main?.dataset.tfProduto ?? null,
+					h1: h1?.textContent?.trim() ?? '',
+					h1Visivel: Boolean(h1r && h1r.width > 20 && h1r.height > 16),
+					headerWrOculto: Boolean(hdr && getComputedStyle(hdr).display === 'none'),
+					voltarVisivel: Boolean(vr && vr.width > 20 && vr.height > 20 && getComputedStyle(voltar).pointerEvents !== 'none'),
+					ctxId: window.__wrRotas?.obterEstatisticasPalco()?.contextoId ?? null,
+					navHidden: document.querySelector('[data-quarto-nav]')?.hidden ?? null,
+				};
+			});
 
 			// 3. Voltar 1x: deve reaparecer no Quarto com a MESMA Obra aproximada
 			await page.goBack();
@@ -393,7 +407,13 @@ async function testarItemA(browser, bucket) {
 				poseAntes.hist?.obra === 'tracefarm' &&
 				poseAntes.prebuscadas.includes('tracefarm') &&
 				naExposicao.path === '/obras/tracefarm/' &&
-				naExposicao.h1 === 'TraceFarm' &&
+				naExposicao.obraId === 'tracefarm' &&
+				naExposicao.tfProduto === '1' &&
+				naExposicao.titulo.includes('TraceFarm') &&
+				naExposicao.h1Visivel &&
+				naExposicao.headerWrOculto &&
+				naExposicao.voltarVisivel &&
+				naExposicao.navHidden === true &&
 				naExposicao.ctxId === 1 &&
 				aposVolta1.path === '/' &&
 				aposVolta1.nivel === 'obra' &&
@@ -1466,11 +1486,25 @@ async function testarItemF(browser, bucket) {
 				}),
 			]);
 			await page.waitForLoadState('load');
-			const obra = await page.evaluate(() => ({
-				path: location.pathname,
-				modo: window.__wrRotas?.obterTelemetria()?.modoAtivo ?? null,
-				h1: document.querySelector('main h1')?.textContent?.trim(),
-			}));
+			const obra = await page.evaluate(() => {
+				const main = document.querySelector('main');
+				const h1 = main?.querySelector('h1');
+				const h1r = h1?.getBoundingClientRect();
+				const hdr = document.querySelector('body > header');
+				const voltar = main?.querySelector('a[data-voltar-quarto="1"]');
+				const vr = voltar?.getBoundingClientRect();
+				return {
+					path: location.pathname,
+					modo: window.__wrRotas?.obterTelemetria()?.modoAtivo ?? null,
+					titulo: document.title,
+					obraId: main?.dataset.obraId ?? null,
+					tfProduto: main?.dataset.tfProduto ?? null,
+					h1: h1?.textContent?.trim() ?? '',
+					h1Visivel: Boolean(h1r && h1r.width > 20 && h1r.height > 16),
+					headerWrOculto: Boolean(hdr && getComputedStyle(hdr).display === 'none'),
+					voltarVisivel: Boolean(vr && vr.width > 20 && vr.height > 20),
+				};
+			});
 			await Promise.all([
 				page.waitForURL((u) => u.pathname === '/', { timeout: 10000 }),
 				page.locator('a[data-voltar-quarto="1"]').click(),
@@ -1489,7 +1523,12 @@ async function testarItemF(browser, bucket) {
 					home1.splashExec === 1 &&
 					obra.path === '/obras/tracefarm/' &&
 					obra.modo === 'carga' &&
-					obra.h1 === 'TraceFarm' &&
+					obra.obraId === 'tracefarm' &&
+					obra.tfProduto === '1' &&
+					obra.titulo.includes('TraceFarm') &&
+					obra.h1Visivel &&
+					obra.headerWrOculto &&
+					obra.voltarVisivel &&
 					volta.path === '/' &&
 					volta.puladaPorVolta &&
 					volta.splashExec === 0 &&
@@ -1522,17 +1561,41 @@ async function testarItemF(browser, bucket) {
 				page.waitForURL((u) => u.pathname === '/obras/tracefarm/'),
 				page.locator('[data-quarto-obras] a[href="/obras/tracefarm/"]').click(),
 			]);
-			const obra = await page.evaluate(() => ({
-				path: location.pathname,
-				h1: document.querySelector('main h1')?.textContent?.trim(),
-			}));
+			const obra = await page.evaluate(() => {
+				const main = document.querySelector('main');
+				const h1 = main?.querySelector('h1');
+				const h1r = h1?.getBoundingClientRect();
+				const hdr = document.querySelector('body > header');
+				const voltar = main?.querySelector('a[data-voltar-quarto="1"]');
+				const vr = voltar?.getBoundingClientRect();
+				return {
+					path: location.pathname,
+					titulo: document.title,
+					obraId: main?.dataset.obraId ?? null,
+					tfProduto: main?.dataset.tfProduto ?? null,
+					h1: h1?.textContent?.trim() ?? '',
+					h1Visivel: Boolean(h1r && h1r.width > 20 && h1r.height > 16),
+					headerWrOculto: Boolean(hdr && getComputedStyle(hdr).display === 'none'),
+					voltarVisivel: Boolean(vr && vr.width > 20 && vr.height > 20),
+				};
+			});
 			await Promise.all([
 				page.waitForURL((u) => u.pathname === '/'),
 				page.locator('a[data-voltar-quarto="1"]').click(),
 			]);
 			const voltou = new URL(page.url()).pathname === '/';
 			semJs = {
-				ok: home.h1 === 'WhiteRoom' && home.links === 4 && home.navDisplay === 'none' && obra.h1 === 'TraceFarm' && voltou,
+				ok:
+					home.h1 === 'WhiteRoom' &&
+					home.links === 4 &&
+					home.navDisplay === 'none' &&
+					obra.obraId === 'tracefarm' &&
+					obra.tfProduto === '1' &&
+					obra.titulo.includes('TraceFarm') &&
+					obra.h1Visivel &&
+					obra.headerWrOculto &&
+					obra.voltarVisivel &&
+					voltou,
 				home,
 				obra,
 				voltou,
