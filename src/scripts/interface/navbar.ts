@@ -115,7 +115,7 @@ export function iniciarNavbar(): void {
 	const [sO, sC, sS, ...sIt] = allS;
 
 	let bW = 0, bH = 0, lR = 180, vW = 84, vX = 260, obX = 0, obY = 10, obW = 64, obH = 44, ctX = 0, ctW = 0, wsW = 128, wsL = 260;
-	let curO = 0, curC = 0, curDy = 0, curSim = 'C';
+	let curO = 0, curC = 0, curDy = 0;
 	const dims: Partial<Record<AlvoNavbarId, Pt>> = {}, dimsP: Partial<Record<AlvoNavbarId, number>> = {};
 	let ab = false, hov: AlvoNavbarId | null = null, sn: SnapshotCameraQuarto | null = null;
 	let arFix: number[] = [], regM: ReguaMovelApi | null = null, carM = false, medIt = false;
@@ -132,7 +132,7 @@ export function iniciarNavbar(): void {
 	const medir = () => {
 		bW = innerWidth; bH = innerHeight; medIt = false; allS.forEach(rst);
 		lR = gr(logoA).right;
-		vX = rd(lR + (bW >= 1800 ? 150 : bW / max(1, bH) >= 1.9 ? 110 : bW >= 1200 && bW < 1360 ? 84 : 40));
+		vX = rd(lR + (bW >= 1800 ? 172 : bW / max(1, bH) >= 1.9 ? 110 : bW >= 1200 && bW < 1360 ? 84 : 40));
 		nav.style.setProperty('--vx', `${vX}px`); vW = gr(btnV).width || vW;
 		for (const e of [sum, lC, lS]) tr(e, '');
 		const ro = gr(sum), rc = gr(lC), rs = gr(lS);
@@ -279,7 +279,7 @@ export function iniciarNavbar(): void {
 
 		const simK = sh ? (ehOb ? (atId === 'clipes' ? 'V' : 'R') : yaw <= -22 ? 'W' : yaw < 18 ? 'R' : 'L') : ehOb && wide ? (h > 500 ? 'L' : 'R') : 'C';
 		const dxS = simK === 'C' ? 0 : (simK === 'L' ? 24 : simK === 'V' ? 118 : simK === 'W' ? rd(w * 0.69) : rd(w - wsW - 24)) - rd((w - wsW) * 0.5);
-		go(sS, simK, () => { curSim = simK; tr(lS, dxS ? `translate3d(calc(-50% + ${dxS}px),0,0)` : ''); }, true);
+		go(sS, simK, () => tr(lS, dxS ? `translate3d(calc(-50% + ${dxS}px),0,0)` : ''), true);
 
 		const inB = (p: Pt | null) => Boolean(p && p[0] >= 8 && p[0] <= w - 8 && p[1] >= 2 && p[1] <= h - 8);
 		const lS2 = (sg: Sg | null) => (sg ? abs(sg[1][0] - sg[0][0]) + abs(sg[1][1] - sg[0][1]) : 0);
@@ -368,8 +368,8 @@ export function iniciarNavbar(): void {
 		const g4 = sh ? 10 : 18, pad = sh ? 18 : 36;
 		const f4 = its.slice(0, 4).map((a) => dimsP[idDe(a)] ?? 100);
 		const tot4 = f4.reduce((a, b) => a + b, g4 * 3);
-		const limE = sh ? (curSim === 'L' ? wsW + 34 : vVis ? 116 : yaw > 8 ? 245 : 12) : 72;
-		const limD = sh ? (curSim === 'W' ? w * 0.58 : curSim === 'R' ? w - wsW - 34 : w - 16) : w - 72;
+		const limE = sh ? (sS[1] === 'L' ? wsW + 34 : vVis ? 116 : yaw > 8 ? 245 : 12) : 72;
+		const limD = sh ? (sS[1] === 'W' ? w * 0.58 : sS[1] === 'R' ? w - wsW - 34 : w - 16) : w - 72;
 		let rx = cl((limE + limD - tot4) * 0.5, limE, max(limE, limD - tot4)), fk = 0;
 		const colD = atId === 'pde' || atId === 'setac2', colY = atId === 'clipes' && h > 500 ? 112 : cl((h - 176) * 0.5, 68, h - 196);
 		for (let i = 0; i < 4; i++) {
