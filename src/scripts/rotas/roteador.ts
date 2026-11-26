@@ -507,7 +507,7 @@ export function criarRoteador(): Roteador {
 		else document.body.append(clonado);
 		window.dispatchEvent(new CustomEvent('wr:rota-dom', { detail: { destino: destinoCaminho } }));
 
-		if (!indoParaQuarto) {
+		if (!indoParaQuarto && !passagem.gerenciaPalco) {
 			delete root.dataset.wrPassagem;
 			pausarQuarto();
 			root.dataset.wrPassagem = '1';
@@ -545,6 +545,7 @@ export function criarRoteador(): Roteador {
 		if (foiCancelada()) return encerrarAbortado();
 
 		delete root.dataset.wrPassagem;
+		if (!ehRotaQuarto(destinoCaminho)) pausarInteracaoQuarto();
 		navegacaoEmCurso = false;
 		travaPassagem = null;
 		passagemAtual = null;
@@ -567,8 +568,11 @@ export function criarRoteador(): Roteador {
 			return;
 		}
 		const nav = obterNavigationApi();
-		if (nav?.navigate) nav.navigate(url.href);
-		else location.assign(url.href);
+		if (nav?.navigate) {
+			const res = nav.navigate(url.href) as { committed?: Promise<unknown>; finished?: Promise<unknown> } | undefined;
+			res?.committed?.catch(() => {});
+			res?.finished?.catch(() => {});
+		} else location.assign(url.href);
 	};
 
 	const voltarUmNivel = (): void => {
@@ -581,7 +585,9 @@ export function criarRoteador(): Roteador {
 				try {
 					const u = new URL(anterior.url);
 					if (mesmaOrigem(u) && ehRotaQuarto(u.pathname)) {
-						nav?.back?.();
+						const res = nav?.back?.() as { committed?: Promise<unknown>; finished?: Promise<unknown> } | undefined;
+						res?.committed?.catch(() => {});
+						res?.finished?.catch(() => {});
 						return;
 					}
 				} catch {}

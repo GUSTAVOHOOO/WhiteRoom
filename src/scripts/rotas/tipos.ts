@@ -31,6 +31,7 @@ export interface ContextoPassagem {
 export interface ControlePassagem {
 	readonly promessaTroca: Promise<void>;
 	readonly promessaFim: Promise<void>;
+	readonly gerenciaPalco?: boolean;
 	cancelar: () => void;
 }
 

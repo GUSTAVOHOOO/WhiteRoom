@@ -137,7 +137,41 @@ export const passagemNeutra: ProvedorPassagem = {
 	},
 };
 
-let provedorAtivo: ProvedorPassagem = passagemNeutra;
+const provedorComTraceFarm: ProvedorPassagem = {
+	iniciar(ctx: ContextoPassagem): ControlePassagem {
+		const ehTf =
+			(ehRotaQuarto(ctx.origem) && ctx.obraDestino === 'tracefarm') ||
+			(ctx.obraOrigem === 'tracefarm' && ehRotaQuarto(ctx.destino));
+		if (!ehTf || ctx.reduzido || ctx.transicaoSistema) return passagemNeutra.iniciar(ctx);
+		let canc = false;
+		let sub: ControlePassagem | null = null;
+		let resT!: () => void;
+		let resF!: () => void;
+		const promessaTroca = new Promise<void>((r) => (resT = r));
+		const promessaFim = new Promise<void>((r) => (resF = r));
+		const ligar = (c: ControlePassagem): void => {
+			sub = c;
+			void c.promessaTroca.then(resT);
+			void c.promessaFim.then(resF);
+		};
+		void import('../tracefarm-produto/passagem-tracefarm')
+			.then((m) => (canc ? (resT(), resF()) : ligar(m.iniciarPassagemTraceFarm(ctx))))
+			.catch(() => (canc ? (resT(), resF()) : ligar(passagemNeutra.iniciar(ctx))));
+		return {
+			promessaTroca,
+			promessaFim,
+			gerenciaPalco: true,
+			cancelar: () => {
+				canc = true;
+				sub?.cancelar();
+				resT();
+				resF();
+			},
+		};
+	},
+};
+
+let provedorAtivo: ProvedorPassagem = provedorComTraceFarm;
 export const obterProvedorPassagem = (): ProvedorPassagem => provedorAtivo;
 export const definirProvedorPassagem = (provedor: ProvedorPassagem): void => {
 	provedorAtivo = provedor;

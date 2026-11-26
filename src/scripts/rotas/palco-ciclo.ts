@@ -63,7 +63,12 @@ export function agendarPreloadQuartoOcioso(estaNaObraAinda: () => boolean): void
 	const executar = (): void => {
 		if (!estaNaObraAinda() || semWebGL || promOcioso) return;
 		promOcioso = carregarMod()
-			.then((mod) => (garantirControlavelOcioso(mod) ? ((precarregado = true), true) : ((semWebGL = true), false)))
+			.then((mod) => {
+				if (!garantirControlavelOcioso(mod)) return (semWebGL = true), false;
+				precarregado = true;
+				window.dispatchEvent(new Event('wr:quarto-ocioso-pronto'));
+				return true;
+			})
 			.catch(() => ((semWebGL = true), false));
 	};
 	const agendar = (): void => {

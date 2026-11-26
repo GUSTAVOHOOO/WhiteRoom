@@ -1,6 +1,7 @@
 ---
 import BarraDireta from '../../components/BarraDireta.astro';
 import ExposicaoCasca from '../../components/ExposicaoCasca.astro';
+import ExposicaoTraceFarm from '../../components/tracefarm/ExposicaoTraceFarm.astro';
 import { OBRAS_LANCAMENTO, type ObraPublicada } from '../../data/obras';
 import Base from '../../layouts/Base.astro';
 
@@ -16,9 +17,20 @@ interface Props {
 }
 
 const { obra } = Astro.props;
+const ehTraceFarm = obra.id === 'tracefarm';
 ---
 
 <Base titulo={obra.tituloPagina} descricao={obra.descricaoPagina}>
+	{
+		ehTraceFarm && (
+			<link
+				slot="head"
+				rel="stylesheet"
+				href="/assets/tracefarm/tracefarm-produto.css"
+				data-tf-css="1"
+			/>
+		)
+	}
 	<BarraDireta />
-	<ExposicaoCasca obra={obra} />
+	{ehTraceFarm ? <ExposicaoTraceFarm obra={obra} /> : <ExposicaoCasca obra={obra} />}
 </Base>
