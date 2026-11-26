@@ -126,7 +126,6 @@ export interface InstanciaQuarto {
 		altura: number;
 		dpr: number;
 	};
-	redimensionar: (largura: number, altura: number, dpr?: number) => void;
 	renderizarComCamera: (cameraExterna: THREE.Camera, opacidadeHlrForcada?: number) => void;
 	definirOuvintePosSincronizacao: (
 		ouvinte: ((largura: number, altura: number, dpr: number) => void) | null,
@@ -190,32 +189,13 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	const objsPecas = [pecas.quarto, pecas.w, pecas.r] as const;
 	scene.add(...objsPecas);
 
-	// Materiais do Quarto (substituem os da splash sobre a mesma geometria das peças)
-	const matW = criarMaterialParedeQuarto({
-		corExterna: CORES.wExterna,
-		normalExterna: new THREE.Vector3(0, 0, 1),
-		estadoLuz: luz.estado,
-	});
-	const matR = criarMaterialParedeQuarto({
-		corExterna: CORES.rExterna,
-		normalExterna: new THREE.Vector3(1, 0, 0),
-		mascaraOmbroR: true,
-		estadoLuz: luz.estado,
-	});
-	const matFE = criarMaterialParedeQuarto({
-		ignoraSombraInternaX: true,
-		estadoLuz: luz.estado,
-	});
-	const matFD = criarMaterialParedeQuarto({
-		mascaraDireitaR: true,
-		estadoLuz: luz.estado,
-	});
-	const matTopoUnico = criarMaterialParedeQuarto({
-		estadoLuz: luz.estado,
-	});
-	// Ordenação estrita de polygonOffset positivo:
-	// LineSegments2 (0 + uBiasProf) < topo único (+0,5) < selo ocre R (+0,75) < R (+1,0) < W/FE (+1,5) < FD (+2,0).
-	// Impede qualquer sliver de FD ou de W de vazar por 1 subamostra MSAA na face ocre do R.
+	const mkMat = (o?: Omit<Parameters<typeof criarMaterialParedeQuarto>[0], 'estadoLuz'>) =>
+		criarMaterialParedeQuarto({ ...o, estadoLuz: luz.estado });
+	const matW = mkMat({ corExterna: CORES.wExterna, normalExterna: new THREE.Vector3(0, 0, 1) });
+	const matR = mkMat({ corExterna: CORES.rExterna, normalExterna: new THREE.Vector3(1, 0, 0), mascaraOmbroR: true });
+	const matFE = mkMat({ ignoraSombraInternaX: true });
+	const matFD = mkMat({ mascaraDireitaR: true });
+	const matTopoUnico = mkMat();
 	matTopoUnico.polygonOffsetFactor = matTopoUnico.polygonOffsetUnits = 0.5;
 	matR.polygonOffsetFactor = matR.polygonOffsetUnits = 1;
 	matFD.polygonOffsetFactor = matFD.polygonOffsetUnits = 2;
@@ -690,19 +670,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		luz.aplicarEstadoLuz(novoEstado);
 		const estado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 		sincronizarCena(estado, tempoAtual);
-		if (renderizar) {
-			palco.desenharAgora();
-		}
-	};
-
-	const redimensionar = (largura: number, altura: number, dpr?: number): void => {
-		if (destruida) return;
-		const w = Math.max(1, Math.round(largura));
-		const h = Math.max(1, Math.round(altura));
-		const ratio = Math.min(dpr ?? (window.devicePixelRatio || 1), 3);
-		palco.aplicarTamanho(w, h, ratio);
-		cenaPalco.redimensionar(w, h, ratio);
-		palco.desenharAgora();
+		if (renderizar) palco.desenharAgora();
 	};
 
 	const renderizarComCamera = (
@@ -867,22 +835,18 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		for (const [mesh, matOrig] of origMateriais.entries()) mesh.material = matOrig;
 		origMateriais.clear();
 		geomQuarto.desanexarTemporario();
-		objsPecas.forEach((o, i) => {
-			o.removeFromParent();
-			origParents[i]?.add(o);
-		});
+		objsPecas.forEach((o, i) => { o.removeFromParent(); origParents[i]?.add(o); });
 		for (const [o, vis] of origVis) o.visible = vis;
 	} else {
 		vincularNoPalco(opcoes?.iniciarEmMovimento);
-		// Inicializa dimensões, aquece shaders/texturas das Vitrines (0 compilações na descida) e desenha pose inicial
 		palco.redimensionarAgora();
-		if (vitrines && !palco.estaContextoPerdido()) {
-			aquecerVitrines();
+		if (!palco.estaContextoPerdido()) {
+			if (vitrines) aquecerVitrines();
 			garantirPorta().aquecer(renderer, scene, camera);
-			sincronizarCena(avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual), tempoAtual);
-			luz.marcarSombraSuja();
-		} else if (!palco.estaContextoPerdido()) {
-			garantirPorta().aquecer(renderer, scene, camera);
+			if (vitrines) {
+				sincronizarCena(avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual), tempoAtual);
+				luz.marcarSombraSuja();
+			}
 		}
 		palco.desenharAgora();
 	}
@@ -935,7 +899,6 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			altura: alturaAtual,
 			dpr: dprAtual,
 		}),
-		redimensionar,
 		renderizarComCamera,
 		definirOuvintePosSincronizacao: (ouvinte) => {
 			ouvintePosSincronizacao = ouvinte;

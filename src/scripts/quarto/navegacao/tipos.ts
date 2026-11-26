@@ -94,6 +94,7 @@ export type PonteiroPreCarga = readonly [id: number, tipo: string, x: number, y:
 export interface EstadoInternoNav {
 	n: NivelQuarto;
 	o: IdObra | null;
+	p: boolean;
 	e: IdObra | null;
 	h: IdObra | null;
 	f: IdObra | null;

@@ -1,0 +1,82 @@
+{
+  "urlBase": "http://127.0.0.1:4433",
+  "modoControle": false,
+  "checks": {
+    "bytes": {
+      "indexHtml": 5870,
+      "baseCss": 5171,
+      "baseJs": 130,
+      "splashJs": 31915,
+      "rotasJs": 7682,
+      "navbarJs": 5402,
+      "animJs": 4298,
+      "pecasJs": 162205,
+      "modoQuartoJs": 50669,
+      "navJs": 10677,
+      "criticoDireto": 43086,
+      "criticoTransitivo": 50768,
+      "totalHome3d": 284019,
+      "baseTotal3d": 279986,
+      "deltaVsBase": 4033,
+      "ok": true
+    },
+    "desktop": {
+      "ok": true,
+      "total": 40,
+      "falhas": []
+    },
+    "regraNova": {
+      "ok": true,
+      "hoverDestaque3d": true,
+      "mouseParaNaVitrineOk": true,
+      "segundoCliqueNomeFicaNoQuarto": true,
+      "vitrineAbrePaginaOk": true,
+      "exposicaoParaNaVitrineOk": {
+        "ok": true,
+        "splashExecs": 0
+      },
+      "hoverPortaAcende": true,
+      "contatoParaNaPortaOk": true,
+      "portaAbreContatoOk": true,
+      "tecladoOk": true,
+      "erroRegra": null
+    },
+    "celular": {
+      "ok": true,
+      "total": 7,
+      "falhas": []
+    },
+    "semJsWebglPerf": {
+      "ok": true,
+      "noJsObraOk": true,
+      "noJsContOk": true,
+      "noGlOk": true,
+      "perfVoo": {
+        "quadros": 236,
+        "medMs": 0.2,
+        "p95Ms": 0.4,
+        "maxMs": 0.6
+      },
+      "perfParado": {
+        "quadros": 0,
+        "medMs": 0,
+        "p95Ms": 0,
+        "maxMs": 0
+      }
+    },
+    "sabotagens": {
+      "ok": true,
+      "sab1Pegou": true,
+      "sab2Pegou": true,
+      "sab3Pegou": true,
+      "sab4Pegou": true
+    },
+    "consoleLimpo": {
+      "ok": true,
+      "erros": []
+    }
+  },
+  "consoleErros": [],
+  "ok": true,
+  "duracaoMs": 57732
+}

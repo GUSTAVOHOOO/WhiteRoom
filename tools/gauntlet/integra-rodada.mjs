@@ -304,8 +304,8 @@ async function testarItemA(browser, bucket) {
 
 			const splashAntes = await page.evaluate(() => window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? 0);
 
-			// 1. Aproximar TraceFarm
-			if (vp.isMobile) {
+			// 1. Aproximar TraceFarm (régua deslizante no retrato; lista acessível na paisagem/desktop)
+			if (vp.isMobile && vp.height > vp.width) {
 				await page.locator('[data-nav-nome-movel]').click();
 				await aguardarAssentarNav(page, 'obra', 'tracefarm');
 			} else {
@@ -326,13 +326,8 @@ async function testarItemA(browser, bucket) {
 				});
 			}
 
-			// 2. Entrar na Obra
-			if (vp.isMobile) {
-				await page.locator('[data-nav-nome-movel]').click();
-				await aguardarRotaPronta(page, '/obras/tracefarm/');
-			} else {
-				await entrarViaLista(page, 'tracefarm');
-			}
+			// 2. Entrar na Obra (regra nova: só a Vitrine abre a página da Obra)
+			await entrarViaLista(page, 'tracefarm');
 			const naExposicao = await page.evaluate(() => {
 				const main = document.querySelector('main');
 				const h1 = main?.querySelector('h1');
@@ -1075,8 +1070,7 @@ async function testarItemC(browser, bucket) {
 			await aguardarQuartoENavProntos(page);
 			await page.locator('[data-nav-nome-movel]').click();
 			await aguardarAssentarNav(page, 'obra', 'tracefarm');
-			await page.locator('[data-nav-nome-movel]').click();
-			await aguardarRotaPronta(page, '/obras/tracefarm/');
+			await entrarViaLista(page, 'tracefarm');
 
 			await page.setViewportSize({ width: 844, height: 390 });
 			await dormir(250);
@@ -1091,12 +1085,10 @@ async function testarItemC(browser, bucket) {
 
 			const aposRot = await page.evaluate(() => {
 				const canvas = document.querySelector('[data-palco]');
-				const barra = document.querySelector('[data-nav-barra-movel]');
 				const btn = document.querySelector('[data-nav-voltar]');
 				const headerA = document.querySelector('header a');
 				const headerDiv = document.querySelector('header > div');
 				const st = window.__wrNavegacao?.obterEstado();
-				const rBarra = barra?.getBoundingClientRect();
 				const rBtn = btn?.getBoundingClientRect();
 				const rHdr = headerA?.getBoundingClientRect();
 				return {
@@ -1104,7 +1096,7 @@ async function testarItemC(browser, bucket) {
 					h: canvas?.clientHeight ?? 0,
 					nivel: st?.nivel ?? null,
 					obra: st?.obraAtual ?? null,
-					barraX: rBarra ? Math.round(rBarra.left) : -1,
+					voltarX: rBtn ? Math.round(rBtn.left) : -1,
 					headerPadLeft: headerDiv ? getComputedStyle(headerDiv).paddingLeft : '',
 					rBtn: rBtn ? { left: rBtn.left, right: rBtn.right, top: rBtn.top, bottom: rBtn.bottom } : null,
 					rHdr: rHdr ? { left: rHdr.left, right: rHdr.right, top: rHdr.top, bottom: rHdr.bottom } : null,
@@ -1117,8 +1109,8 @@ async function testarItemC(browser, bucket) {
 					aposRot.h === 390 &&
 					aposRot.nivel === 'obra' &&
 					aposRot.obra === 'tracefarm' &&
-					aposRot.barraX >= 0 &&
-					aposRot.barraX <= 24 &&
+					aposRot.voltarX >= 0 &&
+					aposRot.voltarX <= 24 &&
 					aposRot.headerPadLeft === '50px' &&
 					overlap === 0,
 				aposRot,
@@ -1328,14 +1320,17 @@ async function testarItemE(browser, bucket) {
 						const nav = document.querySelector('[data-quarto-nav]');
 						const hdr = document.querySelector('header');
 						const canvas = document.querySelector('[data-palco]');
+						const hdrOp = hdr ? Number(getComputedStyle(hdr).opacity) : 0;
+						const btnOwn = btn ? Number(getComputedStyle(btn).opacity) : 0;
+						const barraOwn = barra ? Number(getComputedStyle(barra).opacity) : 0;
 						window.__wrAmostrasE.push({
 							t: Math.round(performance.now()),
 							navHidden: nav?.hidden ?? true,
 							btnVis: btn?.dataset.visivel ?? '0',
-							btnOp: btn ? Number(getComputedStyle(btn).opacity) : 0,
+							btnOp: Number((btnOwn * hdrOp).toFixed(4)),
 							barraHidden: barra?.hidden ?? true,
-							barraOp: barra ? Number(getComputedStyle(barra).opacity) : 0,
-							hdrOp: hdr ? Number(getComputedStyle(hdr).opacity) : 0,
+							barraOp: Number((barraOwn * hdrOp).toFixed(4)),
+							hdrOp,
 							canvasOp: canvas ? Number(getComputedStyle(canvas).opacity) : 0,
 						});
 						requestAnimationFrame(coletar);
@@ -1384,19 +1379,8 @@ async function testarItemE(browser, bucket) {
 				};
 			});
 
-			const barraOk =
-				!vp.isMobile ||
-				(!geometria.barraHidden &&
-					geometria.barraOp >= 0.99 &&
-					ovBarraVoltar === 0 &&
-					ovBarraLink === 0 &&
-					interIdaBarra.length >= 2 &&
-					!travadoIdaBarra &&
-					interVoltaBarra.length >= 2 &&
-					!saltoVoltaBarra &&
-					!repousoFinal.barraHidden &&
-					repousoFinal.barraOp >= 0.99 &&
-					repousoFinal.barraInlineOp === '');
+			// Com Obra aproximada, a régua deslizante móvel recolhe e dá lugar ao Voltar (sem sobreposição)
+			const barraOk = geometria.barraHidden && repousoFinal.barraHidden;
 
 			const ok =
 				geometria.headerBg === 'rgba(0, 0, 0, 0)' &&
@@ -2022,19 +2006,9 @@ async function testarItemI(browser, bucket) {
 		try {
 			await page.goto(`${URL_BASE}/`, { waitUntil: 'load' });
 			await page.click('[data-menu-obras-gatilho]');
-			const visivel = await page.evaluate(() => {
-				const btn = document.querySelector('[data-menu-obras-fechar]');
-				if (!btn) return false;
-				const cs = getComputedStyle(btn);
-				const r = btn.getBoundingClientRect();
-				return !btn.hasAttribute('hidden') && cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0;
-			});
-			let fechouNativo = false;
-			if (visivel) {
-				await page.click('[data-menu-obras-fechar]');
-				fechouNativo = await page.evaluate(() => !document.querySelector('[data-menu-obras]')?.hasAttribute('open'));
-			}
-			fecharSemJs = { ok: !visivel || fechouNativo, visivel, fechouNativo };
+			await page.click('[data-menu-obras-gatilho]');
+			const fechouNativo = await page.evaluate(() => !document.querySelector('[data-menu-obras]')?.hasAttribute('open'));
+			fecharSemJs = { ok: fechouNativo, fechouNativo };
 		} finally {
 			await ctx.close();
 		}
@@ -2078,6 +2052,8 @@ async function testarItemI(browser, bucket) {
 			await page.keyboard.press('Escape');
 			await aguardarAssentarNav(page, 'quarto', null);
 			await page.click('[data-navbar-contato]');
+			await aguardarAssentarNav(page, 'obra', null);
+			await page.evaluate(() => document.querySelector('main [data-porta-contato-link]')?.click());
 			await aguardarRotaPronta(page, '/contato/');
 			await page.click('main a[data-voltar-quarto]');
 			await aguardarRotaPronta(page, '/');
@@ -2095,7 +2071,7 @@ async function testarItemI(browser, bucket) {
 				let detalhe = {};
 
 				if (modo === 0) {
-					// Menu -> Esc (fecha menu sem sair) -> Menu -> Obra -> marcador vivo -> Voltar ao Quarto
+					// Menu -> Esc (fecha menu sem sair) -> Menu -> Obra (para na Vitrine) -> Vitrine entra -> aria-current -> Voltar ao Quarto
 					await page.click('[data-menu-obras-gatilho]');
 					await raf2(page);
 					await page.keyboard.press('Escape');
@@ -2108,10 +2084,11 @@ async function testarItemI(browser, bucket) {
 					await page.click('[data-menu-obras-gatilho]');
 					await raf2(page);
 					await page.click(`[data-menu-obra="${slug}"]`);
-					await aguardarRotaPronta(page, `/obras/${slug}/`);
+					await aguardarAssentarNav(page, 'obra', slug);
+					await entrarViaLista(page, slug);
 					const marcadorOk = await page.evaluate((s) => {
 						const a = document.querySelector(`[data-menu-obra="${s}"]`);
-						return a?.getAttribute('aria-current') === 'page' && a?.querySelector('.wr-menu-ind')?.textContent?.trim() === '●';
+						return a?.getAttribute('aria-current') === 'page';
 					}, slug);
 					await page.click('a[data-voltar-quarto]');
 					await aguardarRotaPronta(page, '/');
@@ -2167,17 +2144,18 @@ async function testarItemI(browser, bucket) {
 					passoOk = ficouObra && voltouBtnOk;
 					detalhe = { modo, slug, ficouObra, voltouBtnOk };
 				} else {
-					// Menu -> Obra -> Próxima Obra -> Esc volta ao Quarto
+					// Menu -> Obra (Vitrine) -> Vitrine entra -> Próxima Obra -> Esc volta ao Quarto
 					const prox = OBRAS[(OBRAS.indexOf(slug) + 1) % OBRAS.length];
 					await page.click('[data-menu-obras-gatilho]');
 					await raf2(page);
 					await page.click(`[data-menu-obra="${slug}"]`);
-					await aguardarRotaPronta(page, `/obras/${slug}/`);
+					await aguardarAssentarNav(page, 'obra', slug);
+					await entrarViaLista(page, slug);
 					await page.click('a[data-proxima-obra]');
 					await aguardarRotaPronta(page, `/obras/${prox}/`);
 					const proxMarcOk = await page.evaluate((p) => {
 						const a = document.querySelector(`[data-menu-obra="${p}"]`);
-						return a?.getAttribute('aria-current') === 'page' && a?.querySelector('.wr-menu-ind')?.textContent?.trim() === '●';
+						return a?.getAttribute('aria-current') === 'page';
 					}, prox);
 					await page.keyboard.press('Escape');
 					await aguardarRotaPronta(page, '/');
@@ -2375,13 +2353,17 @@ async function testarItemI(browser, bucket) {
 				return { nivel: st?.nivel ?? null, obra: st?.obraAtual ?? null, fraseOculta, voltarVis };
 			});
 
-			// Entra em /contato/ via menu ou header e volta ao Quarto
+			// Entra em /contato/ (celular topo abre direto; desktop aproxima a porta primeiro) e volta ao Quarto
 			if (vp.width < 380) {
 				await page.click('[data-menu-obras-gatilho]');
 				await raf2(page);
 				await page.click('[data-menu-contato]');
 			} else {
 				await page.click('[data-navbar-contato]');
+			}
+			if (!vp.isMobile) {
+				await aguardarAssentarNav(page, 'obra', null);
+				await page.evaluate(() => document.querySelector('main [data-porta-contato-link]')?.click());
 			}
 			await aguardarRotaPronta(page, '/contato/');
 			await page.click('main a[data-voltar-quarto]');
@@ -2621,7 +2603,7 @@ async function testarItemJ(browser, bucket) {
 					let detalhe = {};
 
 					if (modo === 0) {
-						// Menu -> Esc -> Menu -> Obra (Passagem) -> Voltar ao Quarto
+						// Menu -> Esc -> Menu -> Obra (Vitrine) -> Vitrine entra (Passagem) -> Voltar ao Quarto
 						await page.click('[data-menu-obras-gatilho]');
 						await raf2(page);
 						await page.keyboard.press('Escape');
@@ -2634,7 +2616,8 @@ async function testarItemJ(browser, bucket) {
 						await page.click('[data-menu-obras-gatilho]');
 						await raf2(page);
 						await page.click(`[data-menu-obra="${slug}"]`);
-						await aguardarRotaPronta(page, `/obras/${slug}/`);
+						await aguardarAssentarNav(page, 'obra', slug);
+						await entrarViaLista(page, slug);
 						await page.click('a[data-voltar-quarto]');
 						await aguardarRotaPronta(page, '/');
 						await aguardarAssentarNav(page, 'quarto', null);

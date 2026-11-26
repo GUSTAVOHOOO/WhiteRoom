@@ -83,25 +83,12 @@ export function criarBarraCarregamento(overlayEl: HTMLElement, opcoes?: { reduzi
 	let promessaConclusao: Promise<void> | null = null;
 	let resolverConclusao: (() => void) | null = null;
 
-	const resolverSePendente = (): void => {
-		const r = resolverConclusao;
-		resolverConclusao = null;
-		r?.();
-	};
-
+	const resolverSePendente = (): void => { const r = resolverConclusao; resolverConclusao = null; r?.(); };
+	const clrT = (t: number | null): null => { if (t !== null) clearTimeout(t); return null; };
 	const limparTimersERaf = (): void => {
-		if (timerExibir !== null) {
-			clearTimeout(timerExibir);
-			timerExibir = null;
-		}
-		if (timerPausa100 !== null) {
-			clearTimeout(timerPausa100);
-			timerPausa100 = null;
-		}
-		if (rafId) {
-			cancelAnimationFrame(rafId);
-			rafId = 0;
-		}
+		timerExibir = clrT(timerExibir);
+		timerPausa100 = clrT(timerPausa100);
+		if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
 	};
 
 	const sincronizarDom = (): void => {
@@ -121,19 +108,12 @@ export function criarBarraCarregamento(overlayEl: HTMLElement, opcoes?: { reduzi
 	const esconderDom = (): void => {
 		visivel = false;
 		fase = 'encerrada';
-		if (barraEl) {
-			barraEl.style.opacity = '0';
-			barraEl.style.visibility = 'hidden';
-		}
+		if (barraEl) { barraEl.style.opacity = '0'; barraEl.style.visibility = 'hidden'; }
 		sincronizarDom();
 		resolverSePendente();
 	};
 
-	const encerrarVisibilidadeBarra = (): void => {
-		if (destruida) return;
-		tFimMs = performance.now();
-		esconderDom();
-	};
+	const encerrarVisibilidadeBarra = (): void => { if (!destruida) { tFimMs = performance.now(); esconderDom(); } };
 
 	const iniciarSaida = (): void => {
 		if (destruida || pausada) return;
@@ -153,10 +133,7 @@ export function criarBarraCarregamento(overlayEl: HTMLElement, opcoes?: { reduzi
 				opacity: 0,
 				duration: DURACAO_FADE_SAIDA_BARRA_S,
 				ease: 'power2.out',
-				onComplete: () => {
-					tweenBarra = null;
-					encerrarVisibilidadeBarra();
-				},
+				onComplete: () => { tweenBarra = null; encerrarVisibilidadeBarra(); },
 			});
 		}, espera);
 	};
@@ -186,105 +163,60 @@ export function criarBarraCarregamento(overlayEl: HTMLElement, opcoes?: { reduzi
 		fase = 'visivel';
 		tExibiuMs = performance.now();
 		barraEl.style.visibility = 'visible';
-		if (reduzida) {
-			barraEl.style.opacity = '1';
-			return avancarValor(marcoReal);
-		}
+		if (reduzida) { barraEl.style.opacity = '1'; return avancarValor(marcoReal); }
 		barraEl.style.opacity = '0';
 		sincronizarDom();
 		tweenBarra?.kill();
-		tweenBarra = gsap.to(barraEl, {
-			opacity: 1,
-			duration: DURACAO_FADE_ENTRADA_BARRA_S,
-			ease: 'power1.out',
-			onComplete: () => {
-				tweenBarra = null;
-			},
-		});
+		tweenBarra = gsap.to(barraEl, { opacity: 1, duration: DURACAO_FADE_ENTRADA_BARRA_S, ease: 'power1.out', onComplete: () => { tweenBarra = null; } });
 		ultimoTickMs = tExibiuMs;
 		rafId = requestAnimationFrame(tick);
 	};
 
-	const pausar = (): void => {
-		pausada = true;
-		limparTimersERaf();
-		tweenBarra?.kill();
-		tweenBarra = null;
-		resolverSePendente();
-	};
-
-	const ocultarImediatamente = (): void => {
-		pausar();
-		if (tExibiuMs !== null && tFimMs === null) tFimMs = performance.now();
-		esconderDom();
-	};
+	const pausar = (): void => { pausada = true; limparTimersERaf(); tweenBarra?.kill(); tweenBarra = null; resolverSePendente(); };
+	const ocultarImediatamente = (): void => { pausar(); if (tExibiuMs !== null && tFimMs === null) tFimMs = performance.now(); esconderDom(); };
 
 	return {
 		iniciar(inicioReferenciaMs) {
 			if (destruida || !barraEl || foiExibida || tudoPronto) return;
 			sincronizarDom();
-			const dec = inicioReferenciaMs !== undefined ? Math.max(0, performance.now() - inicioReferenciaMs) : 0;
-			const atraso = Math.max(0, LIMIAR_EXIBIR_BARRA_MS - dec);
+			const atraso = Math.max(0, LIMIAR_EXIBIR_BARRA_MS - (inicioReferenciaMs !== undefined ? Math.max(0, performance.now() - inicioReferenciaMs) : 0));
 			if (!atraso) return exibir();
-			timerExibir = setTimeout(() => {
-				timerExibir = null;
-				exibir();
-			}, atraso);
+			timerExibir = setTimeout(() => { timerExibir = null; exibir(); }, atraso);
 		},
 		atualizarProgresso(novoMarco, novoTetoCreep) {
 			if (destruida) return;
 			marcoReal = Math.max(marcoReal, clamp(novoMarco, 0, 100));
-			const pad = marcoReal >= 100 ? 100 : Math.min(94, marcoReal + 36);
-			tetoCreep = Math.max(tetoCreep, novoTetoCreep !== undefined ? clamp(novoTetoCreep, marcoReal, 95) : pad);
+			tetoCreep = Math.max(tetoCreep, novoTetoCreep !== undefined ? clamp(novoTetoCreep, marcoReal, 95) : marcoReal >= 100 ? 100 : Math.min(94, marcoReal + 36));
 			if (reduzida && visivel && !pausada && !tudoPronto) avancarValor(marcoReal);
 		},
 		concluir() {
 			if (promessaConclusao) return promessaConclusao;
 			tudoPronto = true;
 			marcoReal = tetoCreep = 100;
-			if (timerExibir !== null) {
-				clearTimeout(timerExibir);
-				timerExibir = null;
-			}
+			timerExibir = clrT(timerExibir);
 			if (!foiExibida || !barraEl || destruida || pausada) {
-				fase = 'encerrada';
-				visivel = false;
-				sincronizarDom();
+				fase = 'encerrada'; visivel = false; sincronizarDom();
 				return (promessaConclusao = Promise.resolve());
 			}
 			promessaConclusao = new Promise<void>((r) => (resolverConclusao = r));
-			if (reduzida) {
-				avancarValor(100);
-				iniciarSaida();
-				return promessaConclusao;
-			}
+			if (reduzida) { avancarValor(100); iniciarSaida(); return promessaConclusao; }
 			const agora = performance.now();
 			const faltaMin = Math.max(0, TEMPO_MINIMO_BARRA_MS - (tExibiuMs !== null ? agora - tExibiuMs : 0));
 			sweepInicioMs = agora;
 			sweepProgressoBase = progressoExibido;
 			sweepDuracaoMs = clamp(faltaMin > 100 ? faltaMin - PAUSA_100_BARRA_MS : 240, 200, 340);
-			if (!rafId) {
-				ultimoTickMs = agora;
-				rafId = requestAnimationFrame(tick);
-			}
+			if (!rafId) { ultimoTickMs = agora; rafId = requestAnimationFrame(tick); }
 			return promessaConclusao;
 		},
 		pausar,
 		ocultarImediatamente,
 		estaVisivel: () => visivel,
 		obterMetricas: () => ({
-			foiExibida,
-			tExibiuMs,
-			tFimMs,
+			foiExibida, tExibiuMs, tFimMs,
 			duracaoVisivelMs: tExibiuMs !== null ? Number(((tFimMs ?? performance.now()) - tExibiuMs).toFixed(1)) : null,
 			progressoAtual: Number(progressoExibido.toFixed(2)),
-			porcentagemAtual: porcentagemExibida,
-			fase,
+			porcentagemAtual: porcentagemExibida, fase,
 		}),
-		destruir() {
-			if (destruida) return;
-			destruida = true;
-			ocultarImediatamente();
-		},
+		destruir() { if (!destruida) { destruida = true; ocultarImediatamente(); } },
 	};
 }

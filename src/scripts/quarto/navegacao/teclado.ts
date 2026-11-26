@@ -1,5 +1,5 @@
 import type { IdObra } from '../vitrines';
-import { emPassagem, ouvir } from './interface';
+import { emPassagem, menuBloq, ouvir } from './interface';
 import type { EstadoInternoNav } from './tipos';
 
 export interface ControladorTecladoQuarto {
@@ -12,9 +12,6 @@ const obraDe = (el: EventTarget | null): IdObra | null => {
 	const g = el instanceof HTMLElement ? el.closest<HTMLElement>('[data-obra-botao], li[data-obra-id]') : null;
 	return (g?.dataset.obraBotao || g?.dataset.obraId || null) as IdObra | null;
 };
-
-const ehLinkPorta = (el: EventTarget | null): boolean =>
-	el instanceof Element && Boolean(el.closest('[data-porta-contato-link]'));
 
 const resolver = (c?: HTMLElement | null): HTMLElement | null =>
 	c?.isConnected
@@ -44,9 +41,8 @@ export function criarControladorTeclado(
 			?.focus({ preventScroll: true });
 	};
 
-	const menuAberto = (): boolean => Boolean(document.querySelector('[data-menu-obras][open]'));
 	const onKey = (ev: Event): void => {
-		if (emPassagem() || menuAberto()) return;
+		if (menuBloq()) return;
 		const e = ev as KeyboardEvent;
 		if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
 		const t = e.target;
@@ -56,7 +52,7 @@ export function criarControladorTeclado(
 				e.preventDefault();
 				const ant = st.o;
 				vol();
-				focar(ant);
+				if (ant) focar(ant);
 			}
 			return;
 		}
@@ -66,7 +62,12 @@ export function criarControladorTeclado(
 			if (!e.repeat && !st.v) set(dir as 1 | -1);
 			return;
 		}
-		if (e.key === 'Enter' && !(t instanceof HTMLButtonElement || t instanceof HTMLAnchorElement)) {
+		if (e.key === 'Enter' && !(t instanceof Element && t.closest('button,a,summary'))) {
+			if (st.p && onAtivarPorta) {
+				e.preventDefault();
+				onAtivarPorta();
+				return;
+			}
 			const alvo = st.n === 'obra' ? st.o : (focada ?? st.h ?? st.e);
 			if (alvo) {
 				e.preventDefault();
@@ -102,20 +103,11 @@ export function criarControladorTeclado(
 				],
 				s,
 			);
-			// Foco e acionamento por teclado da porta "Contato" pelo mesmo controlador da Q4
 			ouvir(
 				linkPorta,
 				[
-					['focusin', (ev) => {
-						if (!ehLinkPorta(ev.target)) return;
-						focoPorta = true;
-						onFocoPorta?.(true);
-					}],
-					['focusout', () => {
-						if (!focoPorta) return;
-						focoPorta = false;
-						onFocoPorta?.(false);
-					}],
+					['focusin', () => { focoPorta = true; onFocoPorta?.(true); }],
+					['focusout', () => { if (focoPorta) { focoPorta = false; onFocoPorta?.(false); } }],
 					['click', (ev) => {
 						if (emPassagem() || !onAtivarPorta) return;
 						ev.preventDefault();
