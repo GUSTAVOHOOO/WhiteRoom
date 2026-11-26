@@ -89,5 +89,10 @@ html:not(.quarto-ativo) .ws, .quarto-ativo.wr-js .wi[data-vis='0'], .wc { displa
 	.wn { gap: .25rem; }
 	.wt { font-size: .6875rem; letter-spacing: .1em; padding-inline: .25rem; }
 }
+@media (max-width: 639px) and (orientation: portrait) {
+	.quarto-ativo .wv { left: 56px; }
+	.ws { bottom: 104px; }
+	[data-obra='1'] .ws { bottom: 92px; }
+}
 @media (max-width: 359px) { .wtc { display: none; } .wc { display: list-item; } }
 @media (prefers-reduced-motion: reduce) { header *, header *::after { transition: none !important; } }
