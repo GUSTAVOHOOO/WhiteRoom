@@ -1077,6 +1077,7 @@ try {
 					const aviso = document.querySelector('[data-aviso-sem-webgl]');
 					return {
 						wrSemWebgl: document.documentElement.dataset.wrSemWebgl ?? null,
+						search: location.search,
 						btnHidden: Boolean(btn?.hasAttribute('hidden')),
 						btnDisabled: Boolean(btn?.hasAttribute('disabled')),
 						avisoVisivel: Boolean(aviso && !aviso.hasAttribute('hidden')),
@@ -1088,6 +1089,7 @@ try {
 				const aposRetry = await pNet.evaluate(() => ({
 					quartoAtivo: document.documentElement.classList.contains('quarto-ativo'),
 					ctxId: window.__wrRotas?.obterEstatisticasPalco()?.contextoId ?? 0,
+					search: location.search,
 				}));
 				const msgPropria =
 					aposFalha.avisoVisivel &&
@@ -1097,11 +1099,13 @@ try {
 					ok:
 						tent >= 2 &&
 						aposFalha.wrSemWebgl !== '1' &&
+						aposFalha.search.includes('simples=1') &&
 						!aposFalha.btnHidden &&
 						!aposFalha.btnDisabled &&
 						msgPropria &&
 						aposRetry.quartoAtivo &&
-						aposRetry.ctxId === 1,
+						aposRetry.ctxId === 1 &&
+						aposRetry.search === '',
 					tent,
 					aposFalha,
 					msgPropria,
@@ -1112,16 +1116,74 @@ try {
 			}
 		}
 
+		// 4e. Entrada direta (e reload) em /obras/tracefarm/, /contato/ e /404/ -> volta por Voltar, logo e Esc mantém [data-btn-modo-simples]
+		const entradaDiretaVoltaQuarto = {};
+		for (const caso of [
+			{ id: 'obraVoltar', url: '/obras/tracefarm/', reload: true, volta: 'voltar' },
+			{ id: 'contatoLogo', url: '/contato/', reload: false, volta: 'logo' },
+			{ id: 'erro404Esc', url: '/nao-existe-q8-r3/', reload: false, volta: 'esc' },
+		]) {
+			const ctxDirVolta = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pDv = await ctxDirVolta.newPage();
+			anexarConsole(pDv, `direto-${caso.id}`, caso.id === 'erro404Esc');
+			try {
+				await pDv.goto(`${URL_BASE}${caso.url}`, { waitUntil: 'load' });
+				await pDv.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
+				if (caso.reload) {
+					await pDv.reload({ waitUntil: 'load' });
+					await pDv.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
+				}
+				await dormir(250);
+				if (caso.volta === 'voltar') await pDv.click('main a[data-voltar-quarto="1"]');
+				else if (caso.volta === 'logo') await pDv.click('header a[href="/"]');
+				else await pDv.keyboard.press('Escape');
+				await aguardarRotaPronta(pDv, '/');
+				await aguardarQuartoPronto(pDv, true);
+				const btnEst = await pDv.evaluate(() => {
+					const btns = document.querySelectorAll('[data-btn-modo-simples]');
+					const b = btns[0] ?? null;
+					const cs = b ? getComputedStyle(b) : null;
+					const r = b?.getBoundingClientRect();
+					return {
+						qtd: btns.length,
+						visivel: Boolean(b && cs && cs.display !== 'none' && cs.visibility !== 'hidden' && r && r.width >= 44 && r.height >= 44),
+					};
+				});
+				let alternouSimples = false;
+				if (btnEst.visivel) {
+					await pDv.click('[data-btn-modo-simples]');
+					await raf2(pDv);
+					const stS = await medirEstadoSimples(pDv);
+					alternouSimples = !stS.quartoAtivo && stS.mainVisivel && stS.btnVer3dVisivel;
+				}
+				entradaDiretaVoltaQuarto[caso.id] = {
+					ok: btnEst.qtd === 1 && btnEst.visivel && alternouSimples,
+					...btnEst,
+					alternouSimples,
+				};
+			} finally {
+				await ctxDirVolta.close();
+			}
+		}
+		const entradaDiretaOk = Object.values(entradaDiretaVoltaQuarto).every((c) => c.ok);
+
 		resultados.alternanciaEContexto = {
-			ok: fluxoPrincipal.ok && urlDireta.ok && diretoContatoSimples.ok && contextoPerdidoRes.ok && falhaRedeRetryRes.ok,
+			ok:
+				fluxoPrincipal.ok &&
+				urlDireta.ok &&
+				diretoContatoSimples.ok &&
+				contextoPerdidoRes.ok &&
+				falhaRedeRetryRes.ok &&
+				entradaDiretaOk,
 			fluxoPrincipal,
 			urlDireta,
 			diretoContatoSimples,
 			contextoPerdidoRes,
 			falhaRedeRetryRes,
+			entradaDiretaVoltaQuarto,
 		};
 		console.log(
-			`  alternância (10x) + perda + rede: ${resultados.alternanciaEContexto.ok ? 'PASS' : 'FAIL'} · pausaDraws=${fluxoPrincipal.desenhosEmPausa} · 10x=${fluxoPrincipal.dezAlternanciasOk} · ctxId=${fluxoPrincipal.aposVolta3d.palco?.contextoId} · replaceLimpo=${urlDireta.ok} · ctxPerdido=${contextoPerdidoRes.ok} · redeRetry=${falhaRedeRetryRes.ok}`,
+			`  alternância (10x) + perda + rede + entrada direta: ${resultados.alternanciaEContexto.ok ? 'PASS' : 'FAIL'} · pausaDraws=${fluxoPrincipal.desenhosEmPausa} · 10x=${fluxoPrincipal.dezAlternanciasOk} · ctxId=${fluxoPrincipal.aposVolta3d.palco?.contextoId} · replaceLimpo=${urlDireta.ok} · ctxPerdido=${contextoPerdidoRes.ok} · redeRetry=${falhaRedeRetryRes.ok} · direta3=${entradaDiretaOk}`,
 		);
 	}
 
@@ -1414,14 +1476,55 @@ try {
 			}
 		}
 
+		// 5d. voltarAoQuarto(false) com histórico e movimento reduzido resolve pendPop após o fade (~220 ms)
+		let pendPopReduzido;
+		{
+			const ctxPop = await browser.newContext({
+				viewport: { width: 1440, height: 900 },
+				deviceScaleFactor: 1,
+				reducedMotion: 'reduce',
+			});
+			const pPop = await ctxPop.newPage();
+			anexarConsole(pPop, 'reduzido-pendpop');
+			try {
+				await pPop.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(pPop, true);
+				await pPop.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', false));
+				await pPop.waitForFunction(
+					() => {
+						const st = window.__wrNavegacao?.obterEstado();
+						return st && st.nivel === 'obra' && !st.emViagem;
+					},
+					undefined,
+					{ timeout: 3000 },
+				);
+				const resPop = await pPop.evaluate(async () => {
+					const t0 = performance.now();
+					const r = await Promise.race([
+						window.__wrNavegacao.voltarAoQuarto(false).then(() => ({ resolveu: true, ms: Math.round(performance.now() - t0) })),
+						new Promise((res) => setTimeout(() => res({ resolveu: false, ms: Math.round(performance.now() - t0) }), 1000)),
+					]);
+					const st = window.__wrNavegacao?.obterEstado();
+					return { ...r, nivelFinal: st?.nivel ?? null, emViagem: Boolean(st?.emViagem) };
+				});
+				pendPopReduzido = {
+					ok: resPop.resolveu && resPop.ms <= 600 && resPop.nivelFinal === 'quarto' && !resPop.emViagem,
+					...resPop,
+				};
+			} finally {
+				await ctxPop.close();
+			}
+		}
+
 		resultados.movimentoReduzido = {
-			ok: reduzidoInicial.ok && reduzidoAoVivo.ok && reduzidoCelular.ok,
+			ok: reduzidoInicial.ok && reduzidoAoVivo.ok && reduzidoCelular.ok && pendPopReduzido.ok,
 			reduzidoInicial,
 			reduzidoAoVivo,
 			reduzidoCelular,
+			pendPopReduzido,
 		};
 		console.log(
-			`  movimento reduzido: ${resultados.movimentoReduzido.ok ? 'PASS' : 'FAIL'} · chegadaFade=${reduzidoInicial.durFadeChegadaMs}ms · yaw=${reduzidoAoVivo.yawAntes}->${reduzidoAoVivo.ligado.yaw} · simp3d=${reduzidoAoVivo.durSimples3dMs}ms · exp3d=${reduzidoAoVivo.durExp3dMs}ms · mob=${reduzidoCelular.ok}`,
+			`  movimento reduzido: ${resultados.movimentoReduzido.ok ? 'PASS' : 'FAIL'} · chegadaFade=${reduzidoInicial.durFadeChegadaMs}ms · yaw=${reduzidoAoVivo.yawAntes}->${reduzidoAoVivo.ligado.yaw} · simp3d=${reduzidoAoVivo.durSimples3dMs}ms · exp3d=${reduzidoAoVivo.durExp3dMs}ms · mob=${reduzidoCelular.ok} · pendPop=${pendPopReduzido.ok} (${pendPopReduzido.ms}ms)`,
 		);
 	}
 
@@ -1478,10 +1581,19 @@ try {
 				ov3dTotal += areaIntersecao(btnAlvo, medirChegada3d.headerRect);
 				ov3dTotal += areaIntersecao(btnAlvo, medirChegada3d.barraMovelRect);
 
+				let btnAproxTodosOk = true;
+				const btnAproxDetalhes = {};
 				for (const obraSpec of OBRAS_ESPERADAS) {
 					await page.evaluate((id) => window.__wrNavegacao?.aproximarObra(id, true), obraSpec.id);
 					await dormir(160);
 					await raf2(page);
+					if (vp.id === '390x844' || vp.id === '320x568') {
+						if (obraSpec.id === 'tracefarm') {
+							await page.screenshot({ path: path.join(outIdeiasDir, `quarto-obra-${vp.id}.png`) });
+						} else if (vp.id === '320x568' && obraSpec.id === 'pde') {
+							await page.screenshot({ path: path.join(outIdeiasDir, `quarto-obra-pde-${vp.id}.png`) });
+						}
+					}
 					const mAprox = await page.evaluate((id) => {
 						const pick = (el) => {
 							if (!el) return null;
@@ -1491,26 +1603,52 @@ try {
 						};
 						const btn = document.querySelector('[data-btn-modo-simples]');
 						const csB = btn ? getComputedStyle(btn) : null;
+						const btnRect = btn && csB && csB.display !== 'none' && csB.visibility !== 'hidden' ? pick(btn) : null;
 						const voltar = document.querySelector('[data-nav-voltar]');
 						const barra = document.querySelector('[data-nav-barra-movel]');
+						const header = document.querySelector('header');
 						const ob = window.__wrVitrines?.medirChegada()?.obras?.find((o) => o.id === id)?.bboxTela ?? null;
 						const pl = window.__wrPorta?.medirPecaEPlaqueta?.(id)?.bboxPlaqueta ?? null;
 						return {
-							btnRect: btn && csB?.display !== 'none' ? pick(btn) : null,
+							btnVisivel: Boolean(btnRect && btnRect.w >= 44 && btnRect.h >= 44),
+							btnDentroTela: Boolean(
+								btnRect && btnRect.minX >= 0 && btnRect.maxX <= window.innerWidth + 0.5 && btnRect.minY >= 0 && btnRect.maxY <= window.innerHeight + 0.5,
+							),
+							btnBg: csB?.backgroundColor ?? null,
+							btnRect,
+							headerRect: pick(header),
 							voltarRect: pick(voltar),
 							barraRect: barra && !barra.hidden ? pick(barra) : null,
 							obRect: ob,
 							plRect: pl,
 						};
 					}, obraSpec.id);
+					if (!mAprox.btnVisivel || !mAprox.btnDentroTela) btnAproxTodosOk = false;
+					btnAproxDetalhes[obraSpec.id] = {
+						visivel: mAprox.btnVisivel,
+						dentro: mAprox.btnDentroTela,
+						rect: mAprox.btnRect ? { w: Math.round(mAprox.btnRect.w), h: Math.round(mAprox.btnRect.h) } : null,
+					};
+					ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.headerRect);
 					ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.voltarRect);
 					ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.barraRect);
 					ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.obRect);
 					ov3dTotal += areaIntersecao(mAprox.btnRect, mAprox.plRect);
 				}
 
-				await page.evaluate(() => window.__wrNavegacao?.voltarAoQuarto(true));
-				await raf2(page);
+				const fundoMobOk =
+					vp.width >= 640 ||
+					(await page.evaluate(() => {
+						const b = document.querySelector('[data-btn-modo-simples]');
+						const bg = b ? getComputedStyle(b).backgroundColor : '';
+						return Boolean(bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'rgb(255, 255, 255)');
+					}));
+
+				// Em celular (390x844 e 320x568), clica no botão diretamente com Obra aproximada; nos demais volta antes
+				if (vp.id !== '390x844' && vp.id !== '320x568') {
+					await page.evaluate(() => window.__wrNavegacao?.voltarAoQuarto(true));
+					await raf2(page);
+				}
 				await page.click('[data-btn-modo-simples]');
 				await raf2(page);
 				await dormir(150);
@@ -1521,6 +1659,8 @@ try {
 				const okVp =
 					medirChegada3d.qtdBtns === 1 &&
 					medirChegada3d.btnVisivel &&
+					btnAproxTodosOk &&
+					fundoMobOk &&
 					ov3dTotal === 0 &&
 					!medirChegada3d.overflowX &&
 					alvo44Ok &&
@@ -1535,6 +1675,9 @@ try {
 				porViewport[vp.id] = {
 					ok: okVp,
 					qtdBtns: medirChegada3d.qtdBtns,
+					btnAproxTodosOk,
+					fundoMobOk,
+					btnAproxDetalhes,
 					ov3dTotal,
 					btnAlvo: btnAlvo ? { w: Math.round(btnAlvo.w), h: Math.round(btnAlvo.h) } : null,
 					btnVer3dRect: stSimples.btnVer3dRect,
@@ -1542,7 +1685,7 @@ try {
 					overflowSimples: stSimples.overflowX,
 				};
 				console.log(
-					`    ${vp.id} (ponto único): ${okVp ? 'PASS' : 'FAIL'} · ov=${ov3dTotal}px² · btn=${porViewport[vp.id].btnAlvo?.w}x${porViewport[vp.id].btnAlvo?.h} · ver3d=${stSimples.btnVer3dRect?.w}x${stSimples.btnVer3dRect?.h}`,
+					`    ${vp.id} (ponto único): ${okVp ? 'PASS' : 'FAIL'} · ov=${ov3dTotal}px² · aproxVis=${btnAproxTodosOk} · btn=${porViewport[vp.id].btnAlvo?.w}x${porViewport[vp.id].btnAlvo?.h} · ver3d=${stSimples.btnVer3dRect?.w}x${stSimples.btnVer3dRect?.h}`,
 				);
 			} finally {
 				await ctx.close();
@@ -1894,9 +2037,9 @@ try {
 	}
 
 	// =========================================================================
-	// 8. SABOTAGENS DE VERDADE (7 MUTAÇÕES NO CÓDIGO QUE CADA CASO TEM DE PEGAR)
+	// 8. SABOTAGENS DE VERDADE (11 MUTAÇÕES NO CÓDIGO QUE CADA CASO TEM DE PEGAR)
 	// =========================================================================
-	console.log(`[Q8 rodada ${rodada}] 8/9 Sabotagens de verdade (7 mutações no código -> 7/7 devem reprovar)...`);
+	console.log(`[Q8 rodada ${rodada}] 8/9 Sabotagens de verdade (11 mutações no código -> 11/11 devem reprovar)...`);
 	{
 		// Sab 1: temWebgl ignora isContextLost / estaContextoPerdido
 		let sab1Ok = false;
@@ -2101,8 +2244,158 @@ try {
 			}
 		}
 
+		// Sab 8: AlternadorModo só em index.astro (removido da rota direta /obras/tracefarm/) -> volta ao Quarto sem botão no DOM
+		let sab8Ok = false;
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			let mutou = false;
+			await p.route('**/obras/tracefarm/**', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				const re = /<button[^>]*data-btn-modo-simples[^>]*>[\s\S]*?<\/button>/;
+				if (re.test(body)) {
+					mutou = true;
+					body = body.replace(re, '');
+				}
+				await route.fulfill({ response: res, body });
+			});
+			try {
+				await p.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
+				await p.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
+				await dormir(200);
+				await p.click('main a[data-voltar-quarto="1"]');
+				await aguardarRotaPronta(p, '/');
+				await aguardarQuartoPronto(p, true);
+				const sumiu = await p.evaluate(() => !document.querySelector('[data-btn-modo-simples]'));
+				sab8Ok = mutou && sumiu;
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// Sab 9: CSS volta a esconder .wr-btn-simples no celular com Obra aproximada
+		let sab9Ok = false;
+		{
+			const ctx = await browser.newContext({
+				viewport: { width: 390, height: 844 },
+				deviceScaleFactor: 3,
+				isMobile: true,
+				hasTouch: true,
+			});
+			const p = await ctx.newPage();
+			let mutou = false;
+			await p.route('**/_astro/*.css', async (route) => {
+				const res = await route.fetch();
+				mutou = true;
+				await route.fulfill({
+					response: res,
+					body: `${await res.text()}\n@media (max-width:639.98px){html:has([data-nav-nivel='obra']) .wr-btn-simples{display:none!important}}`,
+				});
+			});
+			try {
+				await p.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(p, true);
+				await p.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', true));
+				await raf2(p);
+				const sumiuMob = await p.evaluate(() => {
+					const b = document.querySelector('[data-btn-modo-simples]');
+					return !b || getComputedStyle(b).display === 'none';
+				});
+				sab9Ok = mutou && sumiuMob;
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// Sab 10: rodarFade deixa de resolver pendPop -> voltarAoQuarto(false) com histórico + reduzido trava Promise
+		let sab10Ok = false;
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+			const p = await ctx.newPage();
+			let mutou = false;
+			await p.route('**/_astro/navegacao*.js', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				const re = /(\.fade\([^)]+\)[^;]*;)let ([A-Za-z_$][\w$]*)=([A-Za-z_$][\w$]*);\3=null,\2\?\.\(\),/;
+				if (re.test(body)) {
+					mutou = true;
+					body = body.replace(re, '$1');
+				}
+				await route.fulfill({ response: res, body });
+			});
+			try {
+				await p.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuartoPronto(p, true);
+				await p.evaluate(() => window.__wrNavegacao?.aproximarObra('tracefarm', false));
+				await p.waitForFunction(
+					() => {
+						const st = window.__wrNavegacao?.obterEstado();
+						return st && st.nivel === 'obra' && !st.emViagem;
+					},
+					undefined,
+					{ timeout: 3000 },
+				);
+				const travou = await p.evaluate(async () => {
+					const r = await Promise.race([
+						window.__wrNavegacao.voltarAoQuarto(false).then(() => true),
+						new Promise((res) => setTimeout(() => res(false), 700)),
+					]);
+					return !r;
+				});
+				sab10Ok = mutou && travou;
+			} finally {
+				await ctx.close();
+			}
+		}
+
+		// Sab 11: modo-simples tira ?simples=1 antes de baixar modo-quarto -> falha de rede já perde ?simples=1 da URL
+		let sab11Ok = false;
+		{
+			const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const p = await ctx.newPage();
+			let mutou = false;
+			await p.route('**/_astro/navbar*.js', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				const re = /(let [A-Za-z_$][\w$]*=[A-Za-z_$][\w$]*=new AbortController,)/;
+				if (re.test(body)) {
+					mutou = true;
+					body = body.replace(
+						re,
+						'(()=>{const _u=new URL(location.href);if(_u.searchParams.has("simples")){_u.searchParams.delete("simples");history.replaceState(history.state,"",_u.href)}})();$1',
+					);
+				}
+				await route.fulfill({ response: res, body });
+			});
+			await p.route('**/_astro/modo-quarto*.js', (route) => route.abort('failed'));
+			try {
+				await p.goto(`${URL_BASE}/?simples=1`, { waitUntil: 'load' });
+				await p.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
+				await dormir(200);
+				await p.click('[data-btn-ver-3d]');
+				await p.waitForFunction(() => !document.querySelector('[data-btn-ver-3d]')?.hasAttribute('aria-busy'), undefined, { timeout: 8000 });
+				await dormir(100);
+				const perdeuSimples = await p.evaluate(() => !location.search.includes('simples=1'));
+				sab11Ok = mutou && perdeuSimples;
+			} finally {
+				await ctx.close();
+			}
+		}
+
 		resultados.sabotagens = {
-			ok: sab1Ok && sab2Ok && sab3Ok && sab4Ok && sab5Ok && sab6Ok && sab7Ok,
+			ok:
+				sab1Ok &&
+				sab2Ok &&
+				sab3Ok &&
+				sab4Ok &&
+				sab5Ok &&
+				sab6Ok &&
+				sab7Ok &&
+				sab8Ok &&
+				sab9Ok &&
+				sab10Ok &&
+				sab11Ok,
 			sabContextoPerdido: sab1Ok,
 			sabPausaPalco: sab2Ok,
 			sabMovimentoReduzido: sab3Ok,
@@ -2110,9 +2403,13 @@ try {
 			sabImpressao: sab5Ok,
 			sabReplaceFantasma: sab6Ok,
 			sabErroRede: sab7Ok,
+			sabEntradaDiretaBotao: sab8Ok,
+			sabCelularObraEsconde: sab9Ok,
+			sabPendPopReduzido: sab10Ok,
+			sabRemoveSimplesAntes: sab11Ok,
 		};
 		console.log(
-			`  sabotagens 7/7 pegas: ${resultados.sabotagens.ok ? 'PASS' : 'FAIL'} (ctx=${sab1Ok}, pausa=${sab2Ok}, red=${sab3Ok}, contraste=${sab4Ok}, print=${sab5Ok}, replace=${sab6Ok}, rede=${sab7Ok})`,
+			`  sabotagens 11/11 pegas: ${resultados.sabotagens.ok ? 'PASS' : 'FAIL'} (ctx=${sab1Ok}, pausa=${sab2Ok}, red=${sab3Ok}, contraste=${sab4Ok}, print=${sab5Ok}, replace=${sab6Ok}, rede=${sab7Ok}, direta=${sab8Ok}, mobObra=${sab9Ok}, pendPop=${sab10Ok}, simplesUrl=${sab11Ok})`,
 		);
 	}
 
