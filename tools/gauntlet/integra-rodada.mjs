@@ -304,8 +304,8 @@ async function testarItemA(browser, bucket) {
 
 			const splashAntes = await page.evaluate(() => window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? 0);
 
-			// 1. Aproximar TraceFarm
-			if (vp.isMobile) {
+			// 1. Aproximar TraceFarm (régua deslizante no retrato; lista acessível na paisagem/desktop)
+			if (vp.isMobile && vp.height > vp.width) {
 				await page.locator('[data-nav-nome-movel]').click();
 				await aguardarAssentarNav(page, 'obra', 'tracefarm');
 			} else {
