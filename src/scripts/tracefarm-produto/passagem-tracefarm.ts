@@ -482,7 +482,7 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 
 		const { raiz, snapCanvas, svg, btnAbortar } = criarMorphOverlay(w, h);
 		const isMobileViewport = w <= 520;
-		const dpr = isMobileViewport ? 0.75 : 1;
+		const dpr = isMobileViewport ? 0.5 : 0.75;
 		snapCanvas.width = Math.max(1, Math.round(w * dpr));
 		snapCanvas.height = Math.max(1, Math.round(h * dpr));
 
@@ -498,6 +498,10 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 		const prevCanvasOp = canvasWebgl.style.opacity;
 		const prevPixelRatio = palco.renderer.getPixelRatio();
 
+		// Em celular (dpr 3), reduz pixelRatio ANTES do snapshot (4x menos pixels no readback GPU->2D!)
+		if (isMobileViewport && prevPixelRatio > 1.5) {
+			palco.renderer.setPixelRatio(1.5);
+		}
 		quarto.camera.updateMatrixWorld(true);
 		quarto.camera.updateProjectionMatrix();
 
@@ -511,9 +515,6 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 
 			// CRÍTICO: pausa o laço do palco durante o morph para que sincronizarCena não reative piso/porta sobre o snapshot!
 			palco.pausar();
-			if (isMobileViewport && prevPixelRatio > 1.5) {
-				palco.renderer.setPixelRatio(1.5);
-			}
 
 			passExterno.updateWorldMatrix(true, true);
 			const startWorldPos = new THREE.Vector3();
@@ -969,11 +970,9 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 				}
 
 				if (indoParaTrace) {
-					const ppHandoff = sub(t, 0.88, 0.96);
-					if (ppDom) {
-						ppDom.style.opacity = ppHandoff > 0.02 ? '1' : '0';
-					}
-					canvasWebgl.style.opacity = Math.min(0.995, 1 - ppHandoff).toFixed(3);
+					// Passaporte segue 3D dentro da página: sem crossfade para HTML, sem borrão em t=0,92!
+					if (ppDom) ppDom.style.opacity = '0';
+					canvasWebgl.style.opacity = '0.995';
 				} else {
 					canvasWebgl.style.opacity = '0.995';
 				}
@@ -1017,7 +1016,8 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			canvasWebgl.style.zIndex = prevCanvasZ;
 			canvasWebgl.style.visibility = prevCanvasVis || 'visible';
 			canvasWebgl.style.opacity = opacidadeFinal;
-			if (palco.renderer.getPixelRatio() !== prevPixelRatio) {
+			// Só restaura pixelRatio ao voltar para o Quarto (na ida o passaporte 3D herda o mesmo buffer sem realocar!)
+			if (opacidadeFinal !== '0' && palco.renderer.getPixelRatio() !== prevPixelRatio) {
 				palco.renderer.setPixelRatio(prevPixelRatio);
 			}
 		};
@@ -1042,6 +1042,7 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			restaurarCena3D(concluiuEmTrace ? '0' : noQuartoFinal ? '1' : prevCanvasOp);
 			if (concluiuEmTrace) {
 				pausarQuartoForaDaPassagem();
+				window.dispatchEvent(new Event('wr:tf-passagem-fim'));
 			} else if (noQuartoFinal) {
 				if (quarto.palco.estaPausado()) quarto.palco.retomar();
 				else quarto.palco.renderer.render(quarto.scene, quarto.camera);
@@ -1124,15 +1125,20 @@ export function iniciarPassagemTraceFarm(ctx: ContextoPassagem): ControlePassage
 			const durMs = indoParaTrace ? 2350 : 1550;
 			const de = indoParaTrace ? 0 : 1;
 			const para = indoParaTrace ? 1 : 0;
-			let inicioMs = 0;
+			let ultMs = 0;
+			let decorrido = 0;
 			const passo = (agora: number): void => {
 				rafMorph = 0;
 				if (cancelado) {
 					resolve();
 					return;
 				}
-				if (inicioMs === 0) inicioMs = agora;
-				const f = clamp((agora - inicioMs) / durMs, 0, 1);
+				if (ultMs > 0) {
+					// Suaviza picos isolados de setup/fonte (como lagSmoothing) para não pular o morph
+					decorrido += Math.min(50, Math.max(0, agora - ultMs));
+				}
+				ultMs = agora;
+				const f = clamp(decorrido / durMs, 0, 1);
 				stateObj.t = de + (para - de) * f;
 				renderizarMorph(stateObj.t);
 				if (f >= 1) resolve();

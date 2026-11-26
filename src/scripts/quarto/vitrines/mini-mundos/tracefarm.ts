@@ -513,10 +513,16 @@ function criarTexturaCapaPassaporte(): THREE.CanvasTexture {
 		ctx.stroke();
 		ctx.restore();
 
-		// Marca superior traceFarm
+		// Marca superior traceFarm + rótulo discreto Exemplo
 		ctx.fillStyle = '#f4f4f4';
 		ctx.font = '600 32px Arial, sans-serif';
 		ctx.fillText('traceFarm', 52, 92);
+		ctx.strokeStyle = 'rgba(219, 227, 225, 0.45)';
+		ctx.lineWidth = 2;
+		ctx.strokeRect(366, 66, 102, 32);
+		ctx.fillStyle = '#dbe3e1';
+		ctx.font = '700 15px Arial, sans-serif';
+		ctx.fillText('EXEMPLO', 380, 88);
 
 		// Regra amarela #FFE100
 		ctx.fillStyle = '#ffe100';
@@ -534,27 +540,25 @@ function criarTexturaCapaPassaporte(): THREE.CanvasTexture {
 		ctx.fillText('RASTREABILIDADE', 52, 342);
 		ctx.fillText('COMPROVADA', 52, 368);
 
-		// Hexágono vazado de topo plano (#FFE100) embaixo-esquerda
+		// Selo QUADRADO de verificação (#FFE100, sem hexágono) — idêntico na Vitrine e na página
 		ctx.save();
-		ctx.translate(82, 622);
+		ctx.translate(54, 594);
 		ctx.strokeStyle = '#ffe100';
 		ctx.lineWidth = 5;
+		ctx.strokeRect(0, 0, 52, 52);
+		ctx.lineCap = 'square';
+		ctx.lineJoin = 'miter';
 		ctx.beginPath();
-		for (let i = 0; i < 6; i++) {
-			const ang = (Math.PI / 3) * i;
-			const px = Math.cos(ang) * 28;
-			const py = Math.sin(ang) * 28;
-			if (i === 0) ctx.moveTo(px, py);
-			else ctx.lineTo(px, py);
-		}
-		ctx.closePath();
+		ctx.moveTo(12, 27);
+		ctx.lineTo(22, 37);
+		ctx.lineTo(41, 16);
 		ctx.stroke();
 		ctx.restore();
 
 		// Rodapé discreto lote fictício
-		ctx.fillStyle = 'rgba(219, 227, 225, 0.78)';
+		ctx.fillStyle = 'rgba(219, 227, 225, 0.84)';
 		ctx.font = '600 18px Arial, sans-serif';
-		ctx.fillText('LOTE TF-0426 · EXEMPLO', 128, 628);
+		ctx.fillText('LOTE TF-0426 · EXEMPLO', 124, 627);
 	}
 	const tex = new THREE.CanvasTexture(canvas);
 	tex.colorSpace = THREE.SRGBColorSpace;

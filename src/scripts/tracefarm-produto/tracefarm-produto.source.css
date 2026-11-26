@@ -51,6 +51,11 @@ html.tf-exposicao-ativa main[data-tf-produto='1'] {
 html.tf-em-passagem > body > header {
 	pointer-events: none;
 }
+/* Durante a Passagem (Ato 2), só o Capítulo 1 está na tela: evita rasterizar 4 capítulos fora da viewport em CPU 4x */
+html.tf-em-passagem .tf-chapter:not(.tf-chapter-hero),
+html.tf-em-passagem .tf-footer {
+	content-visibility: hidden;
+}
 
 .tf-produto {
 	--tf-ink: #324646;
@@ -611,6 +616,13 @@ html.tf-exposicao-ativa .tf-hero-copy [data-tf-beat='4'] { animation-delay: 180m
 		rotateY(calc(-12deg * var(--hero-design, 0)))
 		rotateX(calc(6deg * var(--hero-design, 0)));
 	will-change: transform;
+}
+/* Quando o passaporte 3D WebGL real assume o slot, o HTML/SVG cede espaço visual mantendo acessibilidade e medição 0 px */
+html[data-tf-passport3d='1'] .tf-passport-book,
+html.tf-em-passagem .tf-passport-book {
+	opacity: 0;
+	transform: none !important;
+	pointer-events: none;
 }
 @media (max-width: 48rem) {
 	.tf-passport-book {

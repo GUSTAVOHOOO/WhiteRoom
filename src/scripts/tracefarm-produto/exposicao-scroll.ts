@@ -188,6 +188,42 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 	let lastActiveId = '';
 	let lastCaption = '';
 	let lastPassportOpen = '';
+	let lastDesignP = 0;
+
+	// Controlador 3D do passaporte carregado sob demanda (0 B de Three.js aqui; 1 contexto WebGL da sala!)
+	let modPp3d: typeof import('./passaporte-3d') | null = null;
+	let pp3d: { atualizar: (heroP: number, designP: number, openDeg: number) => void; desmontar: () => void } | null = null;
+	let pp3dCarregando = false;
+
+	const ativarSePronto = (): void => {
+		if (reduzido || signal.aborted || pp3d || !modPp3d) return;
+		if (root.classList.contains('tf-em-passagem') || !mainEl.isConnected) return;
+		pp3d = modPp3d.montarPassaporte3DNaPagina(mainEl);
+		if (pp3d) {
+			pp3d.atualizar(ultimoEstado.heroP, lastDesignP, ultimoEstado.passportDeg);
+		}
+	};
+
+	const tentarAtivarPassaporte3D = (): void => {
+		if (reduzido || signal.aborted || pp3d) return;
+		// Só importa quando o palco WebGL único da sala já existe (vindo da sala ou após preload ocioso no link direto)
+		if (!window.__wrRotas?.obterEstatisticasPalco()) return;
+		if (modPp3d) {
+			ativarSePronto();
+			return;
+		}
+		if (pp3dCarregando) return;
+		pp3dCarregando = true;
+		void import('./passaporte-3d')
+			.then((mod) => {
+				pp3dCarregando = false;
+				modPp3d = mod;
+				ativarSePronto();
+			})
+			.catch(() => {
+				pp3dCarregando = false;
+			});
+	};
 
 	const aplicarCenaParadaReduzida = (): void => {
 		heroSec?.style.setProperty('--pp-deg', '148deg');
@@ -228,9 +264,10 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 			const designOut = smooth(sub(heroP, 0.86, 0.97));
 			const designP = clamp(designIn * (1 - designOut), 0, 1);
 
-			const degBase = openIn * 158;
-			degDesign = degBase * (1 - designP) + 32 * designP;
-			const ppShift = clamp(Math.sin((degDesign * Math.PI) / 180) * 0.5 + (degDesign / 158) * 0.65, 0, 1);
+			const degBase = openIn * 156;
+			degDesign = degBase * (1 - designP) + 138 * designP;
+			lastDesignP = designP;
+			const ppShift = clamp(Math.sin((degDesign * Math.PI) / 180) * 0.5 + (degDesign / 156) * 0.65, 0, 1);
 
 			if (heroSec) {
 				heroSec.style.setProperty('--pp-deg', `${degDesign.toFixed(1)}deg`);
@@ -256,6 +293,7 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 				discRails.design.style.setProperty('--disc-o', designP.toFixed(3));
 			}
 		}
+		pp3d?.atualizar(heroP, lastDesignP, degDesign);
 
 		// --- CAPÍTULO 2: CAMINHO + MARKETING (FLIP REORDER REAL!) ---
 		const journeyP = progressoSecao(metricas.journey, yVisual);
@@ -432,11 +470,24 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 
 	window.addEventListener('scroll', agendarAtualizacao, { passive: true, signal });
 	window.addEventListener('resize', onResize, { passive: true, signal });
+	window.addEventListener(
+		'wr:tf-passagem-fim',
+		() => {
+			medirSecoes();
+			medirFlipEtapas();
+			tentarAtivarPassaporte3D();
+		},
+		{ signal },
+	);
+	window.addEventListener('wr:quarto-ocioso-pronto', tentarAtivarPassaporte3D, { signal });
 
-	medirSecoes();
-	medirFlipEtapas();
-	visualY = alvoY = window.scrollY;
-	atualizarQuadrosRolagem(visualY);
+	if (!root.classList.contains('tf-em-passagem')) {
+		medirSecoes();
+		medirFlipEtapas();
+		visualY = alvoY = window.scrollY;
+		atualizarQuadrosRolagem(visualY);
+	}
+	tentarAtivarPassaporte3D();
 
 	const prevMorph = window.__tfProduto?.setMorphProgress;
 	window.__tfProduto = {
@@ -470,6 +521,8 @@ export function montarExposicaoTraceFarm(mainEl: HTMLElement): () => void {
 			cancelAnimationFrame(rafId);
 			rafId = 0;
 		}
+		pp3d?.desmontar();
+		pp3d = null;
 		root.classList.remove('tf-exposicao-ativa', 'tf-scroll-ativo');
 		if (window.__tfProduto) {
 			delete window.__tfProduto;

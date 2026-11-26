@@ -746,6 +746,7 @@ async function testarItem3ER2(browser, erros) {
 				ok:
 					pp3dTopo.passport3dAtivo &&
 					pp3dTopo.canvasOp >= 0.99 &&
+					pp3dTopo.ppHtmlOp <= 0.01 &&
 					pp3dTopo.contextoId === 1 &&
 					degAberto >= 120 &&
 					degDesign >= 90 &&
