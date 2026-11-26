@@ -396,12 +396,17 @@ export function montarPassaporte3DNaPagina(mainEl: HTMLElement): ControladorPass
 
 		const openFrac = clamp(openDeg / 158, 0, 1);
 		const isNarrow = w < 768;
+		const isCompactLand = w > h && h <= 544;
 
 		// Quando abre a capa para a esquerda, desloca suavemente para a direita sem cortar borda nem invadir texto
 		const maxRightShift = Math.max(0, w - 16 - slotR.right);
-		const desiredShift = slotR.width * (isNarrow ? 0.36 : 0.44) * openFrac;
+		const desiredShift = slotR.width * (isNarrow || isCompactLand ? 0.36 : 0.44) * openFrac;
 		const shiftX = Math.min(desiredShift, maxRightShift);
-		const scaleFactor = isNarrow ? 1 - 0.16 * openFrac : 1 - 0.04 * designP;
+		const scaleFactor = isNarrow
+			? 1 - 0.16 * openFrac
+			: isCompactLand
+				? 1 - 0.12 * openFrac - 0.04 * designP
+				: 1 - 0.04 * designP;
 
 		const cx = slotR.left + slotR.width * 0.5 + shiftX;
 		const cy = slotR.top + slotR.height * 0.5;

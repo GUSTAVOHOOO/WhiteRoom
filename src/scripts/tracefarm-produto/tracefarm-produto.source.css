@@ -1816,6 +1816,245 @@ html:not(.tf-scroll-ativo) .tf-panel-light-dev {
 	cursor: pointer;
 }
 
+/* Celular em paisagem (568x320, 740x360, 844x390): abre 2 colunas e ajusta escala vertical para o passaporte caber inteiro em todos os momentos */
+@media (orientation: landscape) and (max-height: 34rem) {
+	.tf-produto {
+		--tf-header-h: 3.05rem;
+	}
+	.tf-brand {
+		min-height: 2.25rem;
+	}
+	.tf-logo-svg {
+		height: 1.38rem;
+	}
+	.tf-back-pill {
+		min-height: 2rem;
+		padding: 0.2rem 0.55rem;
+		font-size: 0.75rem;
+	}
+	.tf-header-nav a {
+		padding: 0.25rem 0;
+		font-size: 0.8rem;
+	}
+	html.tf-scroll-ativo .tf-sticky {
+		justify-content: center;
+		padding-block: 0.35rem;
+		min-height: calc(100svh - var(--tf-header-h));
+	}
+	html:not(.tf-scroll-ativo) .tf-sticky {
+		padding-block: 0.5rem;
+	}
+	.tf-hero-grid {
+		grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+		gap: clamp(0.75rem, 2.5vw, 2.2rem);
+		align-items: center;
+	}
+	.tf-hero-divider {
+		display: none;
+	}
+	.tf-hero-copy {
+		gap: clamp(0.16rem, 0.65vh, 0.4rem);
+	}
+	.tf-stage-wrap {
+		margin-bottom: 0;
+		gap: 0.35rem;
+	}
+	.tf-stage {
+		font-size: clamp(0.68rem, 1.45vw, 0.84rem);
+		padding-bottom: 0.14rem;
+	}
+	.tf-spec-tag {
+		font-size: 0.58rem;
+		padding: 0.06rem 0.3rem;
+	}
+	.tf-h1-wrap {
+		padding-block: 0.08rem;
+	}
+	.tf-h1 {
+		font-size: clamp(1.16rem, 2.8vw, 1.92rem);
+		line-height: 1.03;
+		max-width: 17ch;
+	}
+	.tf-ruler-cap span {
+		font-size: 0.54rem;
+		top: -0.88rem;
+	}
+	.tf-hero-desc {
+		font-size: clamp(0.68rem, 1.32vw, 0.84rem);
+		line-height: 1.28;
+	}
+	.tf-hero-actions {
+		gap: 0.35rem 0.7rem;
+	}
+	.tf-cta {
+		min-height: 2.05rem;
+		min-width: 0;
+		padding: 0.3rem 0.7rem;
+		font-size: 0.75rem;
+	}
+	.tf-scroll-cue {
+		font-size: 0.68rem;
+	}
+	.tf-discipline-rail {
+		margin-top: 0.15rem;
+		padding-top: 0.25rem;
+		gap: 0.2rem 0.48rem;
+	}
+	.tf-disc-index {
+		font-size: 0.58rem;
+		padding: 0.08rem 0.35rem;
+	}
+	.tf-discipline-rail p {
+		font-size: 0.68rem;
+		line-height: 1.24;
+	}
+	.tf-passport-frame {
+		gap: 0.2rem;
+		max-width: 100%;
+	}
+	.tf-passport-dims {
+		width: min(10.5rem, 34vw);
+		font-size: 0.55rem;
+		transform: none;
+	}
+	.tf-passport-book {
+		width: auto;
+		height: clamp(7.5rem, calc(100svh - 9.6rem), 13.4rem);
+		aspect-ratio: 242 / 340;
+		margin-block: 0.1rem;
+		transform:
+			translateX(calc(var(--pp-shift, 0) * 36%))
+			rotateY(calc(-10deg * var(--hero-design, 0)))
+			rotateX(calc(5deg * var(--hero-design, 0)));
+	}
+	.tf-pp-page,
+	.tf-pp-cover-body,
+	.tf-pp-cover-back {
+		padding: clamp(0.35rem, 0.8vw, 0.65rem);
+	}
+	.tf-pp-head,
+	.tf-pp-back-kicker,
+	.tf-pp-back-stamp,
+	.tf-pp-demo {
+		font-size: 0.44rem;
+	}
+	.tf-pp-title {
+		margin-top: 0.2rem;
+		font-size: clamp(0.65rem, 1.2vw, 0.92rem);
+	}
+	.tf-pp-sub {
+		font-size: 0.48rem;
+	}
+	.tf-pp-fields {
+		margin: 0.22rem 0;
+		gap: 0.12rem;
+		padding-top: 0.2rem;
+	}
+	.tf-pp-fields div {
+		font-size: clamp(0.45rem, 0.76vw, 0.6rem);
+		padding-bottom: 0.1rem;
+	}
+	.tf-qr-svg {
+		width: 1.2rem;
+		height: 1.2rem;
+	}
+	.tf-pp-foot p {
+		font-size: 0.42rem;
+		line-height: 1.2;
+	}
+	.tf-pp-brand {
+		font-size: 0.64rem;
+	}
+	.tf-pp-heading {
+		margin-top: 0.25rem;
+		font-size: clamp(0.72rem, 1.35vw, 1.08rem);
+	}
+	.tf-pp-tagline {
+		margin-top: 0.2rem;
+		font-size: 0.42rem;
+	}
+	.tf-pp-emblem {
+		width: 2.8rem;
+		height: 2.8rem;
+		bottom: 1rem;
+	}
+	.tf-pp-cover-bottom {
+		font-size: 0.45rem;
+	}
+	.tf-pp-back-inner {
+		padding: 0.35rem;
+	}
+	.tf-pp-back-quote {
+		font-size: 0.54rem;
+	}
+	.tf-palette-strip {
+		width: min(14rem, 40vw);
+	}
+	.tf-palette-strip span {
+		padding: 0.12rem 0.06rem;
+	}
+	.tf-palette-strip i {
+		font-size: 0.48rem;
+	}
+	.tf-passport-caption {
+		font-size: 0.64rem;
+	}
+	/* Demais capítulos em paisagem compacta */
+	.tf-chain-track {
+		display: none;
+	}
+	.tf-stages {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.38rem 0.65rem;
+	}
+	.tf-stage-card {
+		grid-template-columns: 1.8rem minmax(0, 1fr);
+		gap: 0.4rem;
+	}
+	.tf-stage-num {
+		width: 1.8rem;
+		height: 1.8rem;
+		font-size: 0.72rem;
+	}
+	.tf-stage-text h3 {
+		font-size: 0.76rem;
+	}
+	.tf-stage-text p {
+		font-size: 0.66rem;
+		line-height: 1.24;
+		margin-top: 0.08rem;
+	}
+	.tf-step-07 {
+		margin-top: 0.45rem;
+		padding: 0.42rem 0.7rem;
+	}
+	.tf-step-07 h3 {
+		font-size: 0.85rem;
+	}
+	.tf-step-07 p {
+		font-size: 0.68rem;
+	}
+}
+@media (orientation: landscape) and (max-height: 34rem) and (min-width: 44rem) {
+	.tf-hero-divider {
+		display: block;
+		position: absolute;
+		top: -0.35rem;
+		bottom: -0.35rem;
+		left: 57%;
+		width: 1px;
+		background: var(--tf-line);
+		pointer-events: none;
+	}
+	.tf-split-panel {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	}
+	.tf-panel-dark,
+	.tf-panel-light {
+		padding: 0.75rem 0.9rem;
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	html.tf-scroll-ativo .tf-chapter {
 		height: auto;
