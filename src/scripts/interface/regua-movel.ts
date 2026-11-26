@@ -24,7 +24,7 @@ export interface ReguaMovelApi {
 export function criarReguaMovel(
 	nav: HTMLElement,
 	pg: PonteQuartoGlobal,
-	sp: readonly (readonly [AlvoNavbarId, 0 | 1, ...number[]])[],
+	sp: readonly AlvoNavbarId[],
 	byId: (id: AlvoNavbarId) => HTMLAnchorElement,
 	escolher: (id: AlvoNavbarId, href: string, ev: Event) => void,
 ): ReguaMovelApi {
@@ -43,11 +43,11 @@ export function criarReguaMovel(
 	let mI = 3, drag = false, x0 = 0, y0 = 0, off = 0, ultYaw = 0;
 	const idxAlvo = () => cl(Math.round(mI - off / STEP), 0, sp.length - 1);
 	const upd = () => {
-		const id = (sp[idxAlvo()] ?? sp[3])[0];
+		const id = sp[idxAlvo()] ?? sp[3];
 		mNm.textContent = byId(id).lastElementChild?.textContent?.trim() || 'TraceFarm';
 		mSv.style.transform = `translate3d(${(-(52 + mI * STEP) + off).toFixed(1)}px,0,0)`;
 	};
-	const snap = (i: number) => { mI = i; off = 0; pg.a?.[5](sp[mI][0]); upd(); };
+	const snap = (i: number) => { mI = i; off = 0; pg.a?.[5](sp[mI]); upd(); };
 
 	on(mTr, 'pointerdown', (ev) => {
 		const e = ev as PointerEvent;
@@ -72,7 +72,7 @@ export function criarReguaMovel(
 	on(mTr, 'pointercancel', fim);
 	on(mAnt, 'click', () => snap((mI + 4) % 5));
 	on(mProx, 'click', () => snap((mI + 1) % 5));
-	on(mNm, 'click', (e) => { const id = (sp[mI] ?? sp[3])[0]; escolher(id, byId(id).getAttribute('href') ?? '/', e); });
+	on(mNm, 'click', (e) => { const id = sp[mI] ?? sp[3]; escolher(id, byId(id).getAttribute('href') ?? '/', e); });
 	on(mCv, 'click', () => document.querySelector<HTMLElement>('main [data-porta-contato-link]')?.click());
 	upd();
 
@@ -85,7 +85,7 @@ export function criarReguaMovel(
 			const sk = sm && pAp ? 'P' : sm && !vVis && yaw <= -26 ? 'S' : '0';
 			goS(sk, sk === 'P' ? 'translate3d(76px,-462px,0)' : sk === 'S' ? 'translate3d(-24px,0,0)' : '');
 			if (vis && !drag) {
-				const i = sp.findIndex((x) => x[0] === (obEnq ?? 'tracefarm'));
+				const i = sp.indexOf(obEnq ?? 'tracefarm');
 				if (i >= 0 && i !== mI) { mI = i; upd(); }
 			}
 			if (ab) {
