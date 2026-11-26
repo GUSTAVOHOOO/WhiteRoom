@@ -7,13 +7,11 @@ export const PORTA_LARGURA = 0.26; // z base: -0.105 .. +0.155
 export const PORTA_ALTURA = 0.675; // y: -0.500 .. +0.175
 export const PORTA_Z_BASE_MIN = -0.105;
 export const PORTA_Z_BASE_MAX = 0.155;
-export const PORTA_RAZAO_HW = PORTA_ALTURA / PORTA_LARGURA;
 
 export const JANELA_LARGURA = 0.38; // x base: -0.190 .. +0.190
 export const JANELA_ALTURA = 0.3; // y: +0.025 .. +0.325
 export const JANELA_X_BASE_MIN = -0.19;
 export const JANELA_X_BASE_MAX = 0.19;
-export const JANELA_RAZAO_WH = JANELA_LARGURA / JANELA_ALTURA;
 
 /**
  * Parâmetros de produção do Quarto — configuração única aprovada pelo dono na P1:
@@ -43,10 +41,14 @@ export const PARAMETROS_QUARTO = {
 	solFinalElevacaoGraus: 41,
 	tanRaioSolarPcss: 0.0155,
 
-	// Janelas temporais da transição (suaves por smootherstep)
-	line2FadeInFimS: 0.024,
-	hlrFadeOutInicioS: 0.016,
-	hlrFimS: 0.045,
+	// Janelas temporais da transição (suaves por smootherstep):
+	// contorno HLR encerra em até 0,016 s (<= 0,024 s) sem fantasma sobre Line2,
+	// enquanto as linhas de construção da splash saem suavemente até 0,115 s.
+	line2FadeInFimS: 0.012,
+	hlrFadeOutInicioS: 0.006,
+	hlrFimS: 0.016,
+	construcaoFadeOutInicioS: 0.024,
+	construcaoFimS: 0.115,
 	line2AfinaInicioS: 0.1,
 	line2AfinaFimS: 0.85,
 	line2SuavizaInicioS: 0.55,

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { EstadoLuz } from '../luz';
 import {
 	criarUniformesLuzBase,
-	GLSL_LUZ_E_PCSS_QUARTO,
+	GLSL_LUZ_BASE_QUARTO,
 	GLSL_UNIFORMES_LUZ,
 	type UniformesLuzQuarto,
 } from '../materiais';
@@ -38,6 +38,7 @@ export interface UniformesMaterialVitrine extends UniformesLuzQuarto {
 	// vec2(sinRotY, cosRotY) da orientação frontal da Vitrine
 	uVitrineRot: { value: THREE.Vector2 };
 	uPesoLuzVitrine: { value: number };
+	uRecortarNoTopoBase: { value: number };
 }
 
 /**
@@ -107,6 +108,7 @@ export interface OpcoesMaterialVitrine {
 	vertexColors?: boolean;
 	texturaPlaqueta?: THREE.Texture | null;
 	pesoLuzVitrine?: number;
+	recortarNoTopoBase?: boolean;
 	dimensoesVitrineM: {
 		larguraVidroM: number;
 		alturaVidroM: number;
@@ -146,6 +148,7 @@ export function criarMaterialSuperficieVitrine(
 		},
 		uVitrineRot: { value: new THREE.Vector2(0, 1) },
 		uPesoLuzVitrine: { value: opcoes.pesoLuzVitrine ?? 1.0 },
+		uRecortarNoTopoBase: { value: opcoes.recortarNoTopoBase ? 1.0 : 0.0 },
 	};
 
 	const material = new THREE.MeshLambertMaterial({
@@ -197,6 +200,7 @@ export function criarMaterialSuperficieVitrine(
 				uniform vec4 uVitrineDimensoes;
 				uniform vec2 uVitrineRot;
 				uniform float uPesoLuzVitrine;
+				uniform float uRecortarNoTopoBase;
 				varying vec3 vWrWorldPos;
 				varying vec3 vWrWorldNormal;
 				${usarTex ? 'varying vec2 vWrUv;' : ''}
@@ -205,7 +209,7 @@ export function criarMaterialSuperficieVitrine(
 			.replace(
 				'#include <shadowmap_pars_fragment>',
 				/* glsl */ `#include <shadowmap_pars_fragment>
-${GLSL_LUZ_E_PCSS_QUARTO}
+${GLSL_LUZ_BASE_QUARTO}
 // Amostragem 4-MSM + PCF 2×2 direta para Vitrines (usa o mesmo mapa 4-MSM e shadow map 4096
 // do Quarto sem o laço de 12 buscas de bloqueador em objetos compactos, mantendo < +30% ms).
 float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
@@ -224,19 +228,15 @@ float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
 		vec2 smSize = directionalLightShadows[ 0 ].shadowMapSize;
 
 		if ( uUsarMomentos > 0.5 ) {
-			vec4 mFar = wrLerMomentosLod( uMapaMomentos, proj.xy, 0.8 );
-			if ( mFar.x >= 0.998 ) return 0.0;
-			float varM = max( 0.0, mFar.y - mFar.x * mFar.x );
+			vec4 m = wrLerMomentosLod( uMapaMomentos, proj.xy, 0.8 );
+			if ( m.x >= 0.998 ) return 0.0;
+			float varM = max( 0.0, m.y - m.x * m.x );
 			float zRefNorm = 2.0 * zRef - 1.0;
-			if ( varM < 2.0e-4 && mFar.x < zRefNorm - 0.035 ) return 1.0;
-
-			// Reconstrução B-spline cúbica C² nos 4 momentos + PCF 2×2 suave no contato:
-			// elimina degraus diagonais ("stair-stepping") nas bases inclinadas como a SETAC².
-			vec4 m = wrMomentosBSpline( uMapaMomentos, proj.xy, 0.0 );
-			float zEval = 2.0 * ( zRef - 0.0032 ) - 1.0;
-			float sMsm = wrResolverMsm4( m, zEval );
+			if ( varM < 2.0e-4 && m.x < zRefNorm - 0.035 ) return 1.0;
 			float sPcf = wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
-			return mix( sPcf, sMsm, 0.80 );
+			float zEval = 2.0 * ( zRef - 0.0035 ) - 1.0;
+			float sMsm = wrResolverMsm4( m, zEval );
+			return mix( sPcf, sMsm, 0.35 );
 		}
 		return wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
 	#else
@@ -247,8 +247,12 @@ float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
 			.replace(
 				'#include <opaque_fragment>',
 				/* glsl */ `
-				// Recorte limpo no plano do piso (y = -0,5): nada aparece abaixo do chão
-				if ( vWrWorldPos.y < uVitrineOrigemMundo.w - 0.0004 ) {
+				// Recorte limpo no plano do piso (y = -0,5) ou no topo da base branca durante a subida do Mini-mundo:
+				// nada aparece abaixo do chão e nenhuma peça fura o piso antes da base subir.
+				float wrYRecorte = ( uRecortarNoTopoBase > 0.5 )
+					? max( uVitrineOrigemMundo.w, uVitrineOrigemMundo.y )
+					: uVitrineOrigemMundo.w;
+				if ( vWrWorldPos.y < wrYRecorte - 0.0004 ) {
 					discard;
 				}
 				vec3 wrN = normalize( vWrWorldNormal );
@@ -340,7 +344,7 @@ float wrAmostrarSombraVitrineMsm(vec3 N, vec3 L) {
  */
 export function criarMaterialBarrasVidro(estadoLuz: EstadoLuz): THREE.ShaderMaterial {
 	return new THREE.ShaderMaterial({
-		transparent: true,
+		transparent: false,
 		depthWrite: true,
 		depthTest: true,
 		uniforms: {
@@ -349,15 +353,12 @@ export function criarMaterialBarrasVidro(estadoLuz: EstadoLuz): THREE.ShaderMate
 			uCorSol: { value: estadoLuz.corSol.clone() },
 			uCorCeu: { value: estadoLuz.corCeu.clone() },
 			uYPisoMundo: { value: Y_PISO_MUNDO },
-			uInflacaoM: { value: 0.0 },
 		},
 		vertexShader: /* glsl */ `
-			uniform float uInflacaoM;
 			varying vec3 vWorldPos;
 			varying vec3 vWorldNormal;
 			void main() {
-				vec3 posLocal = position + normal * uInflacaoM;
-				vec4 wp = modelMatrix * vec4( posLocal, 1.0 );
+				vec4 wp = modelMatrix * vec4( position, 1.0 );
 				vWorldPos = wp.xyz;
 				vWorldNormal = normalize( mat3( modelMatrix ) * normal );
 				gl_Position = projectionMatrix * viewMatrix * wp;
@@ -372,13 +373,12 @@ export function criarMaterialBarrasVidro(estadoLuz: EstadoLuz): THREE.ShaderMate
 			varying vec3 vWorldPos;
 			varying vec3 vWorldNormal;
 			void main() {
-				float emerg = smoothstep( uYPisoMundo + 0.0006, uYPisoMundo + 0.0085, vWorldPos.y );
-				if ( emerg < 0.005 ) discard;
+				if ( vWorldPos.y < uYPisoMundo - 0.0004 ) discard;
 				vec3 N = normalize( vWorldNormal );
 				float ndotl = max( dot( N, normalize( uDirLuz ) ), 0.0 );
 				float ceu = 0.55 + 0.45 * max( N.y, 0.0 );
 				vec3 cor = uCorBase * ( vec3( 0.46 ) + uCorCeu * ( 0.34 * ceu ) + uCorSol * ( 0.22 * ndotl ) );
-				gl_FragColor = vec4( clamp( cor, 0.0, 0.96 ), emerg );
+				gl_FragColor = vec4( clamp( cor, 0.0, 0.96 ), 1.0 );
 				#include <colorspace_fragment>
 			}
 		`,

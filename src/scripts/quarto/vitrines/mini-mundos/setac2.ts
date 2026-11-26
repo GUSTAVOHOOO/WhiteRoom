@@ -4,7 +4,6 @@ import {
 	CINZA_BLOCO,
 	contarTriangulos,
 	criarCaixaBasePlana,
-	criarMaterialFallbackCinza,
 	fundirPartes,
 } from './geometria-comum';
 import type { ContextoCriacaoMiniMundo, DefinicaoMiniMundo, InstanciaMiniMundo } from './tipos';
@@ -18,7 +17,7 @@ import type { ContextoCriacaoMiniMundo, DefinicaoMiniMundo, InstanciaMiniMundo }
 export const MINI_MUNDO_SETAC2: DefinicaoMiniMundo = {
 	id: 'setac2',
 	nome: 'SETAC² 2026',
-	criar(escalaH: number, contexto?: ContextoCriacaoMiniMundo): InstanciaMiniMundo {
+	criar(escalaH: number, contexto: ContextoCriacaoMiniMundo): InstanciaMiniMundo {
 		const H = escalaH;
 		const h = (f: number): number => f * H;
 		const ch = h(0.006);
@@ -124,11 +123,7 @@ export const MINI_MUNDO_SETAC2: DefinicaoMiniMundo = {
 		);
 
 		const geomPrincipal = fundirPartes(partes);
-		const matFallbackPrinc = contexto ? null : criarMaterialFallbackCinza();
-		const meshPrincipal = new THREE.Mesh(
-			geomPrincipal,
-			contexto?.materialPrincipal ?? matFallbackPrinc!,
-		);
+		const meshPrincipal = new THREE.Mesh(geomPrincipal, contexto.materialPrincipal);
 		meshPrincipal.name = 'mini-mundo-setac2-corpo';
 		meshPrincipal.castShadow = true;
 		meshPrincipal.receiveShadow = true;
@@ -183,11 +178,7 @@ export const MINI_MUNDO_SETAC2: DefinicaoMiniMundo = {
 		}
 
 		const geomSimbolo = fundirPartes(partesJanelas);
-		const matFallbackSimb = contexto ? null : criarMaterialFallbackCinza();
-		const meshSimbolo = new THREE.Mesh(
-			geomSimbolo,
-			contexto?.materialSimbolo ?? matFallbackSimb!,
-		);
+		const meshSimbolo = new THREE.Mesh(geomSimbolo, contexto.materialSimbolo);
 		meshSimbolo.name = 'objeto-simbolo-setac2-janelas';
 		meshSimbolo.castShadow = true;
 		meshSimbolo.receiveShadow = true;
@@ -213,8 +204,6 @@ export const MINI_MUNDO_SETAC2: DefinicaoMiniMundo = {
 			descartar() {
 				geomPrincipal.dispose();
 				geomSimbolo.dispose();
-				matFallbackPrinc?.dispose();
-				matFallbackSimb?.dispose();
 			},
 		};
 	},

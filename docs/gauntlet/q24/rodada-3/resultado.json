@@ -1,0 +1,1259 @@
+{
+  "rodada": 3,
+  "head": "d55ae19",
+  "baseline": "49927cd",
+  "commitDono": "0981091",
+  "commitIntermediario": "60411c6",
+  "limiares": {
+    "emendaT0DiffPct": 0,
+    "deslocamentoEmendaSplashPx": 0.5,
+    "claroesBrancosTrocaRealQuadros": 0,
+    "maxSegundaDiffRegiaoSrgb": 8,
+    "arestaExtraTopoWR_Px": 0,
+    "pixelsCinzaEmTopoBranco": 0,
+    "pixelsOcreNoContornoWR": 0,
+    "saltoSelosTopo_018Px": 50,
+    "coberturaMinArestaPct": 98,
+    "contencaoArestasSplashMinPct": 98,
+    "novasLinhasTopoBrancoPx": 0,
+    "diffEspessuraEntre12ArestasMaxPx": 0.5,
+    "degrauEspessuraMaxPxPorQuadro": 0.3,
+    "variacaoEspessuraContornoTrocaPx": 1,
+    "hlrVsLine2_017_034_px": 0,
+    "hlrHomeContornoApos16msPx": 0,
+    "hlrConstrucaoAtiva51msMinPx": 1,
+    "hlrConstrucaoRestante120msMaxPx": 0,
+    "hlrConstrucaoSobreContornoMaxPx": 0,
+    "contencao1PxForaMaxPx": 50,
+    "maxCompsExcessoMeioPx": 0,
+    "maxCompsFaltaMeioPx": 0,
+    "maxQuebraCurvaRPx": 0,
+    "gapVerticeV390x666MaxPx": 3,
+    "maxTransicoesSombraPorOclusor": 1,
+    "quedaMaxCunhaPctPorQuadro": 12,
+    "degrauPisoSolVsPaginaMaxSrgb": 3,
+    "variacaoPisoSolEntreQuadrosMaxSrgb": 0,
+    "gradienteBordaCuboMaxSrgb": 4,
+    "saltoMascaraR_080_090Pct": 0.5,
+    "pixelsCaixaEscuraVidroAntesBase": 0,
+    "pixelsTampaVidroAntesPeca": 0,
+    "pixelsVidroPecasAtravesPiso": 0,
+    "pixelsPecaSemApoioSubida": 0,
+    "violacoesApoioPassaporte": 0,
+    "componentesSoltosSubida": 0,
+    "pixelsSombraPassaporteNoPisoVazio": 0,
+    "diffPoseFinalVsParadaPct": 0,
+    "diffPoseFinalVsBaselineForaMascaraPct": 0,
+    "poseFinalPortaDiffMaxPx": 0,
+    "compilacoesNaDescidaMax": 0,
+    "custoExtraFatorMax": 1.1,
+    "piorQuadroCpu4xMaxMs": 50,
+    "artefatosMaxBytes": 8388608
+  },
+  "headResultado": {
+    "tag": "head",
+    "urlBase": "http://127.0.0.1:4421",
+    "emendaT0": {
+      "1440x900-dpr1": {
+        "diffPx": 0,
+        "diffPct": 0,
+        "diffPxTh005": 0,
+        "deslocamentoXPx": 0,
+        "passou": true
+      },
+      "1920x1080-dpr1.25": {
+        "diffPx": 0,
+        "diffPct": 0,
+        "diffPxTh005": 0,
+        "deslocamentoXPx": 0,
+        "passou": true
+      },
+      "390x844-dpr3": {
+        "diffPx": 0,
+        "diffPct": 0,
+        "diffPxTh005": 8,
+        "deslocamentoXPx": 0,
+        "passou": true
+      }
+    },
+    "clockHome": {
+      "1440x900-dpr1": {
+        "quadros": 103,
+        "idxTroca": 8,
+        "tTrocaAnimMs": 2586,
+        "trocaHomeDiffPx": 0,
+        "claroesBrancos": 0,
+        "maxD2PorRegiao": {
+          "topo": 0,
+          "peR": 3.09,
+          "quinaFrente": 0.3,
+          "quinaFundo": 3.88,
+          "pisoDentro": 0.32,
+          "pisoDentroSala": 2.87,
+          "pisoFora": 2.2
+        },
+        "piorD2Quadros": {
+          "topo": -1,
+          "peR": 24,
+          "quinaFrente": 25,
+          "quinaFundo": 80,
+          "pisoDentro": 25,
+          "pisoDentroSala": 70,
+          "pisoFora": 33
+        },
+        "piorD2Srgb": 3.88,
+        "passou": true
+      },
+      "1920x1080-dpr1.25": {
+        "quadros": 103,
+        "idxTroca": 7,
+        "tTrocaAnimMs": 2569,
+        "trocaHomeDiffPx": 0,
+        "claroesBrancos": 0,
+        "maxD2PorRegiao": {
+          "topo": 0,
+          "peR": 2.94,
+          "quinaFrente": 1.15,
+          "quinaFundo": 3.42,
+          "pisoDentro": 1.15,
+          "pisoDentroSala": 3.55,
+          "pisoFora": 2.23
+        },
+        "piorD2Quadros": {
+          "topo": -1,
+          "peR": 25,
+          "quinaFrente": 25,
+          "quinaFundo": 80,
+          "pisoDentro": 25,
+          "pisoDentroSala": 70,
+          "pisoFora": 39
+        },
+        "piorD2Srgb": 3.55,
+        "passou": true
+      },
+      "390x844-dpr3": {
+        "quadros": 103,
+        "idxTroca": 10,
+        "tTrocaAnimMs": 2620,
+        "trocaHomeDiffPx": 0,
+        "claroesBrancos": 0,
+        "maxD2PorRegiao": {
+          "topo": 0.34,
+          "peR": 1.61,
+          "quinaFrente": 0.78,
+          "quinaFundo": 3.56,
+          "pisoDentro": 0.97,
+          "pisoDentroSala": 2.14,
+          "pisoFora": 3.97
+        },
+        "piorD2Quadros": {
+          "topo": 24,
+          "peR": 29,
+          "quinaFrente": 35,
+          "quinaFundo": 88,
+          "pisoDentro": 35,
+          "pisoDentroSala": 81,
+          "pisoFora": 40
+        },
+        "piorD2Srgb": 3.97,
+        "passou": true
+      },
+      "390x666-dpr3": {
+        "quadros": 103,
+        "idxTroca": 9,
+        "tTrocaAnimMs": 2603,
+        "trocaHomeDiffPx": 0,
+        "claroesBrancos": 0,
+        "maxD2PorRegiao": {
+          "topo": 1.13,
+          "peR": 1.39,
+          "quinaFrente": 0.75,
+          "quinaFundo": 2.13,
+          "pisoDentro": 0.86,
+          "pisoDentroSala": 2.88,
+          "pisoFora": 2.41
+        },
+        "piorD2Quadros": {
+          "topo": 28,
+          "peR": 20,
+          "quinaFrente": 38,
+          "quinaFundo": 87,
+          "pisoDentro": 38,
+          "pisoDentroSala": 71,
+          "pisoFora": 27
+        },
+        "piorD2Srgb": 2.88,
+        "passou": true
+      }
+    },
+    "metricas60Hz": {
+      "minContencaoKEmSplashPct": 99.99,
+      "minContencaoSplashEmKPct": 99.97,
+      "maxForaContencao1Px": 3,
+      "maxNovasLinhasTopoPx": 0,
+      "maxArestaExtraWRPx": 0,
+      "maxSeloCinzaPx": 0,
+      "maxOcreContornoPx": 0,
+      "minCoberturaArestaPct": 100,
+      "piorArestaCobertura": "",
+      "maxDiff12ArestasMesmoQuadroPx": 0.25,
+      "maxDegrauEspessuraPx": 0.17,
+      "variacaoEspessuraTrocaPx": 0.03,
+      "contornoLarguraT0Px": 4.87,
+      "contornoLarguraT0117Px": 4.84,
+      "maxVarPisoSolEntreQuadrosSrgb": 0,
+      "maxTransicoesSombraFD": 1,
+      "maxQuedaCunhaPct": 2.5,
+      "maxDegrauPisoSrgb": 0,
+      "maxGradienteBordaCuboSrgb": 0,
+      "maxCaixaEscuraPx": 0,
+      "maxTampaAntesPecaPx": 0,
+      "maxVidroPecasAtravesPisoPx": 0,
+      "piorVidroAtravesPiso": null,
+      "maxSombraPassaportePx": 0
+    },
+    "metricas390": {
+      "minContencaoKEmSplashPct": 100,
+      "minContencaoSplashEmKPct": 100,
+      "maxForaContencao1Px": 0,
+      "maxNovasLinhasTopoPx": 0,
+      "maxSeloCinzaTopoPx": 0,
+      "maxDiff12ArestasMesmoQuadroPx": 0.25,
+      "maxDegrauEspessuraPx": 0.07,
+      "minCoberturaArestaPct": 100,
+      "maxVarPisoSolEntreQuadrosSrgb": 0
+    },
+    "pontosCorte": {
+      "selosAtivos_017_019_px": 0,
+      "mascaraR_080_090_px": 4784,
+      "mascaraR_080_090_pct": 0.3691,
+      "mascaraR_080_090_pior": "0.839->0.840",
+      "hlrVsLine2_017_034_px": 0,
+      "hlrVsLine2_detalhes": {
+        "t17ms": 0,
+        "t25ms": 0,
+        "t33ms": 0
+      },
+      "hlrContorno006a016": {
+        "t6ms": 13352,
+        "t9ms": 10458,
+        "t12ms": 80,
+        "t15ms": 0,
+        "t16ms": 0
+      },
+      "hlrConstrucao": {
+        "t33ms": {
+          "diffTotal": 2528,
+          "sobrePreto": 0
+        },
+        "t51ms": {
+          "diffTotal": 2528,
+          "sobrePreto": 0
+        },
+        "t120ms": {
+          "diffTotal": 0,
+          "sobrePreto": 0
+        }
+      },
+      "gapVerticeV390x666Px": 0,
+      "gapVerticeV390x666Detalhes": {
+        "t885ms": {
+          "verticePx": [
+            585,
+            1663
+          ],
+          "gapBracoWPx": 0,
+          "gapBracoRPx": 0,
+          "gapTotalPx": 0
+        },
+        "t901ms": {
+          "verticePx": [
+            585,
+            1764
+          ],
+          "gapBracoWPx": 0,
+          "gapBracoRPx": 0,
+          "gapTotalPx": 0
+        },
+        "t915ms": {
+          "verticePx": [
+            585,
+            1855
+          ],
+          "gapBracoWPx": 0,
+          "gapBracoRPx": 0,
+          "gapTotalPx": 0
+        }
+      },
+      "subidaVitrinesApoio": {
+        "maxPecaSemApoioPx": 0,
+        "piorPecaSemApoio": null,
+        "violacoesPassaporte": 0,
+        "piorViolacaoPassaporte": null,
+        "maxComponentesSoltos": 0,
+        "porViewport": {
+          "1440x900-dpr1": {
+            "maxPecaSemApoioPx": 0,
+            "violacoesPassaporte": 0,
+            "maxComponentesSoltos": 0,
+            "pior": null
+          },
+          "390x844-dpr3": {
+            "maxPecaSemApoioPx": 0,
+            "violacoesPassaporte": 0,
+            "maxComponentesSoltos": 0,
+            "pior": null
+          },
+          "390x666-dpr3": {
+            "maxPecaSemApoioPx": 0,
+            "violacoesPassaporte": 0,
+            "maxComponentesSoltos": 0,
+            "pior": null
+          }
+        }
+      },
+      "hlrHome": {
+        "contornoApos16msPx": 0,
+        "construcao51msPx": 2523,
+        "construcao120msPx": 0,
+        "construcaoSobrePretoPx": 0,
+        "detalhes": {
+          "t6ms": {
+            "contornoPx": 0,
+            "construcaoPx": 2529,
+            "construcaoSobrePretoPx": 0
+          },
+          "t9ms": {
+            "contornoPx": 0,
+            "construcaoPx": 2529,
+            "construcaoSobrePretoPx": 0
+          },
+          "t12ms": {
+            "contornoPx": 0,
+            "construcaoPx": 2529,
+            "construcaoSobrePretoPx": 0
+          },
+          "t15ms": {
+            "contornoPx": 0,
+            "construcaoPx": 2529,
+            "construcaoSobrePretoPx": 0
+          },
+          "t18ms": {
+            "contornoPx": 0,
+            "construcaoPx": 2529,
+            "construcaoSobrePretoPx": 0
+          },
+          "t24ms": {
+            "contornoPx": 0,
+            "construcaoPx": 2529,
+            "construcaoSobrePretoPx": 0
+          },
+          "t33ms": {
+            "contornoPx": 0,
+            "construcaoPx": 2529,
+            "construcaoSobrePretoPx": 0
+          },
+          "t51ms": {
+            "contornoPx": 0,
+            "construcaoPx": 2523,
+            "construcaoSobrePretoPx": 0
+          },
+          "t120ms": {
+            "contornoPx": 0,
+            "construcaoPx": 0,
+            "construcaoSobrePretoPx": 0
+          }
+        }
+      },
+      "verticesECurvaMeioPx": {
+        "maxCompsExcesso": 0,
+        "maxCompsFalta": 0,
+        "maxQuebraCurvaRPx": 0,
+        "porViewport": {
+          "1440x900-dpr1": {
+            "maxCompsExcesso": 0,
+            "maxCompsFalta": 0,
+            "maxQuebraCurvaRPx": 0,
+            "piorQuadro": {
+              "k": 1,
+              "t": 0.017,
+              "compsExcesso": 0,
+              "compsFalta": 0,
+              "areaExcessoPx": 0,
+              "areaFaltaPx": 0,
+              "quebraCurvaRPx": 0,
+              "topExcesso": [],
+              "topFalta": [],
+              "regioes": {
+                "pontinhaTopoTras": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "tocoTopoDireita": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "sobraPeVerticalCentral": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "sobraOlhoR": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "pontaPernaR": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "quebraCurvaR": {
+                  "px": 0
+                }
+              }
+            }
+          },
+          "1920x1080-dpr1.25": {
+            "maxCompsExcesso": 0,
+            "maxCompsFalta": 0,
+            "maxQuebraCurvaRPx": 0,
+            "piorQuadro": {
+              "k": 1,
+              "t": 0.017,
+              "compsExcesso": 0,
+              "compsFalta": 0,
+              "areaExcessoPx": 0,
+              "areaFaltaPx": 0,
+              "quebraCurvaRPx": 0,
+              "topExcesso": [],
+              "topFalta": [],
+              "regioes": {
+                "pontinhaTopoTras": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "tocoTopoDireita": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "sobraPeVerticalCentral": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "sobraOlhoR": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "pontaPernaR": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "quebraCurvaR": {
+                  "px": 0
+                }
+              }
+            }
+          },
+          "390x844-dpr3": {
+            "maxCompsExcesso": 0,
+            "maxCompsFalta": 0,
+            "maxQuebraCurvaRPx": 0,
+            "piorQuadro": {
+              "k": 1,
+              "t": 0.017,
+              "compsExcesso": 0,
+              "compsFalta": 0,
+              "areaExcessoPx": 0,
+              "areaFaltaPx": 0,
+              "quebraCurvaRPx": 0,
+              "topExcesso": [],
+              "topFalta": [],
+              "regioes": {
+                "pontinhaTopoTras": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "tocoTopoDireita": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "sobraPeVerticalCentral": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "sobraOlhoR": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "pontaPernaR": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "quebraCurvaR": {
+                  "px": 0
+                }
+              }
+            }
+          },
+          "390x666-dpr3": {
+            "maxCompsExcesso": 0,
+            "maxCompsFalta": 0,
+            "maxQuebraCurvaRPx": 0,
+            "piorQuadro": {
+              "k": 1,
+              "t": 0.017,
+              "compsExcesso": 0,
+              "compsFalta": 0,
+              "areaExcessoPx": 0,
+              "areaFaltaPx": 0,
+              "quebraCurvaRPx": 0,
+              "topExcesso": [],
+              "topFalta": [],
+              "regioes": {
+                "pontinhaTopoTras": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "tocoTopoDireita": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "sobraPeVerticalCentral": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "sobraOlhoR": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "pontaPernaR": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "quebraCurvaR": {
+                  "px": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "performance": {
+      "compilacoesNaDescida": 0,
+      "quadroMedioMs": 1.657,
+      "quadroP95Ms": 10.718,
+      "piorQuadroCpu4xMs": 15.6,
+      "mediaQuadroCpu4xMs": 7.83,
+      "iqrRazao": 0.149,
+      "ic95MeiaLargura": 0.058,
+      "intervaloRazao": [
+        0.891,
+        1.007
+      ],
+      "folgaParaLimite": 0.151,
+      "estavelNoLimite": true,
+      "aquecimentoDescartado": [
+        {
+          "par": 1,
+          "ordem": "AB",
+          "headMs": 1.695,
+          "baseMs": 1.57,
+          "razao": 1.08
+        },
+        {
+          "par": 2,
+          "ordem": "BA",
+          "headMs": 1.53,
+          "baseMs": 1.695,
+          "razao": 0.903
+        }
+      ],
+      "intercaladoPares": [
+        {
+          "rodada": 1,
+          "ordem": "AB",
+          "headMs": 1.525,
+          "baseMs": 1.56,
+          "headP95Ms": 10.695,
+          "baseP95Ms": 10.945,
+          "razao": 0.978
+        },
+        {
+          "rodada": 2,
+          "ordem": "BA",
+          "headMs": 1.655,
+          "baseMs": 2.03,
+          "headP95Ms": 10.5,
+          "baseP95Ms": 10.065,
+          "razao": 0.815
+        },
+        {
+          "rodada": 3,
+          "ordem": "AB",
+          "headMs": 1.495,
+          "baseMs": 1.585,
+          "headP95Ms": 10.51,
+          "baseP95Ms": 11.07,
+          "razao": 0.943
+        },
+        {
+          "rodada": 4,
+          "ordem": "BA",
+          "headMs": 1.725,
+          "baseMs": 1.755,
+          "headP95Ms": 10.74,
+          "baseP95Ms": 11.545,
+          "razao": 0.983
+        },
+        {
+          "rodada": 5,
+          "ordem": "AB",
+          "headMs": 1.6,
+          "baseMs": 1.87,
+          "headP95Ms": 11.455,
+          "baseP95Ms": 13.105,
+          "razao": 0.856
+        },
+        {
+          "rodada": 6,
+          "ordem": "BA",
+          "headMs": 1.88,
+          "baseMs": 1.81,
+          "headP95Ms": 11.125,
+          "baseP95Ms": 11.965,
+          "razao": 1.039
+        },
+        {
+          "rodada": 7,
+          "ordem": "AB",
+          "headMs": 1.715,
+          "baseMs": 2.01,
+          "headP95Ms": 9.845,
+          "baseP95Ms": 10.56,
+          "razao": 0.853
+        },
+        {
+          "rodada": 8,
+          "ordem": "BA",
+          "headMs": 1.61,
+          "baseMs": 1.685,
+          "headP95Ms": 11.145,
+          "baseP95Ms": 11.775,
+          "razao": 0.955
+        },
+        {
+          "rodada": 9,
+          "ordem": "AB",
+          "headMs": 1.795,
+          "baseMs": 1.73,
+          "headP95Ms": 10.035,
+          "baseP95Ms": 11.215,
+          "razao": 1.038
+        },
+        {
+          "rodada": 10,
+          "ordem": "BA",
+          "headMs": 1.66,
+          "baseMs": 1.695,
+          "headP95Ms": 10.56,
+          "baseP95Ms": 11.22,
+          "razao": 0.979
+        },
+        {
+          "rodada": 11,
+          "ordem": "AB",
+          "headMs": 1.865,
+          "baseMs": 2.22,
+          "headP95Ms": 10.325,
+          "baseP95Ms": 10.615,
+          "razao": 0.84
+        },
+        {
+          "rodada": 12,
+          "ordem": "BA",
+          "headMs": 1.865,
+          "baseMs": 1.78,
+          "headP95Ms": 11.93,
+          "baseP95Ms": 12.31,
+          "razao": 1.048
+        },
+        {
+          "rodada": 13,
+          "ordem": "AB",
+          "headMs": 1.53,
+          "baseMs": 1.815,
+          "headP95Ms": 11.11,
+          "baseP95Ms": 12.305,
+          "razao": 0.843
+        },
+        {
+          "rodada": 14,
+          "ordem": "BA",
+          "headMs": 1.735,
+          "baseMs": 1.53,
+          "headP95Ms": 13.28,
+          "baseP95Ms": 11.68,
+          "razao": 1.134
+        },
+        {
+          "rodada": 15,
+          "ordem": "AB",
+          "headMs": 1.5,
+          "baseMs": 1.765,
+          "headP95Ms": 10.555,
+          "baseP95Ms": 11.365,
+          "razao": 0.85
+        },
+        {
+          "rodada": 16,
+          "ordem": "BA",
+          "headMs": 1.51,
+          "baseMs": 1.88,
+          "headP95Ms": 10.995,
+          "baseP95Ms": 10.57,
+          "razao": 0.803
+        }
+      ],
+      "custoRelativoBaseline": 0.949,
+      "passou": true
+    },
+    "poseFinalParada": {
+      "1440x900-dpr1": {
+        "diffPx": 0,
+        "diffPct": 0
+      }
+    },
+    "checks": {
+      "emendaT0": true,
+      "criterio1RelogioHome": true,
+      "criterio2ContornoETopo": true,
+      "criterio3UmaSombraECunha": true,
+      "criterio4PisoContinuo": true,
+      "criterio5MascaraEVitrines": true
+    }
+  },
+  "baselineResultado": {
+    "tag": "baseline-49927cd",
+    "urlBase": "http://127.0.0.1:4421",
+    "emendaT0": {
+      "1440x900-dpr1": {
+        "diffPx": 0,
+        "diffPct": 0,
+        "diffPxTh005": 1,
+        "deslocamentoXPx": 0,
+        "passou": true
+      }
+    },
+    "clockHome": {
+      "1440x900-dpr1": {
+        "quadros": 103,
+        "idxTroca": 2,
+        "tTrocaAnimMs": 2484,
+        "trocaHomeDiffPx": 0,
+        "claroesBrancos": 0,
+        "maxD2PorRegiao": {
+          "topo": 30.6,
+          "peR": 3.09,
+          "quinaFrente": 0.73,
+          "quinaFundo": 3.82,
+          "pisoDentro": 0.72,
+          "pisoDentroSala": 0.63,
+          "pisoFora": 0.74
+        },
+        "piorD2Quadros": {
+          "topo": 4,
+          "peR": 21,
+          "quinaFrente": 16,
+          "quinaFundo": 49,
+          "pisoDentro": 16,
+          "pisoDentroSala": 64,
+          "pisoFora": 15
+        },
+        "piorD2Srgb": 30.6,
+        "passou": false
+      }
+    },
+    "metricas60Hz": {
+      "minContencaoKEmSplashPct": 99.63,
+      "minContencaoSplashEmKPct": 98.73,
+      "maxForaContencao1Px": 92,
+      "maxNovasLinhasTopoPx": 25,
+      "maxArestaExtraWRPx": 70,
+      "maxSeloCinzaPx": 29,
+      "maxOcreContornoPx": 2,
+      "minCoberturaArestaPct": 100,
+      "piorArestaCobertura": "",
+      "maxDiff12ArestasMesmoQuadroPx": 1.98,
+      "maxDegrauEspessuraPx": 0.32,
+      "variacaoEspessuraTrocaPx": 0.59,
+      "contornoLarguraT0Px": 4.87,
+      "contornoLarguraT0117Px": 4.28,
+      "maxVarPisoSolEntreQuadrosSrgb": 0,
+      "maxTransicoesSombraFD": 2,
+      "maxQuedaCunhaPct": 2.5,
+      "maxDegrauPisoSrgb": 0,
+      "maxGradienteBordaCuboSrgb": 5.14,
+      "maxCaixaEscuraPx": 0,
+      "maxTampaAntesPecaPx": 0,
+      "maxVidroPecasAtravesPisoPx": 37535,
+      "piorVidroAtravesPiso": "tracefarm@k78(t=1.300s,hBase=0.000m)",
+      "maxSombraPassaportePx": 0
+    },
+    "metricas390": null,
+    "pontosCorte": {
+      "selosAtivos_017_019_px": 390,
+      "mascaraR_080_090_px": 12829,
+      "mascaraR_080_090_pct": 0.9899,
+      "mascaraR_080_090_pior": "0.839->0.840",
+      "hlrVsLine2_017_034_px": 15009,
+      "hlrVsLine2_detalhes": {
+        "t17ms": 14578,
+        "t25ms": 14728,
+        "t33ms": 15009
+      },
+      "hlrContorno006a016": {
+        "t6ms": 14506,
+        "t9ms": 14487,
+        "t12ms": 14468,
+        "t15ms": 14456,
+        "t16ms": 14598
+      },
+      "hlrConstrucao": {
+        "t33ms": {
+          "diffTotal": 2546,
+          "sobrePreto": 8
+        },
+        "t51ms": {
+          "diffTotal": 2551,
+          "sobrePreto": 10
+        },
+        "t120ms": {
+          "diffTotal": 0,
+          "sobrePreto": 0
+        }
+      },
+      "gapVerticeV390x666Px": 0,
+      "gapVerticeV390x666Detalhes": {
+        "t885ms": {
+          "verticePx": [
+            585,
+            1663
+          ],
+          "gapBracoWPx": 0,
+          "gapBracoRPx": 0,
+          "gapTotalPx": 0
+        },
+        "t901ms": {
+          "verticePx": [
+            585,
+            1764
+          ],
+          "gapBracoWPx": 0,
+          "gapBracoRPx": 0,
+          "gapTotalPx": 0
+        },
+        "t915ms": {
+          "verticePx": [
+            585,
+            1855
+          ],
+          "gapBracoWPx": 0,
+          "gapBracoRPx": 0,
+          "gapTotalPx": 0
+        }
+      },
+      "subidaVitrinesApoio": {
+        "maxPecaSemApoioPx": 16659,
+        "piorPecaSemApoio": "1440x900-dpr1:tracefarm@k78(t=1.300s,elevBase=-0.572)",
+        "violacoesPassaporte": 9,
+        "piorViolacaoPassaporte": "1440x900-dpr1@k75(t=1.250s,elevBase=-1.081,folga=1.703m)",
+        "maxComponentesSoltos": 4,
+        "porViewport": {
+          "1440x900-dpr1": {
+            "maxPecaSemApoioPx": 16659,
+            "violacoesPassaporte": 9,
+            "maxComponentesSoltos": 4,
+            "pior": "tracefarm@k78(t=1.300s,elevBase=-0.572)"
+          }
+        }
+      },
+      "hlrHome": {
+        "contornoApos16msPx": 15129,
+        "construcao51msPx": 2542,
+        "construcao120msPx": 0,
+        "construcaoSobrePretoPx": 10,
+        "detalhes": {
+          "t6ms": {
+            "contornoPx": 14598,
+            "construcaoPx": 2550,
+            "construcaoSobrePretoPx": 0
+          },
+          "t9ms": {
+            "contornoPx": 14598,
+            "construcaoPx": 2550,
+            "construcaoSobrePretoPx": 0
+          },
+          "t12ms": {
+            "contornoPx": 14598,
+            "construcaoPx": 2550,
+            "construcaoSobrePretoPx": 0
+          },
+          "t15ms": {
+            "contornoPx": 14598,
+            "construcaoPx": 2550,
+            "construcaoSobrePretoPx": 0
+          },
+          "t18ms": {
+            "contornoPx": 15129,
+            "construcaoPx": 2546,
+            "construcaoSobrePretoPx": 8
+          },
+          "t24ms": {
+            "contornoPx": 15129,
+            "construcaoPx": 2546,
+            "construcaoSobrePretoPx": 8
+          },
+          "t33ms": {
+            "contornoPx": 793,
+            "construcaoPx": 2551,
+            "construcaoSobrePretoPx": 10
+          },
+          "t51ms": {
+            "contornoPx": 192,
+            "construcaoPx": 2542,
+            "construcaoSobrePretoPx": 9
+          },
+          "t120ms": {
+            "contornoPx": 0,
+            "construcaoPx": 0,
+            "construcaoSobrePretoPx": 0
+          }
+        }
+      },
+      "verticesECurvaMeioPx": {
+        "maxCompsExcesso": 1,
+        "maxCompsFalta": 3,
+        "maxQuebraCurvaRPx": 15,
+        "porViewport": {
+          "1440x900-dpr1": {
+            "maxCompsExcesso": 1,
+            "maxCompsFalta": 3,
+            "maxQuebraCurvaRPx": 15,
+            "piorQuadro": {
+              "k": 5,
+              "t": 0.083,
+              "compsExcesso": 1,
+              "compsFalta": 3,
+              "areaExcessoPx": 93,
+              "areaFaltaPx": 15,
+              "quebraCurvaRPx": 15,
+              "topExcesso": [
+                {
+                  "area": 93,
+                  "x0": 692,
+                  "y0": 409,
+                  "x1": 716,
+                  "y1": 423,
+                  "cx": 704,
+                  "cy": 416
+                }
+              ],
+              "topFalta": [
+                {
+                  "area": 11,
+                  "x0": 668,
+                  "y0": 466,
+                  "x1": 669,
+                  "y1": 471,
+                  "cx": 669,
+                  "cy": 469
+                },
+                {
+                  "area": 2,
+                  "x0": 562,
+                  "y0": 323,
+                  "x1": 562,
+                  "y1": 324,
+                  "cx": 562,
+                  "cy": 324
+                },
+                {
+                  "area": 2,
+                  "x0": 875,
+                  "y0": 324,
+                  "x1": 876,
+                  "y1": 325,
+                  "cx": 876,
+                  "cy": 325
+                }
+              ],
+              "regioes": {
+                "pontinhaTopoTras": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "tocoTopoDireita": {
+                  "comps": 1,
+                  "areaPx": 2
+                },
+                "sobraPeVerticalCentral": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "sobraOlhoR": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "pontaPernaR": {
+                  "comps": 0,
+                  "areaPx": 0
+                },
+                "quebraCurvaR": {
+                  "px": 15
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "performance": {
+      "compilacoesNaDescida": 0,
+      "quadroMedioMs": 1.772,
+      "quadroP95Ms": 11.293
+    },
+    "poseFinalParada": {
+      "1440x900-dpr1": {
+        "diffPx": 0,
+        "diffPct": 0
+      }
+    },
+    "checks": {
+      "emendaT0": true,
+      "criterio1RelogioHome": false,
+      "criterio2ContornoETopo": false,
+      "criterio3UmaSombraECunha": false,
+      "criterio4PisoContinuo": false,
+      "criterio5MascaraEVitrines": false
+    }
+  },
+  "dono0981Resultado": {
+    "tag": "dono-0981091",
+    "urlBase": "http://127.0.0.1:4421",
+    "emendaT0": {
+      "1440x900-dpr1": {
+        "diffPx": 0,
+        "diffPct": 0,
+        "diffPxTh005": 1,
+        "deslocamentoXPx": 0,
+        "passou": true
+      },
+      "390x844-dpr3": {
+        "diffPx": 0,
+        "diffPct": 0,
+        "diffPxTh005": 10,
+        "deslocamentoXPx": 0,
+        "passou": true
+      }
+    },
+    "clockHome": {},
+    "metricas60Hz": {
+      "minContencaoKEmSplashPct": 99.63,
+      "minContencaoSplashEmKPct": 98.73,
+      "maxForaContencao1Px": 92,
+      "maxNovasLinhasTopoPx": 25,
+      "maxArestaExtraWRPx": 70,
+      "maxSeloCinzaPx": 29,
+      "maxOcreContornoPx": 2,
+      "minCoberturaArestaPct": 100,
+      "piorArestaCobertura": "",
+      "maxDiff12ArestasMesmoQuadroPx": 1.98,
+      "maxDegrauEspessuraPx": 0.32,
+      "variacaoEspessuraTrocaPx": 0.59,
+      "contornoLarguraT0Px": 4.87,
+      "contornoLarguraT0117Px": 4.28,
+      "maxVarPisoSolEntreQuadrosSrgb": 0,
+      "maxTransicoesSombraFD": 0,
+      "maxQuedaCunhaPct": 0,
+      "maxDegrauPisoSrgb": 0,
+      "maxGradienteBordaCuboSrgb": 0,
+      "maxCaixaEscuraPx": 0,
+      "maxTampaAntesPecaPx": 0,
+      "maxVidroPecasAtravesPisoPx": 0,
+      "piorVidroAtravesPiso": null,
+      "maxSombraPassaportePx": 0
+    },
+    "metricas390": {
+      "minContencaoKEmSplashPct": 99.79,
+      "minContencaoSplashEmKPct": 99.99,
+      "maxForaContencao1Px": 154,
+      "maxNovasLinhasTopoPx": 22,
+      "maxSeloCinzaTopoPx": 27,
+      "maxDiff12ArestasMesmoQuadroPx": 1.58,
+      "maxDegrauEspessuraPx": 0.2,
+      "minCoberturaArestaPct": 100,
+      "maxVarPisoSolEntreQuadrosSrgb": 0
+    },
+    "pontosCorte": {
+      "selosAtivos_017_019_px": 390
+    },
+    "performance": {
+      "compilacoesNaDescida": 0,
+      "quadroMedioMs": 0.3,
+      "quadroP95Ms": 0.5
+    },
+    "poseFinalParada": {},
+    "checks": {
+      "emendaT0": true,
+      "criterio1RelogioHome": true,
+      "criterio2ContornoETopo": false,
+      "criterio3UmaSombraECunha": true,
+      "criterio4PisoContinuo": true,
+      "criterio5MascaraEVitrines": true
+    }
+  },
+  "intermediario6041Resultado": {
+    "tag": "interm-60411c6",
+    "urlBase": "http://127.0.0.1:4421",
+    "emendaT0": {
+      "1440x900-dpr1": {
+        "diffPx": 442,
+        "diffPct": 0.0341,
+        "diffPxTh005": 467,
+        "deslocamentoXPx": 0,
+        "passou": false
+      },
+      "390x844-dpr3": {
+        "diffPx": 1136,
+        "diffPct": 0.0383,
+        "diffPxTh005": 1146,
+        "deslocamentoXPx": 0,
+        "passou": false
+      }
+    },
+    "clockHome": {},
+    "metricas60Hz": {
+      "minContencaoKEmSplashPct": 99.01,
+      "minContencaoSplashEmKPct": 97.28,
+      "maxForaContencao1Px": 280,
+      "maxNovasLinhasTopoPx": 7,
+      "maxArestaExtraWRPx": 0,
+      "maxSeloCinzaPx": 5,
+      "maxOcreContornoPx": 0,
+      "minCoberturaArestaPct": 100,
+      "piorArestaCobertura": "",
+      "maxDiff12ArestasMesmoQuadroPx": 1.92,
+      "maxDegrauEspessuraPx": 0.61,
+      "variacaoEspessuraTrocaPx": 0.88,
+      "contornoLarguraT0Px": 4.88,
+      "contornoLarguraT0117Px": 4,
+      "maxVarPisoSolEntreQuadrosSrgb": 2,
+      "maxTransicoesSombraFD": 0,
+      "maxQuedaCunhaPct": 0,
+      "maxDegrauPisoSrgb": 0,
+      "maxGradienteBordaCuboSrgb": 0,
+      "maxCaixaEscuraPx": 0,
+      "maxTampaAntesPecaPx": 0,
+      "maxVidroPecasAtravesPisoPx": 0,
+      "piorVidroAtravesPiso": null,
+      "maxSombraPassaportePx": 0
+    },
+    "metricas390": {
+      "minContencaoKEmSplashPct": 99.43,
+      "minContencaoSplashEmKPct": 99.71,
+      "maxForaContencao1Px": 405,
+      "maxNovasLinhasTopoPx": 5,
+      "maxSeloCinzaTopoPx": 5,
+      "maxDiff12ArestasMesmoQuadroPx": 1.61,
+      "maxDegrauEspessuraPx": 0.36,
+      "minCoberturaArestaPct": 100,
+      "maxVarPisoSolEntreQuadrosSrgb": 0
+    },
+    "pontosCorte": {
+      "selosAtivos_017_019_px": 113
+    },
+    "performance": {
+      "compilacoesNaDescida": 0,
+      "quadroMedioMs": 0.48,
+      "quadroP95Ms": 0.9
+    },
+    "poseFinalParada": {},
+    "checks": {
+      "emendaT0": false,
+      "criterio1RelogioHome": true,
+      "criterio2ContornoETopo": false,
+      "criterio3UmaSombraECunha": true,
+      "criterio4PisoContinuo": false,
+      "criterio5MascaraEVitrines": true
+    }
+  },
+  "poseFinalVsBaseline": {
+    "diffBrutoPx": 0,
+    "diffBrutoPct": 0,
+    "foraMascaraDiffPx": 0,
+    "foraMascaraPct": 0,
+    "portaDiffPx": 0,
+    "caixasMascara": [],
+    "passou": true
+  },
+  "sabotagens": {
+    "arestaExtra": {
+      "esperavaFalhar": "criterio2ContornoETopo",
+      "reprovouComoEsperado": true,
+      "checks": {
+        "emendaT0": true,
+        "criterio1RelogioHome": true,
+        "criterio2ContornoETopo": false,
+        "criterio3UmaSombraECunha": true,
+        "criterio4PisoContinuo": true,
+        "criterio5MascaraEVitrines": true
+      },
+      "metricas": {
+        "maxArestaExtraWRPx": 91,
+        "maxNovasLinhasTopoPx": 27,
+        "maxSeloCinzaPx": 4,
+        "mascaraR_080_090_pct": null
+      }
+    },
+    "seloDeVolta": {
+      "esperavaFalhar": "criterio2ContornoETopo",
+      "reprovouComoEsperado": true,
+      "checks": {
+        "emendaT0": true,
+        "criterio1RelogioHome": true,
+        "criterio2ContornoETopo": false,
+        "criterio3UmaSombraECunha": true,
+        "criterio4PisoContinuo": true,
+        "criterio5MascaraEVitrines": true
+      },
+      "metricas": {
+        "maxArestaExtraWRPx": 0,
+        "maxNovasLinhasTopoPx": 0,
+        "maxSeloCinzaPx": 23,
+        "mascaraR_080_090_pct": null
+      }
+    },
+    "mascaraDegrau": {
+      "esperavaFalhar": "criterio5MascaraEVitrines",
+      "reprovouComoEsperado": true,
+      "checks": {
+        "emendaT0": true,
+        "criterio1RelogioHome": true,
+        "criterio2ContornoETopo": true,
+        "criterio3UmaSombraECunha": true,
+        "criterio4PisoContinuo": true,
+        "criterio5MascaraEVitrines": false
+      },
+      "metricas": {
+        "maxArestaExtraWRPx": 0,
+        "maxNovasLinhasTopoPx": 0,
+        "maxSeloCinzaPx": 0,
+        "mascaraR_080_090_pct": 0.8903
+      }
+    }
+  },
+  "baselineReprovou1a4": true,
+  "dono0981Reprovou": true,
+  "intermediario6041Reprovou": true,
+  "passouGeral": true,
+  "artefatosBytes": 3481325
+}

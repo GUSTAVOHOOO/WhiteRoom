@@ -5,13 +5,123 @@ import { ESPESSURA_PAREDE } from '../../splash/cena/constantes';
 import { BORDA_INTERNA, JANELA_ALTURA, JANELA_LARGURA, PARAMETROS_QUARTO, PORTA_ALTURA, PORTA_LARGURA } from '../parametros';
 import type { InstanciaQuarto } from '../quarto';
 import {
-	distanciaEntreObbMetros,
-	distanciaPontoParaObb2D,
 	U_POR_METRO,
+	type CaixaObb2D,
 	type IdObra,
 	type InstanciaVitrine,
 } from './index';
 import { metrosParaMundo, Y_PISO_MUNDO } from './medidas';
+
+function distanciaPontoParaObb2D(px: number, pz: number, obb: CaixaObb2D): number {
+	const dx = px - obb.cx;
+	const dz = pz - obb.cz;
+	const lx = dx * obb.cosR - dz * obb.sinR;
+	const lz = dx * obb.sinR + dz * obb.cosR;
+	const ex = Math.abs(lx) - obb.meiaLargura;
+	const ez = Math.abs(lz) - obb.meiaProfundidade;
+	if (ex <= 0 && ez <= 0) return Math.max(ex, ez);
+	return Math.hypot(Math.max(ex, 0), Math.max(ez, 0));
+}
+
+function distanciaEntreObbMetros(a: CaixaObb2D, b: CaixaObb2D): number {
+	const cantos = (o: CaixaObb2D): Array<[number, number]> => {
+		const res: Array<[number, number]> = [];
+		for (const sx of [-1, 1]) {
+			for (const sz of [-1, 1]) {
+				const lx = sx * o.meiaLargura;
+				const lz = sz * o.meiaProfundidade;
+				res.push([o.cx + lx * o.cosR + lz * o.sinR, o.cz - lx * o.sinR + lz * o.cosR]);
+			}
+		}
+		return res;
+	};
+	const expandir = (pts: Array<[number, number]>): Array<[number, number]> => {
+		const pares: Array<[number, number]> = [
+			[0, 1],
+			[1, 3],
+			[3, 2],
+			[2, 0],
+		];
+		const out: Array<[number, number]> = [...pts];
+		for (const [i, j] of pares) {
+			for (let k = 1; k <= 3; k++) {
+				const f = k / 4;
+				out.push([
+					pts[i][0] + (pts[j][0] - pts[i][0]) * f,
+					pts[i][1] + (pts[j][1] - pts[i][1]) * f,
+				]);
+			}
+		}
+		return out;
+	};
+
+	let menorU = Infinity;
+	for (const [x, z] of expandir(cantos(a))) {
+		const d = distanciaPontoParaObb2D(x, z, b);
+		if (d < menorU) menorU = d;
+	}
+	for (const [x, z] of expandir(cantos(b))) {
+		const d = distanciaPontoParaObb2D(x, z, a);
+		if (d < menorU) menorU = d;
+	}
+	return menorU / U_POR_METRO;
+}
+
+function projetarCaixaMundo(
+	obb: CaixaObb2D,
+	wM: number,
+	y0M: number,
+	y1M: number,
+	dM: number,
+): THREE.Vector3[] {
+	const hw = wM * 0.5 * U_POR_METRO;
+	const hd = dM * 0.5 * U_POR_METRO;
+	const y0 = Y_PISO_MUNDO + y0M * U_POR_METRO;
+	const y1 = Y_PISO_MUNDO + y1M * U_POR_METRO;
+	const pts: THREE.Vector3[] = [];
+	for (const sx of [-1, 1]) {
+		for (const sy of [y0, y1]) {
+			for (const sz of [-1, 1]) {
+				const lx = sx * hw;
+				const lz = sz * hd;
+				pts.push(
+					new THREE.Vector3(
+						obb.cx + lx * obb.cosR + lz * obb.sinR,
+						sy,
+						obb.cz - lx * obb.sinR + lz * obb.cosR,
+					),
+				);
+			}
+		}
+	}
+	return pts;
+}
+
+function obterCantosVidroMundo(inst: InstanciaVitrine): THREE.Vector3[] {
+	const st = inst.obterEstadoContato();
+	const hVidroVisivel = st.topoVisivel ? Math.max(0, inst.spec.alturaVidroM + st.elevacaoTopoM) : 0;
+	return projetarCaixaMundo(
+		inst.obbMundo,
+		inst.spec.larguraVidroM,
+		st.elevacaoBaseM + inst.alturaBaseTotalM,
+		st.elevacaoBaseM + inst.alturaBaseTotalM + hVidroVisivel,
+		inst.spec.profundidadeVidroM,
+	);
+}
+
+function obterCantosTotalMundo(inst: InstanciaVitrine): THREE.Vector3[] {
+	const st = inst.obterEstadoContato();
+	const hVidroVisivel = st.topoVisivel ? Math.max(0, inst.spec.alturaVidroM + st.elevacaoTopoM) : 0;
+	const hPassVisivel = st.passaporteVisivel ? st.alturaPassaporteAcimaVidroM : 0;
+	const hTotalAtual = inst.alturaBaseTotalM + hVidroVisivel + hPassVisivel;
+	return projetarCaixaMundo(
+		inst.obbMundo,
+		inst.larguraBaseM,
+		st.elevacaoBaseM,
+		st.elevacaoBaseM + hTotalAtual,
+		inst.profundidadeBaseM,
+	);
+}
 
 export type ModoSabotagemVitrines =
 	| 'nenhuma'
@@ -92,7 +202,7 @@ export interface ApiTelemetriaVitrinesQ3 {
 		yTopoVidroMetros: number;
 		folgaSobreVidroMetros: number;
 	} | null;
-	definirFuturas: (futuras: boolean) => void;
+	definirFuturas: (futuras: boolean) => Promise<void>;
 	definirLuzPropriaAtiva: (ativo: boolean, escalaGlobal?: number) => void;
 	definirSabotagem: (modo: ModoSabotagemVitrines) => void;
 	forcarRecompilacaoEm14s: () => void;
@@ -249,7 +359,7 @@ function medirInterpenetracaoParedes(
 			continue;
 		}
 		let penU = 0;
-		for (const c of inst.obterCantosTotalMundo()) {
+		for (const c of obterCantosTotalMundo(inst)) {
 			penU = Math.max(penU, bMin - c.x, c.x - bMax, bMin - c.z, c.z - bMax);
 		}
 		const penM = Math.max(0, penU / U_POR_METRO);
@@ -408,8 +518,8 @@ export function anexarTelemetriaVitrines(obterQuarto: () => InstanciaQuarto | nu
 			if (!Number.isFinite(passagemMinimaMetros)) passagemMinimaMetros = 9.99;
 
 			const infos = ativas.map((inst) => {
-				const cantosVidro = inst.obterCantosVidroMundo();
-				const cantosTotal = inst.obterCantosTotalMundo();
+				const cantosVidro = obterCantosVidroMundo(inst);
+				const cantosTotal = obterCantosTotalMundo(inst);
 				const projVidro = cantosVidro.map(projetarPx);
 				const projTotal = cantosTotal.map(projetarPx);
 
@@ -610,7 +720,7 @@ export function anexarTelemetriaVitrines(obterQuarto: () => InstanciaQuarto | nu
 						);
 					}
 				}
-				for (const c of inst.obterCantosTotalMundo()) {
+				for (const c of obterCantosTotalMundo(inst)) {
 					ptsMundo.push(...projSombra(c));
 				}
 				const ptsTela: Array<[number, number]> = [];
@@ -846,10 +956,13 @@ export function anexarTelemetriaVitrines(obterQuarto: () => InstanciaQuarto | nu
 			};
 		},
 
-		definirFuturas(futuras: boolean) {
+		async definirFuturas(futuras: boolean) {
 			const q = obterQuarto();
 			if (!q || !q.vitrines) return;
 			q.vitrines.definirFuturas(futuras);
+			if (futuras) {
+				await q.vitrines.aguardarFuturas();
+			}
 			const { tempoEntrada } = q.obterEstado();
 			q.aplicarEntrada(tempoEntrada, true);
 		},

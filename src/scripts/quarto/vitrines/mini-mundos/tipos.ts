@@ -39,5 +39,5 @@ export interface InstanciaMiniMundo {
 export interface DefinicaoMiniMundo {
 	readonly id: IdObra;
 	readonly nome: string;
-	criar: (escalaH: number, contexto?: ContextoCriacaoMiniMundo) => InstanciaMiniMundo;
+	criar: (escalaH: number, contexto: ContextoCriacaoMiniMundo) => InstanciaMiniMundo;
 }

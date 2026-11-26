@@ -41,13 +41,12 @@ export interface EspecificacaoObra {
 
 // Conversão métrica aprovada da planta do Quarto (1 u = 5,7142857 m; olhos a 1,60 m = 0,28 u)
 export const U_POR_METRO = PARAMETROS_QUARTO.alturaOlhosFinal / PARAMETROS_QUARTO.alturaOlhosMetros;
-export const METROS_POR_U = 1 / U_POR_METRO;
+const METROS_POR_U = 1 / U_POR_METRO;
 
 export const BORDA_MIN_INTERNA_FINAL = -BORDA_INTERNA - PARAMETROS_QUARTO.expansaoFinal; // -1,325
 export const BORDA_MAX_INTERNA_FINAL = BORDA_INTERNA; // +0,365
-export const SPAN_INTERNO_FINAL_U = BORDA_MAX_INTERNA_FINAL - BORDA_MIN_INTERNA_FINAL; // 1,690 u
+const SPAN_INTERNO_FINAL_U = BORDA_MAX_INTERNA_FINAL - BORDA_MIN_INTERNA_FINAL; // 1,690 u
 export const LARGURA_QUARTO_METROS = SPAN_INTERNO_FINAL_U * METROS_POR_U; // 9,657 m
-export const ALTURA_QUARTO_METROS = 1.0 * METROS_POR_U; // 5,714 m
 export const Y_PISO_MUNDO = -0.5;
 
 /** Medidas construtivas comuns da família de Vitrines (em metros) */
@@ -185,14 +184,6 @@ export function metrosParaMundo(uM: number, hM: number, vM: number): THREE.Vecto
 		Y_PISO_MUNDO + hM * U_POR_METRO,
 		BORDA_MIN_INTERNA_FINAL + vM * U_POR_METRO,
 	);
-}
-
-export function mundoParaMetros(pos: THREE.Vector3): { uM: number; hM: number; vM: number } {
-	return {
-		uM: (pos.x - BORDA_MIN_INTERNA_FINAL) * METROS_POR_U,
-		hM: (pos.y - Y_PISO_MUNDO) * METROS_POR_U,
-		vM: (pos.z - BORDA_MIN_INTERNA_FINAL) * METROS_POR_U,
-	};
 }
 
 export function calcularRotYFrente(uM: number, vM: number, alvoU: number, alvoV: number): number {

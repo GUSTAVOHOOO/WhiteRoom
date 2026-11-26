@@ -21,9 +21,13 @@ import {
 	type IdObra,
 } from './medidas';
 import {
+	carregarMiniMundosFuturos,
+	miniMundosFuturosProntos,
+	REGISTRO_MINI_MUNDOS,
+} from './mini-mundos';
+import {
 	criarMaterialVidroCompartilhado,
 	criarVitrine,
-	type CaixaObb2D,
 	type InstanciaVitrine,
 	type MateriaisCompartilhadosVitrines,
 } from './vitrine';
@@ -31,7 +35,7 @@ import {
 export interface OpcoesCriarConjuntoVitrines {
 	estadoLuz: EstadoLuz;
 	futuras?: boolean;
-	luzVitrines?: EstadoLuzVitrines;
+	aoAtualizarFuturas?: () => void;
 }
 
 export interface ConjuntoVitrinesQuarto {
@@ -41,6 +45,7 @@ export interface ConjuntoVitrinesQuarto {
 	readonly elementoHtmlObras: HTMLElement | null;
 	obterAtivas: () => InstanciaVitrine[];
 	definirFuturas: (futuras: boolean) => boolean;
+	aguardarFuturas: () => Promise<void>;
 	obterFuturas: () => boolean;
 	definirLuzVitrines: (novoEstado: EstadoLuzVitrines) => void;
 	obterLuzVitrines: () => EstadoLuzVitrines;
@@ -51,6 +56,9 @@ export interface ConjuntoVitrinesQuarto {
 		camera: THREE.Camera,
 		aposCompilar?: () => void,
 	) => void;
+	obterTexturasPlaquetas: () => THREE.Texture[];
+	temSubidaTardiaAtiva: () => boolean;
+	concluirSubidasTardias: () => void;
 	atualizarEntrada: (opts: {
 		t: number;
 		expansaoQuarto: number;
@@ -80,8 +88,9 @@ const JANELAS_SOBEM: Record<IdObra, readonly [number, number]> = {
 // 0,34 m (≤ 0,45 m) em 0,38 s (≥ 0,34 s) com curva C² (smootherstep), última coisa a parar em 1,62 s.
 const PASSAPORTE_POUSO_INICIO_S = 1.24;
 const PASSAPORTE_POUSO_FIM_S = 1.62;
+const PASSAPORTE_ESCALA_INICIO_S = 1.33;
+const PASSAPORTE_ESCALA_DURACAO_S = 0.14;
 const PASSAPORTE_ALTURA_DESCIDA_M = 0.34;
-const PASSAPORTE_ESCALA_FRACAO = 0.42;
 const PASSAPORTE_SOMBRA_FRACAO = 0.55;
 
 export const DURACAO_ENTRADA_VITRINES_S = PASSAPORTE_POUSO_FIM_S;
@@ -141,9 +150,7 @@ export function criarConjuntoVitrinesQuarto(
 	const grupo = new THREE.Group();
 	grupo.name = 'quarto-vitrines';
 
-	const estadoLuzVitrines = opcoes.luzVitrines
-		? clonarEstadoLuzVitrines(opcoes.luzVitrines)
-		: criarEstadoLuzVitrinesPadrao();
+	const estadoLuzVitrines = criarEstadoLuzVitrinesPadrao();
 
 	let futurasAtivas = Boolean(opcoes.futuras);
 	let sombraForcadaSuja = true;
@@ -164,6 +171,8 @@ export function criarConjuntoVitrinesQuarto(
 		xMundo: number;
 		zMundo: number;
 		elevacaoBaseM: number;
+		elevacaoTopoM: number;
+		topoVisivel: boolean;
 		deslocYPassaporteM: number;
 		escalaPassaporte: number;
 		passaporteProjSombra: boolean;
@@ -192,10 +201,11 @@ export function criarConjuntoVitrinesQuarto(
 		}
 	};
 
-	const garantirInstancia = (pos: PosicaoObraC): InstanciaVitrine => {
+	const garantirInstancia = (pos: PosicaoObraC): InstanciaVitrine | null => {
 		const existente = instancias[pos.obraId];
 		if (existente) return existente;
 		const spec = MAPA_ESPECIFICACOES_OBRAS[pos.obraId];
+		if (!REGISTRO_MINI_MUNDOS[pos.obraId]) return null;
 		const inst = criarVitrine({
 			spec,
 			alturaPedestalM: pos.alturaPedestalM,
@@ -213,11 +223,42 @@ export function criarConjuntoVitrinesQuarto(
 		return inst;
 	};
 
-	// Vitrines futuras (5ª Obra e 2 da casa) só são criadas com ?futuras
+	let carregamentoFuturas: Promise<void> = Promise.resolve();
+	let ultimoTEntrada = 0;
+	const subidaTardia = new Map<IdObra, number>();
+
+	const dispararCarregamentoFuturas = (): Promise<void> => {
+		if (miniMundosFuturosProntos()) {
+			for (const pos of COMPOSICAO_C) {
+				if (MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) garantirInstancia(pos);
+			}
+			return Promise.resolve();
+		}
+		carregamentoFuturas = carregarMiniMundosFuturos().then(() => {
+			if (!futurasAtivas) return;
+			const tardia = ultimoTEntrada >= 0.5;
+			let ord = 0;
+			for (const pos of COMPOSICAO_C) {
+				if (!MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) continue;
+				const nova = !instancias[pos.obraId];
+				garantirInstancia(pos);
+				if (tardia && nova) subidaTardia.set(pos.obraId, performance.now() + ord++ * 240);
+			}
+			cachePosicoesFuturas = null;
+			sombraForcadaSuja = true;
+			opcoes.aoAtualizarFuturas?.();
+		});
+		return carregamentoFuturas;
+	};
+
+	// Vitrines futuras (5ª Obra e 2 da casa) só são criadas e carregadas com ?futuras
 	for (const pos of COMPOSICAO_C) {
 		const spec = MAPA_ESPECIFICACOES_OBRAS[pos.obraId];
-		if (spec.futura && !futurasAtivas) continue;
+		if (spec.futura) continue;
 		garantirInstancia(pos);
+	}
+	if (futurasAtivas) {
+		void dispararCarregamentoFuturas();
 	}
 
 	let elementoHtmlObras: HTMLElement | null = obterListaHtmlObras();
@@ -275,6 +316,15 @@ export function criarConjuntoVitrinesQuarto(
 			sincronizarHtmlSeMudou();
 		}
 		return elementoHtmlObras;
+	};
+
+	const obterTexturasPlaquetas = (): THREE.Texture[] => {
+		const out: THREE.Texture[] = [];
+		for (const p of COMPOSICAO_C) {
+			const inst = instancias[p.obraId];
+			if (inst) out.push(inst.texturaPlaqueta);
+		}
+		return out;
 	};
 
 	const aquecerShaders: ConjuntoVitrinesQuarto['aquecerShaders'] = (
@@ -373,10 +423,6 @@ export function criarConjuntoVitrinesQuarto(
 		atualizarCachePosicoes(opts.retrato);
 
 		compartilhados.barras.uniforms.uDirLuz.value.copy(opts.direcaoSol);
-		// Em dpr 1 (e 1,25), engrossa levemente as barras de 7 mm para evitar quebras subpixel
-		const dprSeguro = Math.max(1, opts.dpr);
-		const fatorBaixoDpr = Math.max(0, Math.min(1, (1.5 - dprSeguro) / 0.5));
-		compartilhados.barras.uniforms.uInflacaoM.value = 0.0024 * fatorBaixoDpr;
 		compartilhados.vidro.uniforms.uDirLuz.value.copy(opts.direcaoSol);
 
 		let mudouSombra = sombraForcadaSuja;
@@ -387,13 +433,28 @@ export function criarConjuntoVitrinesQuarto(
 			const inst = instancias[c.obraId];
 			if (!inst) continue;
 
-			// Sobem sólidas do piso em onda da porta para o visitante (inOut)
+			// Sobem sólidas do piso em onda da porta para o visitante (mesmo ritmo JANELAS_SOBEM):
+			// primeiro o pedestal e a base branca cruzam o piso; somente após a base estar visível
+			// acima do chão o Mini-mundo e a redoma de vidro emergem a partir do topo da base branca
+			// (nunca furando o piso sólido antes da base).
+			ultimoTEntrada = opts.t;
 			const [tIni, tFim] = JANELAS_SOBEM[c.obraId];
-			const pSubida =
-				opts.t <= tIni ? 0 : smootherstep((opts.t - tIni) / Math.max(1e-4, tFim - tIni));
-			const elevacaoBaseM = -(1 - pSubida) * (inst.alturaCorpoSemPassaporteM + 0.02);
+			let uSubida =
+				opts.t <= tIni ? 0 : Math.min(1, (opts.t - tIni) / Math.max(1e-4, tFim - tIni));
+			const iniTardia = subidaTardia.get(c.obraId);
+			if (iniTardia !== undefined) {
+				const uT = Math.max(0, Math.min(1, (performance.now() - iniTardia) / 460));
+				uSubida = Math.min(uSubida, uT);
+				if (uT >= 1) subidaTardia.delete(c.obraId);
+			}
+			const pBase = smootherstep(Math.min(1, uSubida / 0.62));
+			const elevacaoBaseM = -(1 - pBase) * (inst.alturaBaseTotalM + 0.012);
+			const pTopo = smootherstep(Math.max(0, (uSubida - 0.28) / 0.72));
+			const elevacaoTopoM = -(1 - pTopo) * (inst.spec.alturaVidroM + 0.01);
 			const visivelNaEntrada =
-				pSubida > 0.002 && elevacaoBaseM + inst.alturaCorpoSemPassaporteM > 0.004;
+				pBase > 0.002 && elevacaoBaseM + inst.alturaBaseTotalM > 0.004;
+			const topoVisivel =
+				visivelNaEntrada && pTopo > 0.002 && elevacaoBaseM + inst.alturaBaseTotalM > 0.05;
 
 			if (!visivelNaEntrada) {
 				if (inst.grupo.visible) {
@@ -407,7 +468,9 @@ export function criarConjuntoVitrinesQuarto(
 						xMundo: inst.obbMundo.cx,
 						zMundo: inst.obbMundo.cz,
 						rotY: c.rotY,
-						elevacaoBaseM: -(inst.alturaCorpoSemPassaporteM + 0.02),
+						elevacaoBaseM: -(inst.alturaBaseTotalM + 0.012),
+						elevacaoTopoM: -(inst.spec.alturaVidroM + 0.01),
+						topoVisivel: false,
 						deslocYPassaporteM: PASSAPORTE_ALTURA_DESCIDA_M,
 						escalaPassaporte: 0,
 						passaporteVisivel: false,
@@ -431,8 +494,8 @@ export function criarConjuntoVitrinesQuarto(
 				bordaMaxInterna: opts.bordaMaxInterna,
 			});
 
-			// Passaporte pousa por último: cresce sólido acima do vidro (0→1 em 0,16 s) enquanto desce
-			// suavemente 0,34 m em 0,38 s (C² contínuo), parando em 1,62 s sem sombra solta no ar.
+			// Passaporte acompanha a Vitrine dele e só nasce depois que a base está no lugar e a redoma
+			// já subiu, preservando o gesto e o término do pouso aprovados (1,62 s) sem sombra solta no ar.
 			let passaporteVisivel = false;
 			let passaporteProjSombra = false;
 			let deslocYPassaporteM = 0;
@@ -447,9 +510,13 @@ export function criarConjuntoVitrinesQuarto(
 					),
 				);
 				const pDescida = smootherstep(uPass);
-				escalaPassaporte = smootherstep(uPass / PASSAPORTE_ESCALA_FRACAO);
-				passaporteVisivel = escalaPassaporte > 0.002;
-				passaporteProjSombra = pDescida >= PASSAPORTE_SOMBRA_FRACAO;
+				const baseNoLugar = pBase >= 0.999 && topoVisivel;
+				escalaPassaporte = baseNoLugar
+					? smootherstep((opts.t - PASSAPORTE_ESCALA_INICIO_S) / PASSAPORTE_ESCALA_DURACAO_S)
+					: 0;
+				passaporteVisivel = baseNoLugar && escalaPassaporte > 0.002;
+				passaporteProjSombra =
+					passaporteVisivel && pTopo >= 0.999 && pDescida >= PASSAPORTE_SOMBRA_FRACAO;
 				deslocYPassaporteM = (1 - pDescida) * PASSAPORTE_ALTURA_DESCIDA_M;
 			}
 
@@ -470,6 +537,8 @@ export function criarConjuntoVitrinesQuarto(
 				zMundo,
 				rotY: c.rotY,
 				elevacaoBaseM,
+				elevacaoTopoM,
+				topoVisivel,
 				deslocYPassaporteM,
 				escalaPassaporte,
 				passaporteVisivel,
@@ -483,6 +552,8 @@ export function criarConjuntoVitrinesQuarto(
 					xMundo,
 					zMundo,
 					elevacaoBaseM,
+					elevacaoTopoM,
+					topoVisivel,
 					deslocYPassaporteM,
 					escalaPassaporte,
 					passaporteProjSombra,
@@ -494,6 +565,8 @@ export function criarConjuntoVitrinesQuarto(
 				Math.abs(ant.xMundo - xMundo) > 1e-4 ||
 				Math.abs(ant.zMundo - zMundo) > 1e-4 ||
 				Math.abs(ant.elevacaoBaseM - elevacaoBaseM) > 5e-4 ||
+				Math.abs(ant.elevacaoTopoM - elevacaoTopoM) > 5e-4 ||
+				ant.topoVisivel !== topoVisivel ||
 				Math.abs(ant.deslocYPassaporteM - deslocYPassaporteM) > 5e-4 ||
 				Math.abs(ant.escalaPassaporte - escalaPassaporte) > 5e-4 ||
 				ant.passaporteProjSombra !== passaporteProjSombra
@@ -502,6 +575,8 @@ export function criarConjuntoVitrinesQuarto(
 				ant.xMundo = xMundo;
 				ant.zMundo = zMundo;
 				ant.elevacaoBaseM = elevacaoBaseM;
+				ant.elevacaoTopoM = elevacaoTopoM;
+				ant.topoVisivel = topoVisivel;
 				ant.deslocYPassaporteM = deslocYPassaporteM;
 				ant.escalaPassaporte = escalaPassaporte;
 				ant.passaporteProjSombra = passaporteProjSombra;
@@ -516,11 +591,7 @@ export function criarConjuntoVitrinesQuarto(
 		if (futurasAtivas === futuras) return false;
 		futurasAtivas = futuras;
 		if (futuras) {
-			for (const pos of COMPOSICAO_C) {
-				if (MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) {
-					garantirInstancia(pos);
-				}
-			}
+			void dispararCarregamentoFuturas();
 		} else {
 			for (const pos of COMPOSICAO_C) {
 				if (!MAPA_ESPECIFICACOES_OBRAS[pos.obraId].futura) continue;
@@ -537,6 +608,9 @@ export function criarConjuntoVitrinesQuarto(
 		sombraForcadaSuja = true;
 		return true;
 	};
+
+	const aguardarFuturas = (): Promise<void> =>
+		futurasAtivas ? carregamentoFuturas : Promise.resolve();
 
 	const definirLuzVitrines = (novoEstado: EstadoLuzVitrines): void => {
 		estadoLuzVitrines.ativo = novoEstado.ativo;
@@ -568,6 +642,11 @@ export function criarConjuntoVitrinesQuarto(
 			direcaoSol,
 		});
 
+	const temSubidaTardiaAtiva = (): boolean => subidaTardia.size > 0;
+	const concluirSubidasTardias = (): void => {
+		subidaTardia.clear();
+	};
+
 	const atualizarQuadroMiniMundos = (tempoSeg: number, obraEmFoco: IdObra | null): void => {
 		for (const inst of obterAtivas()) {
 			inst.miniMundo.quadro?.(tempoSeg, obraEmFoco === inst.spec.id);
@@ -575,6 +654,7 @@ export function criarConjuntoVitrinesQuarto(
 	};
 
 	const destruir = (): void => {
+		concluirSubidasTardias();
 		for (const pos of COMPOSICAO_C) {
 			const inst = instancias[pos.obraId];
 			if (inst) {
@@ -599,73 +679,20 @@ export function criarConjuntoVitrinesQuarto(
 		},
 		obterAtivas,
 		definirFuturas,
+		aguardarFuturas,
 		obterFuturas: () => futurasAtivas,
 		definirLuzVitrines,
 		obterLuzVitrines: () => clonarEstadoLuzVitrines(estadoLuzVitrines),
 		definirDestaque,
 		aquecerShaders,
+		obterTexturasPlaquetas,
+		temSubidaTardiaAtiva,
+		concluirSubidasTardias,
 		atualizarEntrada,
 		atualizarQuadroMiniMundos,
 		reconectarListaObras,
 		destruir,
 	};
-}
-
-/** Distância exata em unidades de mundo de um ponto 2D até uma OBB orientada. */
-export function distanciaPontoParaObb2D(px: number, pz: number, obb: CaixaObb2D): number {
-	const dx = px - obb.cx;
-	const dz = pz - obb.cz;
-	const lx = dx * obb.cosR - dz * obb.sinR;
-	const lz = dx * obb.sinR + dz * obb.cosR;
-	const ex = Math.abs(lx) - obb.meiaLargura;
-	const ez = Math.abs(lz) - obb.meiaProfundidade;
-	if (ex <= 0 && ez <= 0) return Math.max(ex, ez);
-	return Math.hypot(Math.max(ex, 0), Math.max(ez, 0));
-}
-
-/** Distância mínima exata (em metros) entre as projeções 2D de duas Vitrines. */
-export function distanciaEntreObbMetros(a: CaixaObb2D, b: CaixaObb2D): number {
-	const cantos = (o: CaixaObb2D): Array<[number, number]> => {
-		const res: Array<[number, number]> = [];
-		for (const sx of [-1, 1]) {
-			for (const sz of [-1, 1]) {
-				const lx = sx * o.meiaLargura;
-				const lz = sz * o.meiaProfundidade;
-				res.push([o.cx + lx * o.cosR + lz * o.sinR, o.cz - lx * o.sinR + lz * o.cosR]);
-			}
-		}
-		return res;
-	};
-	const expandir = (pts: Array<[number, number]>): Array<[number, number]> => {
-		const pares: Array<[number, number]> = [
-			[0, 1],
-			[1, 3],
-			[3, 2],
-			[2, 0],
-		];
-		const out: Array<[number, number]> = [...pts];
-		for (const [i, j] of pares) {
-			for (let k = 1; k <= 3; k++) {
-				const f = k / 4;
-				out.push([
-					pts[i][0] + (pts[j][0] - pts[i][0]) * f,
-					pts[i][1] + (pts[j][1] - pts[i][1]) * f,
-				]);
-			}
-		}
-		return out;
-	};
-
-	let menorU = Infinity;
-	for (const [x, z] of expandir(cantos(a))) {
-		const d = distanciaPontoParaObb2D(x, z, b);
-		if (d < menorU) menorU = d;
-	}
-	for (const [x, z] of expandir(cantos(b))) {
-		const d = distanciaPontoParaObb2D(x, z, a);
-		if (d < menorU) menorU = d;
-	}
-	return menorU / U_POR_METRO;
 }
 
 export {

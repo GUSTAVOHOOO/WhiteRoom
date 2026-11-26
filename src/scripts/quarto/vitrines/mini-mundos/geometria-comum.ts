@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * Três degraus neutros de cinza arquitetônico (sem cor, L ≥ 0,52) para leitura escultórica
@@ -50,10 +49,36 @@ export function prepararGeometria(
 }
 
 export function fundirPartes(partes: THREE.BufferGeometry[]): THREE.BufferGeometry {
-	const merged = mergeGeometries(partes, false);
-	for (const p of partes) p.dispose();
-	if (!merged) {
+	if (partes.length === 0) {
 		throw new Error('Falha ao fundir geometrias do bloco cinza.');
+	}
+	const naoIdx = partes.map((g) => (g.index ? g.toNonIndexed() : g));
+	const nomes = Object.keys(naoIdx[0].attributes);
+	let totalVerts = 0;
+	for (const g of naoIdx) {
+		const pos = g.getAttribute('position');
+		if (!pos) throw new Error('Falha ao fundir geometrias do bloco cinza.');
+		totalVerts += pos.count;
+	}
+	const merged = new THREE.BufferGeometry();
+	for (const nome of nomes) {
+		const ref = naoIdx[0].getAttribute(nome);
+		const tam = ref.itemSize;
+		const dst = new Float32Array(totalVerts * tam);
+		let off = 0;
+		for (const g of naoIdx) {
+			const attr = g.getAttribute(nome);
+			if (!attr || attr.itemSize !== tam) {
+				throw new Error('Falha ao fundir geometrias do bloco cinza.');
+			}
+			dst.set(attr.array as Float32Array, off);
+			off += attr.count * tam;
+		}
+		merged.setAttribute(nome, new THREE.BufferAttribute(dst, tam, ref.normalized));
+	}
+	for (let i = 0; i < partes.length; i++) {
+		if (naoIdx[i] !== partes[i]) naoIdx[i].dispose();
+		partes[i].dispose();
 	}
 	return merged;
 }
@@ -243,8 +268,4 @@ export function criarMassaFacetada(opts: {
 	const out = prepararGeometria(raw, opts.corHex, true);
 	raw.dispose();
 	return out;
-}
-
-export function criarMaterialFallbackCinza(): THREE.MeshLambertMaterial {
-	return new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
 }

@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { CORES, RAZAO_PROJECAO_Y_SOBRE_X } from '../splash/cena/constantes';
+import {
+	GLSL_AMOSTRA_SOMBRA_SPLASH,
+	GLSL_MASCARA_DIREITA_R_ORTO,
+} from '../splash/cena/materiais';
 import type { EstadoLuz, ParametrosSombraQuarto } from './luz';
 import {
 	BORDA_INTERNA,
@@ -131,101 +135,24 @@ export function aplicarUniformesLuz(
 	}
 }
 
-export const GLSL_MASCARA_DIREITA_R = /* glsl */ `
-float wrBezierX(float t) {
-	float u = 1.0 - t;
-	return u*u*u*1000.0 + 3.0*u*u*t*1000.0 + 3.0*u*t*t*845.0 + t*t*t*735.0;
-}
-
-float wrBezierY(float t) {
-	float u = 1.0 - t;
-	return u*u*u*336.0 + 3.0*u*u*t*560.0 + 3.0*u*t*t*595.0 + t*t*t*635.0;
-}
-
-float wrBordaDireitaBojoR(float yAlvo) {
-	float lo = 0.0;
-	float hi = 1.0;
-	for (int i = 0; i < 10; i++) {
-		float mid = 0.5 * (lo + hi);
-		if (wrBezierY(mid) < yAlvo) {
-			lo = mid;
-		} else {
-			hi = mid;
-		}
-	}
-	return wrBezierX(0.5 * (lo + hi));
-}
-
-bool wrTestarSilhuetaR(float xR, float yR) {
-	if (yR <= 0.5) return false;
-	if (yR <= 336.0) {
-		if (xR <= 660.0) return false;
-		float dx = (xR - 660.0) / 340.0;
-		float dy = (yR - 336.0) / 336.0;
-		return (dx * dx + dy * dy) > 1.0;
-	}
-	if (yR <= 635.0) {
-		return xR > wrBordaDireitaBojoR(yR);
-	}
-	float xPerna = 735.0 + ((yR - 635.0) / 365.0) * 265.0;
-	return xR > xPerna;
-}
-
-bool wrEstaADireitaDoR(vec3 localPos, float razaoProjYX) {
-	float X = (localPos.x + 0.5) * 1000.0;
-	float Y = (localPos.y + 0.5) * 1000.0;
-	float Z = (localPos.z + 0.5) * 1000.0;
-	float xR = X - Z;
-	float yR = 1000.0 - (Y + razaoProjYX * (1000.0 - X));
-	return wrTestarSilhuetaR(xR, yR);
-}
-
-// Interseção dinâmica do raio da câmera com o plano X = +0,5 (face externa do R):
-// coincide exatamente com a projeção ortográfica em t = 0 e mascara apenas o que
-// de fato se projeta fora à direita do R na tela, revelando a parede interna atrás do R
-// de forma 100% contínua (zero buraco no quarto e zero estouro em t = 0,84 s).
+export const GLSL_MASCARA_DIREITA_R = `${GLSL_MASCARA_DIREITA_R_ORTO}\n${/* glsl */ `
 bool wrEstaADireitaDoRNaTela(vec3 worldPos, vec3 camPos, float escalaR, float razaoProjYX) {
+	bool resultado = false;
 	if ( isOrthographic ) {
-		return wrEstaADireitaDoR( worldPos, razaoProjYX );
-	}
-	if ( camPos.x <= 0.501 ) return false;
-	vec3 ray = camPos - worldPos;
-	if ( ray.x <= 1.0e-5 ) return false;
-	float frac = ( 0.5 - worldPos.x ) / ray.x;
-	vec3 pR = worldPos + ray * frac;
-	float xR = ( ( 0.5 - pR.z ) / max( escalaR, 1.0 ) ) * 1000.0;
-	float yR = ( 0.5 - pR.y ) * 1000.0;
-	return wrTestarSilhuetaR( xR, yR );
-}
-`;
-
-const GLSL_AMOSTRA_SOMBRA_SPLASH = /* glsl */ `
-float wrAmostrarSombraSplash8x() {
-	float wrEmSombra = 0.0;
-	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-		if ( receiveShadow ) {
-			vec4 wrSc = vDirectionalShadowCoord[ 0 ];
-			vec3 wrDdx = dFdx( wrSc.xyz );
-			vec3 wrDdy = dFdy( wrSc.xyz );
-			vec2 wrSmSize = directionalLightShadows[ 0 ].shadowMapSize;
-			float wrSmInt = directionalLightShadows[ 0 ].shadowIntensity;
-			float wrSmBias = directionalLightShadows[ 0 ].shadowBias;
-			float wrSmRad = directionalLightShadows[ 0 ].shadowRadius;
-			float wrSom = 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.0625 + wrDdy * -0.1875, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.0625 + wrDdy *  0.1875, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.3125 + wrDdy *  0.0625, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.1875 + wrDdy * -0.3125, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.3125 + wrDdy *  0.3125, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx * -0.4375 + wrDdy * -0.0625, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.1875 + wrDdy *  0.4375, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrSom += getShadow( directionalShadowMap[ 0 ], wrSmSize, wrSmInt, wrSmBias, wrSmRad, vec4( wrSc.xyz + wrDdx *  0.4375 + wrDdy * -0.4375, wrSc.w ) ) < 0.5 ? 1.0 : 0.0;
-			wrEmSombra = wrSom * 0.125;
+		resultado = wrEstaADireitaDoR( worldPos, razaoProjYX );
+	} else if ( camPos.x > 0.501 ) {
+		vec3 ray = camPos - worldPos;
+		if ( ray.x > 1.0e-5 ) {
+			float frac = ( 0.5 - worldPos.x ) / ray.x;
+			vec3 pR = worldPos + ray * frac;
+			float xR = ( ( 0.5 - pR.z ) / max( escalaR, 1.0 ) ) * 1000.0;
+			float yR = ( 0.5 - pR.y ) * 1000.0;
+			resultado = wrTestarSilhuetaR( xR, yR );
 		}
-	#endif
-	return wrEmSombra;
+	}
+	return resultado;
 }
-`;
+`}`;
 
 export const GLSL_UNIFORMES_LUZ = /* glsl */ `
 uniform vec3 uDirLuz;
@@ -244,7 +171,7 @@ uniform sampler2D uMapaMomentos;
 uniform float uUsarMomentos;
 `;
 
-export const GLSL_LUZ_E_PCSS_QUARTO = /* glsl */ `
+export const GLSL_LUZ_BASE_QUARTO = /* glsl */ `
 float wrLerProfundidadeSombra(sampler2D smap, vec2 uv) {
 	#if __VERSION__ >= 300
 		return textureLod( smap, uv, 0.0 ).r;
@@ -342,128 +269,6 @@ float wrResolverMsm4(vec4 b, float zEval) {
 	float num = r1 * r2 - b1 * ( r1 + r2 ) + b2;
 	float den = max( 1.0e-6, ( zEval - r1 ) * ( zEval - r2 ) );
 	return clamp( 1.0 - num / den, 0.0, 1.0 );
-}
-
-float wrAmostrarSombraQuartoComMaciez(vec3 N, vec3 L, vec3 shadowParams, float maciez) {
-	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-		if ( !receiveShadow ) return 0.0;
-		vec4 sc = vDirectionalShadowCoord[ 0 ];
-		vec3 proj = sc.xyz / sc.w;
-		if ( proj.x <= 0.001 || proj.x >= 0.999 || proj.y <= 0.001 || proj.y >= 0.999 || proj.z > 1.0 ) {
-			return 0.0;
-		}
-
-		float ndotl = max( dot( N, L ), 0.0 );
-		if ( ndotl < 0.002 ) return 1.0;
-
-		vec2 smSize = directionalLightShadows[ 0 ].shadowMapSize;
-		vec2 texel = vec2( 1.0 ) / smSize;
-		float frustumW = max( shadowParams.x, 0.5 );
-		float depthRange = max( shadowParams.y, 0.5 );
-		float tanSun = shadowParams.z * clamp( maciez, 0.0, 1.0 );
-
-		float biasQuarto = 0.00020 + 0.00048 * ( 1.0 - ndotl );
-		float biasSplash = max( -directionalLightShadows[ 0 ].shadowBias, 0.0001 );
-		float bias = mix( biasSplash, biasQuarto, clamp( maciez, 0.0, 1.0 ) );
-		float zRef = proj.z - bias;
-
-		if ( tanSun < 1.0e-5 ) {
-			return wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
-		}
-
-		// Early-out instantâneo (1 fetch) para ~80% da tela (sol pleno ou sombra profunda)
-		if ( uUsarMomentos > 0.5 && maciez > 0.95 ) {
-			vec4 mFar = wrLerMomentosLod( uMapaMomentos, proj.xy, 2.5 );
-			if ( mFar.x >= 0.9985 ) return 0.0;
-			float varFar = max( 0.0, mFar.y - mFar.x * mFar.x );
-			float zRefNorm = 2.0 * zRef - 1.0;
-			if ( varFar < 1.5e-4 && mFar.x < zRefNorm - 0.035 ) return 1.0;
-		}
-
-		// Gradiente de profundidade do plano receptor para eliminar auto-oclusão em paredes inclinadas
-		vec3 dpdx = dFdx( proj );
-		vec3 dpdy = dFdy( proj );
-		float det = dpdx.x * dpdy.y - dpdx.y * dpdy.x;
-		vec2 dzduv = abs( det ) > 1.0e-10
-			? vec2( dpdy.y * dpdx.z - dpdx.y * dpdy.z, dpdx.x * dpdy.z - dpdy.x * dpdx.z ) / det
-			: vec2( 0.0 );
-
-		// 1. Busca de oclusores em 12 amostras de Vogel (determinística, sem ruído e rápida)
-		float maxPenumbraUv = clamp( ( 1.35 * tanSun ) / frustumW, 1.0 * texel.x, 0.0088 );
-		float searchR = maxPenumbraUv * 1.45;
-		float blockerSum = 0.0;
-		float blockerCount = 0.0;
-		for ( int i = 0; i < 12; i++ ) {
-			float fi = float( i );
-			float r = sqrt( ( fi + 0.5 ) / 12.0 );
-			float ang = fi * 2.39996323;
-			vec2 off = vec2( cos( ang ), sin( ang ) ) * ( r * searchR );
-			vec2 suv = clamp( proj.xy + off, vec2( 0.001 ), vec2( 0.999 ) );
-			float d = wrLerProfundidadeSombra( directionalShadowMap[ 0 ], suv );
-			float zPlano = proj.z + clamp( dot( dzduv, off ), -0.025, 0.025 ) - bias;
-			if ( d < zPlano ) {
-				blockerSum += d;
-				blockerCount += 1.0;
-			}
-		}
-
-		if ( blockerCount < 0.5 ) return 0.0;
-
-		// 2. Largura física da penumbra cresce linearmente com a distância ao oclusor (PCSS)
-		float avgBlocker = blockerSum / blockerCount;
-		float distWorld = max( 0.0, ( proj.z - avgBlocker ) * depthRange );
-		float penumbraWorld = distWorld * tanSun;
-		float penumbraUv = clamp( penumbraWorld / frustumW, 0.75 * texel.x, maxPenumbraUv );
-
-		if ( blockerCount >= 11.5 && penumbraUv <= searchR * 0.65 ) return 1.0;
-
-		// 3. Contato nítido (bilinear 2×2 no mapa 4096) → momentos 4-MSM com B-spline cúbica C²
-		float sigmaTex = ( 0.4877 * penumbraUv ) / texel.x;
-		if ( uUsarMomentos < 0.5 || sigmaTex <= 1.5 ) {
-			float sPerto = wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
-			if ( uUsarMomentos > 0.5 || penumbraUv <= 1.45 * texel.x ) return sPerto;
-
-			float sLonge = 0.0;
-			float pesoTot = 0.0;
-			for ( int i = 0; i < 24; i++ ) {
-				float fi = float( i );
-				float r = sqrt( ( fi + 0.5 ) / 24.0 );
-				float ang = fi * 2.39996323;
-				float w = 1.0 - 0.48 * r;
-				vec2 suv = clamp( proj.xy + vec2( cos( ang ), sin( ang ) ) * ( r * penumbraUv ), vec2( 0.001 ), vec2( 0.999 ) );
-				float d = wrLerProfundidadeSombra( directionalShadowMap[ 0 ], suv );
-				sLonge += step( d, zRef ) * w;
-				pesoTot += w;
-			}
-			return mix( sPerto, sLonge / pesoTot, smoothstep( 1.45 * texel.x, 3.0 * texel.x, penumbraUv ) );
-		}
-
-		float zEval = 2.0 * ( zRef - clamp( 0.35 * max( 0.0, zRef - avgBlocker ), 0.002, 0.035 ) ) - 1.0;
-
-		if ( sigmaTex <= 5.57 ) {
-			float sPerto = wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
-			vec4 m0 = wrMomentosBSpline( uMapaMomentos, proj.xy, 0.0 );
-			float sM0 = wrResolverMsm4( m0, zEval );
-			return mix( sPerto, sM0, smoothstep( 1.5, 5.57, sigmaTex ) );
-		}
-
-		float lod = clamp( log2( sigmaTex / 5.35 ), 0.0, 2.0 );
-		float lod0 = floor( lod );
-		float fracLod = lod - lod0;
-		vec4 mA = wrMomentosBSpline( uMapaMomentos, proj.xy, lod0 );
-		vec4 mFinal = mA;
-		if ( fracLod > 0.02 ) {
-			vec4 mB = wrMomentosBSpline( uMapaMomentos, proj.xy, min( lod0 + 1.0, 2.0 ) );
-			mFinal = mix( mA, mB, fracLod );
-		}
-		return wrResolverMsm4( mFinal, zEval );
-	#else
-		return 0.0;
-	#endif
-}
-
-float wrAmostrarSombraQuarto(vec3 N, vec3 L, vec3 shadowParams) {
-	return wrAmostrarSombraQuartoComMaciez( N, L, shadowParams, 1.0 );
 }
 
 float wrBordaIntegral(vec3 a, vec3 b, vec3 N) {
@@ -622,6 +427,128 @@ vec3 wrCalcularLuzQuarto(
 }
 `;
 
+const GLSL_PCSS_QUARTO = /* glsl */ `
+float wrAmostrarSombraQuartoComMaciez(vec3 N, vec3 L, vec3 shadowParams, float maciez) {
+	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+		if ( !receiveShadow ) return 0.0;
+		vec4 sc = vDirectionalShadowCoord[ 0 ];
+		vec3 proj = sc.xyz / sc.w;
+		if ( proj.x <= 0.001 || proj.x >= 0.999 || proj.y <= 0.001 || proj.y >= 0.999 || proj.z > 1.0 ) {
+			return 0.0;
+		}
+
+		float ndotl = max( dot( N, L ), 0.0 );
+		if ( ndotl < 0.002 ) return 1.0;
+
+		vec2 smSize = directionalLightShadows[ 0 ].shadowMapSize;
+		vec2 texel = vec2( 1.0 ) / smSize;
+		float frustumW = max( shadowParams.x, 0.5 );
+		float depthRange = max( shadowParams.y, 0.5 );
+		float tanSun = shadowParams.z * clamp( maciez, 0.0, 1.0 );
+
+		float biasQuarto = 0.00020 + 0.00048 * ( 1.0 - ndotl );
+		float biasSplash = max( -directionalLightShadows[ 0 ].shadowBias, 0.0001 );
+		float bias = mix( biasSplash, biasQuarto, clamp( maciez, 0.0, 1.0 ) );
+		float zRef = proj.z - bias;
+
+		if ( tanSun < 1.0e-5 ) {
+			return wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
+		}
+
+		// Early-out instantâneo (1 fetch) para ~80% da tela (sol pleno ou sombra profunda)
+		if ( uUsarMomentos > 0.5 && maciez > 0.95 ) {
+			vec4 mFar = wrLerMomentosLod( uMapaMomentos, proj.xy, 2.5 );
+			if ( mFar.x >= 0.9985 ) return 0.0;
+			float varFar = max( 0.0, mFar.y - mFar.x * mFar.x );
+			float zRefNorm = 2.0 * zRef - 1.0;
+			if ( varFar < 1.5e-4 && mFar.x < zRefNorm - 0.035 ) return 1.0;
+		}
+
+		// Gradiente de profundidade do plano receptor para eliminar auto-oclusão em paredes inclinadas
+		vec3 dpdx = dFdx( proj );
+		vec3 dpdy = dFdy( proj );
+		float det = dpdx.x * dpdy.y - dpdx.y * dpdy.x;
+		vec2 dzduv = abs( det ) > 1.0e-10
+			? vec2( dpdy.y * dpdx.z - dpdx.y * dpdy.z, dpdx.x * dpdy.z - dpdy.x * dpdx.z ) / det
+			: vec2( 0.0 );
+
+		// 1. Busca de oclusores em 12 amostras de Vogel (determinística, sem ruído e rápida)
+		float maxPenumbraUv = clamp( ( 1.35 * tanSun ) / frustumW, 1.0 * texel.x, 0.0088 );
+		float searchR = maxPenumbraUv * 1.45;
+		float blockerSum = 0.0;
+		float blockerCount = 0.0;
+		for ( int i = 0; i < 12; i++ ) {
+			float fi = float( i );
+			float r = sqrt( ( fi + 0.5 ) / 12.0 );
+			float ang = fi * 2.39996323;
+			vec2 off = vec2( cos( ang ), sin( ang ) ) * ( r * searchR );
+			vec2 suv = clamp( proj.xy + off, vec2( 0.001 ), vec2( 0.999 ) );
+			float d = wrLerProfundidadeSombra( directionalShadowMap[ 0 ], suv );
+			float zPlano = proj.z + clamp( dot( dzduv, off ), -0.025, 0.025 ) - bias;
+			if ( d < zPlano ) {
+				blockerSum += d;
+				blockerCount += 1.0;
+			}
+		}
+
+		if ( blockerCount < 0.5 ) return 0.0;
+
+		// 2. Largura física da penumbra cresce linearmente com a distância ao oclusor (PCSS)
+		float avgBlocker = blockerSum / blockerCount;
+		float distWorld = max( 0.0, ( proj.z - avgBlocker ) * depthRange );
+		float penumbraWorld = distWorld * tanSun;
+		float penumbraUv = clamp( penumbraWorld / frustumW, 0.75 * texel.x, maxPenumbraUv );
+
+		if ( blockerCount >= 11.5 && penumbraUv <= searchR * 0.65 ) return 1.0;
+
+		// 3. Contato nítido (bilinear 2×2 no mapa 4096) → momentos 4-MSM com B-spline cúbica C²
+		float sigmaTex = ( 0.4877 * penumbraUv ) / texel.x;
+		if ( uUsarMomentos < 0.5 || sigmaTex <= 1.5 ) {
+			float sPerto = wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
+			if ( uUsarMomentos > 0.5 || penumbraUv <= 1.45 * texel.x ) return sPerto;
+
+			float sLonge = 0.0;
+			float pesoTot = 0.0;
+			for ( int i = 0; i < 24; i++ ) {
+				float fi = float( i );
+				float r = sqrt( ( fi + 0.5 ) / 24.0 );
+				float ang = fi * 2.39996323;
+				float w = 1.0 - 0.48 * r;
+				vec2 suv = clamp( proj.xy + vec2( cos( ang ), sin( ang ) ) * ( r * penumbraUv ), vec2( 0.001 ), vec2( 0.999 ) );
+				float d = wrLerProfundidadeSombra( directionalShadowMap[ 0 ], suv );
+				sLonge += step( d, zRef ) * w;
+				pesoTot += w;
+			}
+			return mix( sPerto, sLonge / pesoTot, smoothstep( 1.45 * texel.x, 3.0 * texel.x, penumbraUv ) );
+		}
+
+		float zEval = 2.0 * ( zRef - clamp( 0.35 * max( 0.0, zRef - avgBlocker ), 0.002, 0.035 ) ) - 1.0;
+
+		if ( sigmaTex <= 5.57 ) {
+			float sPerto = wrPcfBilinear2x2( directionalShadowMap[ 0 ], proj.xy, zRef, smSize );
+			vec4 m0 = wrMomentosBSpline( uMapaMomentos, proj.xy, 0.0 );
+			float sM0 = wrResolverMsm4( m0, zEval );
+			return mix( sPerto, sM0, smoothstep( 1.5, 5.57, sigmaTex ) );
+		}
+
+		float lod = clamp( log2( sigmaTex / 5.35 ), 0.0, 2.0 );
+		float lod0 = floor( lod );
+		float fracLod = lod - lod0;
+		vec4 mA = wrMomentosBSpline( uMapaMomentos, proj.xy, lod0 );
+		vec4 mFinal = mA;
+		if ( fracLod > 0.02 ) {
+			vec4 mB = wrMomentosBSpline( uMapaMomentos, proj.xy, min( lod0 + 1.0, 2.0 ) );
+			mFinal = mix( mA, mB, fracLod );
+		}
+		return wrResolverMsm4( mFinal, zEval );
+	#else
+		return 0.0;
+	#endif
+}
+`;
+
+const GLSL_LUZ_E_PCSS_QUARTO = `${GLSL_LUZ_BASE_QUARTO}\n${GLSL_PCSS_QUARTO}`;
+
 export function criarMaterialParedeQuarto(
 	opcoes: OpcoesMaterialParedeQuarto,
 ): THREE.MeshLambertMaterial {
@@ -655,8 +582,9 @@ export function criarMaterialParedeQuarto(
 		polygonOffsetUnits: 1.5,
 	});
 
-	const chaveCache = `wr-quarto-parede-${opcoes.corExterna ?? 'fundo'}-${opcoes.ignoraSombraInternaX ? 1 : 0}-${opcoes.mascaraDireitaR ? 1 : 0}-${opcoes.mascaraOmbroR ? 1 : 0}`;
-	material.customProgramCacheKey = () => chaveCache;
+	// Todos os parâmetros variáveis (cor externa, máscaras, normal) já são uniforms:
+	// 1 único programa WebGL atende W, R, FE, FD e topo único (5→1 compilações a frio).
+	material.customProgramCacheKey = () => 'wr-quarto-parede-v4';
 
 	material.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, uniformes);
@@ -720,8 +648,10 @@ export function criarMaterialParedeQuarto(
 			.replace(
 				'#include <opaque_fragment>',
 				/* glsl */ `
-				if ( uDiscardDireitaR > 0.5 && wrEstaADireitaDoRNaTela( vWrWorldPos, cameraPosition, uEscalaR, uRazaoProjYX ) ) {
-					discard;
+				float wrFadeMascaraR = 0.0;
+				if ( uDiscardDireitaR > 0.001 && wrEstaADireitaDoRNaTela( vWrWorldPos, cameraPosition, uEscalaR, uRazaoProjYX ) ) {
+					if ( uDiscardDireitaR >= 0.999 ) discard;
+					wrFadeMascaraR = uDiscardDireitaR;
 				}
 
 				vec3 wrNLocal = normalize( vWrLocalNormal );
@@ -739,40 +669,26 @@ export function criarMaterialParedeQuarto(
 					discard;
 				}
 
-				if ( uTemFaceExterna > 0.5 && dot( wrNLocal, uNormalExterna ) > 0.85 ) {
+				bool wrEhFaceExt = ( uTemFaceExterna > 0.5 && dot( wrNLocal, uNormalExterna ) > 0.85 );
+				bool wrEhTopo = ( !wrEhFaceExt && wrNLocal.y > 0.85 && vWrLocalPos.y > 0.495 );
+
+				if ( wrEhFaceExt ) {
 					outgoingLight = uCorExterna;
-				} else if ( wrNLocal.y > 0.85 && vWrLocalPos.y > 0.495 ) {
-					vec3 wrCorTopoQuarto = uCorTopo;
-					if ( uModoQuarto > 0.001 ) {
-						float wrSombraTopo = wrAmostrarSombraQuartoComMaciez( wrNWorld, uDirLuz, uShadowParams, uModoQuarto );
-						wrCorTopoQuarto = wrCalcularLuzQuarto(
-							vWrWorldPos,
-							wrNWorld,
-							uDirLuz,
-							wrSombraTopo,
-							uQuartoLimites,
-							uPortaZ,
-							uJanelaX,
-							vec3( 0.99, 0.985, 0.975 )
-						);
-					}
-					outgoingLight = mix( uCorTopo, wrCorTopoQuarto, uModoQuarto );
 				} else {
-					// Um sol, uma sombra: calcula um único fator de sombra com maciez contínua
-					// (dura 8x em t = 0 → PCSS/4-MSM do Quarto em uModoQuarto = 1), garantindo
-					// que nenhum oclusor projete duas bordas cruzadas sobre a mesma parede.
-					float wrSombraUnica = 0.0;
-					if ( uModoQuarto <= 0.001 ) {
-						float wrSombraMap = wrAmostrarSombraSplash8x();
-						float wrContraLuz = max(
-							smoothstep( -0.08, -0.18, wrNWorld.y ),
-							smoothstep( 0.02, -0.08, dot( wrNWorld, uDirLuz ) )
-						);
-						wrSombraUnica = max( wrSombraMap, wrContraLuz );
-					} else if ( uModoQuarto >= 0.999 ) {
-						wrSombraUnica = wrAmostrarSombraQuartoComMaciez( wrNWorld, uDirLuz, uShadowParams, 1.0 );
-					} else {
-						float wrSombraMacia = wrAmostrarSombraQuartoComMaciez( wrNWorld, uDirLuz, uShadowParams, uModoQuarto );
+					// Ponto único de chamada para wrAmostrarSombraQuartoComMaciez, wrAmostrarSombraSplash8x
+					// e wrCalcularLuzQuarto (evita 3× inlining no compilador HLSL/FXC do D3D11 sem mudar 1 bit).
+					float wrSombraMacia = 0.0;
+					if ( uModoQuarto > 0.001 ) {
+						float wrMaciezEf = ( uModoQuarto >= 0.999 ) ? 1.0 : uModoQuarto;
+						wrSombraMacia = wrAmostrarSombraQuartoComMaciez( wrNWorld, uDirLuz, uShadowParams, wrMaciezEf );
+					}
+
+					float wrSombraFinal = wrSombraMacia;
+					vec3 wrCorSplash = uCorTopo;
+					float wrPesoSplashCor = 1.0 - uModoQuarto;
+
+					if ( !wrEhTopo ) {
+						float wrSombraUnica = wrSombraMacia;
 						if ( uModoQuarto < 0.25 ) {
 							float wrSombraMap = wrAmostrarSombraSplash8x();
 							float wrContraLuz = max(
@@ -780,79 +696,78 @@ export function criarMaterialParedeQuarto(
 								smoothstep( 0.02, -0.08, dot( wrNWorld, uDirLuz ) )
 							);
 							float wrSombraDura = max( wrSombraMap, wrContraLuz );
-							wrSombraUnica = mix( wrSombraDura, wrSombraMacia, smoothstep( 0.0, 0.25, uModoQuarto ) );
-						} else {
-							wrSombraUnica = wrSombraMacia;
+							wrSombraUnica = ( uModoQuarto <= 0.001 )
+								? wrSombraDura
+								: mix( wrSombraDura, wrSombraMacia, smoothstep( 0.0, 0.25, uModoQuarto ) );
 						}
-					}
 
-					// Dissolução suave dos ajustes pintados da splash no mesmo escalar de sombra
-					float wrSombraFinal = wrSombraUnica;
-					vec3 wrCorSplash = mix( uCorInterna, uCorSombra, wrSombraFinal );
-					float wrPesoSplashCor = 1.0 - uModoQuarto;
+						wrSombraFinal = wrSombraUnica;
+						wrCorSplash = mix( uCorInterna, uCorSombra, wrSombraFinal );
 
-					if ( uModoQuarto < 0.999 ) {
-						if (
-							uMascaraOmbroR > 0.5 &&
-							vWrLocalPos.x < 0.499 &&
-							vWrLocalPos.z > -0.295 &&
-							vWrLocalPos.z < 0.295 &&
-							vWrLocalPos.y > 0.042 &&
-							vWrLocalPos.y < 0.320
-						) {
-							float wrXmm = ( vWrLocalPos.x + 0.5 ) * 1000.0;
-							float wrYmm = ( vWrLocalPos.y + 0.5 ) * 1000.0;
-							float wrYCorte = 610.0 - 0.15 * ( 1000.0 - wrXmm );
-							float wrDistFuro = wrYmm - wrYCorte;
-							float wrAaFuro = max( fwidth( wrDistFuro ), 0.001 );
-							float wrSombraFuro = ( wrNLocal.y < 0.72 )
-								? smoothstep( -0.5 * wrAaFuro, 0.5 * wrAaFuro, wrDistFuro )
-								: 0.0;
-							wrSombraFinal = mix( wrSombraFuro, wrSombraUnica, uModoQuarto );
-							wrCorSplash = mix( uCorInterna, uCorSombra, wrSombraFinal );
-						} else if (
-							uMascaraOmbroR > 0.5 &&
-							vWrLocalPos.y < -0.120 &&
-							wrNLocal.y < -0.2 &&
-							wrNLocal.z > 0.5
-						) {
-							wrCorSplash = uCorSombraPernaR;
-						} else if (
-							uIgnoraSombraInternaX > 0.5 &&
-							wrNLocal.z > 0.85 &&
-							vWrLocalPos.z < 0.0 &&
-							vWrLocalPos.y < 0.180
-						) {
-							wrCorSplash = uCorBatentePorta;
-						} else if (
-							uIgnoraSombraInternaX > 0.5 &&
-							wrNLocal.x > 0.85 &&
-							vWrLocalPos.z < -0.105 &&
-							vWrLocalPos.y < -0.310
-						) {
-							wrCorSplash = uCorTopo;
-							wrPesoSplashCor = 1.0 - smoothstep( 0.0, 0.45, uModoQuarto );
-						} else if (
-							uMascaraDireitaR > 0.5 &&
-							vWrLocalPos.x > -0.165 &&
-							vWrLocalPos.y < -0.200
-						) {
-							float wrXmm = ( vWrLocalPos.x + 0.5 ) * 1000.0;
-							float wrYmm = ( vWrLocalPos.y + 0.5 ) * 1000.0;
-							float wrYDiag = 196.0 - 0.212 * ( wrXmm - 363.0 );
-							float wrDistVao = wrYDiag - wrYmm;
-							float wrAaVao = max( fwidth( wrDistVao ), 0.001 );
-							float wrSombraVao = smoothstep( -0.5 * wrAaVao, 0.5 * wrAaVao, wrDistVao );
-							wrSombraFinal = mix( wrSombraVao, wrSombraUnica, smoothstep( 0.0, 0.55, uModoQuarto ) );
-							wrCorSplash = mix( uCorInterna, uCorSombra, wrSombraFinal );
-						} else if ( uIgnoraSombraInternaX > 0.5 && wrNLocal.x > 0.85 ) {
-							wrSombraFinal = mix( 0.0, wrSombraUnica, uModoQuarto );
-							wrCorSplash = uCorInterna;
+						if ( uModoQuarto < 0.999 ) {
+							if (
+								uMascaraOmbroR > 0.5 &&
+								vWrLocalPos.x < 0.499 &&
+								vWrLocalPos.z > -0.295 &&
+								vWrLocalPos.z < 0.295 &&
+								vWrLocalPos.y > 0.042 &&
+								vWrLocalPos.y < 0.320
+							) {
+								float wrXmm = ( vWrLocalPos.x + 0.5 ) * 1000.0;
+								float wrYmm = ( vWrLocalPos.y + 0.5 ) * 1000.0;
+								float wrYCorte = 610.0 - 0.15 * ( 1000.0 - wrXmm );
+								float wrDistFuro = wrYmm - wrYCorte;
+								float wrAaFuro = max( fwidth( wrDistFuro ), 0.001 );
+								float wrSombraFuro = ( wrNLocal.y < 0.72 )
+									? smoothstep( -0.5 * wrAaFuro, 0.5 * wrAaFuro, wrDistFuro )
+									: 0.0;
+								wrSombraFinal = mix( wrSombraFuro, wrSombraUnica, uModoQuarto );
+								wrCorSplash = mix( uCorInterna, uCorSombra, wrSombraFinal );
+							} else if (
+								uMascaraOmbroR > 0.5 &&
+								vWrLocalPos.y < -0.120 &&
+								wrNLocal.y < -0.2 &&
+								wrNLocal.z > 0.5
+							) {
+								wrCorSplash = uCorSombraPernaR;
+							} else if (
+								uIgnoraSombraInternaX > 0.5 &&
+								wrNLocal.z > 0.85 &&
+								vWrLocalPos.z < 0.0 &&
+								vWrLocalPos.y < 0.180
+							) {
+								wrCorSplash = uCorBatentePorta;
+							} else if (
+								uIgnoraSombraInternaX > 0.5 &&
+								wrNLocal.x > 0.85 &&
+								vWrLocalPos.z < -0.105 &&
+								vWrLocalPos.y < -0.310
+							) {
+								wrCorSplash = uCorTopo;
+								wrPesoSplashCor = 1.0 - smoothstep( 0.0, 0.45, uModoQuarto );
+							} else if (
+								uMascaraDireitaR > 0.5 &&
+								vWrLocalPos.x > -0.165 &&
+								vWrLocalPos.y < -0.200
+							) {
+								float wrXmm = ( vWrLocalPos.x + 0.5 ) * 1000.0;
+								float wrYmm = ( vWrLocalPos.y + 0.5 ) * 1000.0;
+								float wrYDiag = 196.0 - 0.212 * ( wrXmm - 363.0 );
+								float wrDistVao = wrYDiag - wrYmm;
+								float wrAaVao = max( fwidth( wrDistVao ), 0.001 );
+								float wrSombraVao = smoothstep( -0.5 * wrAaVao, 0.5 * wrAaVao, wrDistVao );
+								wrSombraFinal = mix( wrSombraVao, wrSombraUnica, smoothstep( 0.0, 0.55, uModoQuarto ) );
+								wrCorSplash = mix( uCorInterna, uCorSombra, wrSombraFinal );
+							} else if ( uIgnoraSombraInternaX > 0.5 && wrNLocal.x > 0.85 ) {
+								wrSombraFinal = mix( 0.0, wrSombraUnica, uModoQuarto );
+								wrCorSplash = uCorInterna;
+							}
 						}
 					}
 
 					vec3 wrCorQuarto = wrCorSplash;
 					if ( uModoQuarto > 0.001 ) {
+						vec3 wrAlbedoQ = wrEhTopo ? vec3( 0.99, 0.985, 0.975 ) : vec3( 0.955, 0.948, 0.930 );
 						wrCorQuarto = wrCalcularLuzQuarto(
 							vWrWorldPos,
 							wrNWorld,
@@ -861,11 +776,14 @@ export function criarMaterialParedeQuarto(
 							uQuartoLimites,
 							uPortaZ,
 							uJanelaX,
-							vec3( 0.955, 0.948, 0.930 )
+							wrAlbedoQ
 						);
 					}
 
 					outgoingLight = mix( wrCorQuarto, wrCorSplash, wrPesoSplashCor );
+				}
+				if ( wrFadeMascaraR > 0.001 ) {
+					outgoingLight = mix( outgoingLight, vec3( 0.95597, 0.95597, 0.93869 ), wrFadeMascaraR );
 				}
 
 				#include <opaque_fragment>
@@ -942,27 +860,32 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 				float wrDistExt = length( wrForaExt );
 				if ( wrDistExt > 0.68 ) discard;
 
-				vec2 wrForaInt = max(
-					max( uQuartoLimites.xz - vWrWorldPos.xz, vWrWorldPos.xz - uQuartoLimites.yw ),
-					vec2( 0.0 )
-				);
-				float wrDistInt = length( wrForaInt );
-				float wrPesoSala = uTomSalaPiso * ( 1.0 - smoothstep( 0.0, 0.55, wrDistInt ) );
-				float wrAtenSombraExt = exp( -wrDistExt * 3.2 ) * ( 1.0 - smoothstep( 0.22, 0.62, wrDistExt ) );
+				// Limite exato do piso interno aprovado (49927cd / 0981091: 0,07 na soleira da porta e 0,012 sob as paredes):
+				// quando uTomSalaPiso >= 0,999, o próprio meshPiso assume esses limites exatos (MSAA de hardware).
+				bool wrDentroSala =
+					uTomSalaPiso >= 0.999 || (
+						vWrWorldPos.x >= uQuartoLimites.x - 0.07 &&
+						vWrWorldPos.x <= uQuartoLimites.y + 0.012 &&
+						vWrWorldPos.z >= uQuartoLimites.z - 0.012 &&
+						vWrWorldPos.z <= uQuartoLimites.w + 0.012
+					);
+				float wrFatorExt = wrDentroSala ? 1.0 : ( 1.0 - uTomSalaPiso );
+				float wrPesoSala = wrDentroSala ? uTomSalaPiso : 0.0;
+				float wrAtenSombraExt = exp( -wrDistExt * 3.2 ) * ( 1.0 - smoothstep( 0.22, 0.62, wrDistExt ) ) * wrFatorExt;
 				// Evita amostragem de sombra PCSS/4-MSM fora do raio útil de sombra e fora do tom da sala
 				if ( wrPesoSala <= 0.001 && wrAtenSombraExt <= 0.001 ) discard;
 
 				vec3 wrN = vec3( 0.0, 1.0, 0.0 );
 				float wrSombraBruta = wrAmostrarSombraQuartoComMaciez( wrN, uDirLuz, uShadowParams, uMaciezSombra );
-				// Elimina ruído residual < 1% de 4-MSM em pleno sol para o chão fora do cubo
-				// jamais pulsar entre 249 / 250 / 251 sRGB de um quadro para o outro.
-				float wrSombra = clamp( ( wrSombraBruta - 0.008 ) / 0.992, 0.0, 1.0 );
+				// Elimina ruído residual < 1% de 4-MSM em pleno sol apenas no chão contínuo externo
+				// (jamais pulsar 249/250/251 sRGB), mantendo o piso interno na pose final idêntico à 0981091.
+				float wrSombraCont = clamp( ( wrSombraBruta - 0.008 ) / 0.992, 0.0, 1.0 );
 
 				// Enquanto visto de fora (e além das paredes do cubo): piso ao sol casa exatamente com o
 				// fundo #FAFAF8 e a sombra de W e R atravessa a borda dissolvendo com a distância.
 				vec3 wrIndiretaBase = uCorCavidade + uCorCeu * ( uIntensidadeCeu * 0.48 );
 				vec3 wrCorSombraChao = clamp( vec3( 0.975, 0.968, 0.948 ) * wrIndiretaBase * 1.025, 0.0, 0.996 );
-				float wrForcaSombraFora = wrSombra * wrAtenSombraExt;
+				float wrForcaSombraFora = wrSombraCont * wrAtenSombraExt;
 				vec3 wrCorChaoContinuo = mix( uCorFundo, wrCorSombraChao, wrForcaSombraFora );
 
 				vec3 wrCorPiso = wrCorChaoContinuo;
@@ -971,7 +894,7 @@ export function criarMaterialPisoQuarto(estadoLuz: EstadoLuz): THREE.MeshLambert
 						vWrWorldPos,
 						wrN,
 						uDirLuz,
-						wrSombra,
+						wrSombraBruta,
 						uQuartoLimites,
 						uPortaZ,
 						uJanelaX,

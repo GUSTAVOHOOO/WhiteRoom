@@ -602,7 +602,12 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 				}
 			}
 			logoHeader.aplicarTempo(tempoAcumS);
-			if (overlayEl && tempoAcumS >= PARAMETROS_QUARTO.hlrFimS) limparOverlaySplash();
+			if (
+				overlayEl &&
+				tempoAcumS >= Math.max(PARAMETROS_QUARTO.hlrFimS, PARAMETROS_QUARTO.construcaoFimS)
+			) {
+				limparOverlaySplash();
+			}
 			if (tempoAcumS < DURACAO_TOTAL_CHEGADA_QUARTO_S) {
 				rafEntrada = requestAnimationFrame(tickEntrada);
 			} else {
@@ -690,17 +695,20 @@ export function iniciarModoQuarto(opcoes: OpcoesIniciarModoQuarto): ControladorM
 	modoQuartoAtivo = ctrl;
 
 	if (params.has('quarto') || params.has('gate')) {
-		void Promise.all([import('./telemetria'), import('./porta-telemetria')]).then(
-			([{ anexarTelemetriaQuarto }, { anexarTelemetriaPorta }]) => {
-				anexarTelemetriaQuarto(
-					() => quartoAtual,
-					(novo) => {
-						nav?.destruir();
-						nav = null;
-						pendente = null;
-						desarmarPre();
-						quartoAtual?.definirAoDestruir(null);
-						quartoAtual = novo;
+		void Promise.all([
+			import('./telemetria'),
+			import('./porta-telemetria'),
+			quartoAtual?.vitrines?.aguardarFuturas() ?? Promise.resolve(),
+		]).then(([{ anexarTelemetriaQuarto }, { anexarTelemetriaPorta }]) => {
+			anexarTelemetriaQuarto(
+				() => quartoAtual,
+				(novo) => {
+					nav?.destruir();
+					nav = null;
+					pendente = null;
+					desarmarPre();
+					quartoAtual?.definirAoDestruir(null);
+					quartoAtual = novo;
 						vincularDest(novo);
 						if (concluida && tempoUrl === null && !pausado && !destruido) iniciarNav();
 					},

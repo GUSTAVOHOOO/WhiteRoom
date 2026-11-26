@@ -47,6 +47,7 @@ export interface ControladorLuzQuarto {
 		direcaoSol?: THREE.Vector3;
 	}) => ParametrosSombraQuarto;
 	precisaAtualizarMomentos: () => boolean;
+	compilarMomentosAsync: (renderer: THREE.WebGLRenderer) => Promise<void>;
 	atualizarPiramideMomentos: (
 		renderer: THREE.WebGLRenderer,
 		scene: THREE.Scene,
@@ -74,6 +75,7 @@ const FRAG_EXTRAIR_MOMENTOS =
 interface MapaMomentosSombra {
 	readonly suportado: boolean;
 	readonly textura: THREE.Texture | null;
+	compilarAsync: (renderer: THREE.WebGLRenderer) => Promise<void>;
 	alvo: (renderer: THREE.WebGLRenderer) => THREE.WebGLRenderTarget | null;
 	atualizar: (renderer: THREE.WebGLRenderer, depthTex: THREE.Texture) => void;
 	tam: (tamanhoMapaSombra: number) => void;
@@ -173,6 +175,19 @@ function criarMapaMomentosSombra(tamanhoMapaSombra = 4096): MapaMomentosSombra {
 		inicializado = suportado = false;
 	};
 
+	const compilarAsync = async (renderer: THREE.WebGLRenderer): Promise<void> => {
+		const alvo = garantirAlvo(renderer);
+		if (!alvo) return;
+		const alvoAnt = renderer.getRenderTarget();
+		const shadowAnt = renderer.shadowMap.enabled;
+		renderer.shadowMap.enabled = false;
+		renderer.setRenderTarget(alvo);
+		const p = renderer.compileAsync(cenaQuad, camQuad);
+		renderer.setRenderTarget(alvoAnt);
+		renderer.shadowMap.enabled = shadowAnt;
+		await p;
+	};
+
 	return {
 		get suportado() {
 			return suportado;
@@ -180,6 +195,7 @@ function criarMapaMomentosSombra(tamanhoMapaSombra = 4096): MapaMomentosSombra {
 		get textura() {
 			return rtMomentos?.texture ?? null;
 		},
+		compilarAsync,
 		alvo: garantirAlvo,
 		atualizar: atualizarDeMapa,
 		tam: (n: number) => {
@@ -397,6 +413,7 @@ export function criarControladorLuzQuarto(
 		aplicarEstadoLuz,
 		atualizar,
 		precisaAtualizarMomentos: () => momentosPendentes,
+		compilarMomentosAsync: (renderer) => mapaMomentos?.compilarAsync(renderer) ?? Promise.resolve(),
 		atualizarPiramideMomentos,
 		marcarSombraSuja,
 		aplicarOpcoesSombra,

@@ -268,11 +268,23 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
 	const incluirVitrines = opcoes?.vitrines ?? !(paramsUrl?.has('vazio') ?? false);
 	const incluirFuturas = opcoes?.futuras ?? (paramsUrl?.has('futuras') ?? false);
+	let rafSubidaFuturas = 0;
 	const vitrines: ConjuntoVitrinesQuarto | null = incluirVitrines
 		? criarConjuntoVitrinesQuarto({
 				estadoLuz: luz.estado,
 				futuras: incluirFuturas,
-				luzVitrines: opcoes?.estadoLuzVitrines,
+				aoAtualizarFuturas: () => {
+					if (destruida || !ativada || !vitrines) return;
+					for (const tex of vitrines.obterTexturasPlaquetas()) renderer.initTexture(tex);
+					window.cancelAnimationFrame(rafSubidaFuturas);
+					const passo = (): void => {
+						rafSubidaFuturas = 0;
+						if (destruida || !ativada || !vitrines) return;
+						aplicarEntrada(tempoAtual, true);
+						if (vitrines.temSubidaTardiaAtiva()) rafSubidaFuturas = window.requestAnimationFrame(passo);
+					};
+					passo();
+				},
 			})
 		: null;
 	if (vitrines) {
@@ -315,6 +327,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	let tempoAtual = opcoes?.iniciarNaPoseFinal === false ? 0 : duracaoEntradaS;
 	let luzExternaSobrescrita = false;
 	let destruida = false;
+	let rafPreaquecimento = 0;
+	let texturasAquecidas = false;
 	let ultimoEstado = avaliar(tempoAtual, larguraAtual, alturaAtual, dprAtual);
 	let ouvintePosSincronizacao: ((largura: number, altura: number, dpr: number) => void) | null =
 		null;
@@ -344,6 +358,33 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		}
 	};
 
+	const cancelarPreaquecimentoPendente = (): void => {
+		if (rafPreaquecimento !== 0) {
+			window.cancelAnimationFrame(rafPreaquecimento);
+			rafPreaquecimento = 0;
+		}
+	};
+
+	const obterTexturasAquecer = (): THREE.Texture[] => {
+		const texs: THREE.Texture[] = vitrines ? [...vitrines.obterTexturasPlaquetas()] : [];
+		porta.grupo.traverse((obj) => {
+			if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshBasicMaterial && obj.material.map) {
+				texs.push(obj.material.map);
+			}
+		});
+		return texs;
+	};
+
+	const garantirRecursosGpuAtivos = (): void => {
+		if (destruida || palco.estaContextoPerdido()) return;
+		if (!texturasAquecidas) {
+			for (const tex of obterTexturasAquecer()) {
+				renderer.initTexture(tex);
+			}
+			texturasAquecidas = true;
+		}
+	};
+
 	const sincronizarCena = (
 		estado: EstadoCameraQuarto,
 		tEntrada: number,
@@ -360,6 +401,7 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			t: estado.t,
 			expansao: estado.expansaoQuarto,
 			opacidadePiso: estado.opacidadePiso,
+			tomSalaPiso: estado.tomSalaPiso,
 		});
 
 		const dirSolAtiva = luzExternaSobrescrita ? undefined : estado.direcaoSol;
@@ -397,9 +439,8 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		}
 		uniformesParedes[0].uInvEscala2.value.set(invS2, 1, 1);
 		uniformesParedes[1].uInvEscala2.value.set(1, 1, invS2);
-		const mDir = estado.mascaraDireitaRAtiva ? 1.0 : 0.0;
-		uniformesParedes[3].uDiscardDireitaR.value = mDir;
-		uniformesParedes[1].uDiscardOmbroR.value = mDir;
+		uniformesParedes[3].uDiscardDireitaR.value = estado.pesoMascaraDireitaR;
+		uniformesParedes[1].uDiscardOmbroR.value = 1.0;
 
 		uniformesPiso.uOpacidade.value = estado.opacidadePiso;
 		uniformesPiso.uTomSalaPiso.value = estado.tomSalaPiso;
@@ -419,27 +460,43 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 			fatorEspessura: estado.fatorEspessuraLine2,
 			suavizacaoCor: estado.suavizacaoCorLine2,
 			opacidadeRodape: opRodape,
-			mostrarPosMascara: !estado.mascaraDireitaRAtiva,
+			pesoMascaraDireitaR: estado.pesoMascaraDireitaR,
 			expansaoQuarto: estado.expansaoQuarto,
 			modoQuarto: estado.misturaMateriais,
 		});
 
 		if (svgLinhasHlr) {
-			const opHlr = opacidadeHlrOverride ?? estado.opacidadeHlr;
+			const opContorno = opacidadeHlrOverride ?? estado.opacidadeHlr;
+			const opConstrucao = opacidadeHlrOverride ?? estado.opacidadeConstrucao;
 			const s = svgLinhasHlr.style;
-			if (opHlr > 0.002) {
+			if (opContorno > 0.002 || opConstrucao > 0.002) {
 				const hlr = garantirHlr();
 				svgLinhasHlr.classList.remove('hidden');
 				s.display = 'block';
 				s.visibility = 'visible';
-				s.opacity = opHlr.toFixed(4);
+				s.opacity = '1';
 				if (hlr && (hlrSujo || estado.expansaoQuarto > 1e-6)) {
 					hlr.atualizar();
 					hlrSujo = false;
 				}
+				const pathContorno = svgLinhasHlr.querySelector<SVGPathElement>('[data-hlr-camada="contorno"]');
+				const pathConstrucao = svgLinhasHlr.querySelector<SVGPathElement>('[data-hlr-camada="construcao"]');
+				if (pathContorno) {
+					pathContorno.style.opacity = opContorno.toFixed(4);
+					pathContorno.style.display = opContorno > 0.002 ? '' : 'none';
+				}
+				if (pathConstrucao) {
+					pathConstrucao.style.opacity = opConstrucao.toFixed(4);
+					pathConstrucao.style.display = opConstrucao > 0.002 ? '' : 'none';
+				}
+				// Quando o contorno SVG já saiu e apenas as linhas de construção permanecem acima do WebGL,
+				// `darken` preserva integralmente o traço claro sobre o fundo off-white sem jamais pintar
+				// rastro cinza por cima do contorno preto 3D (ex.: borda direita da curva do R).
+				s.mixBlendMode = opContorno <= 0.002 ? 'darken' : '';
 			} else {
 				s.opacity = '0';
 				s.display = 'none';
+				s.mixBlendMode = '';
 			}
 		}
 	};
@@ -565,6 +622,9 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	): void => {
 		if (destruida || ativada) return;
 		ativada = true;
+		cancelarPreaquecimentoPendente();
+		garantirRecursosGpuAtivos();
+		luz.marcarSombraSuja();
 		geometriasPecas = pecasTransferidas.geometrias;
 		materiaisSplashDescartar = pecasTransferidas.materiaisSplash;
 
@@ -603,8 +663,10 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		palco.aplicarTamanho(cw, ch, novoDpr);
 	};
 
-	const aplicarPoseFinal = (renderizar = true): EstadoCameraQuarto =>
-		aplicarEntrada(duracaoEntradaS, renderizar);
+	const aplicarPoseFinal = (renderizar = true): EstadoCameraQuarto => {
+		vitrines?.concluirSubidasTardias();
+		return aplicarEntrada(duracaoEntradaS, renderizar);
+	};
 
 	const definirLuz = (novoEstado: EstadoLuz, renderizar = true): void => {
 		luzExternaSobrescrita = true;
@@ -644,6 +706,11 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 		const cbDest = ouvinteDestruir;
 		ouvinteDestruir = null;
 		cbDest?.();
+		cancelarPreaquecimentoPendente();
+		if (rafSubidaFuturas !== 0) {
+			window.cancelAnimationFrame(rafSubidaFuturas);
+			rafSubidaFuturas = 0;
+		}
 		descartarMateriaisSplashPendentes();
 
 		if (palco.obterCenaAtiva() === cenaPalco) {
@@ -677,15 +744,51 @@ export function criarQuarto(opcoes?: OpcoesCriarQuarto): InstanciaQuarto {
 	};
 
 	if (modoPreaquecer) {
-		// Pré-aquece shaders (Quarto, Vitrines, matPiso transparente), texturas das plaquetas,
-		// shadow map 4096 e pirâmide de momentos durante o carregamento (canvas oculto)
 		if (!palco.estaContextoPerdido()) {
 			const autoUpdAntes = renderer.shadowMap.autoUpdate;
-			aquecerVitrines(0);
-			porta.aquecer(renderer, scene, camera);
-			for (const tAquec of [0.25, 0]) {
-				sincronizarCena(avaliar(tAquec, larguraAtual, alturaAtual, dprAtual), tAquec, 0);
-				desenharCenaAtual();
+			sincronizarCena(avaliar(0, larguraAtual, alturaAtual, dprAtual), 0, 0);
+			const etapas: Array<() => void> = [];
+			const texs = obterTexturasAquecer();
+			for (let i = 0; i < texs.length; i += 2) {
+				const lote = texs.slice(i, i + 2);
+				etapas.push(() => {
+					for (const tex of lote) renderer.initTexture(tex);
+				});
+			}
+			etapas.push(() => {
+				texturasAquecidas = true;
+				const autoAnt = renderer.shadowMap.autoUpdate;
+				sincronizarCena(avaliar(duracaoEntradaS, larguraAtual, alturaAtual, dprAtual), duracaoEntradaS, 0);
+				luz.marcarSombraSuja();
+				luz.atualizarPiramideMomentos(renderer, scene, camera);
+				sincronizarCena(avaliar(0, larguraAtual, alturaAtual, dprAtual), 0, 0);
+				renderer.shadowMap.autoUpdate = autoAnt;
+				luz.marcarSombraSuja();
+			});
+			const rodarEtapas = (): void => {
+				let i = 0;
+				const passo = (): void => {
+					rafPreaquecimento = 0;
+					if (destruida || ativada || palco.estaContextoPerdido() || i >= etapas.length) return;
+					etapas[i++]();
+					if (i < etapas.length) rafPreaquecimento = window.requestAnimationFrame(passo);
+				};
+				rafPreaquecimento = window.requestAnimationFrame(passo);
+			};
+			if (renderer.getContext().getExtension('KHR_parallel_shader_compile')) {
+				void Promise.all([renderer.compileAsync(scene, camera), luz.compilarMomentosAsync(renderer)]).then(() => {
+					if (!destruida && !ativada) rodarEtapas();
+				});
+			} else {
+				const cenaMini = new THREE.Scene();
+				cenaMini.add(new THREE.Mesh(geomQuarto.meshPiso.geometry, matW));
+				const alvos: THREE.Object3D[] = [cenaMini, geomQuarto.meshPiso, linhas3d.grupo, porta.grupo];
+				if (vitrines) alvos.push(vitrines.grupo);
+				etapas.unshift(
+					...alvos.map((a) => () => renderer.compile(a, camera, scene)),
+					() => void luz.compilarMomentosAsync(renderer),
+				);
+				rodarEtapas();
 			}
 			renderer.shadowMap.autoUpdate = autoUpdAntes;
 		}

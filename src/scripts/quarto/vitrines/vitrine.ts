@@ -62,6 +62,8 @@ export interface InstanciaVitrine {
 		zMundo: number;
 		rotY: number;
 		elevacaoBaseM?: number;
+		elevacaoTopoM?: number;
+		topoVisivel?: boolean;
 		deslocYPassaporteM?: number;
 		escalaPassaporte?: number;
 		passaporteVisivel?: boolean;
@@ -72,6 +74,10 @@ export interface InstanciaVitrine {
 	definirSombraContato: (ativa: boolean) => void;
 	obterEstadoContato: () => {
 		elevacaoBaseM: number;
+		elevacaoTopoM: number;
+		topoVisivel: boolean;
+		alturaPassaporteAcimaVidroM: number;
+		passaporteVisivel: boolean;
 		alturaOpacaAcimaPisoM: number;
 		fatorSombraContato: number;
 		sombraContatoVisivel: boolean;
@@ -86,9 +92,7 @@ export interface InstanciaVitrine {
 		yTopoVidroMetros: number;
 		folgaSobreVidroMetros: number;
 	} | null;
-	obterCantosVidroMundo: () => THREE.Vector3[];
 	obterCantosTotalMundo: () => THREE.Vector3[];
-	obterCantosPedestalMundo: () => THREE.Vector3[];
 	destruir: () => void;
 }
 
@@ -200,12 +204,11 @@ function criarGeometriaRedomaVidro5Faces(
 	d: number,
 	yBase: number,
 ): THREE.BufferGeometry {
-	// Encaixa os planos de vidro exatamente no eixo central das barras (sem fresta nem duplo halo nas quinas)
-	const folga = MEDIDAS_FAMILIA_VITRINE.espessuraBarraVidroM;
+	const folga = 0.004;
 	const hw = (w - folga) * 0.5;
 	const hd = (d - folga) * 0.5;
-	const y0 = yBase + folga * 0.5;
-	const y1 = yBase + h - folga * 0.5;
+	const y0 = yBase + 0.002;
+	const y1 = yBase + h - 0.002;
 
 	const positions: number[] = [];
 	const normals: number[] = [];
@@ -279,8 +282,7 @@ export function criarMaterialVidroCompartilhado(opts: {
 			varying vec3 vWorldNormal;
 			varying float vLado;
 			void main() {
-				float emerg = smoothstep( uYPisoMundo + 0.0006, uYPisoMundo + 0.0085, vWorldPos.y );
-				if ( emerg < 0.005 ) discard;
+				if ( vWorldPos.y < uYPisoMundo - 0.0004 ) discard;
 				vec3 N = normalize( vWorldNormal );
 				vec3 V = normalize( cameraPosition - vWorldPos );
 				float ndotv = abs( dot( N, V ) );
@@ -299,7 +301,7 @@ export function criarMaterialVidroCompartilhado(opts: {
 				vec3 cor = mix( corVidro, corBrilho, clamp( spec + fresnel * 0.4 + brilhoTopo * 2.4 + ehTopo * 0.16, 0.0, 1.0 ) );
 
 				float alphaBase = 0.032 + 0.165 * fresnel + 0.22 * spec + brilhoTopo + 0.032 * ehTopo;
-				float alpha = clamp( alphaBase * vLado, 0.0, 0.40 ) * emerg;
+				float alpha = clamp( alphaBase * vLado, 0.0, 0.40 );
 				gl_FragColor = vec4( cor, alpha );
 			}
 		`,
@@ -385,6 +387,16 @@ export function criarVitrine(opts: {
 		return m;
 	};
 
+	// Instância das barras criada antes de matCorpo para preservar a mesma ordem de desenho
+	// opaco da 49927cd (barras antes da base na costura coplanar do topo da base branca).
+	const matBarrasInst = compartilhados.barras.clone();
+	matBarrasInst.uniforms.uCorBase = compartilhados.barras.uniforms.uCorBase;
+	matBarrasInst.uniforms.uDirLuz = compartilhados.barras.uniforms.uDirLuz;
+	matBarrasInst.uniforms.uCorSol = compartilhados.barras.uniforms.uCorSol;
+	matBarrasInst.uniforms.uCorCeu = compartilhados.barras.uniforms.uCorCeu;
+	matBarrasInst.uniforms.uYPisoMundo = { value: Y_PISO_MUNDO };
+	descartaveisMat.push(matBarrasInst);
+
 	const matCorpo = registrarMatSuperficie(
 		criarMaterialSuperficieVitrine({
 			estadoLuz,
@@ -394,6 +406,20 @@ export function criarVitrine(opts: {
 			luzPropria,
 		}),
 	);
+
+	// Mesmo programa compilado que matCorpo (customProgramCacheKey idêntico), porém recorta
+	// no topo da base branca durante a subida para nenhuma peça furar o piso antes da base.
+	const matMiniMundo = registrarMatSuperficie(
+		criarMaterialSuperficieVitrine({
+			estadoLuz,
+			vertexColors: true,
+			pesoLuzVitrine: 1.0,
+			recortarNoTopoBase: true,
+			dimensoesVitrineM,
+			luzPropria,
+		}),
+	);
+	const uniformesMiniMundo = matMiniMundo.userData.uniformesVitrine as UniformesMaterialVitrine;
 
 	const texPlaqueta = criarTexturaPlaqueta(spec.nome);
 	descartaveisTex.push(texPlaqueta);
@@ -491,11 +517,19 @@ export function criarVitrine(opts: {
 	grupoCorpo.add(meshPlaqueta);
 	malhasOpacas.push(meshPlaqueta);
 
-	// 2c. Mini-mundo pelo contrato `criar(escalaH)`
+	// 2c. Mini-mundo pelo contrato `criar(escalaH)` + redoma/barras em grupo próprio que sobe
+	//     exclusivamente a partir do topo da base branca (jamais furando o piso antes da base).
+	const grupoTopoVitrine = new THREE.Group();
+	grupoTopoVitrine.name = `vitrine-${spec.id}-topo`;
+	grupoCorpo.add(grupoTopoVitrine);
+
 	const definicaoMiniMundo = REGISTRO_MINI_MUNDOS[spec.id];
+	if (!definicaoMiniMundo) {
+		throw new Error(`Mini-mundo não carregado para "${spec.id}".`);
+	}
 	const miniMundo = definicaoMiniMundo.criar(spec.escalaH, {
-		materialPrincipal: matCorpo,
-		materialSimbolo: matCorpo,
+		materialPrincipal: matMiniMundo,
+		materialSimbolo: matMiniMundo,
 	});
 	const grupoMiniMundo = new THREE.Group();
 	grupoMiniMundo.name = `vitrine-${spec.id}-mini-mundo`;
@@ -538,9 +572,9 @@ export function criarVitrine(opts: {
 			}
 		});
 	}
-	grupoCorpo.add(grupoMiniMundo);
+	grupoTopoVitrine.add(grupoMiniMundo);
 
-	// 2d. 12 barras finas geométricas das arestas do vidro (material leve compartilhado, sem Line*)
+	// 2d. 12 barras finas geométricas das arestas do vidro (mesmo programa compilado, uYPisoMundo por Vitrine)
 	const geomBarras = criarGeometriaBarrasVidro(
 		spec.larguraVidroM,
 		spec.alturaVidroM,
@@ -548,14 +582,18 @@ export function criarVitrine(opts: {
 		alturaBaseTotalM,
 	);
 	descartaveisGeom.push(geomBarras);
-	const meshBarras = new THREE.Mesh(geomBarras, compartilhados.barras);
+	const meshBarras = new THREE.Mesh(geomBarras, matBarrasInst);
 	meshBarras.name = `vitrine-${spec.id}-barras`;
-	meshBarras.renderOrder = 9;
 	meshBarras.castShadow = false;
 	meshBarras.receiveShadow = false;
-	grupoCorpo.add(meshBarras);
+	grupoTopoVitrine.add(meshBarras);
 
 	// 2e. Redoma de vidro (1 chamada de desenho com ordem fixa traseira→frontal em 360°)
+	const matVidroInst = compartilhados.vidro.clone();
+	matVidroInst.uniforms.uDirLuz = compartilhados.vidro.uniforms.uDirLuz;
+	matVidroInst.uniforms.uYPisoMundo = { value: Y_PISO_MUNDO };
+	descartaveisMat.push(matVidroInst);
+
 	const geomVidro = criarGeometriaRedomaVidro5Faces(
 		spec.larguraVidroM,
 		spec.alturaVidroM,
@@ -564,12 +602,12 @@ export function criarVitrine(opts: {
 	);
 	descartaveisGeom.push(geomVidro);
 
-	const meshVidro = new THREE.Mesh(geomVidro, compartilhados.vidro);
+	const meshVidro = new THREE.Mesh(geomVidro, matVidroInst);
 	meshVidro.name = `vitrine-${spec.id}-vidro`;
 	meshVidro.renderOrder = 10;
 	meshVidro.castShadow = false;
 	meshVidro.receiveShadow = false;
-	grupoCorpo.add(meshVidro);
+	grupoTopoVitrine.add(meshVidro);
 
 	const alturaTotalM = alturaCorpoSemPassaporteM + alturaPassaporteAcimaVidroM;
 	const uniformesVitrine = materiaisSuperficie.map(
@@ -577,21 +615,13 @@ export function criarVitrine(opts: {
 	);
 
 	let elevacaoAtualM = 0;
+	let elevacaoTopoAtualM = 0;
+	let topoVisivelAtual = true;
 	let sombraContatoPermitida = true;
 	let fatorSombraContatoAtual = 1.0;
 	let passaporteProjSombraPermitida = true;
-	let ultimoCastShadowPassaporte: boolean | null = null;
 	let deslocYPassaporteAtualM = 0;
 	let escalaPassaporteAtual = 1.0;
-
-	const malhasCastShadowCorpo: THREE.Mesh[] = [meshPedestalEBase];
-	miniMundo.objeto.traverse((obj) => {
-		if (obj instanceof THREE.Mesh) malhasCastShadowCorpo.push(obj);
-	});
-	const malhasCastShadowSimbolo: THREE.Mesh[] = [];
-	miniMundo.objetoSimbolo?.traverse((obj) => {
-		if (obj instanceof THREE.Mesh) malhasCastShadowSimbolo.push(obj);
-	});
 
 	const sincronizarSombraContato = (): void => {
 		const ativa = sombraContatoPermitida && fatorSombraContatoAtual > 0.002;
@@ -600,12 +630,40 @@ export function criarVitrine(opts: {
 		matSombraContato.uniforms.uFatorContato.value = fatorSombraContatoAtual;
 	};
 
+	const malhasSombraMiniMundo: THREE.Mesh[] = [];
+	miniMundo.objeto.traverse((obj) => {
+		if (obj instanceof THREE.Mesh) malhasSombraMiniMundo.push(obj);
+	});
+	if (!miniMundo.objetoSimboloForaDoVidro) {
+		miniMundo.objetoSimbolo?.traverse((obj) => {
+			if (obj instanceof THREE.Mesh) malhasSombraMiniMundo.push(obj);
+		});
+	}
+	const malhasSombraPassaporte: THREE.Mesh[] = [];
+	if (miniMundo.objetoSimboloForaDoVidro) {
+		miniMundo.objetoSimbolo?.traverse((obj) => {
+			if (obj instanceof THREE.Mesh) malhasSombraPassaporte.push(obj);
+		});
+	}
+	let sombraMiniMundoAtiva: boolean | null = null;
+	let sombraPassaporteAtiva: boolean | null = null;
+
+	const sincronizarSombraMiniMundo = (): void => {
+		const ativo = sombraContatoPermitida && topoVisivelAtual;
+		if (ativo === sombraMiniMundoAtiva) return;
+		sombraMiniMundoAtiva = ativo;
+		for (let i = 0; i < malhasSombraMiniMundo.length; i++) {
+			malhasSombraMiniMundo[i].castShadow = ativo;
+		}
+	};
+
 	const sincronizarSombraPassaporte = (): void => {
+		if (malhasSombraPassaporte.length === 0) return;
 		const ativo = sombraContatoPermitida && passaporteProjSombraPermitida;
-		if (ultimoCastShadowPassaporte === ativo) return;
-		ultimoCastShadowPassaporte = ativo;
-		for (let i = 0; i < malhasCastShadowSimbolo.length; i++) {
-			malhasCastShadowSimbolo[i].castShadow = ativo;
+		if (ativo === sombraPassaporteAtiva) return;
+		sombraPassaporteAtiva = ativo;
+		for (let i = 0; i < malhasSombraPassaporte.length; i++) {
+			malhasSombraPassaporte[i].castShadow = ativo;
 		}
 	};
 
@@ -644,28 +702,44 @@ export function criarVitrine(opts: {
 			zMundo,
 			rotY,
 			elevacaoBaseM = 0,
+			elevacaoTopoM = 0,
+			topoVisivel = true,
 			deslocYPassaporteM = 0,
 			escalaPassaporte = 1,
 			passaporteVisivel = true,
 			passaporteProjSombra = true,
 		}) {
 			elevacaoAtualM = elevacaoBaseM;
+			elevacaoTopoAtualM = elevacaoTopoM;
 			grupo.position.set(xMundo, Y_PISO_MUNDO, zMundo);
 			grupo.rotation.set(0, rotY, 0);
 			grupoCorpo.position.set(0, elevacaoBaseM, 0);
 
-			const vidroAcimaDoPiso = elevacaoBaseM + alturaCorpoSemPassaporteM > 0.004;
-			meshBarras.visible = vidroAcimaDoPiso;
-			meshVidro.visible = vidroAcimaDoPiso;
+			const baseAcimaPiso = elevacaoBaseM + alturaBaseTotalM > 0.015;
+			const vidroAcimaDoTopo =
+				topoVisivel &&
+				baseAcimaPiso &&
+				spec.alturaVidroM + elevacaoTopoM > 0.004 &&
+				elevacaoBaseM + alturaCorpoSemPassaporteM + elevacaoTopoM > 0.004;
+			topoVisivelAtual = vidroAcimaDoTopo;
+			grupoTopoVitrine.position.set(0, elevacaoTopoM, 0);
+			grupoTopoVitrine.visible = vidroAcimaDoTopo;
+			meshBarras.visible = vidroAcimaDoTopo;
+			meshVidro.visible = vidroAcimaDoTopo;
+			sincronizarSombraMiniMundo();
 
 			if (grupoPassaporteExterno) {
+				const visPass = passaporteVisivel && vidroAcimaDoTopo;
 				const escalaClamped = Math.max(0.0001, Math.min(1, escalaPassaporte));
 				deslocYPassaporteAtualM = deslocYPassaporteM;
-				escalaPassaporteAtual = passaporteVisivel ? escalaClamped : 0;
-				passaporteProjSombraPermitida = passaporteVisivel && passaporteProjSombra;
-				grupoPassaporteExterno.visible = passaporteVisivel;
+				escalaPassaporteAtual = visPass ? escalaClamped : 0;
+				passaporteProjSombraPermitida = visPass && passaporteProjSombra;
+				grupoPassaporteExterno.visible = visPass;
 				const yOffPass =
-					elevacaoBaseM > 0 ? elevacaoBaseM + deslocYPassaporteM : deslocYPassaporteM;
+					elevacaoBaseM +
+					elevacaoTopoM +
+					deslocYPassaporteM +
+					(1 - escalaClamped) * yMinLocalPassaporteM;
 				grupoPassaporteExterno.position.y = yPassaporteRepousoM + yOffPass;
 				grupoPassaporteExterno.scale.setScalar(escalaClamped);
 				sincronizarSombraPassaporte();
@@ -688,6 +762,11 @@ export function criarVitrine(opts: {
 			instancia.obbMundo.sinR = sinR;
 
 			const yTopoBaseMundo = Y_PISO_MUNDO + (elevacaoBaseM + alturaBaseTotalM) * U_POR_METRO;
+			const emSubidaTopo = elevacaoTopoM < -0.0005;
+			const yClipVidro = emSubidaTopo ? Math.max(Y_PISO_MUNDO, yTopoBaseMundo) : Y_PISO_MUNDO;
+			uniformesMiniMundo.uRecortarNoTopoBase.value = emSubidaTopo ? 1.0 : 0.0;
+			matBarrasInst.uniforms.uYPisoMundo.value = yClipVidro;
+			matVidroInst.uniforms.uYPisoMundo.value = yClipVidro;
 			for (const u of uniformesVitrine) {
 				u.uVitrineOrigemMundo.value.set(xMundo, yTopoBaseMundo, zMundo, Y_PISO_MUNDO);
 				u.uVitrineRot.value.set(sinR, cosR);
@@ -707,14 +786,17 @@ export function criarVitrine(opts: {
 			if (sombraContatoPermitida === ativa) return;
 			sombraContatoPermitida = ativa;
 			sincronizarSombraContato();
-			for (let i = 0; i < malhasCastShadowCorpo.length; i++) {
-				malhasCastShadowCorpo[i].castShadow = ativa;
-			}
+			meshPedestalEBase.castShadow = ativa;
+			sincronizarSombraMiniMundo();
 			sincronizarSombraPassaporte();
 		},
 		obterEstadoContato() {
 			return {
 				elevacaoBaseM: elevacaoAtualM,
+				elevacaoTopoM: elevacaoTopoAtualM,
+				topoVisivel: topoVisivelAtual,
+				alturaPassaporteAcimaVidroM,
+				passaporteVisivel: Boolean(grupoPassaporteExterno && grupoPassaporteExterno.visible),
 				alturaOpacaAcimaPisoM: Math.max(0, elevacaoAtualM + alturaBaseTotalM),
 				fatorSombraContato: fatorSombraContatoAtual,
 				sombraContatoVisivel: meshSombraContato.visible,
@@ -725,7 +807,7 @@ export function criarVitrine(opts: {
 			const yPivoM = grupoPassaporteExterno.position.y;
 			const escala = escalaPassaporteAtual;
 			const yMinM = yPivoM + yMinLocalPassaporteM * Math.max(0.0001, escala);
-			const yTopoVidroM = elevacaoAtualM + alturaCorpoSemPassaporteM;
+			const yTopoVidroM = elevacaoAtualM + alturaCorpoSemPassaporteM + elevacaoTopoAtualM;
 			return {
 				visivel: grupoPassaporteExterno.visible,
 				castShadow: sombraContatoPermitida && passaporteProjSombraPermitida,
@@ -737,32 +819,21 @@ export function criarVitrine(opts: {
 				folgaSobreVidroMetros: yMinM - yTopoVidroM,
 			};
 		},
-		obterCantosVidroMundo() {
-			return projetarCaixaMundo(
-				instancia.obbMundo,
-				spec.larguraVidroM,
-				elevacaoAtualM + alturaBaseTotalM,
-				elevacaoAtualM + alturaBaseTotalM + spec.alturaVidroM,
-				spec.profundidadeVidroM,
-			);
-		},
 		obterCantosTotalMundo() {
-			return projetarCaixaMundo(
-				instancia.obbMundo,
-				wBase,
-				elevacaoAtualM,
-				elevacaoAtualM + alturaTotalM,
-				dBase,
-			);
-		},
-		obterCantosPedestalMundo() {
-			return projetarCaixaMundo(
-				instancia.obbMundo,
-				wPed,
-				elevacaoAtualM,
-				elevacaoAtualM + alturaPedestalM,
-				dPed,
-			);
+			const o = instancia.obbMundo;
+			const y0 = Y_PISO_MUNDO + elevacaoAtualM * U_POR_METRO;
+			const y1 = Y_PISO_MUNDO + (elevacaoAtualM + alturaTotalM) * U_POR_METRO;
+			const pts: THREE.Vector3[] = [];
+			for (const sx of [-1, 1]) {
+				for (const sy of [y0, y1]) {
+					for (const sz of [-1, 1]) {
+						const lx = sx * o.meiaLargura;
+						const lz = sz * o.meiaProfundidade;
+						pts.push(new THREE.Vector3(o.cx + lx * o.cosR + lz * o.sinR, sy, o.cz - lx * o.sinR + lz * o.cosR));
+					}
+				}
+			}
+			return pts;
 		},
 		destruir() {
 			miniMundo.descartar();
@@ -773,34 +844,4 @@ export function criarVitrine(opts: {
 	};
 
 	return instancia;
-}
-
-function projetarCaixaMundo(
-	obb: CaixaObb2D,
-	wM: number,
-	y0M: number,
-	y1M: number,
-	dM: number,
-): THREE.Vector3[] {
-	const hw = wM * 0.5 * U_POR_METRO;
-	const hd = dM * 0.5 * U_POR_METRO;
-	const y0 = Y_PISO_MUNDO + y0M * U_POR_METRO;
-	const y1 = Y_PISO_MUNDO + y1M * U_POR_METRO;
-	const pts: THREE.Vector3[] = [];
-	for (const sx of [-1, 1]) {
-		for (const sy of [y0, y1]) {
-			for (const sz of [-1, 1]) {
-				const lx = sx * hw;
-				const lz = sz * hd;
-				pts.push(
-					new THREE.Vector3(
-						obb.cx + lx * obb.cosR + lz * obb.sinR,
-						sy,
-						obb.cz - lx * obb.sinR + lz * obb.cosR,
-					),
-				);
-			}
-		}
-	}
-	return pts;
 }
