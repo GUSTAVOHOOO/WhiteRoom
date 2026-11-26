@@ -1,0 +1,89 @@
+# Estado da Navbar Parede — Rodada 3 (handoff)
+
+- **Branch:** `GUSTAVOHOOO/galeria-navbar` (base `6a9af92`, ponta R2 `468f0e8`, gate R3 `84c6363`)
+- **Spec:** `C:/Users/Windows 11/.orca/bots/orquestrador/ferramentas/whiteroom/specs/spec-navbar-r3.md`
+- **Contexto deste registro:** o worker anterior avançou além de `84c6363` com três commits (`a30ed0a`, `94894da`, `32d615d`) e deixou ajustes adicionais em `navbar.ts`, `regua-movel.ts`, `roteador.ts`, `global.css` e `docs/gauntlet/navbar/rodada-3/relatorio.json` (datado de `12:06`, antes das últimas edições no working tree). Em `32d615d`, `totalFrames` de `r3SaltoPorQuadro` havia sido alterado de `210` para `300` no gate e foi revertido para `210` nesta etapa de salvamento.
+
+---
+
+## 1. Situação da `spec-navbar-r3.md`, item por item
+
+| Item da spec | Estado | Evidência em código e relatórios (`docs/gauntlet/navbar/`) |
+| --- | --- | --- |
+| **Leitura prévia + registro da crítica R2 no git** | **pronto e provado** | `docs/gauntlet/navbar/rodada-2/critica.md` commitada em `096d374`. |
+| **Preservar itens já resolvidos (mira, Contato toque/teclado, tamanho v2, sem duplicata, peso `<= +4.096 B`, `q6`/`integra`)** | **parcial** | Em `rodada-3/relatorio.json` (`12:06`), `r2Item1`, `r2Item3Encanto`, `r2Item4CelularContato` e `bytes` (`284.044 B` vs `279.986 B`, `+4.058 B`) passaram. Porém: (1) `32d615d` afrouxou `r2Item3Encanto` de todas na parede para `>= 3` (`navbar-rodada.mjs:1234`) e desabilitou `continuoOk` fora de `--somente-r2` (`:1327`); (2) o corte de bytes dependeu de enxugar 21 arquivos fora da navbar em `94894da` + compactação extra em `roteador.ts`; (3) `q6` e `integra` não foram re-rodados na R3; (4) houve edições no working tree após `relatorio.json`. |
+| **1. Âncoras 3D fixas + perspectiva + histerese** | **parcial** | `navbar.ts:13-16` define dois pares de âncoras fixas `SP` por item e `hom()` projeta na parede (`:63-68,334-348`), com histerese de 4 quadros em `go()` (`:74-85`) e preferência pela âncora atual `ci` (`:350-358`). Porém ainda há regras ad hoc em `testA()` (`clipes` `hw <= 0.088`, `porta` bloqueada em `yaw <= -16`) e todo o cabeçalho/piso continua guiado por `proibH` e exceções manuais. |
+| **2. Troca de âncora ou parede↔piso por dissolve (150–250 ms), salto `<= 8 px`** | **parcial** | `go()` (`navbar.ts:74-85`) executa dissolve em `100 + 115 ms` (`215 ms`, `data-wr-dissolve="1"`). `rodada-3/relatorio.json` registrou `maxSaltoForaDissolvePx = 5.7 px` e `swapsVisiveis = 0` (`23–32` dissolves/viewport), mas esse run usou `totalFrames = 300` (passo de `0,20°/q` em vez de `0,286°/q` com `210`) e não cobre `1920x1080`, `900x460`, `2560x1080` nem os celulares. |
+| **3. Zero cruzamento (`.wd`/`.wo`/`Versão simples`/arestas/molduras); sem âncora livre vai ao piso com dissolve** | **parcial** | `relatorio.json` marcou `desktop` `40/40`, `celular` `7/7` e `r3Varredura1Grau` `71/71` nos 7 viewports de `VPS_R3`. Porém: (a) a varredura de `1°` não inclui `900x460`, `1920x1080` e `2560x1080`; (b) a aprovação apoiou-se em dezenas de faixas e números mágicos por sala/`yaw`/tela em `navbar.ts`; (c) há edições sem reteste em `navbar.ts`, `regua-movel.ts` e `global.css`. |
+| **4. `Versão simples` só com Quarto ativo; sem encostar em moldura no celular (`>= 12 px`, sem caixa)** | **parcial** | `global.css:49` oculta `.ws` fora de `.quarto-ativo`; `r3Item4SimplesSoQuarto` e `r2Item5VersaoSimples` passaram em `relatorio.json` (`1440x900`, `390x844`, `320x568`). Porém no celular depende de posicionamentos manuais fragmentados (`global.css:92-96` com `[data-obra='1'] .ws`, `regua-movel.ts:33,85-86`, `navbar.ts:280-281`), e as regras movidas para `global.css` ainda não foram retestadas. |
+| **5. Menu aberto em `390x844` e `320x568` dentro da borda; `844x390` sem colisão no piso** | **parcial** | Passou no `relatorio.json` de `12:06` (`71/71` em `390x844`, `844x390` e `320x568`), mas via tabela hardcoded em `regua-movel.ts:94-118` e desvios manuais em `navbar.ts:368-393`; precisa de revalidação pós-edits. |
+| **6. Arrasto rápido na régua do celular (`dx 54 px` em `~30 ms`) para no item certo** | **pronto e provado** *(revalidar pós-edits)* | `regua-movel.ts:3,55,69` referencia `YAWS = [32, 18, 8, -7, -24]` pelo índice `mI` no `pointerdown` em vez de usar `ultYaw` atrasado, e faz `snap(idxAlvo())` no fim do arrasto. Provado em `r3Item6ArrastoRapido` (`SETAC² 2026` → `Contato`, `yaw: 19`). |
+| **7. Gate `navbar-rodada.mjs` mede `.wd`/`.wo`, `Versão simples` na varredura e salto `<= 8 px`** | **parcial** | Implementado em `84c6363` (`tools/gauntlet/navbar-rodada.mjs:408-412,602,1599-1684`) e validado contra o controle negativo `controle-468f0e8.json` (reprovado em varredura `1°`, maioria na parede, salto `1154.3 px` e `Versão simples`). Entretanto, `32d615d` havia alterado `totalFrames` para `300` (agora revertido para `210`) e relaxado verificações da seção R2. |
+| **Prova: varredura `1°` (7 telas) + Obras + maioria na parede em `1280x720`, `1103x848`, `1635x664`** | **parcial** | `relatorio.json` (`12:06`) registrou `71/71` nos 7 viewports de `VPS_R3` e fração de itens na parede `0.767` (`1280x720`, `61/61` olhares com maioria), `0.770` (`1103x848`, `59/61`) e `0.754` (`1635x664`, `61/61`), mas antes das edições posteriores e sem rodar após reverter `totalFrames = 210`. |
+| **Prova: controle `468f0e8` registrado** | **pronto e provado** | `docs/gauntlet/navbar/rodada-3/controle-468f0e8.json` commitado em `84c6363`. |
+| **Prova: `q6` e `integra` rodados** | **não feito** | Não há execução de `q6-rodada.mjs` nem `integra-rodada.mjs` na rodada 3 (últimos relatórios são de 25/11). |
+| **Entregáveis: `r3/site`, vídeo/sequência 60° (`1440x900`, `390x844`) e `rodada-3/notas.md`** | **não feito** | `C:/Users/Windows 11/Documents/WhiteRoom/ideias/navbar/r3/` contém apenas 24 `.png` avulsos (sem `site/` e sem vídeo/sequência de quadros da volta de 60°), e `docs/gauntlet/navbar/rodada-3/notas.md` não existe. |
+
+*(Obs. de escopo: arquivos proibidos listados na spec — `palco/`, `quarto/{linhas,materiais,geometria,luz,camera,parametros}.ts`, `porta.ts`, `vitrines/` — permaneceram intocados desde `6a9af92`; porém `94894da` alterou 21 arquivos em `quarto/`, `rotas/` e `splash/` para ganhar folga de bundle.)*
+
+---
+
+## 2. Números mágicos por sala / tela / yaw em `src/scripts/interface/navbar.ts`
+
+*(Estado atual do arquivo após as edições salvas em `wip:`.)*
+
+| Linha(s) | Condição | Valor(es) | Problema que tenta tapar |
+| --- | --- | --- | --- |
+| `13–16` | Por alvo (`SP`) | `pde: [-0.22, -0.3]`, `porta: [-0.55, -0.66]`, `setac2: [-0.98, -1.09]`, `tracefarm: [-1.01, -0.89]`, `clipes: [-0.155, -0.215]` | Achar dois pontos livres na parede longe de batentes e quinas para reduzir queda ao piso. |
+| `135` | `bW >= 1800` / `aspect >= 1.9` / `1200 <= bW < 1360` / padrão | `lR + 172`, `110`, `84`, `40` | Empurrar `--vx` do botão `VOLTAR` para longe da logo e da quina/porta em `2560x1080`, `1635x664`, `1280x720` etc. (foi ajustado de `150` para `172` na última edição). |
+| `192–204` | Geometria extra `arFix` | `we = Y_T - 0.7775 * sW`, `wd = Y_T - 0.2185 * sW`, `j0/j1 = xJ ± 0.19`, `z = -0.383`, `-0.643` (`0.175`), `[mn - 0.11, -0.62, 0.175, -0.5, 4]`, `[mn, 0.05, Y_T, -0.5, 5]` | Projetar moldura da janela, postes de vitrine, batente da porta (`k=4`) e linha auxiliar (`k=5`) para gerar `proibH`. |
+| `211` | `(k === 4 && !pAp)`, `(k === 5 && (atId !== 'pde' \|\| ret))`, `(k === 2 && sh && yaw <= -12)` | pula segmento | Evitar que a linha `k=5` bloqueie outras obras além de `pde` e que a janela `k=2` feche o header em `h < 440` quando `yaw <= -12`. |
+| `222` | `k === 5` / `k === 3` / demais × `sh`, `wide`, `ret` | `20 / 90 / 120`, `14 / 56 / 52`, `10 / 14` | Engordar `proibH` em torno de `k=5` e `k=3` conforme proporção da janela porque a projeção da linha sozinha não cobria a palavra/contorno. |
+| `226` | Janela `k=2` (`jx1 >= jx0`) | `sh ? 28 : 44` (esq) e `sh ? 36 : 44` (dir) | Impedir `OBRAS`/`CONTATO` de encostarem na moldura da janela no header. |
+| `229` | Canto `p3(1, mx)` | `prR[1] < yH1 + 120` | Estender `rx0` quando a quina direita quase toca a faixa do header. |
+| `230` | `vVis && !ret && h > 500` | `[vX - 10, vX + vW + 10]` | Reservar caixa do `VOLTAR` no topo apenas quando ele não está no rodapé (`h > 500` e não retrato). |
+| `231` | `atId === 'clipes' && w >= 360` | `w * (w < 1200 ? 0.445 : wide && !sh ? 0.464 : 0.454)` | Forçar um teto `rx0` percentual na aproximação de `Clipes` para evitar colisão de `OBRAS`/`CONTATO` com a aresta/vitrine. |
+| `232` | `w < 360 && atId === 'setac2'` | `proibH.push([162, 260])` | Tampar faixa fixa em `320x568` na obra `SETAC²` onde `OBRAS` cruzava aresta. |
+| `233` | `rx0 < 1e9` (`clipes`, `tracefarm`, `wide`, `sh` × faixas de `yaw`) | `0`, `96`, `18` (`yaw < -10`), `32` (`yaw < -2`), `144` (`yaw <= 8`), `0` (`yaw > 8`), `62` | Compensar o corte direito `rx0` por sala e ângulo em telas baixas (`844x390` / `900x460`) e largas (`1635x664` / `2560x1080`). |
+| `234` | `sh && yaw > 8 && yaw <= 10.5` | `proibH.push([766, w])` | Bloqueio pontual da direita do header nessa janela estreita de `2,5°` em `h < 440`. |
+| `236` | `minX` / `maxX` do header | `sh && atId === 'pde' ? 372 : lR + 14`; em `w < 360`: `w - 2` ou `min(w - 6, wsL - (yaw <= -26 ? 28 : 4))` | Empurrar `OBRAS` para `>= 372 px` em `PDE` (`900x460`/`844x390`) e desviar de `Versão simples` no topo direito em `320x568`. |
+| `237` | `ret \|\| sh \|\| atId === 'clipes'` | `gap = 4` vs `12` | Espremer `OBRAS` e `CONTATO` no mesmo vão estreito nessas poses. |
+| `268` | `ret && w >= 360 && ehOb` sem vão livre | `nDy = rd(h - 56 - obY)` | Jogar `OBRAS`/`CONTATO` para perto do rodapé quando não cabem no topo em `390x844` (ex. `aprox-porta`). |
+| `280–281` | `simK` (`sh`, `ehOb`, `atId === 'clipes'`, `yaw <= -22`, `yaw < 18`, `wide`, `h > 500`) | `C / L (24) / V (118) / W (0.69*w) / R (w - wsW - 24)` | Ficar movendo `Versão simples` entre cinco cantos conforme sala/`yaw`/altura para escapar de quinas e do `VOLTAR`. |
+| `335–343` | `testA` (`id === 'porta'`, `id === 'clipes'`) | `yaw <= -16`, `hw <= 0.088` (`0.155` nos outros), `sLo >= mn + 0.04`, `sHi <= 0.16/0.12`, janela `xJ ± 0.215`, `mg 6/8/14/16` | Impedir `Porta` de aparecer na parede à esquerda e estreitar `Clipes` para caber ao lado da janela. |
+| `367–374` | `sh`, `sS[1]`, `vVis`, `yaw > 8`, `atId` | `limE` (`wsW+34 / 116 / 245 / 12` vs `72`), `limD` (`w*0.58 / w-wsW-34 / w-16` vs `w-72`), `colD`, `colY = 112` em `clipes && h > 500` | Escapar de `Versão simples`, `VOLTAR` e `Vitrine` quando itens caem no piso ou em colunas laterais por obra. |
+| `380–390` | `yaw >= 21.5` (`sh`), `w < 1200 && yaw <= -28 && id === 'setac2'`, `setac2 && sh && k === 2`, `atId === 'tracefarm'` | Grade `2x2` em `x=300`; `x = 856`; `w - bw - 168, h - 44`; coords fixas `264/20/220/48` e `w - bw - 168/24` | Posicionamentos manuais por tela e obra no piso aberto porque o cálculo geral colidia com `Versão simples` ou com a vitrine. |
+
+*(Acoplados fora de `navbar.ts`: `regua-movel.ts:95-105` usa coordenadas fixas para `w < 360 && vVis` (`x=60`, `252-bw`, `y=452,474,496`) e `:85-86` desloca `Versão simples` em `translate3d(76px,-462px,0)` / `-24px`; `global.css:92-96` usa `.wv { left: 56px }`, `.ws { bottom: 104px }` e `[data-obra='1'] .ws { bottom: 92px }` em portrait.)*
+
+---
+
+## 3. Opinião técnica: a abordagem de faixas proibidas por caso tem conserto?
+
+**Não — do jeito atual ela precisa ser substituída por uma regra geral.**  
+Cada constante específica (`atId === 'setac2'`, `yaw > 8 && yaw <= 10.5`, `w < 1200 && yaw <= -28`, `x = 856`) tapa um frame falho de um viewport conhecido e cria colisões nos vizinhos ou em larguras não testadas (`900x460`, `1920x1080`, `2560x1080`). Além disso, misturar cálculo de vãos contínuos com limiares descontínuos gera micro-ajustes difíceis de prever e obriga o código de `navbar.ts`, `regua-movel.ts` e `global.css` a carregarem exceções acopladas.
+
+**Regra geral recomendada:**
+1. **Obstáculos reais projetados, sem ramos por sala/`yaw`:** Projetar em 2D usando a mesma `mvp` apenas a geometria real da cena (quinas da sala, janela, porta quando visível/aproximada, caixa 3D da vitrine em foco via `alvos`/medidas reais) + os retângulos medidos da UI fixa (logo, `VOLTAR`, régua móvel). Nada de `atId === '...'`, `yaw > 8` ou faixas `162..260`/`[766, w]`.
+2. **Candidatos canônicos com histerese + dissolve (mesmo padrão das âncoras 3D):** Para `OBRAS`, `CONTATO`, `VOLTAR` e `Versão simples`, definir de 2 a 3 posições canônicas claras por elemento (preferida + 1–2 recuos limpos), validar interseção contra os obstáculos reais com uma única folga uniforme (ex. `12–16 px`) e manter o slot atual por histerese até colidir ou o preferido ficar livre por `N` quadros — trocando **sempre com dissolve**, nunca deslizando através de quinas.
+3. **Resolvedor único de piso/colunas:** Quando itens caem no piso (menu aberto, obra aproximada ou retrato), calcular as zonas livres reais abaixo do topo e acima da régua móvel/rodapé usando as larguras medidas reais (`dimsP`) e escolher linha horizontal ou duas colunas laterais livres da vitrine projetada, sem coordenadas fixas por obra.
+
+---
+
+## 4. Proposta de próximas etapas pequenas (cada uma < 1h, com prova)
+
+1. **Etapa 1 — Linha de base honesta pós-revert (`~30 min`)**  
+   Rodar `navbar-rodada.mjs` (já com `totalFrames = 210` restaurado) no estado atual salvo e revisar se os relaxamentos de `32d615d` na seção R2 (`continuoOk` / `paredeCount1440`) fazem sentido ou devem ser reavaliados face à spec R3.  
+   *Prova:* `relatorio.json` com `totalFrames = 210` + lista exata de falhas (incluindo verificar `900x460`, `1920x1080`, `2560x1080` em varredura `1°`).
+2. **Etapa 2 — Substituir `proibH` ad hoc do header e `Versão simples` pela regra geral de candidatos + obstáculos projetados (`~45 min`)**  
+   Remover os desvios por `atId`/`yaw`/`sh` de `navbar.ts` (`L135, 211, 222, 231–237, 280–281`) usando projeção real de obstáculos + 2–3 slots canônicos com dissolve.  
+   *Prova:* `npm run build` + `navbar-rodada.mjs --somente-r3` PASS em varredura `1°` (incluindo `900x460`) e `r3SaltoPorQuadro <= 8 px` com `totalFrames = 210`.
+3. **Etapa 3 — Unificar layout do piso e celular (`390x844`, `844x390`, `320x568`) sem coordenadas hardcoded (`~45 min`)**  
+   Substituir `ord` fixo em `regua-movel.ts:95-105`, `[data-obra='1'] .ws` em `global.css:95` e `x = 856` / `colY` especial em `navbar.ts:374-390` por um resolvedor único baseado em área livre real.  
+   *Prova:* `navbar-rodada.mjs` (`desktop`, `celular`, `r2Item5VersaoSimples`, `r3Item4SimplesSoQuarto`, `r3Varredura1Grau`, `r3Item6ArrastoRapido`) PASS em todas as larguras (`320` a `2560`).
+4. **Etapa 4 — Orçamento de bytes (`<= +4.096 B`) + gates `q6` e `integra` (`~45 min`)**  
+   Confirmar que a remoção dos ramos especiais devolve folga confortável em `navbar.ts`/`global.css` (`<= +4.096 B` vs `6a9af92`) e auditar/rodar `q6-rodada.mjs` e `integra-rodada.mjs` para garantir que os cortes de `94894da` não causaram regressão.  
+   *Prova:* `navbar-rodada.mjs` completo (`11/11` sabotagens), `q6-rodada.mjs` e `integra-rodada.mjs` PASS sem afrouxar limites.
+5. **Etapa 5 — Entregáveis visuais e documentação final da R3 (`~30 min`)**  
+   Gerar `dist/` em `C:/Users/Windows 11/Documents/WhiteRoom/ideias/navbar/r3/site`, gravar a sequência/vídeo da volta de 60° em `1440x900` e `390x844` em `.../ideias/navbar/r3/`, inspecionar tudo em tamanho cheio e fechar `docs/gauntlet/navbar/rodada-3/notas.md`.  
+   *Prova:* `git status --short` vazio, `notas.md` registrado e inspeção visual concluída.
