@@ -201,21 +201,16 @@ export function criarRoteador(): Roteador {
 	};
 
 	const guardarCache = (chave: string, valor: Promise<PaginaExtraida | null>): void => {
-		if (cachePrebusca.size >= 8) {
-			const primeira = cachePrebusca.keys().next().value;
-			if (primeira) cachePrebusca.delete(primeira);
-		}
+		if (cachePrebusca.size >= 8) cachePrebusca.delete(cachePrebusca.keys().next().value!);
 		cachePrebusca.set(chave, valor);
 	};
 
 	const cancelarNavegacaoAtiva = (): void => {
 		limparTimerAborto();
-		if (abortAtual && !abortAtual.signal.aborted) abortAtual.abort();
+		abortAtual?.abort();
 		abortAtual = null;
-		if (passagemAtual) {
-			passagemAtual.cancelar();
-			passagemAtual = null;
-		}
+		passagemAtual?.cancelar();
+		passagemAtual = null;
 	};
 
 	const prebuscarObra = (id: IdObra): void => {
@@ -235,18 +230,12 @@ export function criarRoteador(): Roteador {
 	const cicloPagina = criarCicloPagina(prebuscarObra);
 
 	const garantirFoco = (mainEl: HTMLElement, destinoCaminho: string, obraOrigem: string | null): void => {
-		if (ehRotaQuarto(destinoCaminho)) {
-			const slug = obraOrigem ?? ultimaObraVisitada;
-			const link = mainEl.querySelector<HTMLAnchorElement>(
-				slug ? `[data-quarto-obras] a[data-obra-link="${slug}"]` : '[data-quarto-obras] a[data-obra-link]',
-			);
-			if (link) {
-				link.focus({ preventScroll: true });
-				return;
-			}
-		}
-		const alvo = mainEl.querySelector<HTMLElement>('h1') ?? mainEl;
-		if (!alvo.hasAttribute('tabindex')) alvo.setAttribute('tabindex', '-1');
+		const slug = obraOrigem ?? ultimaObraVisitada;
+		const link = ehRotaQuarto(destinoCaminho)
+			? mainEl.querySelector<HTMLAnchorElement>(`[data-quarto-obras] a[data-obra-link${slug ? `="${slug}"` : ''}]`)
+			: null;
+		const alvo = link ?? mainEl.querySelector<HTMLElement>('h1') ?? mainEl;
+		if (!link && !alvo.hasAttribute('tabindex')) alvo.setAttribute('tabindex', '-1');
 		alvo.focus({ preventScroll: true });
 	};
 
@@ -352,7 +341,7 @@ export function criarRoteador(): Roteador {
 		navegacoesIniciadas += 1;
 
 		const matar = (): void => {
-			if (!controlador.signal.aborted) controlador.abort();
+			controlador.abort();
 			passagemAtual?.cancelar();
 		};
 		const abortarLocal = (): void => {
@@ -444,17 +433,9 @@ export function criarRoteador(): Roteador {
 		if (foiCancelada()) return encerrarAbortado();
 
 		const statusResposta = pagina[0];
-		if (statusResposta === 404) {
-			if (!pagina[4]) {
-				try {
-					pagina = await carregarDocumento404(destino.pathname, controlador.signal);
-				} catch {
-					return encerrarAbortado();
-				}
-			}
-		} else if (!pagina[4]) {
-			return cairParaCargaNormal();
-		}
+		if (statusResposta === 404 && !pagina[4]) {
+			try { pagina = await carregarDocumento404(destino.pathname, controlador.signal); } catch { return encerrarAbortado(); }
+		} else if (!pagina[4]) return cairParaCargaNormal();
 
 		if (foiCancelada() || !pagina[4]) return encerrarAbortado();
 
@@ -532,28 +513,19 @@ export function criarRoteador(): Roteador {
 
 	const navegarPara = (urlDestino: string): void => {
 		const url = new URL(urlDestino, location.href);
-		if (modoAtivo === 'carga') {
-			if (ehRotaQuarto(url.pathname) && !ehRotaQuarto(caminhoAtual)) marcarProximaVoltaSemSplash();
-			location.assign(url.href);
-			return;
-		}
-		if (navApi?.navigate) navApi.navigate(url.href);
+		if (modoAtivo === 'carga' && ehRotaQuarto(url.pathname) && !ehRotaQuarto(caminhoAtual)) marcarProximaVoltaSemSplash();
+		if (modoAtivo !== 'carga' && navApi?.navigate) navApi.navigate(url.href);
 		else location.assign(url.href);
 	};
 
 	const voltarUmNivel = (): void => {
 		if (navegacaoEmCurso || travaPassagem !== null || root.dataset.wrPassagem === '1' || ehRotaQuarto(caminhoAtual)) return;
-		if (navApi) {
-			const anterior = navApi.canGoBack && navApi.currentEntry ? navApi.entries?.()[navApi.currentEntry.index - 1] : null;
-			if (anterior?.url) {
-				try {
-					const u = new URL(anterior.url);
-					if (mesmaOrigem(u) && ehRotaQuarto(u.pathname)) {
-						navApi.back?.();
-						return;
-					}
-				} catch {}
-			}
+		const anterior = navApi?.canGoBack && navApi.currentEntry ? navApi.entries?.()[navApi.currentEntry.index - 1] : null;
+		if (anterior?.url) {
+			try {
+				const u = new URL(anterior.url);
+				if (mesmaOrigem(u) && ehRotaQuarto(u.pathname)) return void navApi?.back?.();
+			} catch {}
 		}
 		navegarPara('/');
 	};
@@ -710,17 +682,22 @@ export function criarRoteador(): Roteador {
 			);
 		});
 	} else {
-		document.addEventListener('click', (evento) => {
-			if (evento.defaultPrevented || evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return;
-			const link = (evento.target as HTMLElement | null)?.closest<HTMLAnchorElement>('a[href]');
-			if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
-			const destino = new URL(link.href, location.href);
-			if (mesmaOrigem(destino) && ehRotaQuarto(destino.pathname) && !ehRotaQuarto(caminhoAtual)) marcarProximaVoltaSemSplash();
-		});
-		addEventListener('pagehide', () => {
-			if (!ehRotaQuarto(caminhoAtual)) marcarProximaVoltaSemSplash();
-		});
+		addEventListener('pagehide', () => { if (!ehRotaQuarto(caminhoAtual)) marcarProximaVoltaSemSplash(); });
 	}
+	document.addEventListener('click', (ev) => {
+		if (ev.defaultPrevented || ev.button || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+		const a = (ev.target as Element | null)?.closest<HTMLAnchorElement>('a[href]');
+		if (!a) return;
+		const m = a.closest<HTMLDetailsElement>('[data-menu-obras]');
+		if (m) {
+			if (a.dataset.origemNavegacao) root.dataset.wrOrigemNavegacao = a.dataset.origemNavegacao;
+			m.open = false;
+		}
+		if (modoAtivo !== 'navigation-api' && (!a.target || a.target === '_self') && !a.hasAttribute('download')) {
+			const d = new URL(a.href, location.href);
+			if (mesmaOrigem(d) && ehRotaQuarto(d.pathname) && !ehRotaQuarto(caminhoAtual)) marcarProximaVoltaSemSplash();
+		}
+	}, true);
 
 	addEventListener('pageshow', (evento) => {
 		if (!evento.persisted) return;
