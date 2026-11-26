@@ -4,7 +4,6 @@ import {
 	CINZA_BLOCO,
 	contarTriangulos,
 	criarCaixaBasePlana,
-	criarCaixaChanfrada,
 	criarMassaFacetada,
 	fundirPartes,
 	prepararGeometria,
@@ -322,80 +321,115 @@ export const MINI_MUNDO_TRACEFARM: DefinicaoMiniMundo = {
 		meshPrincipal.castShadow = true;
 		meshPrincipal.receiveShadow = true;
 
-		// 7. Objeto-símbolo separado FORA DO VIDRO: Passaporte de origem (34% H, canto chanfrado + abertura 13°)
+		// 7. Objeto-símbolo separado FORA DO VIDRO: Passaporte de origem aprovado (34% H, canto reto + folha #FFE100 + dobradiça)
 		const pAlt = h(0.34);
-		const pLarg = h(0.245);
+		const pLarg = h(0.242);
 		const pEsp = h(0.044);
-		const partesPass: THREE.BufferGeometry[] = [];
-
-		// Capa frontal com canto superior direito chanfrado (estudo B aprovado)
-		const shapeCapa = new THREE.Shape();
 		const hwP = pLarg * 0.5;
-		const hhP = pAlt * 0.5;
-		const corte = h(0.045);
-		shapeCapa.moveTo(-hwP, -hhP);
-		shapeCapa.lineTo(hwP, -hhP);
-		shapeCapa.lineTo(hwP, hhP - corte);
-		shapeCapa.lineTo(hwP - corte, hhP);
-		shapeCapa.lineTo(-hwP, hhP);
-		shapeCapa.closePath();
+		const wLomb = pLarg * 0.095;
+		const xDob = -hwP + wLomb;
+		const wPainel = pLarg - wLomb;
+		const espCapa = pEsp * 0.26;
+		const chP = h(0.004);
 
-		const extCapa = new THREE.ExtrudeGeometry(shapeCapa, {
-			depth: pEsp * 0.55,
-			bevelEnabled: true,
-			bevelThickness: h(0.005),
-			bevelSize: h(0.005),
-			bevelSegments: 1,
-		});
-		extCapa.translate(0, 0, -pEsp * 0.1);
-		partesPass.push(prepararGeometria(extCapa, CINZA_BLOCO.destaque, true));
-		extCapa.dispose();
-
-		// Miolo de páginas entreaberto atrás em ângulo leve
-		const miolo = criarCaixaChanfrada(pLarg * 0.92, pAlt * 0.94, pEsp * 0.52, h(0.003), CINZA_BLOCO.medio);
-		miolo.rotateY(-0.18);
-		miolo.translate(-pLarg * 0.03, 0, -pEsp * 0.32);
-		partesPass.push(miolo);
-
-		// Lombada esquerda sólida
-		partesPass.push(
-			caixaTransformada(pEsp * 0.62, pAlt * 0.99, pEsp * 1.18, CINZA_BLOCO.escuro, {
-				x: -hwP + pEsp * 0.14,
+		const partesCorpoPass: THREE.BufferGeometry[] = [];
+		// Lombada esquerda verde-mata escuro (#1b3e2b)
+		partesCorpoPass.push(
+			caixaTransformada(wLomb, pAlt, pEsp, '#1b3e2b', {
+				x: -hwP + wLomb * 0.5,
 				y: 0,
-				z: -pEsp * 0.08,
-				chanfro: h(0.003),
+				z: 0,
+				chanfro: chP * 0.8,
+			}),
+		);
+		// Contracapa reta verde-mata (#27553b)
+		partesCorpoPass.push(
+			caixaTransformada(wPainel, pAlt, espCapa, '#27553b', {
+				x: xDob + wPainel * 0.5,
+				y: 0,
+				z: -pEsp * 0.5 + espCapa * 0.5,
+				chanfro: chP,
+			}),
+		);
+		// Miolo de páginas creme recuado (#f3efe2)
+		partesCorpoPass.push(
+			caixaTransformada(wPainel * 0.94, pAlt * 0.95, pEsp * 0.42, '#f3efe2', {
+				x: xDob + wPainel * 0.48,
+				y: 0,
+				z: -pEsp * 0.04,
+				chanfro: chP * 0.4,
+			}),
+		);
+		// Folha interna amarela (#FFE100) entreaberta visível pela fresta lateral
+		partesCorpoPass.push(
+			caixaTransformada(wPainel * 0.97, pAlt * 0.96, pEsp * 0.11, '#ffe100', {
+				x: xDob + wPainel * 0.495,
+				y: 0,
+				z: pEsp * 0.20,
+				rotY: -0.09,
+				chanfro: chP * 0.25,
 			}),
 		);
 
-		// Selo hexagonal e barra de título em relevo geométrico na capa frontal
-		const hex = new THREE.CylinderGeometry(h(0.048), h(0.048), h(0.01), 6);
-		hex.rotateX(Math.PI / 2);
-		hex.translate(h(0.006), -h(0.025), pEsp * 0.45 + h(0.009));
-		partesPass.push(prepararGeometria(hex, CINZA_BLOCO.medio, true));
-		hex.dispose();
+		const geomCorpoPass = fundirPartes(partesCorpoPass);
+		const meshCorpoPass = new THREE.Mesh(geomCorpoPass, contexto.materialSimbolo);
+		meshCorpoPass.name = 'passaporte-corpo';
+		meshCorpoPass.castShadow = true;
+		meshCorpoPass.receiveShadow = true;
 
-		partesPass.push(
-			caixaTransformada(pLarg * 0.58, h(0.028), h(0.009), CINZA_BLOCO.escuro, {
-				x: h(0.005),
-				y: h(0.072),
-				z: pEsp * 0.45 + h(0.008),
-				chanfro: h(0.002),
-			}),
-		);
+		// Capa frontal articulada na dobradiça (canto reto, verde-mata #27553b)
+		const geomCapaFrente = caixaTransformada(wPainel, pAlt, espCapa, '#27553b', {
+			x: wPainel * 0.5,
+			y: 0,
+			z: 0,
+			chanfro: chP,
+		});
+		const meshCapaFrente = new THREE.Mesh(geomCapaFrente, contexto.materialSimbolo);
+		meshCapaFrente.name = 'passaporte-capa-frontal';
+		meshCapaFrente.castShadow = true;
+		meshCapaFrente.receiveShadow = true;
 
-		const geomSimbolo = fundirPartes(partesPass);
-		const meshSimbolo = new THREE.Mesh(geomSimbolo, contexto.materialSimbolo);
+		// Textura vetorial fiel da capa (logo traceFarm, linha #FFE100, título, selo quadrado #FFE100, selo botânico)
+		const texCapa = criarTexturaCapaPassaporte();
+		const matArteCapa = new THREE.MeshBasicMaterial({
+			map: texCapa,
+			polygonOffset: true,
+			polygonOffsetFactor: -1,
+			polygonOffsetUnits: -1,
+		});
+		const geomArteCapa = new THREE.PlaneGeometry(wPainel * 0.96, pAlt * 0.96);
+		const meshArteCapa = new THREE.Mesh(geomArteCapa, matArteCapa);
+		meshArteCapa.name = 'passaporte-capa-arte';
+		meshArteCapa.position.set(wPainel * 0.5, 0, espCapa * 0.5 + h(0.0012));
+		meshArteCapa.castShadow = false;
+		meshArteCapa.receiveShadow = false;
+
+		const dobradicaCapa = new THREE.Group();
+		dobradicaCapa.name = 'dobradica-capa';
+		dobradicaCapa.position.set(xDob, 0, pEsp * 0.5 - espCapa * 0.5);
+		dobradicaCapa.rotation.set(0, -0.18, 0);
+		dobradicaCapa.add(meshCapaFrente);
+		dobradicaCapa.add(meshArteCapa);
+
+		const meshSimbolo = new THREE.Group();
 		meshSimbolo.name = 'objeto-simbolo-passaporte';
-		meshSimbolo.castShadow = true;
-		meshSimbolo.receiveShadow = true;
+		meshSimbolo.add(meshCorpoPass);
+		meshSimbolo.add(dobradicaCapa);
 		// Inclinação escultórica igual à A3
 		meshSimbolo.rotation.set(-0.09, 0.12, -0.09, 'YXZ');
 
 		const pivoSimbolo = new THREE.Group();
 		pivoSimbolo.name = 'pivo-passaporte';
 		pivoSimbolo.add(meshSimbolo);
+		pivoSimbolo.userData.meshSimbolo = meshSimbolo;
+		pivoSimbolo.userData.dobradicaCapa = dobradicaCapa;
+		pivoSimbolo.userData.dimensoesPassaporteM = { largura: pLarg, altura: pAlt, espessura: pEsp };
 
-		const triangulos = contarTriangulos(geomPrincipal) + contarTriangulos(geomSimbolo);
+		const triangulos =
+			contarTriangulos(geomPrincipal) +
+			contarTriangulos(geomCorpoPass) +
+			contarTriangulos(geomCapaFrente) +
+			2;
 
 		return {
 			objeto: meshPrincipal,
@@ -406,7 +440,7 @@ export const MINI_MUNDO_TRACEFARM: DefinicaoMiniMundo = {
 				nome: 'TraceFarm',
 				modo: 'bloco-cinza',
 				triangulos,
-				chamadas: 2,
+				chamadas: 4,
 				possuiObjetoSimboloForaDoVidro: true,
 			},
 			quadro(tempoSeg: number, emFoco: boolean) {
@@ -417,8 +451,112 @@ export const MINI_MUNDO_TRACEFARM: DefinicaoMiniMundo = {
 			},
 			descartar() {
 				geomPrincipal.dispose();
-				geomSimbolo.dispose();
+				geomCorpoPass.dispose();
+				geomCapaFrente.dispose();
+				geomArteCapa.dispose();
+				matArteCapa.dispose();
+				texCapa.dispose();
 			},
 		};
 	},
 };
+
+function criarTexturaCapaPassaporte(): THREE.CanvasTexture {
+	const w = 512;
+	const hPx = 720;
+	const canvas = document.createElement('canvas');
+	canvas.width = w;
+	canvas.height = hPx;
+	const ctx = canvas.getContext('2d');
+	if (ctx) {
+		ctx.fillStyle = '#27553b';
+		ctx.fillRect(0, 0, w, hPx);
+
+		// Vinco vertical da lombada
+		ctx.fillStyle = '#1b3e2b';
+		ctx.fillRect(0, 0, 18, hPx);
+
+		// Selo botânico circular ao fundo-direita (traço sutil fiel, sem CERTIFIED)
+		ctx.save();
+		ctx.translate(w * 0.72, hPx * 0.76);
+		ctx.strokeStyle = 'rgba(219, 227, 225, 0.32)';
+		ctx.lineWidth = 4;
+		ctx.setLineDash([10, 10]);
+		ctx.beginPath();
+		ctx.arc(0, 0, 118, 0, Math.PI * 2);
+		ctx.stroke();
+		ctx.setLineDash([]);
+		ctx.lineWidth = 3;
+		ctx.beginPath();
+		ctx.arc(0, 0, 92, 0, Math.PI * 2);
+		ctx.stroke();
+		// Folha botânica mínima no eixo
+		ctx.strokeStyle = 'rgba(219, 227, 225, 0.55)';
+		ctx.lineWidth = 5;
+		ctx.beginPath();
+		ctx.moveTo(0, 42);
+		ctx.lineTo(0, -44);
+		ctx.moveTo(0, 10);
+		ctx.quadraticCurveTo(-36, -6, -24, -34);
+		ctx.quadraticCurveTo(-4, -22, 0, 10);
+		ctx.moveTo(0, -6);
+		ctx.quadraticCurveTo(36, -22, 24, -48);
+		ctx.quadraticCurveTo(4, -36, 0, -6);
+		ctx.stroke();
+		ctx.restore();
+
+		// Marca superior traceFarm + rótulo discreto Exemplo
+		ctx.fillStyle = '#f4f4f4';
+		ctx.font = '600 32px Arial, sans-serif';
+		ctx.fillText('traceFarm', 52, 92);
+		ctx.strokeStyle = 'rgba(219, 227, 225, 0.45)';
+		ctx.lineWidth = 2;
+		ctx.strokeRect(366, 66, 102, 32);
+		ctx.fillStyle = '#dbe3e1';
+		ctx.font = '700 15px Arial, sans-serif';
+		ctx.fillText('EXEMPLO', 380, 88);
+
+		// Regra amarela #FFE100
+		ctx.fillStyle = '#ffe100';
+		ctx.fillRect(52, 116, 112, 8);
+
+		// Título serifado Passaporte de origem
+		ctx.fillStyle = '#fff4d2';
+		ctx.font = '500 62px Georgia, serif';
+		ctx.fillText('Passaporte', 52, 220);
+		ctx.fillText('de origem', 52, 286);
+
+		// Subtítulo amarelo
+		ctx.fillStyle = '#ffe100';
+		ctx.font = '700 20px Arial, sans-serif';
+		ctx.fillText('RASTREABILIDADE', 52, 342);
+		ctx.fillText('COMPROVADA', 52, 368);
+
+		// Selo QUADRADO de verificação (#FFE100, sem hexágono) — idêntico na Vitrine e na página
+		ctx.save();
+		ctx.translate(54, 594);
+		ctx.strokeStyle = '#ffe100';
+		ctx.lineWidth = 5;
+		ctx.strokeRect(0, 0, 52, 52);
+		ctx.lineCap = 'square';
+		ctx.lineJoin = 'miter';
+		ctx.beginPath();
+		ctx.moveTo(12, 27);
+		ctx.lineTo(22, 37);
+		ctx.lineTo(41, 16);
+		ctx.stroke();
+		ctx.restore();
+
+		// Rodapé discreto lote fictício
+		ctx.fillStyle = 'rgba(219, 227, 225, 0.84)';
+		ctx.font = '600 18px Arial, sans-serif';
+		ctx.fillText('LOTE TF-0426 · EXEMPLO', 124, 627);
+	}
+	const tex = new THREE.CanvasTexture(canvas);
+	tex.colorSpace = THREE.SRGBColorSpace;
+	tex.minFilter = THREE.LinearMipmapLinearFilter;
+	tex.magFilter = THREE.LinearFilter;
+	tex.anisotropy = 4;
+	tex.needsUpdate = true;
+	return tex;
+}

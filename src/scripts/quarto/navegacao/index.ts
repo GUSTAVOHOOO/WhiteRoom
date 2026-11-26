@@ -523,6 +523,7 @@ export function criarNavegacaoQuarto(
 
 	const ativarAlvo = (alvo: AlvoQuarto): void => {
 		if (alvo === 'porta') acionarPorta();
+		else if (alvo === 'tracefarm') entrar('tracefarm');
 		else ativarObra(alvo);
 	};
 

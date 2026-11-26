@@ -1214,14 +1214,14 @@ try {
 			itensMenu.length === OBRAS_ESPERADAS.length &&
 			OBRAS_ESPERADAS.every((esp, i) => itensMenu[i].id === esp.id && itensMenu[i].nome === esp.nome && itensMenu[i].href === esp.url);
 
-		// 1 clique SPA para TraceFarm
+		// 1 clique SPA para Clipes (Obra com header WhiteRoom; TraceFarm usa header próprio da Exposição)
 		await page.click('[data-menu-obras-gatilho]');
 		await aguardar2Raf(page);
-		await page.click('[data-menu-obra="tracefarm"]');
-		await aguardarNavegacaoFim(page, '/obras/tracefarm/');
+		await page.click('[data-menu-obra="clipes"]');
+		await aguardarNavegacaoFim(page, '/obras/clipes/');
 		await aguardar2Raf(page);
 
-		// Abre menu em /obras/tracefarm/ para verificar marcador vivo ('●') e estilo distinto de aria-current="page"
+		// Abre menu em /obras/clipes/ para verificar marcador vivo ('●') e estilo distinto de aria-current="page"
 		await page.click('[data-menu-obras-gatilho]');
 		await aguardar2Raf(page);
 		await page.screenshot({ path: path.join(outIdeiasDir, 'exposicao-1440x900.png') });
@@ -1231,7 +1231,7 @@ try {
 			const csH = hdr ? getComputedStyle(hdr) : null;
 			const stats = window.__wrRotas?.obterEstatisticasPalco();
 			const tel = window.__wrRotas?.obterTelemetria();
-			const linkTf = document.querySelector('[data-menu-obra="tracefarm"]');
+			const linkTf = document.querySelector('[data-menu-obra="clipes"]');
 			const linkPde = document.querySelector('[data-menu-obra="pde"]');
 			const indTf = linkTf?.querySelector('.wr-menu-ind')?.textContent?.trim() ?? '';
 			const indPde = linkPde?.querySelector('.wr-menu-ind')?.textContent?.trim() ?? '';
@@ -1259,12 +1259,12 @@ try {
 			};
 		});
 
-		// Troca viva para PDE -> TraceFarm volta a '→' e PDE ganha '●' + aria-current="page"
+		// Troca viva para PDE -> Clipes volta a '→' e PDE ganha '●' + aria-current="page"
 		await page.click('[data-menu-obra="pde"]');
 		await aguardarNavegacaoFim(page, '/obras/pde/');
 		await aguardar2Raf(page);
 		const aposTrocaPde = await page.evaluate(() => {
-			const tf = document.querySelector('[data-menu-obra="tracefarm"]');
+			const tf = document.querySelector('[data-menu-obra="clipes"]');
 			const pde = document.querySelector('[data-menu-obra="pde"]');
 			return {
 				path: window.location.pathname,
@@ -1378,7 +1378,7 @@ try {
 		resultados.menuDeObras = {
 			ok:
 				quatroObrasOk &&
-				aposCliqueObra.path === '/obras/tracefarm/' &&
+				aposCliqueObra.path === '/obras/clipes/' &&
 				aposCliqueObra.mesmoCanvas &&
 				aposCliqueObra.contextoId === 1 &&
 				aposCliqueObra.splashExecucoes === 1 &&
@@ -1527,8 +1527,8 @@ try {
 		await page.waitForFunction(() => window.__wrNavegacao?.obterEstado()?.nivel === 'quarto', undefined, { timeout: 5000 }).catch(() => {});
 		const aposEsc2NaObra = await page.evaluate(() => window.__wrNavegacao?.obterEstado());
 
-		// Na Exposição, Esc com menu aberto fecha o menu sem sair da página
-		await page.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
+		// Na Exposição com header WhiteRoom (/obras/clipes/), Esc com menu aberto fecha o menu sem sair da página
+		await page.goto(`${URL_BASE}/obras/clipes/`, { waitUntil: 'load' });
 		await aguardar2Raf(page);
 		await page.click('[data-menu-obras-gatilho]');
 		await aguardar2Raf(page);
@@ -1666,7 +1666,7 @@ try {
 			aposEscQuarto.focoNoGatilho &&
 			q4Isolado &&
 			disclosureCoerente &&
-			escNaExposicaoFicouNaPagina.path === '/obras/tracefarm/' &&
+			escNaExposicaoFicouNaPagina.path === '/obras/clipes/' &&
 			escNaExposicaoFicouNaPagina.menuFechado &&
 			escNaExposicaoFicouNaPagina.focoNoGatilho;
 
@@ -2051,7 +2051,7 @@ try {
 	// =========================================================================
 	console.log(`[Q6 rodada ${rodada}] 8/9 3G antes de navbar.*.js (Esc + origem menu-obras) e marcador na troca do DOM...`);
 	{
-		// 8a. Bloqueia navbar.*.js simulando 3G lento em /obras/tracefarm/
+		// 8a. Bloqueia navbar.*.js simulando 3G lento em /obras/clipes/ (header WhiteRoom)
 		const ctx3g = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const p3g = await ctx3g.newPage();
 		anexarConsole(p3g, '3g-pre-navbar');
@@ -2065,7 +2065,7 @@ try {
 			await promNavbar;
 			await route.continue().catch(() => {});
 		});
-		await p3g.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
+		await p3g.goto(`${URL_BASE}/obras/clipes/`, { waitUntil: 'load' });
 		await p3g.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
 		await aguardar2Raf(p3g);
 
@@ -2079,9 +2079,9 @@ try {
 			menuFechado: !document.querySelector('[data-menu-obras]')?.hasAttribute('open'),
 		}));
 
-		// Se ainda estiver em /obras/tracefarm/, abre menu de novo e clica em PDE ANTES de navbar.*.js carregar
+		// Se ainda estiver em /obras/clipes/, abre menu de novo e clica em PDE ANTES de navbar.*.js carregar
 		let cliqueAntesNavbar = { path: '', origem: '', menuFechado: false };
-		if (escAntesNavbar.path === '/obras/tracefarm/') {
+		if (escAntesNavbar.path === '/obras/clipes/') {
 			await p3g.click('[data-menu-obras-gatilho]');
 			await aguardar2Raf(p3g);
 			await p3g.click('[data-menu-obra="pde"]');
@@ -2151,7 +2151,7 @@ try {
 		const ctxDom = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 		const pDom = await ctxDom.newPage();
 		anexarConsole(pDom, 'marcador-troca-dom');
-		await pDom.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
+		await pDom.goto(`${URL_BASE}/obras/clipes/`, { waitUntil: 'load' });
 		await pDom.waitForFunction(() => Boolean(window.__wrRotas), undefined, { timeout: 10000 });
 		await pDom.waitForTimeout(250);
 
@@ -2172,7 +2172,7 @@ try {
 							obs.disconnect();
 							const registrar = () => {
 								const pde = document.querySelector('[data-menu-obra="pde"]');
-								const tf = document.querySelector('[data-menu-obra="tracefarm"]');
+								const tf = document.querySelector('[data-menu-obra="clipes"]');
 								window.__wrTrocaDomEstado = {
 									capturado: true,
 									antesDeNavFim: !fimVisto,
@@ -2202,7 +2202,7 @@ try {
 
 		const ok3gETroca =
 			interceptouNavbar &&
-			escAntesNavbar.path === '/obras/tracefarm/' &&
+			escAntesNavbar.path === '/obras/clipes/' &&
 			escAntesNavbar.menuFechado &&
 			cliqueAntesNavbar.path === '/obras/pde/' &&
 			cliqueAntesNavbar.origem === 'menu-obras' &&

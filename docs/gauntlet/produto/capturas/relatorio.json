@@ -1,0 +1,63 @@
+{
+  "url": "http://127.0.0.1:4532",
+  "rodada": "r2",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "directLink": {
+    "totalRequests": 11,
+    "threeRequests": [],
+    "threeBytes": 0,
+    "hasCanvasWebgl": false,
+    "overflowX": -15,
+    "hasTfActive": true,
+    "state": {
+      "scrollY": 0,
+      "maxScroll": 16516,
+      "globalP": 0,
+      "heroP": 0,
+      "journeyP": 0,
+      "seoP": 0,
+      "panelP": 0,
+      "footerP": 0,
+      "passportDeg": 0,
+      "rafPending": false,
+      "morphProgress": null
+    }
+  },
+  "noJs": {
+    "h1": "Do produtor local ao produto global.",
+    "overflowX": -15,
+    "sections": 5,
+    "detailsCount": 5
+  },
+  "reducedMotion": {
+    "scrollHeight": 3819,
+    "overflowX": -15,
+    "scrollAtivoClass": false
+  },
+  "morph": {
+    "handoffDeltaPx": 0
+  },
+  "scrollDesktop": {
+    "count": 40,
+    "maxOverflowPx": 0,
+    "idleRafCount": 0
+  },
+  "scrollMobile": {
+    "count": 20,
+    "maxOverflowPx": 0
+  },
+  "stress10Cycles": {
+    "passed": true,
+    "cycles": 10,
+    "leakedOverlays": 0,
+    "contextoId": 1
+  },
+  "fps": {
+    "desktopMorphFps": 119.8,
+    "desktopScrollFps": 117.7,
+    "mobile4xMorphFps": 30.3,
+    "mobile4xScrollFps": 91.4
+  },
+  "contactSheet": "docs\\gauntlet\\produto\\capturas\\folha-20-momentos.png"
+}

@@ -28,16 +28,23 @@ const PROPRIEDADES_TEXTURA = [
  * - sem gradiente interpolado em vértices do mesmo triângulo
  * - sem transparência / transmission não declarada
  */
-export function verificarMaterialECodigo(objeto3d, geomInfo, ficha = {}, codigoFonte = '') {
-  const lim = LIMITES.material;
+export function verificarMaterialECodigo(objeto3d, geomInfo, ficha = {}, codigoFonte = '', limites = LIMITES) {
+  const lim = (limites ?? LIMITES).material;
+  const limPal = (limites ?? LIMITES).paleta;
   const excecoesMat = new Set(
     (Array.isArray(ficha.excecoesMaterial) ? ficha.excecoesMaterial : []).filter((e) =>
       lim.excecoesPermitidas.includes(e),
     ),
   );
   const permiteTransparencia = Boolean(ficha.excecoesTransparencia);
+  const motivosEmissive = lim.emissiveMotivosPermitidos ?? ['nucleo-luz', 'tela'];
+  const excecoesLum = Array.isArray(ficha.excecoesLuminosidade) ? ficha.excecoesLuminosidade : [];
+  const temNucleoLuz = excecoesLum.some((e) => e?.motivo === 'nucleo-luz');
+  const temTela = excecoesLum.some((e) => e?.motivo === 'tela');
+  const permiteEmissiveNaFicha = excecoesLum.some((e) => motivosEmissive.includes(e?.motivo));
 
   const violacoes = [];
+  let encontrouEmissive = false;
 
   // 1. Inspeção em tempo de execução no grafo Three.js
   objeto3d.traverse((no) => {
@@ -51,6 +58,42 @@ export function verificarMaterialECodigo(objeto3d, geomInfo, ficha = {}, codigoF
       if (mat.isLineBasicMaterial || mat.isLineDashedMaterial) {
         violacoes.push(`Material de contorno proibido: ${mat.type}`);
       }
+      if (mat.isMeshBasicMaterial || mat.isMeshMatcapMaterial || mat.isShaderMaterial || mat.isRawShaderMaterial) {
+        violacoes.push(`Material sem iluminação física proibido na peça: ${mat.type} (${no.name || 'sem-nome'})`);
+      }
+
+      if (typeof mat.roughness === 'number' && mat.roughness < (lim.roughnessMin ?? 0.45) - 1e-4) {
+        violacoes.push(
+          `Material "${mat.name || mat.type}" brilhante demais: roughness=${mat.roughness.toFixed(2)} < ${lim.roughnessMin ?? 0.45}`,
+        );
+      }
+      if (typeof mat.metalness === 'number' && mat.metalness > (lim.metalnessMax ?? 0.20) + 1e-4) {
+        violacoes.push(
+          `Material "${mat.name || mat.type}" metálico demais: metalness=${mat.metalness.toFixed(2)} > ${lim.metalnessMax ?? 0.20}`,
+        );
+      }
+      if (mat.isMeshPhongMaterial && (mat.shininess ?? 30) > 35) {
+        violacoes.push(`Material "${mat.name || mat.type}" especular demais: shininess=${mat.shininess}`);
+      }
+
+      if (mat.emissive?.isColor) {
+        const emEfetivo =
+          Math.max(mat.emissive.r, mat.emissive.g, mat.emissive.b) *
+          (typeof mat.emissiveIntensity === 'number' ? mat.emissiveIntensity : 1);
+        if (emEfetivo > 1e-3) {
+          encontrouEmissive = true;
+          if (!permiteEmissiveNaFicha) {
+            violacoes.push(
+              `Material "${mat.name || mat.type}" usa emissive (${emEfetivo.toFixed(2)}) sem exceção ${motivosEmissive.join('/')} declarada na ficha`,
+            );
+          } else if (emEfetivo > (lim.emissiveIntensidadeMax ?? 0.35) + 1e-4) {
+            violacoes.push(
+              `Material "${mat.name || mat.type}" excede teto de emissive: ${emEfetivo.toFixed(2)} > ${lim.emissiveIntensidadeMax ?? 0.35}`,
+            );
+          }
+        }
+      }
+
       const excMat = mat.userData?.excecaoRegra1;
       const texturaPermitida = Boolean(excMat && excecoesMat.has(excMat));
 
@@ -71,6 +114,19 @@ export function verificarMaterialECodigo(objeto3d, geomInfo, ficha = {}, codigoF
       }
     }
   });
+
+  if (encontrouEmissive && permiteEmissiveNaFicha && typeof geomInfo?.fracaoAreaEmissiva === 'number') {
+    const tetoAreaEm = temTela
+      ? (limPal?.telaMaxFracaoArea ?? 0.20)
+      : temNucleoLuz
+        ? (limPal?.nucleoLuzMaxFracaoArea ?? 0.05)
+        : 0;
+    if (geomInfo.fracaoAreaEmissiva > tetoAreaEm + 1e-6) {
+      violacoes.push(
+        `Área com material emissive (${(geomInfo.fracaoAreaEmissiva * 100).toFixed(1)}%) excede limite ≤ ${(tetoAreaEm * 100).toFixed(0)}% da peça`,
+      );
+    }
+  }
 
   if (geomInfo.triangulosComGradiente > 0) {
     violacoes.push(

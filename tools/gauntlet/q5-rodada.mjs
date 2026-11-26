@@ -877,14 +877,25 @@ try {
 			navAntesHash,
 		);
 
-		// 3g. Recarregar na Obra mantém Obra sem splash
+		// 3g. Recarregar na Obra mantém Obra sem splash (identidade estável da TraceFarm)
 		await page.reload({ waitUntil: 'load' });
 		const reloadObraOk = await page.evaluate(() => {
 			const t = window.__wrRotas.obterTelemetria();
-			return (
+			const main = document.querySelector('main');
+			const h1 = main?.querySelector('h1');
+			const h1r = h1?.getBoundingClientRect();
+			const hdr = document.querySelector('body > header');
+			const voltar = main?.querySelector('a[data-voltar-quarto="1"]');
+			const vr = voltar?.getBoundingClientRect();
+			return Boolean(
 				window.location.pathname === '/obras/tracefarm/' &&
-				t.splash.execucoesNaPagina === 0 &&
-				document.querySelector('h1')?.textContent?.trim() === 'TraceFarm'
+					t.splash.execucoesNaPagina === 0 &&
+					main?.dataset.obraId === 'tracefarm' &&
+					main?.dataset.tfProduto === '1' &&
+					document.title.includes('TraceFarm') &&
+					h1r && h1r.width > 20 && h1r.height > 16 &&
+					hdr && getComputedStyle(hdr).display === 'none' &&
+					vr && vr.width > 20 && vr.height > 20,
 			);
 		});
 
@@ -1857,20 +1868,20 @@ try {
 			await page.goto(`${URL_BASE}/`, { waitUntil: 'load' });
 			await aguardarQuartoPronto(page);
 
-			// Ida Quarto -> Exposição
+			// Ida Quarto -> Exposição (casca Clipes com header WhiteRoom visível)
 			await iniciarGravacaoHeader(page);
-			await page.evaluate(() => window.__wrRotas.entrarNaObra('tracefarm'));
-			await aguardarNavegacaoFim(page, '/obras/tracefarm/');
+			await page.evaluate(() => window.__wrRotas.entrarNaObra('clipes'));
+			await aguardarNavegacaoFim(page, '/obras/clipes/');
 			await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 			const qIda = await page.evaluate(() => window.__wrPararGravHeader());
 			const ida = analisarQuadrosHeader(qIda, false);
 
-			// Entre obras (não cruza Quarto): header 0% intocado
+			// Entre obras de casca (Clipes -> PDE, não cruza Quarto): header 0% intocado
 			let entreObrasIntocado = true;
 			if (!sabotarAntes) {
 				await iniciarGravacaoHeader(page);
 				await page.click('a[data-proxima-obra]');
-				await aguardarNavegacaoFim(page, '/obras/clipes/');
+				await aguardarNavegacaoFim(page, '/obras/pde/');
 				const qEntre = await page.evaluate(() => window.__wrPararGravHeader());
 				entreObrasIntocado = qEntre.every(
 					(q) => q.hOpacity === 1 && q.hStyle === null && q.bg === 'rgb(250, 250, 248)' && q.border === 'rgb(235, 234, 230)',
@@ -1887,8 +1898,47 @@ try {
 			const qVolta = await page.evaluate(() => window.__wrPararGravHeader());
 			const volta = analisarQuadrosHeader(qVolta, true);
 
+			// TraceFarm (produto): header da WhiteRoom oculto de propósito + caminho de volta visível e funcional + volta ao Quarto limpa
+			let tracefarmOk = true;
+			let tracefarmDet = null;
+			if (!sabotarAntes) {
+				await page.evaluate(() => window.__wrRotas.entrarNaObra('tracefarm'));
+				await aguardarNavegacaoFim(page, '/obras/tracefarm/');
+				await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+				const stTf = await page.evaluate(() => {
+					const hdr = document.querySelector('body > header');
+					const voltar = document.querySelector('main a[data-voltar-quarto="1"]');
+					const vr = voltar?.getBoundingClientRect();
+					return {
+						headerOculto: Boolean(hdr && getComputedStyle(hdr).display === 'none'),
+						voltarVisivel: Boolean(vr && vr.width > 20 && vr.height > 20 && getComputedStyle(voltar).pointerEvents !== 'none'),
+						voltarUnico: document.querySelectorAll('a[data-voltar-quarto="1"]').length === 1,
+					};
+				});
+				await page.locator('main a[data-voltar-quarto="1"]').click();
+				await aguardarNavegacaoFim(page, '/');
+				await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+				const stVoltaTf = await page.evaluate(() => {
+					const hdr = document.querySelector('body > header');
+					const cs = hdr ? getComputedStyle(hdr) : null;
+					return {
+						path: location.pathname,
+						headerVisivel: Boolean(cs && cs.display !== 'none' && Number(cs.opacity) >= 0.99),
+						headerStyleLimpo: hdr?.getAttribute('style') === null,
+					};
+				});
+				tracefarmDet = { stTf, stVoltaTf };
+				tracefarmOk =
+					stTf.headerOculto &&
+					stTf.voltarVisivel &&
+					stTf.voltarUnico &&
+					stVoltaTf.path === '/' &&
+					stVoltaTf.headerVisivel &&
+					stVoltaTf.headerStyleLimpo;
+			}
+
 			await ctx.close();
-			return { ok: ida.ok && volta.ok && entreObrasIntocado, ida, volta, entreObrasIntocado, mutou };
+			return { ok: ida.ok && volta.ok && entreObrasIntocado && tracefarmOk, ida, volta, entreObrasIntocado, tracefarmOk, tracefarmDet, mutou };
 		};
 
 		const vpsHeader = [
@@ -1908,12 +1958,47 @@ try {
 			};
 		}
 
+		// Prova por sabotagem das asserções novas da TraceFarm (identidade + header oculto + caminho de volta visível)
+		let sabotagemTfOk = false;
+		{
+			const ctxSab = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+			const pSab = await ctxSab.newPage();
+			let mutouHtml = false;
+			await pSab.route('**/obras/tracefarm/', async (route) => {
+				const res = await route.fetch();
+				let body = await res.text();
+				if (body.includes('data-tf-produto="1"')) {
+					mutouHtml = true;
+					body = body
+						.replace('data-tf-produto="1"', '')
+						.replace('class="tf-back-pill"', 'class="tf-back-pill" style="display:none"');
+				}
+				await route.fulfill({ response: res, body });
+			});
+			await pSab.goto(`${URL_BASE}/obras/tracefarm/`, { waitUntil: 'load' });
+			const checkSab = await pSab.evaluate(() => {
+				const main = document.querySelector('main');
+				const hdr = document.querySelector('body > header');
+				const voltar = document.querySelector('main a[data-voltar-quarto="1"]');
+				const vr = voltar?.getBoundingClientRect();
+				return {
+					idOk: main?.dataset.obraId === 'tracefarm' && main?.dataset.tfProduto === '1',
+					headerOculto: Boolean(hdr && getComputedStyle(hdr).display === 'none'),
+					voltarVisivel: Boolean(vr && vr.width > 20 && vr.height > 20),
+				};
+			});
+			sabotagemTfOk = mutouHtml && !checkSab.idOk && !checkSab.voltarVisivel;
+			await ctxSab.close();
+		}
+
 		resultados.headerPassagemSemSalto = {
 			ok:
 				Object.values(atual).every((r) => r.ok) &&
-				Object.values(antesReprovou).every((r) => r.ok),
+				Object.values(antesReprovou).every((r) => r.ok) &&
+				sabotagemTfOk,
 			atual,
 			antesReprovou,
+			sabotagemTfOk,
 		};
 		console.log(
 			`  header passagem sem salto: ${resultados.headerPassagemSemSalto.ok ? 'PASS' : 'FAIL'} · 1440x900=${atual['1440x900'].volta.maxSaltoPx}px (antes=${antesReprovou['1440x900'].saltoVoltaAntesPx}px) · 844x390=${atual['844x390'].volta.maxSaltoPx}px (antes=${antesReprovou['844x390'].saltoVoltaAntesPx}px)`,
@@ -2016,7 +2101,7 @@ try {
 			});
 			await pS3.goto(`${URL_BASE}/`, { waitUntil: 'load' });
 			await aguardarQuartoPronto(pS3);
-			await pS3.evaluate(() => window.__wrRotas.entrarNaObra('tracefarm'));
+			await pS3.evaluate(() => window.__wrRotas.entrarNaObra('clipes'));
 			await pS3.waitForTimeout(120);
 			const montadaDurante = await pS3.evaluate(() => window.__wrRotas.obterTelemetria().paginaMontada);
 			await pS3.goBack();

@@ -1,0 +1,811 @@
+{
+  "modo": "completo",
+  "timestamp": "2026-11-26T06:28:41.691Z",
+  "erros": [],
+  "item1": {
+    "ok": true,
+    "principal": {
+      "ok": true,
+      "antes": {
+        "pp3d": "1",
+        "canvasOp": 1,
+        "ppHtmlOp": 0,
+        "deg": 148.89175768645703
+      },
+      "duranteImediato": {
+        "pp3d": null,
+        "canvasOp": 0,
+        "canvasVis": "hidden",
+        "ppHtmlOp": 1,
+        "ppRectOk": true
+      },
+      "duranteAposRolar": {
+        "pp3d": null,
+        "canvasOp": 0,
+        "ppHtmlOp": 1
+      },
+      "aposRestaurar": {
+        "pp3d": "1",
+        "canvasOp": 1,
+        "canvasVis": "visible",
+        "ppHtmlOp": 0,
+        "slot": {
+          "left": 917.015625,
+          "top": 274.515625,
+          "right": 1176.203125,
+          "bottom": 638.65625,
+          "width": 259.1875,
+          "height": 364.140625
+        }
+      },
+      "pxRest": {
+        "pixelsPassaporte": 68362,
+        "bordaInfCortada": false,
+        "bordaDirCortada": false,
+        "bboxCss": {
+          "left": 837,
+          "top": 278,
+          "right": 1283,
+          "bottom": 653
+        }
+      },
+      "aposVoltaQuarto": {
+        "path": "/",
+        "quartoAtivo": true,
+        "canvasOp": 1,
+        "pausado": false
+      },
+      "semRestaurarAntesVolta": {
+        "pp3d": null,
+        "ppHtmlOp": 1
+      },
+      "avisosWebglCount": 0,
+      "avisosWebgl": [],
+      "errosLocais": []
+    },
+    "sabotagem": {
+      "ok": true,
+      "reprovouComoEsperado": true,
+      "avisosWebglCount": 12,
+      "duranteImediato": {
+        "pp3d": "1",
+        "canvasOp": 1,
+        "canvasVis": "visible",
+        "ppHtmlOp": 0,
+        "ppRectOk": true
+      }
+    }
+  },
+  "item2": {
+    "ok": true,
+    "detalhes": {
+      "844x390": {
+        "ok": true,
+        "momentos": [
+          {
+            "id": "entrada",
+            "heroP": 0,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 844,
+              "vpH": 390,
+              "slot": {
+                "left": 574,
+                "top": 95,
+                "right": 727,
+                "bottom": 309,
+                "width": 153,
+                "height": 214
+              },
+              "palBottom": 352,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 291989,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 563,
+                "top": 95,
+                "right": 725,
+                "bottom": 308
+              }
+            }
+          },
+          {
+            "id": "abrindo",
+            "heroP": 0.32,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 844,
+              "vpH": 390,
+              "slot": {
+                "left": 574,
+                "top": 95,
+                "right": 727,
+                "bottom": 309,
+                "width": 153,
+                "height": 214
+              },
+              "palBottom": 352,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 172151,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 553,
+                "top": 94,
+                "right": 771,
+                "bottom": 312
+              }
+            }
+          },
+          {
+            "id": "dossie_050",
+            "heroP": 0.5,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 844,
+              "vpH": 390,
+              "slot": {
+                "left": 574,
+                "top": 95,
+                "right": 727,
+                "bottom": 309,
+                "width": 153,
+                "height": 214
+              },
+              "palBottom": 348,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 161458,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 549,
+                "top": 97,
+                "right": 779,
+                "bottom": 309
+              }
+            }
+          },
+          {
+            "id": "design_074",
+            "heroP": 0.74,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 844,
+              "vpH": 390,
+              "slot": {
+                "left": 574,
+                "top": 95,
+                "right": 727,
+                "bottom": 309,
+                "width": 153,
+                "height": 214
+              },
+              "palBottom": 344,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 165571,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 539,
+                "top": 80,
+                "right": 788,
+                "bottom": 325
+              }
+            }
+          },
+          {
+            "id": "design_086",
+            "heroP": 0.86,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 844,
+              "vpH": 390,
+              "slot": {
+                "left": 574,
+                "top": 95,
+                "right": 727,
+                "bottom": 309,
+                "width": 153,
+                "height": 214
+              },
+              "palBottom": 344,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 165571,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 539,
+                "top": 80,
+                "right": 788,
+                "bottom": 325
+              }
+            }
+          }
+        ]
+      },
+      "740x360": {
+        "ok": true,
+        "momentos": [
+          {
+            "id": "entrada",
+            "heroP": 0,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 740,
+              "vpH": 360,
+              "slot": {
+                "left": 504,
+                "top": 84,
+                "right": 651,
+                "bottom": 290,
+                "width": 147,
+                "height": 206
+              },
+              "palBottom": 333,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 120630,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 494,
+                "top": 85,
+                "right": 649,
+                "bottom": 289
+              }
+            }
+          },
+          {
+            "id": "abrindo",
+            "heroP": 0.32,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 740,
+              "vpH": 360,
+              "slot": {
+                "left": 504,
+                "top": 84,
+                "right": 651,
+                "bottom": 290,
+                "width": 147,
+                "height": 206
+              },
+              "palBottom": 333,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 64628,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 489,
+                "top": 88,
+                "right": 690,
+                "bottom": 288
+              }
+            }
+          },
+          {
+            "id": "dossie_050",
+            "heroP": 0.5,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 740,
+              "vpH": 360,
+              "slot": {
+                "left": 504,
+                "top": 84,
+                "right": 651,
+                "bottom": 290,
+                "width": 147,
+                "height": 206
+              },
+              "palBottom": 329,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 63550,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 483,
+                "top": 88,
+                "right": 699,
+                "bottom": 288
+              }
+            }
+          },
+          {
+            "id": "design_074",
+            "heroP": 0.74,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 740,
+              "vpH": 360,
+              "slot": {
+                "left": 504,
+                "top": 84,
+                "right": 651,
+                "bottom": 290,
+                "width": 147,
+                "height": 206
+              },
+              "palBottom": 325,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 70272,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 416,
+                "top": 69,
+                "right": 711,
+                "bottom": 306
+              }
+            }
+          },
+          {
+            "id": "design_086",
+            "heroP": 0.86,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 740,
+              "vpH": 360,
+              "slot": {
+                "left": 504,
+                "top": 84,
+                "right": 651,
+                "bottom": 290,
+                "width": 147,
+                "height": 206
+              },
+              "palBottom": 325,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 70271,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 416,
+                "top": 69,
+                "right": 711,
+                "bottom": 306
+              }
+            }
+          }
+        ]
+      },
+      "568x320": {
+        "ok": true,
+        "momentos": [
+          {
+            "id": "entrada",
+            "heroP": 0,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 568,
+              "vpH": 320,
+              "slot": {
+                "left": 383,
+                "top": 84,
+                "right": 501,
+                "bottom": 250,
+                "width": 118,
+                "height": 166
+              },
+              "palBottom": 293,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 77506,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 376,
+                "top": 84,
+                "right": 500,
+                "bottom": 249
+              }
+            }
+          },
+          {
+            "id": "abrindo",
+            "heroP": 0.32,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 568,
+              "vpH": 320,
+              "slot": {
+                "left": 383,
+                "top": 84,
+                "right": 501,
+                "bottom": 250,
+                "width": 118,
+                "height": 166
+              },
+              "palBottom": 293,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 42415,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 369,
+                "top": 88,
+                "right": 533,
+                "bottom": 247
+              }
+            }
+          },
+          {
+            "id": "dossie_050",
+            "heroP": 0.5,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 568,
+              "vpH": 320,
+              "slot": {
+                "left": 383,
+                "top": 84,
+                "right": 501,
+                "bottom": 250,
+                "width": 118,
+                "height": 166
+              },
+              "palBottom": 289,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 41682,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 364,
+                "top": 89,
+                "right": 539,
+                "bottom": 247
+              }
+            }
+          },
+          {
+            "id": "design_074",
+            "heroP": 0.74,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 568,
+              "vpH": 320,
+              "slot": {
+                "left": 383,
+                "top": 84,
+                "right": 501,
+                "bottom": 250,
+                "width": 118,
+                "height": 166
+              },
+              "palBottom": 285,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 49558,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 312,
+                "top": 69,
+                "right": 554,
+                "bottom": 266
+              }
+            }
+          },
+          {
+            "id": "design_086",
+            "heroP": 0.86,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 568,
+              "vpH": 320,
+              "slot": {
+                "left": 383,
+                "top": 84,
+                "right": 501,
+                "bottom": 250,
+                "width": 118,
+                "height": 166
+              },
+              "palBottom": 285,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 49558,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 312,
+                "top": 69,
+                "right": 554,
+                "bottom": 266
+              }
+            }
+          }
+        ]
+      }
+    },
+    "noJsLand": {
+      "844x390": {
+        "ok": true,
+        "ppVis": true,
+        "dentro": true,
+        "overflow": 0
+      },
+      "740x360": {
+        "ok": true,
+        "ppVis": true,
+        "dentro": true,
+        "overflow": 0
+      },
+      "568x320": {
+        "ok": true,
+        "ppVis": true,
+        "dentro": true,
+        "overflow": 0
+      }
+    },
+    "sabotagem": {
+      "ok": true,
+      "reprovouComoEsperado": true,
+      "entradaOk": false,
+      "dossieOk": false
+    }
+  },
+  "item3": {
+    "ok": true,
+    "detalhes": {
+      "1440x900": {
+        "ok": true,
+        "maxOverlapPx2": 0,
+        "piorPontoMkt": null,
+        "ordemEgoCorreta": true,
+        "ordemClienteCorreta": true,
+        "h2Cortado": false,
+        "fantasmaDev": false,
+        "devAssentadoOk": true,
+        "piorPontoDev": null
+      },
+      "390x844": {
+        "ok": true,
+        "maxOverlapPx2": 0,
+        "piorPontoMkt": null,
+        "ordemEgoCorreta": true,
+        "ordemClienteCorreta": true,
+        "h2Cortado": false,
+        "fantasmaDev": false,
+        "devAssentadoOk": true,
+        "piorPontoDev": null
+      },
+      "844x390": {
+        "ok": true,
+        "maxOverlapPx2": 0,
+        "piorPontoMkt": null,
+        "ordemEgoCorreta": true,
+        "ordemClienteCorreta": true,
+        "h2Cortado": false,
+        "fantasmaDev": false,
+        "devAssentadoOk": true,
+        "piorPontoDev": null
+      }
+    },
+    "sabotagem": {
+      "ok": true,
+      "mktReprovou": true,
+      "mktOverlapSabotadoPx2": 21483,
+      "devReprovou": true,
+      "devCortadoSabotado": true
+    }
+  },
+  "regressaoR3R2": {
+    "desktop": {
+      "ok": true,
+      "deskMorphFps": {
+        "fps": 107.8,
+        "maxMs": 116.4,
+        "frames": 277
+      },
+      "deskScrollFps": {
+        "fps": 120.2,
+        "frames": 55
+      },
+      "degAberto": 155.83041963235175,
+      "degDesign": 138,
+      "canvasOffCap2": true,
+      "rolagem": {
+        "wheelPct": 3.09,
+        "trackPct": 4.94,
+        "yPgDn": 768
+      },
+      "maxOverDesk": 0,
+      "idleDesk": {
+        "rafPending": false,
+        "drawsDelta": 0
+      },
+      "voltas10": {
+        "ok": true,
+        "ini": {
+          "contextoId": 1,
+          "quadrosDesenhados": 9,
+          "perdasContexto": 0,
+          "restauracoesContexto": 0,
+          "pausado": false,
+          "geometries": 52,
+          "textures": 13,
+          "programs": 20
+        },
+        "fim": {
+          "palco": {
+            "contextoId": 1,
+            "quadrosDesenhados": 29,
+            "perdasContexto": 0,
+            "restauracoesContexto": 0,
+            "pausado": false,
+            "geometries": 52,
+            "textures": 13,
+            "programs": 20
+          },
+          "leakedOverlays": 0,
+          "canvasOp": 1
+        }
+      }
+    },
+    "mobile4x": {
+      "ok": true,
+      "mobMorph4x": {
+        "fps": 60.5,
+        "p50Ms": 8.4,
+        "maxMs": 490.7,
+        "frames": 205
+      },
+      "mobScroll3d4x": {
+        "fps": 75.3,
+        "frames": 42,
+        "passport3dAtivo": true
+      },
+      "maxOverMob": 0,
+      "idleMob": false
+    },
+    "linkDireto": {
+      "ok": true,
+      "h1Ms": 775,
+      "firstThreeMs": 4723,
+      "threeBeforeH1": false,
+      "quartoPrecarregadoOcioso": true,
+      "contextoId": 1
+    },
+    "fallbacks": {
+      "ok": true,
+      "noJs": {
+        "h1Ok": true,
+        "ppVis": true,
+        "overflow": 0,
+        "temMark": true
+      },
+      "red": {
+        "passport3dAtivo": false,
+        "scrollAtivo": false,
+        "ppVis": true,
+        "overflow": 0
+      }
+    },
+    "ok": true
+  },
+  "capturas": {
+    "folha": "C:\\Users\\Windows 11\\orca\\workspaces\\WhiteRoom\\galeria-tracefarm-produto\\docs\\gauntlet\\produto\\capturas\\folha-20-momentos.png",
+    "capturasDir": "C:\\Users\\Windows 11\\Documents\\WhiteRoom\\ideias\\tracefarm-produto\\r4-capturas",
+    "totalFrames": 20
+  },
+  "consoleLimpo": true,
+  "ok": true
+}

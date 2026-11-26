@@ -1,0 +1,2656 @@
+{
+  "modo": "completo",
+  "timestamp": "2026-11-26T08:42:26.786Z",
+  "erros": [],
+  "item1": {
+    "ok": true,
+    "principal": {
+      "ok": true,
+      "antes": {
+        "pp3d": "1",
+        "canvasOp": 1,
+        "ppHtmlOp": 0,
+        "deg": 148.89175768645703
+      },
+      "duranteImediato": {
+        "pp3d": null,
+        "canvasOp": 0,
+        "canvasVis": "hidden",
+        "ppHtmlOp": 1,
+        "ppRectOk": true
+      },
+      "duranteAposRolar": {
+        "pp3d": null,
+        "canvasOp": 0,
+        "ppHtmlOp": 1
+      },
+      "aposRestaurar": {
+        "pp3d": "1",
+        "canvasOp": 1,
+        "canvasVis": "visible",
+        "ppHtmlOp": 0,
+        "slot": {
+          "left": 917.015625,
+          "top": 274.515625,
+          "right": 1176.203125,
+          "bottom": 638.65625,
+          "width": 259.1875,
+          "height": 364.140625
+        }
+      },
+      "pxRest": {
+        "pixelsPassaporte": 68362,
+        "bordaInfCortada": false,
+        "bordaDirCortada": false,
+        "bboxCss": {
+          "left": 837,
+          "top": 278,
+          "right": 1283,
+          "bottom": 653
+        }
+      },
+      "aposVoltaQuarto": {
+        "path": "/",
+        "quartoAtivo": true,
+        "canvasOp": 1,
+        "pausado": false
+      },
+      "semRestaurarAntesVolta": {
+        "pp3d": null,
+        "ppHtmlOp": 1
+      },
+      "avisosWebglCount": 0,
+      "avisosWebgl": [],
+      "errosLocais": []
+    },
+    "sabotagem": {
+      "ok": true,
+      "reprovouComoEsperado": true,
+      "avisosWebglCount": 12,
+      "duranteImediato": {
+        "pp3d": "1",
+        "canvasOp": 1,
+        "canvasVis": "visible",
+        "ppHtmlOp": 0,
+        "ppRectOk": true
+      }
+    }
+  },
+  "item2": {
+    "ok": true,
+    "detalhes": {
+      "844x390": {
+        "ok": true,
+        "momentos": [
+          {
+            "id": "entrada",
+            "heroP": 0,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 844,
+              "vpH": 390,
+              "slot": {
+                "left": 578,
+                "top": 101,
+                "right": 724,
+                "bottom": 306,
+                "width": 146,
+                "height": 205
+              },
+              "palBottom": 348,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 266928,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 567,
+                "top": 102,
+                "right": 722,
+                "bottom": 305
+              }
+            }
+          },
+          {
+            "id": "abrindo",
+            "heroP": 0.32,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 844,
+              "vpH": 390,
+              "slot": {
+                "left": 578,
+                "top": 101,
+                "right": 724,
+                "bottom": 306,
+                "width": 146,
+                "height": 205
+              },
+              "palBottom": 348,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 155127,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 557,
+                "top": 101,
+                "right": 765,
+                "bottom": 308
+              }
+            }
+          },
+          {
+            "id": "dossie_050",
+            "heroP": 0.5,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 844,
+              "vpH": 390,
+              "slot": {
+                "left": 578,
+                "top": 101,
+                "right": 724,
+                "bottom": 306,
+                "width": 146,
+                "height": 205
+              },
+              "palBottom": 345,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 145440,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 554,
+                "top": 104,
+                "right": 773,
+                "bottom": 306
+              }
+            }
+          },
+          {
+            "id": "design_074",
+            "heroP": 0.74,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 844,
+              "vpH": 390,
+              "slot": {
+                "left": 578,
+                "top": 101,
+                "right": 724,
+                "bottom": 306,
+                "width": 146,
+                "height": 205
+              },
+              "palBottom": 340,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 149462,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 539,
+                "top": 113,
+                "right": 782,
+                "bottom": 322
+              }
+            }
+          },
+          {
+            "id": "design_086",
+            "heroP": 0.86,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 844,
+              "vpH": 390,
+              "slot": {
+                "left": 578,
+                "top": 101,
+                "right": 724,
+                "bottom": 306,
+                "width": 146,
+                "height": 205
+              },
+              "palBottom": 340,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 149462,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 539,
+                "top": 113,
+                "right": 782,
+                "bottom": 322
+              }
+            }
+          }
+        ]
+      },
+      "740x360": {
+        "ok": true,
+        "momentos": [
+          {
+            "id": "entrada",
+            "heroP": 0,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 740,
+              "vpH": 360,
+              "slot": {
+                "left": 507,
+                "top": 89,
+                "right": 648,
+                "bottom": 288,
+                "width": 141,
+                "height": 198
+              },
+              "palBottom": 330,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 248664,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 497,
+                "top": 90,
+                "right": 646,
+                "bottom": 287
+              }
+            }
+          },
+          {
+            "id": "abrindo",
+            "heroP": 0.32,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 740,
+              "vpH": 360,
+              "slot": {
+                "left": 507,
+                "top": 89,
+                "right": 648,
+                "bottom": 288,
+                "width": 141,
+                "height": 198
+              },
+              "palBottom": 330,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 130804,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 493,
+                "top": 94,
+                "right": 686,
+                "bottom": 285
+              }
+            }
+          },
+          {
+            "id": "dossie_050",
+            "heroP": 0.5,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 740,
+              "vpH": 360,
+              "slot": {
+                "left": 507,
+                "top": 89,
+                "right": 648,
+                "bottom": 288,
+                "width": 141,
+                "height": 198
+              },
+              "palBottom": 327,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 128359,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 487,
+                "top": 95,
+                "right": 694,
+                "bottom": 285
+              }
+            }
+          },
+          {
+            "id": "design_074",
+            "heroP": 0.74,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 740,
+              "vpH": 360,
+              "slot": {
+                "left": 507,
+                "top": 89,
+                "right": 648,
+                "bottom": 288,
+                "width": 141,
+                "height": 198
+              },
+              "palBottom": 322,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 144115,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 465,
+                "top": 100,
+                "right": 705,
+                "bottom": 304
+              }
+            }
+          },
+          {
+            "id": "design_086",
+            "heroP": 0.86,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 740,
+              "vpH": 360,
+              "slot": {
+                "left": 507,
+                "top": 89,
+                "right": 648,
+                "bottom": 288,
+                "width": 141,
+                "height": 198
+              },
+              "palBottom": 322,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 144112,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 465,
+                "top": 100,
+                "right": 705,
+                "bottom": 304
+              }
+            }
+          }
+        ]
+      },
+      "568x320": {
+        "ok": true,
+        "momentos": [
+          {
+            "id": "entrada",
+            "heroP": 0,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 568,
+              "vpH": 320,
+              "slot": {
+                "left": 386,
+                "top": 89,
+                "right": 499,
+                "bottom": 248,
+                "width": 113,
+                "height": 158
+              },
+              "palBottom": 290,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 156596,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 379,
+                "top": 90,
+                "right": 497,
+                "bottom": 247
+              }
+            }
+          },
+          {
+            "id": "abrindo",
+            "heroP": 0.32,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 568,
+              "vpH": 320,
+              "slot": {
+                "left": 386,
+                "top": 89,
+                "right": 499,
+                "bottom": 248,
+                "width": 113,
+                "height": 158
+              },
+              "palBottom": 290,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 84111,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 373,
+                "top": 94,
+                "right": 528,
+                "bottom": 245
+              }
+            }
+          },
+          {
+            "id": "dossie_050",
+            "heroP": 0.5,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 568,
+              "vpH": 320,
+              "slot": {
+                "left": 386,
+                "top": 89,
+                "right": 499,
+                "bottom": 248,
+                "width": 113,
+                "height": 158
+              },
+              "palBottom": 287,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 82550,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 368,
+                "top": 95,
+                "right": 534,
+                "bottom": 245
+              }
+            }
+          },
+          {
+            "id": "design_074",
+            "heroP": 0.74,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 568,
+              "vpH": 320,
+              "slot": {
+                "left": 386,
+                "top": 89,
+                "right": 499,
+                "bottom": 248,
+                "width": 113,
+                "height": 158
+              },
+              "palBottom": 282,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 99968,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 318,
+                "top": 99,
+                "right": 554,
+                "bottom": 264
+              }
+            }
+          },
+          {
+            "id": "design_086",
+            "heroP": 0.86,
+            "ok": true,
+            "slotDentro": true,
+            "st": {
+              "pp3d": "1",
+              "canvasOp": 1,
+              "canvasVis": "visible",
+              "overflow": 0,
+              "hdrBot": 53,
+              "vpW": 568,
+              "vpH": 320,
+              "slot": {
+                "left": 386,
+                "top": 89,
+                "right": 499,
+                "bottom": 248,
+                "width": 113,
+                "height": 158
+              },
+              "palBottom": 282,
+              "copySobreSlot": false
+            },
+            "px": {
+              "pixelsPassaporte": 99968,
+              "bordaInfCortada": false,
+              "bordaDirCortada": false,
+              "bboxCss": {
+                "left": 318,
+                "top": 99,
+                "right": 554,
+                "bottom": 264
+              }
+            }
+          }
+        ]
+      }
+    },
+    "noJsLand": {
+      "844x390": {
+        "ok": true,
+        "ppVis": true,
+        "dentro": true,
+        "overflow": 0
+      },
+      "740x360": {
+        "ok": true,
+        "ppVis": true,
+        "dentro": true,
+        "overflow": 0
+      },
+      "568x320": {
+        "ok": true,
+        "ppVis": true,
+        "dentro": true,
+        "overflow": 0
+      }
+    },
+    "sabotagem": {
+      "ok": true,
+      "reprovouComoEsperado": true,
+      "entradaOk": false,
+      "dossieOk": false
+    }
+  },
+  "item3": {
+    "ok": true,
+    "detalhes": {
+      "1440x900": {
+        "ok": true,
+        "maxOverlapPx2": 0,
+        "piorPontoMkt": null,
+        "ordemEgoCorreta": true,
+        "ordemClienteCorreta": true,
+        "h2Cortado": false,
+        "fantasmaDev": false,
+        "devAssentadoOk": true,
+        "piorPontoDev": null
+      },
+      "390x844": {
+        "ok": true,
+        "maxOverlapPx2": 0,
+        "piorPontoMkt": null,
+        "ordemEgoCorreta": true,
+        "ordemClienteCorreta": true,
+        "h2Cortado": false,
+        "fantasmaDev": false,
+        "devAssentadoOk": true,
+        "piorPontoDev": null
+      },
+      "844x390": {
+        "ok": true,
+        "maxOverlapPx2": 0,
+        "piorPontoMkt": null,
+        "ordemEgoCorreta": true,
+        "ordemClienteCorreta": true,
+        "h2Cortado": false,
+        "fantasmaDev": false,
+        "devAssentadoOk": true,
+        "piorPontoDev": null
+      }
+    },
+    "sabotagem": {
+      "ok": true,
+      "mktReprovou": true,
+      "mktOverlapSabotadoPx2": 21483,
+      "devReprovou": true,
+      "devCortadoSabotado": true
+    }
+  },
+  "r5Item1": {
+    "ok": true,
+    "principal": {
+      "ok": true,
+      "detalhes": {
+        "320x568": {
+          "ok": true,
+          "momentos": [
+            {
+              "heroP": 0,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.5,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.74,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.86,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            }
+          ]
+        },
+        "568x320": {
+          "ok": true,
+          "momentos": [
+            {
+              "heroP": 0,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.5,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.74,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.86,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            }
+          ]
+        },
+        "360x640": {
+          "ok": true,
+          "momentos": [
+            {
+              "heroP": 0,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.5,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.74,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.86,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            }
+          ]
+        },
+        "390x844": {
+          "ok": true,
+          "momentos": [
+            {
+              "heroP": 0,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.5,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.74,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.86,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            }
+          ]
+        },
+        "740x360": {
+          "ok": true,
+          "momentos": [
+            {
+              "heroP": 0,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.5,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.74,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.86,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            }
+          ]
+        },
+        "844x390": {
+          "ok": true,
+          "momentos": [
+            {
+              "heroP": 0,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.5,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.74,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            },
+            {
+              "heroP": 0.86,
+              "ok": true,
+              "overlapSpecRuler": 0,
+              "overlapStageRuler": 0,
+              "specDentro": true,
+              "rcapDentro": true,
+              "h1Dentro": true,
+              "overflowX": 0
+            }
+          ]
+        },
+        "320x568-noJS": {
+          "ok": true,
+          "overlapSpecRuler": 0,
+          "overlapStageRuler": 0,
+          "specDentro": true,
+          "rcapDentro": true,
+          "h1Dentro": true,
+          "overflowX": 0
+        },
+        "320x568-reducedMotion": {
+          "ok": true,
+          "overlapSpecRuler": 0,
+          "overlapStageRuler": 0,
+          "specDentro": true,
+          "rcapDentro": true,
+          "h1Dentro": true,
+          "overflowX": 0
+        },
+        "568x320-noJS": {
+          "ok": true,
+          "overlapSpecRuler": 0,
+          "overlapStageRuler": 0,
+          "specDentro": true,
+          "rcapDentro": true,
+          "h1Dentro": true,
+          "overflowX": 0
+        },
+        "568x320-reducedMotion": {
+          "ok": true,
+          "overlapSpecRuler": 0,
+          "overlapStageRuler": 0,
+          "specDentro": true,
+          "rcapDentro": true,
+          "h1Dentro": true,
+          "overflowX": 0
+        },
+        "360x640-noJS": {
+          "ok": true,
+          "overlapSpecRuler": 0,
+          "overlapStageRuler": 0,
+          "specDentro": true,
+          "rcapDentro": true,
+          "h1Dentro": true,
+          "overflowX": 0
+        },
+        "360x640-reducedMotion": {
+          "ok": true,
+          "overlapSpecRuler": 0,
+          "overlapStageRuler": 0,
+          "specDentro": true,
+          "rcapDentro": true,
+          "h1Dentro": true,
+          "overflowX": 0
+        },
+        "390x844-noJS": {
+          "ok": true,
+          "overlapSpecRuler": 0,
+          "overlapStageRuler": 0,
+          "specDentro": true,
+          "rcapDentro": true,
+          "h1Dentro": true,
+          "overflowX": 0
+        },
+        "390x844-reducedMotion": {
+          "ok": true,
+          "overlapSpecRuler": 0,
+          "overlapStageRuler": 0,
+          "specDentro": true,
+          "rcapDentro": true,
+          "h1Dentro": true,
+          "overflowX": 0
+        },
+        "740x360-noJS": {
+          "ok": true,
+          "overlapSpecRuler": 0,
+          "overlapStageRuler": 0,
+          "specDentro": true,
+          "rcapDentro": true,
+          "h1Dentro": true,
+          "overflowX": 0
+        },
+        "740x360-reducedMotion": {
+          "ok": true,
+          "overlapSpecRuler": 0,
+          "overlapStageRuler": 0,
+          "specDentro": true,
+          "rcapDentro": true,
+          "h1Dentro": true,
+          "overflowX": 0
+        },
+        "844x390-noJS": {
+          "ok": true,
+          "overlapSpecRuler": 0,
+          "overlapStageRuler": 0,
+          "specDentro": true,
+          "rcapDentro": true,
+          "h1Dentro": true,
+          "overflowX": 0
+        },
+        "844x390-reducedMotion": {
+          "ok": true,
+          "overlapSpecRuler": 0,
+          "overlapStageRuler": 0,
+          "specDentro": true,
+          "rcapDentro": true,
+          "h1Dentro": true,
+          "overflowX": 0
+        }
+      }
+    },
+    "sabotagem": {
+      "ok": true,
+      "reprovouComoEsperado": true,
+      "overlapSabotadoPx2": 881
+    }
+  },
+  "r5Item2": {
+    "ok": true,
+    "principal": {
+      "ok": true,
+      "detalhes": {
+        "320x568-noJS": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "320x568-reducedMotion": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "568x320-noJS": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "568x320-reducedMotion": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "360x640-noJS": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "360x640-reducedMotion": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "390x844-noJS": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "390x844-reducedMotion": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "740x360-noJS": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "740x360-reducedMotion": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "844x390-noJS": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "844x390-reducedMotion": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "320x568-webglLost-0.5": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "320x568-webglLost-0.74": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "568x320-webglLost-0.5": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "568x320-webglLost-0.74": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "360x640-webglLost-0.5": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "360x640-webglLost-0.74": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "390x844-webglLost-0.5": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "390x844-webglLost-0.74": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "740x360-webglLost-0.5": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "740x360-webglLost-0.74": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "844x390-webglLost-0.5": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        },
+        "844x390-webglLost-0.74": {
+          "ok": true,
+          "pp3d": null,
+          "ppHtmlOp": 1,
+          "bookDentro": true,
+          "maxOver": 0,
+          "scrollOverH": 0,
+          "scrollOverW": 0,
+          "maxSibOverlap": 0,
+          "lotUmaLinha": true,
+          "lotKickerOverlap": 0,
+          "coverOk": true,
+          "backOk": true,
+          "overflowX": 0
+        }
+      }
+    },
+    "sabotagem": {
+      "ok": true,
+      "reprovouComoEsperado": true,
+      "leak568NoJs": 106,
+      "leak390WebglLost": 9
+    }
+  },
+  "r5Item3": {
+    "ok": true,
+    "principal": {
+      "ok": true,
+      "detalhes": {
+        "320x568": {
+          "ok": true,
+          "casos": [
+            {
+              "sec": "hero",
+              "p": 0,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 568,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "hero",
+              "p": 0.5,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 568,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "hero",
+              "p": 0.74,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 568,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.25,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 568,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.453,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 568,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.55,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 568,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.75,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 568,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "seo",
+              "p": 0.65,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 568,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.25,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 568,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.468,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 568,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.72,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 568,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "footer",
+              "p": 1,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 568,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            }
+          ]
+        },
+        "568x320": {
+          "ok": true,
+          "casos": [
+            {
+              "sec": "hero",
+              "p": 0,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 320,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "hero",
+              "p": 0.5,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 320,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "hero",
+              "p": 0.74,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 320,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.25,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 320,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.453,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 320,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.55,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 320,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.75,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 320,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "seo",
+              "p": 0.65,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 320,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.25,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 320,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.468,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 320,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.72,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 320,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "footer",
+              "p": 1,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 320,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            }
+          ]
+        },
+        "360x640": {
+          "ok": true,
+          "casos": [
+            {
+              "sec": "hero",
+              "p": 0,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 640,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "hero",
+              "p": 0.5,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 640,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "hero",
+              "p": 0.74,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 640,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.25,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 640,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.453,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 640,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.55,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 640,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.75,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 640,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "seo",
+              "p": 0.65,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 640,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.25,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 640,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.468,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 640,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.72,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 640,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "footer",
+              "p": 1,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 54,
+              "vpH": 640,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            }
+          ]
+        },
+        "390x844": {
+          "ok": true,
+          "casos": [
+            {
+              "sec": "hero",
+              "p": 0,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 70,
+              "vpH": 844,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "hero",
+              "p": 0.5,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 70,
+              "vpH": 844,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "hero",
+              "p": 0.74,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 70,
+              "vpH": 844,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.25,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 70,
+              "vpH": 844,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.453,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 70,
+              "vpH": 844,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.55,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 70,
+              "vpH": 844,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.75,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 70,
+              "vpH": 844,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "seo",
+              "p": 0.65,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 70,
+              "vpH": 844,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.25,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 70,
+              "vpH": 844,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.468,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 70,
+              "vpH": 844,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.72,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 70,
+              "vpH": 844,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "footer",
+              "p": 1,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 70,
+              "vpH": 844,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            }
+          ]
+        },
+        "740x360": {
+          "ok": true,
+          "casos": [
+            {
+              "sec": "hero",
+              "p": 0,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 360,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "hero",
+              "p": 0.5,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 360,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "hero",
+              "p": 0.74,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 360,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.25,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 360,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.453,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 360,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.55,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 360,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.75,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 360,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "seo",
+              "p": 0.65,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 360,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.25,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 360,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.468,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 360,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.72,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 360,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "footer",
+              "p": 1,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 360,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            }
+          ]
+        },
+        "844x390": {
+          "ok": true,
+          "casos": [
+            {
+              "sec": "hero",
+              "p": 0,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 390,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "hero",
+              "p": 0.5,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 390,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "hero",
+              "p": 0.74,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 390,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.25,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 390,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.453,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 390,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.55,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 390,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "journey",
+              "p": 0.75,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 390,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "seo",
+              "p": 0.65,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 390,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.25,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 390,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.468,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 390,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "panel",
+              "p": 0.72,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 390,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            },
+            {
+              "sec": "footer",
+              "p": 1,
+              "ok": true,
+              "overflowX": 0,
+              "hdrBot": 53,
+              "vpH": 390,
+              "clippedCount": 0,
+              "clippedSample": [],
+              "twoColsPanel": true,
+              "wfOverlap": 0,
+              "journeyOverlap": 0
+            }
+          ]
+        },
+        "320x568-noJS": {
+          "ok": true,
+          "overflowX": 0,
+          "outX": [],
+          "clipOver": []
+        },
+        "320x568-reducedMotion": {
+          "ok": true,
+          "overflowX": 0,
+          "outX": [],
+          "clipOver": []
+        },
+        "568x320-noJS": {
+          "ok": true,
+          "overflowX": 0,
+          "outX": [],
+          "clipOver": []
+        },
+        "568x320-reducedMotion": {
+          "ok": true,
+          "overflowX": 0,
+          "outX": [],
+          "clipOver": []
+        },
+        "360x640-noJS": {
+          "ok": true,
+          "overflowX": 0,
+          "outX": [],
+          "clipOver": []
+        },
+        "360x640-reducedMotion": {
+          "ok": true,
+          "overflowX": 0,
+          "outX": [],
+          "clipOver": []
+        },
+        "390x844-noJS": {
+          "ok": true,
+          "overflowX": 0,
+          "outX": [],
+          "clipOver": []
+        },
+        "390x844-reducedMotion": {
+          "ok": true,
+          "overflowX": 0,
+          "outX": [],
+          "clipOver": []
+        },
+        "740x360-noJS": {
+          "ok": true,
+          "overflowX": 0,
+          "outX": [],
+          "clipOver": []
+        },
+        "740x360-reducedMotion": {
+          "ok": true,
+          "overflowX": 0,
+          "outX": [],
+          "clipOver": []
+        },
+        "844x390-noJS": {
+          "ok": true,
+          "overflowX": 0,
+          "outX": [],
+          "clipOver": []
+        },
+        "844x390-reducedMotion": {
+          "ok": true,
+          "overflowX": 0,
+          "outX": [],
+          "clipOver": []
+        }
+      }
+    },
+    "sabotagem": {
+      "ok": true,
+      "reprovouComoEsperado": true,
+      "panel72Ok": false,
+      "panel72TwoCols": false,
+      "panel72Clipped": 4,
+      "jrn25Clipped": 6
+    }
+  },
+  "regressaoR3R2": {
+    "desktop": {
+      "ok": true,
+      "deskMorphFps": {
+        "fps": 113.8,
+        "maxMs": 66.7,
+        "frames": 282
+      },
+      "deskScrollFps": {
+        "fps": 120.2,
+        "frames": 48
+      },
+      "degAberto": 155.83041963235175,
+      "degDesign": 138,
+      "canvasOffCap2": true,
+      "rolagem": {
+        "wheelPct": 3.09,
+        "trackPct": 4.94,
+        "yPgDn": 787,
+        "rolagemPorAto": {
+          "hero": {
+            "wheelPct": 3.09,
+            "trackPct": 4.94,
+            "yPgDn": 787,
+            "ok": true
+          },
+          "journey": {
+            "wheelPct": 3.09,
+            "trackPct": 4.94,
+            "yPgDn": 787,
+            "ok": true
+          },
+          "seo": {
+            "wheelPct": 3.09,
+            "trackPct": 4.94,
+            "yPgDn": 787,
+            "ok": true
+          },
+          "panel": {
+            "wheelPct": 3.09,
+            "trackPct": 4.94,
+            "yPgDn": 787,
+            "ok": true
+          }
+        }
+      },
+      "maxOverDesk": 0,
+      "idleDesk": {
+        "rafPending": false,
+        "drawsDelta": 0
+      },
+      "voltas10": {
+        "ok": true,
+        "ini": {
+          "contextoId": 1,
+          "quadrosDesenhados": 9,
+          "perdasContexto": 0,
+          "restauracoesContexto": 0,
+          "pausado": false,
+          "geometries": 52,
+          "textures": 13,
+          "programs": 20
+        },
+        "fim": {
+          "palco": {
+            "contextoId": 1,
+            "quadrosDesenhados": 29,
+            "perdasContexto": 0,
+            "restauracoesContexto": 0,
+            "pausado": false,
+            "geometries": 52,
+            "textures": 13,
+            "programs": 20
+          },
+          "leakedOverlays": 0,
+          "canvasOp": 1
+        }
+      }
+    },
+    "mobile4x": {
+      "ok": true,
+      "mobMorph4x": {
+        "fps": 49.2,
+        "p50Ms": 8.5,
+        "maxMs": 607.3,
+        "frames": 176
+      },
+      "mobScroll3d4x": {
+        "fps": 72.8,
+        "frames": 46,
+        "passport3dAtivo": true
+      },
+      "maxOverMob": 0,
+      "idleMob": false
+    },
+    "linkDireto": {
+      "ok": true,
+      "h1Ms": 763,
+      "firstThreeMs": 4759,
+      "threeBeforeH1": false,
+      "quartoPrecarregadoOcioso": true,
+      "contextoId": 1
+    },
+    "fallbacks": {
+      "ok": true,
+      "noJs": {
+        "h1Ok": true,
+        "ppVis": true,
+        "overflow": 0,
+        "temMark": true
+      },
+      "red": {
+        "passport3dAtivo": false,
+        "scrollAtivo": false,
+        "ppVis": true,
+        "overflow": 0
+      }
+    },
+    "ok": true
+  },
+  "capturas": {
+    "folha": "C:\\Users\\Windows 11\\orca\\workspaces\\WhiteRoom\\galeria-tracefarm-produto\\docs\\gauntlet\\produto\\capturas\\folha-20-momentos.png",
+    "capturasDir": "C:\\Users\\Windows 11\\Documents\\WhiteRoom\\ideias\\tracefarm-produto\\r5-capturas",
+    "totalFrames": 20
+  },
+  "consoleLimpo": true,
+  "ok": true
+}

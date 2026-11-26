@@ -14,6 +14,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'fixture ruim: todos os triângulos da pedra invertidos para dentro',
   decisaoManual: 'inversão total do winding da pedra boa para testar volume assinado negativo',
+  familiasCor: ["pedra"],
 };
 
 export const paleta = PALETA_TESTE;

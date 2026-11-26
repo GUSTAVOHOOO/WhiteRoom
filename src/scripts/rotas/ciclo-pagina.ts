@@ -14,8 +14,14 @@ export interface GerenciadorCicloPagina {
 export function criarCicloPagina(prebuscarObra: (id: IdObra) => void): GerenciadorCicloPagina {
 	let ac: AbortController | null = null;
 	let recursosAtivos = 0;
+	let limparObra: (() => void) | null = null;
 
 	const desmontarAtual = (): void => {
+		if (limparObra) {
+			limparObra();
+			limparObra = null;
+		}
+		document.documentElement.classList.remove('tf-exposicao-ativa', 'tf-scroll-ativo');
 		if (!ac) return;
 		ac.abort();
 		ac = null;
@@ -46,6 +52,14 @@ export function criarCicloPagina(prebuscarObra: (id: IdObra) => void): Gerenciad
 			const prox = mainEl.querySelector<HTMLAnchorElement>('a[data-proxima-obra]');
 			const id = prox?.dataset.proximaObra as IdObra | undefined;
 			if (prox && id) vincular(prox, id);
+
+			if (mainEl.dataset.obraId === 'tracefarm') {
+				document.documentElement.classList.add('tf-exposicao-ativa');
+				void import('../tracefarm-produto/exposicao-scroll').then(({ montarExposicaoTraceFarm }) => {
+					if (signal.aborted || !mainEl.isConnected) return;
+					limparObra = montarExposicaoTraceFarm(mainEl);
+				});
+			}
 		} else if (tipo === '404') {
 			const slot = mainEl.querySelector<HTMLElement>('[data-wr-caminho-404]');
 			const wrap = mainEl.querySelector<HTMLElement>('[data-wr-caminho-404-wrap]');

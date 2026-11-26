@@ -79,6 +79,85 @@ function percentil(valores, p) {
   return ord[base];
 }
 
+/** Envoltória convexa 2D (CCW, algoritmo Monotone Chain). */
+export function envoltoriaConvexa2D(pontos) {
+  if (pontos.length <= 2) return pontos.slice();
+  const ord = [...pontos].sort((a, b) => (a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]));
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const inf = [];
+  for (const p of ord) {
+    while (inf.length >= 2 && cross(inf[inf.length - 2], inf[inf.length - 1], p) <= 0) inf.pop();
+    inf.push(p);
+  }
+  const sup = [];
+  for (let i = ord.length - 1; i >= 0; i--) {
+    const p = ord[i];
+    while (sup.length >= 2 && cross(sup[sup.length - 2], sup[sup.length - 1], p) <= 0) sup.pop();
+    sup.push(p);
+  }
+  inf.pop();
+  sup.pop();
+  return inf.concat(sup);
+}
+
+/**
+ * Menor altura (largura mínima 3D) e maior extensão da faceta no seu próprio plano.
+ */
+function medirPlanoFaceta(vertices, normal) {
+  if (!vertices || vertices.length < 3) return { larguraMin3D: 0, comprimentoMax3D: 0 };
+  const up = Math.abs(normal[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  let ux = up[1] * normal[2] - up[2] * normal[1];
+  let uy = up[2] * normal[0] - up[0] * normal[2];
+  let uz = up[0] * normal[1] - up[1] * normal[0];
+  const ul = Math.hypot(ux, uy, uz) || 1;
+  ux /= ul; uy /= ul; uz /= ul;
+  const vx = normal[1] * uz - normal[2] * uy;
+  const vy = normal[2] * ux - normal[0] * uz;
+  const vz = normal[0] * uy - normal[1] * ux;
+
+  const pts2 = vertices.map((p) => [
+    p[0] * ux + p[1] * uy + p[2] * uz,
+    p[0] * vx + p[1] * vy + p[2] * vz,
+  ]);
+  const hull = envoltoriaConvexa2D(pts2);
+  if (hull.length < 3) return { larguraMin3D: 0, comprimentoMax3D: 0 };
+
+  let minW = Infinity;
+  let maxL = 0;
+  for (let i = 0; i < hull.length; i++) {
+    const a = hull[i];
+    const b = hull[(i + 1) % hull.length];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-9) continue;
+    const nx = -dy / len;
+    const ny = dx / len;
+    let lo = Infinity;
+    let hi = -Infinity;
+    let loT = Infinity;
+    let hiT = -Infinity;
+    const tx = dx / len;
+    const ty = dy / len;
+    for (const q of hull) {
+      const pn = q[0] * nx + q[1] * ny;
+      if (pn < lo) lo = pn;
+      if (pn > hi) hi = pn;
+      const pt = q[0] * tx + q[1] * ty;
+      if (pt < loT) loT = pt;
+      if (pt > hiT) hiT = pt;
+    }
+    const w = hi - lo;
+    const l = hiT - loT;
+    if (w < minW) minW = w;
+    if (l > maxL) maxL = l;
+  }
+  return {
+    larguraMin3D: Number.isFinite(minW) ? minW : 0,
+    comprimentoMax3D: maxL,
+  };
+}
+
 function corMaterialLinear(material) {
   if (material && material.color && material.color.isColor) {
     return [material.color.r, material.color.g, material.color.b];
@@ -129,6 +208,7 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
   let triangulosDegenerados = 0;
   let triangulosComGradiente = 0;
   let triangulosComNormalSuave = 0;
+  let areaEmissiva = 0;
   const cosTolNormalPlana = Math.cos((opcoes.limites.angulos.coplanarMaxGraus * Math.PI) / 180);
 
   const limArea = opcoes.limites.geometria.areaDegeneradaMin;
@@ -176,6 +256,14 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
     ];
 
     const mat = materialDoTriangulo(mesh, t);
+    if (!degenerado && mat?.emissive?.isColor) {
+      const emEfetivo =
+        Math.max(mat.emissive.r, mat.emissive.g, mat.emissive.b) *
+        (typeof mat.emissiveIntensity === 'number' ? mat.emissiveIntensity : 1);
+      if (emEfetivo > 1e-3) {
+        areaEmissiva += area;
+      }
+    }
     const baseCor = corMaterialLinear(mat);
     const instCor = corInstancia ?? [1, 1, 1];
     const usaVertCor = Boolean(mat?.vertexColors && colorAttr);
@@ -459,14 +547,20 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
     if (corDividida) facetasComCorDividida++;
 
     const nLen = Math.hypot(nx, ny, nz) || 1;
+    const normalFac = [nx / nLen, ny / nLen, nz / nLen];
+    const vertsFac = [...vertsUnicosMap.values()];
+    const { larguraMin3D, comprimentoMax3D } = medirPlanoFaceta(vertsFac, normalFac);
     facetasLocais.push({
       malhaId,
       area: areaTotal,
-      normal: [nx / nLen, ny / nLen, nz / nLen],
+      raizArea3D: Math.sqrt(Math.max(0, areaTotal)),
+      larguraMin3D,
+      comprimentoMax3D,
+      normal: normalFac,
       centro: areaTotal > 0 ? [cx / areaTotal, cy / areaTotal, cz / areaTotal] : seed.centro,
       corLinear: areaTotal > 0 ? [cr / areaTotal, cg / areaTotal, cb / areaTotal] : seed.corLinear,
       triangulos: membros,
-      vertices: [...vertsUnicosMap.values()],
+      vertices: vertsFac,
       vizinhos: new Set(),
       corDividida,
     });
@@ -505,6 +599,7 @@ function extrairMalhaUnica(mesh, matrizMundo, corInstancia, malhaId, opcoes) {
     triangulosDegenerados,
     triangulosComGradiente,
     triangulosComNormalSuave,
+    areaEmissiva,
     arestasBorda,
     arestasNaoManifold,
     arestasWindingInconsistente,
@@ -528,6 +623,7 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
   let triangulosComGradiente = 0;
   let triangulosComNormalSuave = 0;
   let malhasSemSombreamentoFacetado = 0;
+  let areaEmissivaTotal = 0;
   let arestasBorda = 0;
   let arestasNaoManifold = 0;
   let arestasWindingInconsistente = 0;
@@ -535,6 +631,7 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
   let totalMalhasProcessadas = 0;
   let todasMalhasDoubleSide = true;
   let facetasComCorDividida = 0;
+  const arestasBordaPorMalha = new Map();
 
   const facetas = [];
   const arestasEntreFacetas = [];
@@ -585,7 +682,9 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     triangulosComGradiente += res.triangulosComGradiente;
     triangulosComNormalSuave += res.triangulosComNormalSuave;
     if (res.triangulosComNormalSuave > 0) malhasSemSombreamentoFacetado++;
+    areaEmissivaTotal += res.areaEmissiva ?? 0;
     arestasBorda += res.arestasBorda;
+    arestasBordaPorMalha.set(res.nome, (arestasBordaPorMalha.get(res.nome) ?? 0) + res.arestasBorda);
     arestasNaoManifold += res.arestasNaoManifold;
     arestasWindingInconsistente += res.arestasWindingInconsistente;
     cascasInvertidas += res.cascasInvertidas;
@@ -602,6 +701,9 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
         indice: facetas.length,
         malhaId: f.malhaId,
         area: f.area,
+        raizArea3D: f.raizArea3D,
+        larguraMin3D: f.larguraMin3D,
+        comprimentoMax3D: f.comprimentoMax3D,
         normal: f.normal,
         centro: f.centro,
         corLinear: f.corLinear,
@@ -708,14 +810,239 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     box.getCenter(centroMundo);
   }
 
+  // Cascas conexas de facetas (por malha) com estatísticas de ângulos — usadas no grupo tipográfico (R6) e em organico-esculpido (R4)
+  const resumoAngulosLista = (vals) => {
+    const naProib = vals.filter(
+      (a) => a >= limites.angulos.coplanarMaxGraus && a <= limites.angulos.visivelMinGraus,
+    ).length;
+    return {
+      arestasEntreFacetas: vals.length,
+      medianaGraus: mediana(vals),
+      contagemFaixaProibida: naProib,
+      porcentagemFaixaProibida: vals.length > 0 ? (naProib / vals.length) * 100 : 0,
+    };
+  };
+
+  const cascas = [];
+  const visCasca = new Uint8Array(facetas.length);
+  const cascaDaFaceta = new Int32Array(facetas.length).fill(-1);
+  for (let i = 0; i < facetas.length; i++) {
+    if (visCasca[i]) continue;
+    visCasca[i] = 1;
+    const cid = cascas.length;
+    const fila = [i];
+    const indicesFacetas = [i];
+    cascaDaFaceta[i] = cid;
+    const mId = facetas[i].malhaId;
+    while (fila.length > 0) {
+      const atual = fila.shift();
+      for (const viz of facetas[atual].vizinhos) {
+        if (!visCasca[viz] && facetas[viz].malhaId === mId) {
+          visCasca[viz] = 1;
+          cascaDaFaceta[viz] = cid;
+          indicesFacetas.push(viz);
+          fila.push(viz);
+        }
+      }
+    }
+    const areaCasca = indicesFacetas.reduce((acc, fi) => acc + facetas[fi].area, 0);
+    cascas.push({
+      cascaId: cid,
+      malhaId: mId,
+      nomeMalha: subMalhas[mId]?.nome ?? `malha-${mId}`,
+      facetas: indicesFacetas,
+      totalFacetas: indicesFacetas.length,
+      area: areaCasca,
+      fracaoAreaPeca: areaTotal > 0 ? areaCasca / areaTotal : 0,
+      _angs: [],
+    });
+  }
+
+  const angsPorSub = Array.from({ length: subMalhas.length }, () => []);
+  const areaPorSub = new Float64Array(subMalhas.length);
+  const facetasPorSub = new Int32Array(subMalhas.length);
+  for (const f of facetas) {
+    if (f.malhaId < subMalhas.length) {
+      areaPorSub[f.malhaId] += f.area;
+      facetasPorSub[f.malhaId]++;
+    }
+  }
+  for (const ar of arestasEntreFacetas) {
+    const cA = cascaDaFaceta[ar.a];
+    if (cA !== -1 && cA === cascaDaFaceta[ar.b]) {
+      cascas[cA]._angs.push(ar.anguloGraus);
+    }
+    const mA = facetas[ar.a].malhaId;
+    if (mA === facetas[ar.b].malhaId && mA < angsPorSub.length) {
+      angsPorSub[mA].push(ar.anguloGraus);
+    }
+  }
+  for (const c of cascas) {
+    Object.assign(c, resumoAngulosLista(c._angs));
+    delete c._angs;
+  }
+  const angulosPorSubMalha = subMalhas.map((sub, idx) => ({
+    malhaId: sub.malhaId,
+    nome: sub.nome,
+    totalFacetas: facetasPorSub[idx],
+    area: areaPorSub[idx],
+    fracaoAreaPeca: areaTotal > 0 ? areaPorSub[idx] / areaTotal : 0,
+    ...resumoAngulosLista(angsPorSub[idx]),
+  }));
+
+  // Medição automática de chanfros distribuídos por quina externa 70–115° (Regra 3 — fabricados: 0,50–0,80% H)
+  const limCh = limites.chanfro ?? {};
+  const chAngMin = limCh.anguloMinGraus ?? 30;
+  const chAngMax = limCh.anguloMaxGraus ?? 60;
+  const chVizMin = limCh.anguloVizinhosMinGraus ?? 70;
+  const chVizMax = limCh.anguloVizinhosMaxGraus ?? 115;
+  const chAspMin = limCh.minAspectoFaixa ?? 1.5;
+  const chMaxCand = limCh.maxInsetCandidatoFracaoH ?? 0.03;
+  const chMinH = (limCh.minFracaoH ?? 0.005) - (limCh.toleranciaFracaoH ?? 0.00015);
+  const chMaxH = (limCh.maxFracaoH ?? 0.008) + (limCh.toleranciaFracaoH ?? 0.00015);
+  const minFracAreaPrim = limCh.minFracaoAreaCascaPrincipal ?? 0.04;
+
+  const insetsCandidatos = [];
+  const insetsNaFaixa = [];
+  const facetasChanfroNaFaixa = new Set();
+  const facetasChanfroFora = new Set();
+
+  for (const f of facetas) {
+    if (f.vizinhos.length < 2) continue;
+    let ehPonteChanfro = false;
+    for (let i = 0; i < f.vizinhos.length && !ehPonteChanfro; i++) {
+      const n1 = facetas[f.vizinhos[i]].normal;
+      const a1 =
+        (Math.acos(Math.max(-1, Math.min(1, f.normal[0] * n1[0] + f.normal[1] * n1[1] + f.normal[2] * n1[2]))) *
+          180) /
+        Math.PI;
+      if (a1 < chAngMin || a1 > chAngMax) continue;
+      for (let j = i + 1; j < f.vizinhos.length; j++) {
+        const n2 = facetas[f.vizinhos[j]].normal;
+        const a2 =
+          (Math.acos(Math.max(-1, Math.min(1, f.normal[0] * n2[0] + f.normal[1] * n2[1] + f.normal[2] * n2[2]))) *
+            180) /
+          Math.PI;
+        if (a2 < chAngMin || a2 > chAngMax) continue;
+        const a12 =
+          (Math.acos(Math.max(-1, Math.min(1, n1[0] * n2[0] + n1[1] * n2[1] + n1[2] * n2[2]))) * 180) / Math.PI;
+        if (a12 >= chVizMin && a12 <= chVizMax) {
+          ehPonteChanfro = true;
+          break;
+        }
+      }
+    }
+    if (!ehPonteChanfro) continue;
+    const minW = f.larguraMin3D ?? 0;
+    const maxL = f.comprimentoMax3D ?? 0;
+    if (minW <= 1e-8) continue;
+    const aspecto = maxL / minW;
+    const insetFracH = minW / Math.SQRT2 / alturaH;
+    if (aspecto < chAspMin || insetFracH > chMaxCand) continue;
+    insetsCandidatos.push(insetFracH);
+    if (insetFracH >= chMinH && insetFracH <= chMaxH) {
+      insetsNaFaixa.push(insetFracH);
+      facetasChanfroNaFaixa.add(f.indice);
+    } else {
+      facetasChanfroFora.add(f.indice);
+    }
+  }
+
+  // Distribuição nas cascas principais (>= 4% da área da peça; se nenhuma atingir, usa todas)
+  let cascasPrincipais = cascas.filter((c) => c.fracaoAreaPeca >= minFracAreaPrim);
+  if (cascasPrincipais.length === 0) cascasPrincipais = cascas;
+  const idsCascasPrincipais = new Set(cascasPrincipais.map((c) => c.cascaId));
+
+  let faixasNaFaixaPrincipais = 0;
+  let comprimentoChanfroNaFaixa = 0;
+  let comprimentoChanfroFora = 0;
+  let areaCascasPrincipais = 0;
+  let areaCascasPrincipaisComChanfro = 0;
+
+  for (const c of cascasPrincipais) {
+    areaCascasPrincipais += c.area;
+    let temNaFaixa = false;
+    for (const fi of c.facetas) {
+      if (facetasChanfroNaFaixa.has(fi)) {
+        faixasNaFaixaPrincipais++;
+        comprimentoChanfroNaFaixa += facetas[fi].comprimentoMax3D ?? 0;
+        temNaFaixa = true;
+      } else if (facetasChanfroFora.has(fi)) {
+        comprimentoChanfroFora += facetas[fi].comprimentoMax3D ?? 0;
+      }
+    }
+    if (temNaFaixa) {
+      areaCascasPrincipaisComChanfro += c.area;
+    }
+  }
+
+  // Conta quinas externas vivas (arestas convexas de 70–115° sem chanfro) nas cascas principais
+  let quinasExternasVivas = 0;
+  let comprimentoQuinasVivas = 0;
+  const chaveVertQuina = (p) => `${Math.round(p[0] * 1e4)},${Math.round(p[1] * 1e4)},${Math.round(p[2] * 1e4)}`;
+  for (const ar of arestasEntreFacetas) {
+    if (ar.anguloGraus < chVizMin || ar.anguloGraus > chVizMax) continue;
+    const cA = cascaDaFaceta[ar.a];
+    if (cA === -1 || cA !== cascaDaFaceta[ar.b] || !idsCascasPrincipais.has(cA)) continue;
+    const fA = facetas[ar.a];
+    const fB = facetas[ar.b];
+    const dx = fB.centro[0] - fA.centro[0];
+    const dy = fB.centro[1] - fA.centro[1];
+    const dz = fB.centro[2] - fA.centro[2];
+    const dA = dx * fA.normal[0] + dy * fA.normal[1] + dz * fA.normal[2];
+    const dB = -dx * fB.normal[0] - dy * fB.normal[1] - dz * fB.normal[2];
+    if (!(dA < -1e-6 && dB < -1e-6)) continue; // apenas quinas externas (convexas)
+    quinasExternasVivas++;
+    const mapaA = new Map();
+    for (const vp of fA.vertices) mapaA.set(chaveVertQuina(vp), vp);
+    const comuns = [];
+    for (const vp of fB.vertices) {
+      if (mapaA.has(chaveVertQuina(vp))) comuns.push(vp);
+    }
+    let compAresta = 0;
+    for (let i = 0; i < comuns.length; i++) {
+      for (let j = i + 1; j < comuns.length; j++) {
+        const d = Math.hypot(
+          comuns[j][0] - comuns[i][0],
+          comuns[j][1] - comuns[i][1],
+          comuns[j][2] - comuns[i][2],
+        );
+        if (d > compAresta) compAresta = d;
+      }
+    }
+    comprimentoQuinasVivas += compAresta;
+  }
+
+  const comprimentoTotalQuinas = comprimentoChanfroNaFaixa + comprimentoChanfroFora + comprimentoQuinasVivas;
+  const fracaoComprimentoQuinasNaFaixa =
+    comprimentoTotalQuinas > 1e-9 ? comprimentoChanfroNaFaixa / comprimentoTotalQuinas : 0;
+  const fracaoAreaCascasComChanfro =
+    areaCascasPrincipais > 1e-9 ? areaCascasPrincipaisComChanfro / areaCascasPrincipais : 0;
+
+  const chanfros = {
+    faixasCandidatas: insetsCandidatos.length,
+    faixasNaFaixa: insetsNaFaixa.length,
+    faixasNaFaixaPrincipais,
+    facetasChanfroCandidatas: [...facetasChanfroNaFaixa, ...facetasChanfroFora],
+    cascasPrincipais: cascasPrincipais.length,
+    quinasExternasVivas,
+    fracaoComprimentoQuinasNaFaixa: Number(fracaoComprimentoQuinasNaFaixa.toFixed(4)),
+    fracaoAreaCascasComChanfro: Number(fracaoAreaCascasComChanfro.toFixed(4)),
+    minInsetFracaoH: insetsCandidatos.length ? Number(Math.min(...insetsCandidatos).toFixed(5)) : 0,
+    maxInsetFracaoH: insetsCandidatos.length ? Number(Math.max(...insetsCandidatos).toFixed(5)) : 0,
+    medianaInsetNaFaixaFracaoH: insetsNaFaixa.length ? Number(mediana(insetsNaFaixa).toFixed(5)) : 0,
+  };
+
   return {
     triangulos: totalTriangulos,
     triangulosDegenerados,
     triangulosComGradiente,
     triangulosComNormalSuave,
     malhasSemSombreamentoFacetado,
+    fracaoAreaEmissiva: areaTotal > 0 ? Number((areaEmissivaTotal / areaTotal).toFixed(4)) : 0,
     chamadasDesenho,
     arestasBorda,
+    arestasBordaPorMalha: Object.fromEntries(arestasBordaPorMalha.entries()),
     arestasNaoManifold,
     arestasWindingInconsistente,
     cascasInvertidas,
@@ -725,7 +1052,10 @@ export function analisarGeometria(objeto3d, opcoes = {}) {
     arestasEntreFacetas,
     triangulosMundo: todosTriangulosMundo,
     subMalhas,
+    cascas,
     angulos,
+    angulosPorSubMalha,
+    chanfros,
     tamanhos,
     caixaMundo: {
       min: [box.min.x, box.min.y, box.min.z],

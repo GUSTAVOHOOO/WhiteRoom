@@ -12,6 +12,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'fixture ruim: sorteia cor independente em cada triângulo isolado',
   decisaoManual: 'base geométrica da pedra boa com sorteio por triângulo para testar Regra 9',
+  familiasCor: ["pedra"],
 };
 
 export const paleta = PALETA_TESTE;

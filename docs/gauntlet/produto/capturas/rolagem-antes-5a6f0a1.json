@@ -1,0 +1,91 @@
+{
+  "label": "antes-5a6f0a1",
+  "url": "http://127.0.0.1:4532",
+  "criterios": {
+    "rodaDelta100MaxPct": 3.5,
+    "trackpad20x8MaxPct": 5.5,
+    "swipe120MobileMaxPct": 5.5
+  },
+  "desktop": {
+    "wheel100": {
+      "hero": {
+        "deltaScrollPx": 100,
+        "deltaPct": 7.66
+      },
+      "journey": {
+        "deltaScrollPx": 100,
+        "deltaPct": 7.66
+      },
+      "seo": {
+        "deltaScrollPx": 100,
+        "deltaPct": 7.66
+      },
+      "panel": {
+        "deltaScrollPx": 100,
+        "deltaPct": 7.66
+      },
+      "footer": {
+        "deltaScrollPx": 100,
+        "deltaPct": 13.07
+      }
+    },
+    "trackpad20x8": {
+      "hero": {
+        "deltaScrollPx": 160,
+        "deltaPct": 12.26
+      },
+      "journey": {
+        "deltaScrollPx": 160,
+        "deltaPct": 12.26
+      },
+      "seo": {
+        "deltaScrollPx": 160,
+        "deltaPct": 12.26
+      },
+      "panel": {
+        "deltaScrollPx": 160,
+        "deltaPct": 12.26
+      },
+      "footer": {
+        "deltaScrollPx": 160,
+        "deltaPct": 20.92
+      }
+    },
+    "pageDownPx": 787,
+    "spacePx": 787,
+    "idleRafAfterSettle": false
+  },
+  "mobile": {
+    "swipe120": {
+      "hero": {
+        "deltaScrollPx": 105,
+        "deltaPct": 10.82
+      },
+      "journey": {
+        "deltaScrollPx": 105,
+        "deltaPct": 10.82
+      },
+      "seo": {
+        "deltaScrollPx": 105,
+        "deltaPct": 10.82
+      },
+      "panel": {
+        "deltaScrollPx": 105,
+        "deltaPct": 10.82
+      },
+      "footer": {
+        "deltaScrollPx": 105,
+        "deltaPct": 14.64
+      }
+    },
+    "idleRafAfterSettle": false
+  },
+  "aprovado": false,
+  "checks": {
+    "rodaOk": false,
+    "trackOk": false,
+    "swipeOk": false,
+    "keysOk": true,
+    "idleOk": true
+  }
+}

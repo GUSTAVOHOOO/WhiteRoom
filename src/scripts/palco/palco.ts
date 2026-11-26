@@ -435,9 +435,13 @@ function criarInstanciaPalco(canvas: HTMLCanvasElement): Palco {
 			restaurarCena();
 		} else {
 			const [cw, ch] = lerCss();
+			const dprAlvo = resolverDpr(cw, ch);
 			if (
 				!dimensoesFixas &&
-				(cw !== larguraAtual || ch !== alturaAtual || dprDiferente(resolverDpr(cw, ch), dprAtual))
+				(cw !== larguraAtual ||
+					ch !== alturaAtual ||
+					dprDiferente(dprAlvo, dprAtual) ||
+					dprDiferente(renderer.getPixelRatio(), dprAlvo))
 			) {
 				redimensionarAgora();
 			} else {

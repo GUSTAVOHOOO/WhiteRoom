@@ -14,6 +14,7 @@ export const ficha = {
   alturaH: 1.0,
   fraseMinima: 'fixture ruim: deslocamento usa Math.random() sem semente fixa',
   decisaoManual: 'deslocamento não determinístico inserido para testar Regra 15',
+  familiasCor: ["pedra"],
 };
 
 export const paleta = PALETA_TESTE;

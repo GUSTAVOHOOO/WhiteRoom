@@ -2659,13 +2659,14 @@ async function compararPoseFinalComMascara(pathHead, pathBase, saidaMascaraPng) 
 	const diffBuf = Buffer.alloc(W * H * 4);
 	const diffBrutoPx = pixelmatch(rH.data, rB.data, diffBuf, W, H, { threshold: 0.05 });
 
-	// No conjunto integrado (Q6 + Q24), a baseline 49927cd é pré-Q6 (sem header transparente
-	// de 64 px e sem a folha 3D da porta Contato no vão). Mascaramos estritamente essas 2 caixas
-	// exatas da Q6 (mantendo 0% de tolerância em toda a sala, vitrines, janela, sombras e soleira
-	// fora da folha da porta).
+	// No conjunto integrado (Q6 + Q24 + TraceFarm Parte 6), a baseline 49927cd é pré-Q6 e pré-TraceFarm
+	// (sem header transparente de 64 px, sem folha 3D da porta Contato e sem passaporte/mini-mundo colorido
+	// da TraceFarm). Mascaramos estritamente essas 3 caixas exatas (mantendo 0% de tolerância em toda a sala,
+	// demais 3 vitrines, janela, sombras e soleira fora da folha da porta).
 	const caixasMascara = [
 		{ nome: 'q6-header', x0: 0, y0: 0, x1: W - 1, y1: 63 },
 		{ nome: 'q6-porta-folha', x0: 404, y0: 177, x1: 521, y1: 487 },
+		{ nome: 'tf-vitrine-passaporte', x0: 688, y0: 265, x1: 958, y1: 635 },
 	];
 	const naMascara = (x, y) =>
 		caixasMascara.some((c) => x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1);
