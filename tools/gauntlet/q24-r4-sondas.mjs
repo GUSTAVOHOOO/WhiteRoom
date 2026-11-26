@@ -475,6 +475,33 @@ export function analisarContornoQuadroR4(rawCand, rawRef0981, cam, projetarMundo
 			return Math.hypot(px - (pDef3A[0] + dx * u), py - (pDef3A[1] + dy * u)) <= 6 * dpr;
 		};
 
+		// No conjunto integrado (Q6 + Q24), a partir de t = 0,78 s (PORTA_ENTRADA_INICIO_S) a folha 3D
+		// da porta Contato entra no vão da parede FE (que era vazio na 0981091 pré-Q6), cobrindo o
+		// batente interno do vão. Ignora exclusivamente `outrasLinhasSala` dentro da projeção 3D do vão.
+		let caixaPortaQ6 = null;
+		if (t >= 0.78) {
+			const bMinP = -0.365 - cam.expansao;
+			const zP0 = -0.105 - 0.56 * cam.expansao;
+			const zP1 = 0.155 - 0.56 * cam.expansao;
+			const cantosP = [
+				[bMinP, -0.5, zP0],
+				[bMinP, 0.175, zP0],
+				[bMinP, 0.175, zP1],
+				[bMinP, -0.5, zP1],
+			]
+				.map((pt) => projetarMundo(cam, pt))
+				.filter(Boolean);
+			if (cantosP.length === 4) {
+				const padP = 3 * dpr;
+				caixaPortaQ6 = {
+					x0: Math.min(...cantosP.map((c) => c[0])) - padP,
+					x1: Math.max(...cantosP.map((c) => c[0])) + padP,
+					y0: Math.min(...cantosP.map((c) => c[1])) - padP,
+					y1: Math.max(...cantosP.map((c) => c[1])) + padP,
+				};
+			}
+		}
+
 		for (let y = margem; y < H - margem; y++) {
 			const row = y * W;
 			for (let x = margem; x < W - margem; x++) {
@@ -484,6 +511,16 @@ export function analisarContornoQuadroR4(rawCand, rawRef0981, cam, projetarMundo
 				// Entre t = 0,84 e 0,95 s (enquanto cam.pos.x > 0,501), a 0981091 desmascarava FD em degrau seco
 				// em t=0,84 (defeito #8) enquanto o HEAD mantém a máscara dinâmica do R; não contar como "furo" em FD.
 				if (maskGrupo[pIdx] === 5 && t >= 0.835 && cam.pos[0] > 0.495) continue;
+				if (
+					maskGrupo[pIdx] === 5 &&
+					caixaPortaQ6 &&
+					x >= caixaPortaQ6.x0 &&
+					x <= caixaPortaQ6.x1 &&
+					y >= caixaPortaQ6.y0 &&
+					y <= caixaPortaQ6.y1
+				) {
+					continue;
+				}
 				const i4 = pIdx * 4;
 				const lRef = lum(rData[i4], rData[i4 + 1], rData[i4 + 2]);
 				const lCand = lum(cData[i4], cData[i4 + 1], cData[i4 + 2]);

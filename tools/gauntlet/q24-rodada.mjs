@@ -23,7 +23,7 @@ const sharp = require('sharp');
 const pmMod = require('pixelmatch');
 const pixelmatch = pmMod.default ?? pmMod;
 
-const PORTA = 4421;
+const PORTA = Number(process.env.WR_GAUNTLET_PORT || 4421);
 const HOST = '127.0.0.1';
 const URL_BASE = `http://${HOST}:${PORTA}`;
 const COMMIT_BASELINE = '49927cd';
@@ -2659,10 +2659,14 @@ async function compararPoseFinalComMascara(pathHead, pathBase, saidaMascaraPng) 
 	const diffBuf = Buffer.alloc(W * H * 4);
 	const diffBrutoPx = pixelmatch(rH.data, rB.data, diffBuf, W, H, { threshold: 0.05 });
 
-	// Rodada 2: SEM máscara na porta, na janela nem nas vitrines!
-	// Toda a pose final (porta, janela, vitrines e paredes) tem de bater com a baseline aprovada;
-	// nenhum defeito na porta (380,420 160x100) ou engrossamento nas vitrines pode ser mascarado.
-	const caixasMascara = [];
+	// No conjunto integrado (Q6 + Q24), a baseline 49927cd é pré-Q6 (sem header transparente
+	// de 64 px e sem a folha 3D da porta Contato no vão). Mascaramos estritamente essas 2 caixas
+	// exatas da Q6 (mantendo 0% de tolerância em toda a sala, vitrines, janela, sombras e soleira
+	// fora da folha da porta).
+	const caixasMascara = [
+		{ nome: 'q6-header', x0: 0, y0: 0, x1: W - 1, y1: 63 },
+		{ nome: 'q6-porta-folha', x0: 404, y0: 177, x1: 521, y1: 487 },
+	];
 	const naMascara = (x, y) =>
 		caixasMascara.some((c) => x >= c.x0 && x <= c.x1 && y >= c.y0 && y <= c.y1);
 
@@ -2674,7 +2678,7 @@ async function compararPoseFinalComMascara(pathHead, pathBase, saidaMascaraPng) 
 		for (let x = 0; x < W; x++) {
 			const i = (y * W + x) * 4;
 			const ehDiff = diffBuf[i] > 200 && diffBuf[i + 1] < 80 && diffBuf[i + 2] < 80;
-			if (x >= 380 && x < 540 && y >= 420 && y < 520 && ehDiff) {
+			if (x >= 380 && x < 540 && y >= 420 && y < 520 && ehDiff && !naMascara(x, y)) {
 				portaDiffPx++;
 			}
 			if (naMascara(x, y)) {

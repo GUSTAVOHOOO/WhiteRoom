@@ -458,7 +458,7 @@ async function capturarRecorteLinkSemFundo(page, limparFundoHeader = false) {
 		return estado;
 	}, limparFundoHeader);
 	await aguardar2Raf(page);
-	const buf = await page.locator('header a').screenshot({ omitBackground: true });
+	const buf = await page.locator('header a[href="/"]').screenshot({ omitBackground: true });
 	await page.evaluate(({ estado, limparHdr }) => {
 		const html = document.documentElement;
 		const body = document.body;
@@ -1000,7 +1000,7 @@ try {
 				const pAlvo = path.join(tempCapturasDir, `ref-header-alvo-${vp.id}.png`);
 				const geoMain = await lerGeometriaEEstiloHeader(page);
 				await page.locator('header > div').screenshot({ path: pContainer });
-				await page.locator('header a').screenshot({ path: pLink });
+				await page.locator('header a[href="/"]').screenshot({ path: pLink });
 				await page.locator('[data-splash-alvo]').screenshot({ path: pAlvo });
 				const recorteSemFundo = await capturarRecorteLinkSemFundo(page, true);
 				refHeaderMain[vp.id] = { container: pContainer, link: pLink, alvo: pAlvo, recorteSemFundo, ...geoMain };
@@ -1339,7 +1339,7 @@ try {
 				const pForaLink = path.join(tempCapturasDir, `q2-header-fora-link-${vp.id}.png`);
 				const pForaAlvo = path.join(tempCapturasDir, `q2-header-fora-alvo-${vp.id}.png`);
 				await pageFora.locator('header > div').screenshot({ path: pForaContainer });
-				await pageFora.locator('header a').screenshot({ path: pForaLink });
+				await pageFora.locator('header a[href="/"]').screenshot({ path: pForaLink });
 				await pageFora.locator('[data-splash-alvo]').screenshot({ path: pForaAlvo });
 				await ctxFora.close();
 
@@ -2190,7 +2190,7 @@ try {
 			});
 			await aguardar2Raf(pageS1);
 			const pSab1 = path.join(tempCapturasDir, 'sab1-header-1px.png');
-			await pageS1.locator('header a').screenshot({ path: pSab1 });
+			await pageS1.locator('header a[href="/"]').screenshot({ path: pSab1 });
 			const geoSab1 = await lerGeometriaEEstiloHeader(pageS1);
 			await ctxS1.close();
 			const diffSab1 = await compararPng(pSab1, refHeaderMain['1280x800-dpr1'].link);
