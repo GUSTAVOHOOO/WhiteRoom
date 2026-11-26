@@ -82,14 +82,6 @@ async function ativar3d(btn: HTMLButtonElement): Promise<void> {
 	cancelar();
 	btn.disabled = true;
 	btn.setAttribute('aria-busy', 'true');
-	definirModoSimplesSessao(false);
-	const u = new URL(location.href);
-	if (u.searchParams.has('simples')) {
-		u.searchParams.delete('simples');
-		try {
-			history.replaceState(history.state, '', u.href);
-		} catch {}
-	}
 	const ac = (ac3d = new AbortController());
 	const ok = await garantirERetomarQuarto(false, ac.signal, true);
 	if (ac3d === ac) ac3d = null;
@@ -98,7 +90,6 @@ async function ativar3d(btn: HTMLButtonElement): Promise<void> {
 	if (ac.signal.aborted) return sincronizar();
 	if (!ok) {
 		if (houveErroRedeQuarto()) {
-			definirModoSimplesSessao(true);
 			erroRede = true;
 			avisar(MSG_REDE);
 			return focar(btn);
@@ -108,6 +99,14 @@ async function ativar3d(btn: HTMLButtonElement): Promise<void> {
 			webglOk = false;
 		}
 		return avisar(msgSem);
+	}
+	definirModoSimplesSessao(false);
+	const u = new URL(location.href);
+	if (u.searchParams.has('simples')) {
+		u.searchParams.delete('simples');
+		try {
+			history.replaceState(history.state, '', u.href);
+		} catch {}
 	}
 	notificarRetomadaQuarto(document.getElementById('wr-conteudo'));
 	avisar('Quarto em 3D ativado.');

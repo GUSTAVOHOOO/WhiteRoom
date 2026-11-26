@@ -325,6 +325,9 @@ export function criarNavegacaoQuarto(
 		aoFim?.();
 		syncDest();
 		syncUi();
+		const p = pendPop;
+		pendPop = null;
+		p?.();
 		if (st.s === 'laco-nao-para') agendar();
 	};
 
