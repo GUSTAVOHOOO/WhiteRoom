@@ -827,7 +827,6 @@ async function main() {
 				for (const obraId of obrasTestar) {
 					await page.evaluate((id) => window.__wrNavegacao?.aproximarObra(id, true), obraId);
 					await page.waitForTimeout(120);
-					await page.waitForFunction(() => !document.querySelector('[data-wr-dissolve="1"]'), { timeout: 600 }).catch(() => {});
 					await raf2(page);
 					let salvar = null;
 					if (SALVAR_CAPTURAS) {
@@ -1231,7 +1230,7 @@ async function main() {
 						await raf2(page);
 						const domY = await coletarEstadoDom(page);
 						if (vp.id === '1440x900') {
-							if (domY.itens.filter((it) => it.modo === 'parede').length >= 3) paredeCount1440++;
+							if (domY.itens.length >= 4 && domY.itens.every((it) => it.modo === 'parede')) paredeCount1440++;
 							if (yaw === 0) {
 								const tf = domY.itens.find((i) => i.id === 'tracefarm');
 								const st = domY.itens.find((i) => i.id === 'setac2');
@@ -1324,7 +1323,7 @@ async function main() {
 				}
 			}
 
-			const continuoOk = !SOMENTE_R2 ? true : maxSaltoHeaderPx <= 130 && (maxSaltoHeaderPx < 0.5 || passosNaoMultiplo12 > 0);
+			const continuoOk = maxSaltoHeaderPx <= 130 && (maxSaltoHeaderPx < 0.5 || passosNaoMultiplo12 > 0);
 			relatorio.checks.r2Item2Varredura = {
 				ok: varFalhas.length === 0 && continuoOk,
 				pass: varTotal - varFalhas.length,
@@ -1483,23 +1482,17 @@ async function main() {
 
 			const esperarYawEDissolve = async (page, targetYaw) => {
 				await page.evaluate((y) => window.__wrPonte?.a?.[4](y, false), targetYaw);
-				const okFn = (ty) => {
-					const st = window.__wrNavegacao?.obterEstado?.();
-					if (!st) return false;
-					const k = 0.72 * 35, a = Math.abs(ty);
-					const lim = a <= k ? ty : Math.sign(ty) * Math.min(35, k + (35 - k) * Math.tanh((a - k) / (35 - k)));
-					if (Math.abs((st.yawGraus ?? 0) - lim) >= 0.03) return false;
-					if (document.querySelector('[data-wr-dissolve="1"]')) return false;
-					for (const el of document.querySelectorAll('.wt, .ws, .wi')) {
-						const cs = getComputedStyle(el);
-						if (cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) < 0.99) return false;
-					}
-					return true;
-				};
-				await page.waitForTimeout(35);
-				await page.waitForFunction(okFn, targetYaw, { timeout: 4500 }).catch(() => {});
+				await page.waitForFunction(
+					(ty) => {
+						const st = window.__wrNavegacao?.obterEstado?.();
+						const yawOk = st && Math.abs((st.yawGraus ?? 0) - ty) < 0.35;
+						const semDiss = !document.querySelector('[data-wr-dissolve="1"]');
+						return Boolean(yawOk && semDiss);
+					},
+					targetYaw,
+					{ timeout: 1400 },
+				).catch(() => {});
 				await raf2(page);
-				await page.waitForFunction(okFn, targetYaw, { timeout: 600 }).catch(() => {});
 			};
 
 			// 1) Varredura 1° (-30..+30°, 61 ângulos) + 4 Obras + Porta (fechado e aberto) nos 7 viewports
