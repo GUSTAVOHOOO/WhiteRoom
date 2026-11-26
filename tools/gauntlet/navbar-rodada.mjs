@@ -28,11 +28,11 @@ const SALVAR_CAPTURAS = flag('--capturas');
 const PORTA = Number(argVal('--porta') || process.env.WR_GAUNTLET_PORT || 4433);
 const HOST = '127.0.0.1';
 const URL_BASE = URL_EXTERNA ? URL_EXTERNA.replace(/\/$/, '') : `http://${HOST}:${PORTA}`;
-const OUT_IDEIAS = argVal('--ideias') || 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/navbar/r4';
-const OUT_DOCS = path.join(ROOT_DIR, 'docs', 'gauntlet', 'navbar', 'rodada-4');
+const OUT_IDEIAS = argVal('--ideias') || 'C:/Users/Windows 11/Documents/WhiteRoom/ideias/navbar/r5';
+const OUT_DOCS = path.join(ROOT_DIR, 'docs', 'gauntlet', 'navbar', 'rodada-5');
 const SOMENTE_R2 = flag('--somente-r2');
 const SOMENTE_R3 = flag('--somente-r3');
-const SOMENTE_R4 = flag('--somente-r4');
+const SOMENTE_R4 = flag('--somente-r4') || flag('--somente-r5');
 const OUT_REL = argVal('--relatorio');
 
 const BASE_TOTAL_3D_GZ = 279_986; // 6a9af92 (Parte 4, já incluindo o menu antigo)
@@ -323,6 +323,7 @@ function medirPixelsCaixas(fg, bg, caixas, dpr) {
 		if (x1 <= x0 + 2 || y1 <= y0 + 2) continue;
 		const fgLums = [];
 		const bgLums = [];
+		const bgBoxLums = [];
 		const bgGrays = [];
 		let maxGrad = 0;
 		for (let y = y0; y < y1; y++) {
@@ -334,6 +335,8 @@ function medirPixelsCaixas(fg, bg, caixas, dpr) {
 				const diff = dr + dg + db;
 				const g0 = 0.299 * bg.data[i] + 0.587 * bg.data[i + 1] + 0.114 * bg.data[i + 2];
 				bgGrays.push(g0);
+				const bLum = lum(bg.data[i], bg.data[i + 1], bg.data[i + 2]);
+				bgBoxLums.push(bLum);
 				const iR = (y * W + (x + 1)) * 4;
 				const iD = ((y + 1) * W + x) * 4;
 				const gR = 0.299 * bg.data[iR] + 0.587 * bg.data[iR + 1] + 0.114 * bg.data[iR + 2];
@@ -342,17 +345,20 @@ function medirPixelsCaixas(fg, bg, caixas, dpr) {
 				if (grad > maxGrad) maxGrad = grad;
 				if (diff > 35) {
 					fgLums.push(lum(fg.data[i], fg.data[i + 1], fg.data[i + 2]));
-					bgLums.push(lum(bg.data[i], bg.data[i + 1], bg.data[i + 2]));
+					bgLums.push(bLum);
 				}
 			}
 		}
 		if (fgLums.length < 4) continue;
 		fgLums.sort((a, b) => a - b);
 		bgLums.sort((a, b) => a - b);
+		bgBoxLums.sort((a, b) => a - b);
 		bgGrays.sort((a, b) => a - b);
 		const lInk = fgLums[Math.floor(fgLums.length * 0.02)];
 		const lBg = bgLums[Math.floor(bgLums.length * 0.15)];
+		const lBgBox = bgBoxLums[Math.floor(bgBoxLums.length * 0.15)];
 		const cr = contraste(lInk, lBg);
+		const crBox = contraste(lInk, lBgBox);
 		const p01 = bgGrays[Math.floor(bgGrays.length * 0.01)];
 		const p99 = bgGrays[Math.floor(bgGrays.length * 0.99)];
 		const span = p99 - p01;
@@ -360,11 +366,13 @@ function medirPixelsCaixas(fg, bg, caixas, dpr) {
 		const cruzaAresta = maxGrad > 16 || (span > 22 && maxGrad > 4.0);
 		resultados.push({
 			label: c.label,
+			fixoTransparente: Boolean(c.fixoTransparente),
 			contraste: Number(cr.toFixed(2)),
+			contrasteBox: Number(crBox.toFixed(2)),
 			maxGrad: Number(maxGrad.toFixed(1)),
 			span: Number(span.toFixed(1)),
 			cruzaAresta,
-			contrasteOk: cr >= 7.0,
+			contrasteOk: cr >= 7.0 && (!c.fixoTransparente || crBox >= 7.0),
 		});
 	}
 	return resultados;
@@ -615,16 +623,19 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 	if (baselineDiffPx > 4.5) baselineOk = false;
 
 	// Sobreposições entre textos e logo / entre textos / bordas do viewport (R3: inclui SIMPLES e .wd/.wo)
+	// R5: cabeçalho fixo (OBRAS, CONTATO, VOLTAR) e Versão simples (SIMPLES) são elementos fixos transparentes aprovados;
+	// trocam cruzaAresta (inevitável sobre quinas 3D em rotação) por contraste estrito >= 7:1 sobre tinta e caixa de fundo.
+	// Itens móveis/contextuais (item:*, CONVITE, mobNome) mantêm integralmente cruzaAresta + contraste >= 7:1.
 	const caixasTexto = [];
-	if (dom.obrasTxt) caixasTexto.push({ label: 'OBRAS', ...dom.obrasTxt });
-	if (dom.contatoTxt) caixasTexto.push({ label: 'CONTATO', ...dom.contatoTxt });
-	if (dom.voltarTxt) caixasTexto.push({ label: 'VOLTAR', ...dom.voltarTxt });
-	if (dom.conviteTxt) caixasTexto.push({ label: 'CONVITE', ...dom.conviteTxt });
-	if (dom.simplesTxt) caixasTexto.push({ label: 'SIMPLES', minCr: 4.5, ...dom.simplesTxt });
+	if (dom.obrasTxt) caixasTexto.push({ label: 'OBRAS', fixoTransparente: true, minCr: 7.0, ...dom.obrasTxt });
+	if (dom.contatoTxt) caixasTexto.push({ label: 'CONTATO', fixoTransparente: true, minCr: 7.0, ...dom.contatoTxt });
+	if (dom.voltarTxt) caixasTexto.push({ label: 'VOLTAR', fixoTransparente: true, minCr: 7.0, ...dom.voltarTxt });
+	if (dom.conviteTxt) caixasTexto.push({ label: 'CONVITE', fixoTransparente: false, minCr: 7.0, ...dom.conviteTxt });
+	if (dom.simplesTxt) caixasTexto.push({ label: 'SIMPLES', fixoTransparente: true, minCr: 7.0, ...dom.simplesTxt });
 	for (const it of dom.itens) {
-		if (it.textRect) caixasTexto.push({ label: `item:${it.id}`, ...it.textRect });
+		if (it.textRect) caixasTexto.push({ label: `item:${it.id}`, fixoTransparente: false, minCr: 7.0, ...it.textRect });
 	}
-	if (dom.mobNome) caixasTexto.push({ label: 'mobNome', ...dom.mobNome });
+	if (dom.mobNome) caixasTexto.push({ label: 'mobNome', fixoTransparente: false, minCr: 7.0, ...dom.mobNome });
 
 	const colisoes = [];
 	for (const c of caixasTexto) {
@@ -641,13 +652,13 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		}
 	}
 
-	// Alvos de 44 px (sem exceção de parede — na direção nova todos os itens devem ter alvo >= 44 px)
+	// Alvos de 44 px (restaura exceção de 84c6363 apenas para texto projetado na parede 3D; coluna, piso e header seguem >= 44 px)
 	const alvosPequenos = [];
 	for (const [nm, r] of [['OBRAS', dom.obras], ['CONTATO', dom.contato], ['VOLTAR', dom.voltar], ['mobAnt', dom.mobAnt], ['mobProx', dom.mobProx], ['mobNome', dom.mobNome]]) {
 		if (r && (r.width < 43.5 || r.height < 43.5)) alvosPequenos.push(`${nm}:${Math.round(r.width)}x${Math.round(r.height)}`);
 	}
 	for (const it of dom.itens) {
-		if (it.rect.width < 43.5 || it.rect.height < 43.5) {
+		if (it.modo !== 'parede' && (it.rect.width < 43.5 || it.rect.height < 43.5)) {
 			alvosPequenos.push(`item:${it.id}:${Math.round(it.rect.width)}x${Math.round(it.rect.height)}`);
 		}
 	}
@@ -658,7 +669,30 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		if (r && !semCaixa(r)) caixasProibidas.push(`${nm}(bg=${r.bg},b=${r.borderW})`);
 	}
 
-	// Uniformidade da coluna lateral (substitui paredeUniformeOk da direção antiga)
+	// Uniformidade na parede (restaurado de 84c6363 para modo === 'parede' na Home)
+	const itensParede = dom.itens.filter((it) => it.modo === 'parede');
+	let paredeUniformeOk = true;
+	const paredeDesvios = [];
+	if (itensParede.length >= 2) {
+		const alts = itensParede.map((i) => i.alturaMundo).filter((v) => typeof v === 'number' && v > 0);
+		const ys = itensParede.map((i) => i.yMundo).filter((v) => typeof v === 'number');
+		if (alts.length >= 2) {
+			const mn = Math.min(...alts), mx = Math.max(...alts);
+			if ((mx - mn) / mn > 0.05) {
+				paredeUniformeOk = false;
+				paredeDesvios.push(`alturaMundo(${mn.toFixed(3)}..${mx.toFixed(3)})`);
+			}
+		}
+		if (ys.length >= 2) {
+			const mn = Math.min(...ys), mx = Math.max(...ys);
+			if (mx - mn > 0.01) {
+				paredeUniformeOk = false;
+				paredeDesvios.push(`yMundo(${mn.toFixed(3)}..${mx.toFixed(3)})`);
+			}
+		}
+	}
+
+	// Uniformidade da coluna lateral (modo === 'coluna' dentro das obras)
 	const itensColuna = dom.itens.filter((it) => it.modo === 'coluna');
 	let colunaUniformeOk = true;
 	const colunaDesvios = [];
@@ -694,8 +728,11 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		}
 	}
 
-	// Medição por pixel (contraste 7:1 e 0 cruzamentos com aresta/vidro/sombra)
-	let pixelResumo = { piorContraste: 99, cruzamentos: [], ok: true };
+	// Medição por pixel:
+	// - Contraste >= 7:1 em TODOS os textos (inclusive cabeçalho fixo e Versão simples).
+	// - Para fixos transparentes (OBRAS/CONTATO/VOLTAR/SIMPLES), também exige contrasteBox >= 7:1 sobre o fundo real da caixa (em vez de reprovar por fio de aresta 3D passando sob o header transparente).
+	// - Para itens móveis/contextuais (item:*, CONVITE, mobNome), mantém integralmente cruzaAresta = false.
+	let pixelResumo = { piorContraste: 99, baixoContraste: [], cruzamentos: [], cruzamentosFixos: [], ok: true };
 	if (opcoes.medirPixel) {
 		const fgBuf = await page.screenshot();
 		if (opcoes.salvarPath) {
@@ -708,15 +745,21 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		const fg = await decodificar(fgBuf);
 		const bg = await decodificar(bgBuf);
 		const medidas = medirPixelsCaixas(fg, bg, caixasTexto, vp.dpr);
-		const pior = medidas.length ? Math.min(...medidas.map((m) => m.contraste)) : 99;
+		const pior = medidas.length
+			? Math.min(...medidas.map((m) => (m.fixoTransparente ? Math.min(m.contraste, m.contrasteBox) : m.contraste)))
+			: 99;
 		const baixoCr = medidas.filter((m) => {
 			const c = caixasTexto.find((x) => x.label === m.label);
-			return m.contraste < (c?.minCr ?? 7.0);
+			const lim = c?.minCr ?? 7.0;
+			return m.contraste < lim || (m.fixoTransparente && m.contrasteBox < lim);
 		});
-		const cruz = medidas.filter((m) => m.cruzaAresta).map((m) => `${m.label}(g=${m.maxGrad},s=${m.span})`);
+		const cruz = medidas.filter((m) => !m.fixoTransparente && m.cruzaAresta).map((m) => `${m.label}(g=${m.maxGrad},s=${m.span})`);
+		const cruzFixos = medidas.filter((m) => m.fixoTransparente && m.cruzaAresta).map((m) => `${m.label}(g=${m.maxGrad},s=${m.span},cr=${m.contraste}/${m.contrasteBox})`);
 		pixelResumo = {
 			piorContraste: Number(pior.toFixed(2)),
+			baixoContraste: baixoCr.map((m) => `${m.label}(cr=${m.contraste}${m.fixoTransparente ? `/box=${m.contrasteBox}` : ''})`),
 			cruzamentos: cruz,
+			cruzamentosFixos: cruzFixos,
 			ok: baixoCr.length === 0 && cruz.length === 0,
 		};
 	} else if (opcoes.salvarPath) {
@@ -731,6 +774,7 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		colisoes.length === 0 &&
 		alvosPequenos.length === 0 &&
 		caixasProibidas.length === 0 &&
+		paredeUniformeOk &&
 		colunaUniformeOk &&
 		!dom.overflowX &&
 		pixelResumo.ok;
@@ -746,6 +790,8 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		colisoes,
 		alvosPequenos,
 		caixasProibidas,
+		paredeUniformeOk,
+		paredeDesvios,
 		colunaUniformeOk,
 		colunaDesvios,
 		overflowX: dom.overflowX,
@@ -893,6 +939,112 @@ function verificarColunaEstado(dom, vp) {
 		side,
 		focoId: focoAlvo?.id ?? dom.focoId ?? null,
 		cobreVitrine,
+	};
+}
+
+// ===== Helper de verificação do Modo Parede na Home (Rodada 5 — regras de 84c6363 para UMA pose) =====
+function verificarParedeHomeEstado(dom, vp, pixelMedidas = null) {
+	const motivos = [];
+	const its = dom.itens;
+	if (its.length !== 4) motivos.push(`qtd-itens=${its.length}(esperado=4)`);
+	const naoParede = its.filter((i) => i.modo !== 'parede');
+	if (naoParede.length) motivos.push(`modo-nao-parede:${naoParede.map((i) => `${i.id}=${i.modo}`).join(',')}`);
+
+	// Sem duplicata (4 obras únicas + CONTATO único no header)
+	const ids = its.map((i) => i.id);
+	const unicos = new Set(ids);
+	if (unicos.size !== ids.length) motivos.push(`duplicata-itens:${ids.join(',')}`);
+	for (const ob of OBRAS) {
+		if (!unicos.has(ob)) motivos.push(`falta-obra:${ob}`);
+	}
+	if (vp.width >= 360 && dom.contatosVis !== 1) motivos.push(`contatos-vis=${dom.contatosVis}(esperado=1)`);
+
+	// Uniformidade de parede (exata de 84c6363: alturaMundo <= 5%, yMundo <= 0.01)
+	const alts = its.map((i) => i.alturaMundo).filter((v) => typeof v === 'number' && v > 0);
+	const ys = its.map((i) => i.yMundo).filter((v) => typeof v === 'number');
+	if (alts.length >= 2) {
+		const mn = Math.min(...alts), mx = Math.max(...alts);
+		if ((mx - mn) / mn > 0.05) motivos.push(`alturaMundo-desigual(${mn.toFixed(3)}..${mx.toFixed(3)})`);
+	}
+	if (ys.length >= 2) {
+		const mn = Math.min(...ys), mx = Math.max(...ys);
+		if (mx - mn > 0.01) motivos.push(`yMundo-desigual(${mn.toFixed(3)}..${mx.toFixed(3)})`);
+	}
+
+	// Tamanho mínimo legível na parede (em 1440x900 mantém corte exato de 84c6363: tf >= 68x30, setac2 >= 72x30)
+	let tamanhoV2Ok = true;
+	const dims = {};
+	for (const it of its) {
+		const tr = it.textRect;
+		dims[it.id] = tr ? { w: Math.round(tr.width), h: Math.round(tr.height), fs: Number(it.fontSize.toFixed(1)), altM: it.alturaMundo, yM: it.yMundo } : null;
+		if (!tr || it.fontSize < 16 || tr.width < 40 || tr.height < 16) {
+			tamanhoV2Ok = false;
+			motivos.push(`tamanho-ilegivel:${it.id}(fs=${it.fontSize.toFixed(1)},${Math.round(tr?.width ?? 0)}x${Math.round(tr?.height ?? 0)})`);
+		}
+		if (vp.id === '1440x900' && it.id === 'tracefarm' && (!tr || tr.width < 68 || tr.height < 30)) {
+			tamanhoV2Ok = false;
+			motivos.push(`tamanho-v2-tf(${Math.round(tr?.width ?? 0)}x${Math.round(tr?.height ?? 0)}<68x30)`);
+		}
+		if (vp.id === '1440x900' && it.id === 'setac2' && (!tr || tr.width < 72 || tr.height < 30)) {
+			tamanhoV2Ok = false;
+			motivos.push(`tamanho-v2-setac2(${Math.round(tr?.width ?? 0)}x${Math.round(tr?.height ?? 0)}<72x30)`);
+		}
+	}
+
+	// Sem cobrir nenhuma vitrine visível na Home, nem logo/cabeçalho/SIMPLES/irmãos/bordas
+	let cobreVitrine = false;
+	for (const it of its) {
+		const tr = it.textRect;
+		if (!tr) continue;
+		if (tr.left < -0.5 || tr.top < -0.5 || tr.right > vp.width + 0.5 || tr.bottom > vp.height + 0.5) {
+			motivos.push(`fora-borda:${it.id}`);
+		}
+		for (const [nm, ref] of [['LOGO', dom.logo], ['OBRAS', dom.obrasTxt], ['CONTATO', dom.contatoTxt], ['SIMPLES', dom.simplesTxt]]) {
+			if (ref && areaInter(tr, ref) > 1) motivos.push(`colisao:${it.id}x${nm}`);
+		}
+		for (const v of dom.vitrines) {
+			if (!v.bbox || (!v.visivel && !v.parcialmenteNoQuadro)) continue;
+			const vb = { left: v.bbox.minX, top: v.bbox.minY, right: v.bbox.maxX, bottom: v.bbox.maxY };
+			const area = areaInter(tr, vb);
+			if (area > 1) {
+				cobreVitrine = true;
+				motivos.push(`cobre-vitrine-${v.id}(item=${it.id},area=${Math.round(area)}px2)`);
+			}
+		}
+	}
+	for (let i = 0; i < its.length; i++) {
+		for (let j = i + 1; j < its.length; j++) {
+			if (its[i].textRect && its[j].textRect && areaInter(its[i].textRect, its[j].textRect) > 1) {
+				motivos.push(`colisao-irmaos:${its[i].id}x${its[j].id}`);
+			}
+		}
+	}
+
+	// Contraste >= 7:1 e zero cruzamento de aresta/sombra no pixel real para todos os itens na parede
+	let piorContraste = 99;
+	const cruzamentos = [];
+	if (Array.isArray(pixelMedidas)) {
+		const medItens = pixelMedidas.filter((m) => m.label.startsWith('item:'));
+		if (medItens.length < its.length) motivos.push(`pixel-incompleto(${medItens.length}/${its.length})`);
+		for (const m of medItens) {
+			if (m.contraste < piorContraste) piorContraste = m.contraste;
+			if (m.contraste < 7.0) motivos.push(`contraste<7:${m.label}(cr=${m.contraste})`);
+			if (m.cruzaAresta) {
+				cruzamentos.push(`${m.label}(g=${m.maxGrad},s=${m.span})`);
+				motivos.push(`cruza-aresta:${m.label}(g=${m.maxGrad},s=${m.span})`);
+			}
+		}
+	}
+
+	return {
+		ok: motivos.length === 0,
+		motivos,
+		qtdItens: its.length,
+		tamanhoV2Ok,
+		cobreVitrine,
+		piorContraste: Number(piorContraste.toFixed(2)),
+		cruzamentos,
+		dims,
 	};
 }
 
@@ -1085,7 +1237,7 @@ async function main() {
 		};
 		console.log(`  [Desktop] ${deskResultados.filter((r) => r.ok).length}/${deskResultados.length} PASS`);
 		for (const f of relatorio.checks.desktop.falhas.slice(0, 8)) {
-			console.log(`    FAIL ${f.label}: regua=${f.regua?.motivo}, distV=${f.distVoltarLogo}, base=${f.baselineDiffPx}, col=${JSON.stringify(f.colisoes)}, alv=${JSON.stringify(f.alvosPequenos)}, cx=${JSON.stringify(f.caixasProibidas)}, cruz=${JSON.stringify(f.pixel?.cruzamentos)}, cr=${f.pixel?.piorContraste}`);
+			console.log(`    FAIL ${f.label}: regua=${f.regua?.motivo}, distV=${f.distVoltarLogo}, base=${f.baselineDiffPx}, col=${JSON.stringify(f.colisoes)}, alv=${JSON.stringify(f.alvosPequenos)}, cx=${JSON.stringify(f.caixasProibidas)}, parU=${f.paredeUniformeOk}, cruz=${JSON.stringify(f.pixel?.cruzamentos)}, cr=${f.pixel?.piorContraste}`);
 		}
 
 		// =====================================================================
@@ -1387,6 +1539,7 @@ async function main() {
 			let tfBox1440 = null, setacBox1440 = null;
 			let maxSaltoHeaderPx = 0;
 			let contatosVis390Aberto = 0;
+			let contatosVis390ObraAberto = 0;
 
 			for (const vp of VPS_VAR) {
 				const ctx = await browser.newContext({
@@ -1401,7 +1554,7 @@ async function main() {
 					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
 					await aguardarQuarto(page);
 
-					// 13 ângulos yaw -30..+30 em passos de 5° (menu aberto cobre header + coluna/piso em um único par de capturas!)
+					// 13 ângulos yaw -30..+30 em passos de 5° (menu aberto cobre header + parede/piso em um único par de capturas!)
 					await abrirMenu(page);
 					if (vp.id === '390x844') {
 						const d390 = await coletarEstadoDom(page);
@@ -1414,12 +1567,6 @@ async function main() {
 						await raf2(page);
 						const domY = await coletarEstadoDom(page);
 						if (vp.id === '1440x900') {
-							if (yaw === 0) {
-								const tf = domY.itens.find((i) => i.id === 'tracefarm');
-								const st = domY.itens.find((i) => i.id === 'setac2');
-								if (tf?.textRect) tfBox1440 = { w: Math.round(tf.textRect.width), h: Math.round(tf.textRect.height), fs: Number(tf.fontSize.toFixed(1)), modo: tf.modo };
-								if (st?.textRect) setacBox1440 = { w: Math.round(st.textRect.width), h: Math.round(st.textRect.height), fs: Number(st.fontSize.toFixed(1)), modo: st.modo };
-							}
 							if (domY.obras && prevObrasX !== null) {
 								const dx = Math.abs(domY.obras.left - prevObrasX);
 								if (dx > maxSaltoHeaderPx) maxSaltoHeaderPx = dx;
@@ -1433,7 +1580,7 @@ async function main() {
 						}
 						const r = await auditarEstado(page, vp, `${vp.id}:yaw${yaw}`, { medirPixel: true });
 						varTotal++;
-						if (!r.ok) varFalhas.push({ label: r.label, regua: r.regua?.motivo, col: r.colisoes, cruz: r.pixel?.cruzamentos, cr: r.pixel?.piorContraste });
+						if (!r.ok) varFalhas.push({ label: r.label, regua: r.regua?.motivo, col: r.colisoes, parU: r.paredeUniformeOk, cruz: r.pixel?.cruzamentos, cr: r.pixel?.piorContraste });
 					}
 					await fecharMenuEsc(page);
 					await page.evaluate(() => window.__wrPonte?.a?.[4](0, false));
@@ -1459,12 +1606,24 @@ async function main() {
 						}
 						const rF = await auditarEstado(page, vp, `${vp.id}:aprox-${alvo}-fechado`, { medirPixel: true, salvarPath: salvarAprox });
 						varTotal++;
-						if (!rF.ok) varFalhas.push({ label: rF.label, regua: rF.regua?.motivo, col: rF.colisoes, cruz: rF.pixel?.cruzamentos, cr: rF.pixel?.piorContraste });
+						if (!rF.ok) varFalhas.push({ label: rF.label, regua: rF.regua?.motivo, col: rF.colisoes, parU: rF.paredeUniformeOk, cruz: rF.pixel?.cruzamentos, cr: rF.pixel?.piorContraste });
 
 						await abrirMenu(page);
+						if (vp.id === '1440x900' && alvo === 'tracefarm') {
+							// R5: r2Item3ColunaSemDuplicata vale exclusivamente dentro das obras (modo === 'coluna')
+							const domCol = await coletarEstadoDom(page);
+							const tf = domCol.itens.find((i) => i.id === 'tracefarm');
+							const st = domCol.itens.find((i) => i.id === 'setac2');
+							if (tf?.textRect) tfBox1440 = { w: Math.round(tf.textRect.width), h: Math.round(tf.textRect.height), fs: Number(tf.fontSize.toFixed(1)), modo: tf.modo };
+							if (st?.textRect) setacBox1440 = { w: Math.round(st.textRect.width), h: Math.round(st.textRect.height), fs: Number(st.fontSize.toFixed(1)), modo: st.modo };
+						}
+						if (vp.id === '390x844' && alvo === 'tracefarm') {
+							const d390Ob = await coletarEstadoDom(page);
+							contatosVis390ObraAberto = d390Ob.contatosVis;
+						}
 						const rA = await auditarEstado(page, vp, `${vp.id}:aprox-${alvo}-aberto`, { medirPixel: true });
 						varTotal++;
-						if (!rA.ok) varFalhas.push({ label: rA.label, regua: rA.regua?.motivo, col: rA.colisoes, cruz: rA.pixel?.cruzamentos, cr: rA.pixel?.piorContraste });
+						if (!rA.ok) varFalhas.push({ label: rA.label, regua: rA.regua?.motivo, col: rA.colisoes, parU: rA.paredeUniformeOk, cruz: rA.pixel?.cruzamentos, cr: rA.pixel?.piorContraste });
 						await fecharMenuEsc(page);
 					}
 				} finally {
@@ -1514,21 +1673,23 @@ async function main() {
 			};
 			console.log(`  [R2 Item 2] ${relatorio.checks.r2Item2Varredura.ok ? 'PASS' : 'FAIL'} · varredura=${varTotal - varFalhas.length}/${varTotal} · maxSalto=${maxSaltoHeaderPx.toFixed(2)}px · saltoZero=${cabecalhoSaltoZeroOk}`);
 			for (const f of varFalhas.slice(0, 8)) {
-				console.log(`    VAR FAIL ${f.label}: regua=${f.regua}, col=${JSON.stringify(f.col)}, cruz=${JSON.stringify(f.cruz)}, cr=${f.cr}`);
+				console.log(`    VAR FAIL ${f.label}: regua=${f.regua}, col=${JSON.stringify(f.col)}, parU=${f.parU}, cruz=${JSON.stringify(f.cruz)}, cr=${f.cr}`);
 			}
 
-			// Direção nova: paredeMaioriaOk e altura 30px na parede retiradas; preservadas legibilidade da coluna (fs >= 12px) e sem duplicata de CONTATO no 390x844
+			// R5 (dois modos): legibilidade da coluna vale exclusivamente dentro das obras (1440x900:aprox-tracefarm-aberto);
+			// sem duplicata de CONTATO no 390x844 (tanto Home quanto dentro da obra).
 			const legibilidadeColunaOk = Boolean(
 				tfBox1440 && tfBox1440.modo === 'coluna' && tfBox1440.fs >= 12 && tfBox1440.w >= 68 && tfBox1440.h >= 12 &&
 				setacBox1440 && setacBox1440.modo === 'coluna' && setacBox1440.fs >= 12 && setacBox1440.w >= 72 && setacBox1440.h >= 12,
 			);
-			const semDuplicataOk = contatosVis390Aberto === 1;
+			const semDuplicataOk = contatosVis390Aberto === 1 && contatosVis390ObraAberto === 1;
 			relatorio.checks.r2Item3ColunaSemDuplicata = {
 				ok: legibilidadeColunaOk && semDuplicataOk,
+				escopo: 'dentro-das-obras (1440x900:aprox-tracefarm-aberto)',
 				legibilidadeColunaOk, tfBox1440, setacBox1440,
-				semDuplicataOk, contatosVis390Aberto,
+				semDuplicataOk, contatosVis390Aberto, contatosVis390ObraAberto,
 			};
-			console.log(`  [R2 Item 3 Coluna/SemDup] ${relatorio.checks.r2Item3ColunaSemDuplicata.ok ? 'PASS' : 'FAIL'} · tf=${JSON.stringify(tfBox1440)} · setac=${JSON.stringify(setacBox1440)} · contatos390=${contatosVis390Aberto}`);
+			console.log(`  [R2 Item 3 Coluna/SemDup] ${relatorio.checks.r2Item3ColunaSemDuplicata.ok ? 'PASS' : 'FAIL'} · tf=${JSON.stringify(tfBox1440)} · setac=${JSON.stringify(setacBox1440)} · contatos390=${contatosVis390Aberto}/${contatosVis390ObraAberto}`);
 
 			// --- ITEM 4: Contato no celular (topo abre direto; régua do piso 2 toques + convite visível na porta) ---
 			let item4TopoDiretoOk = false, item4Regua2ToquesOk = false, item4ConviteOk = false, item4Info = {};
@@ -1629,7 +1790,7 @@ async function main() {
 					}
 					const colLogo = domS.simples && domS.logo ? areaInter(domS.simples, domS.logo) : 0;
 					const colObras = domS.simples && domS.obras ? areaInter(domS.simples, domS.obras) : 0;
-					const ok5 = Boolean(domS.simples && domS.simplesFs >= 12 && crSimples >= 4.5 && semCx && posOk && colLogo === 0 && colObras === 0 && !domS.overflowX);
+					const ok5 = Boolean(domS.simples && domS.simplesFs >= 12 && crSimples >= 7.0 && semCx && posOk && colLogo === 0 && colObras === 0 && !domS.overflowX);
 					item5Res[vp.id] = { ok: ok5, fs: domS.simplesFs, cr: crSimples, semCx, posOk, overflowX: domS.overflowX, rect: domS.simples ? { l: Math.round(domS.simples.left), t: Math.round(domS.simples.top), w: Math.round(domS.simples.width), h: Math.round(domS.simples.height) } : null };
 				} finally {
 					await ctx.close();
@@ -1932,10 +2093,10 @@ async function main() {
 		}
 
 		// =====================================================================
-		// 3d. RODADA 4 — DIREÇÃO NOVA (CABEÇALHO FIXO ±1px / SALTO 0px, LISTA EM 2 COLUNAS FIXAS, VERSÃO SIMPLES INTEIRA COM RECUO SEGURO)
+		// 3d. RODADA 4/5 — DOIS MODOS (CABEÇALHO FIXO ±1px / SALTO 0px, HOME NA PAREDE 3D, COLUNAS FIXAS SÓ DENTRO DAS OBRAS, VERSÃO SIMPLES INTEIRA COM RECUO SEGURO)
 		// =====================================================================
 		if (!SOMENTE_CONTROLE && !SOMENTE_R2 && !SOMENTE_R3) {
-			console.log('[Navbar Gate] R4 — Direção nova (cabeçalho fixo, 2 colunas fixas, Versão simples inteira com recuo seguro em 10 telas)...');
+			console.log('[Navbar Gate] R4/R5 — Dois modos (cabeçalho fixo, parede na Home, 2 colunas só nas obras, Versão simples inteira em 10 telas)...');
 			const VPS_R4 = [
 				{ id: '1440x900', width: 1440, height: 900, dpr: 1, isMobile: false, hasTouch: false },
 				{ id: '1635x664', width: 1635, height: 664, dpr: 1, isMobile: false, hasTouch: false },
@@ -1952,6 +2113,7 @@ async function main() {
 			const r4CabPorVp = {};
 			const r4ColPorVp = {};
 			const r4SimPorVp = {};
+			const r5ParedePorVp = {};
 
 			const esperarEstabilizarR4 = async (page) => {
 				await page.waitForFunction(() => !document.querySelector('[data-wr-dissolve="1"]'), { timeout: 900 }).catch(() => {});
@@ -1980,8 +2142,9 @@ async function main() {
 				const colEstados = [];
 				const colFalhas = [];
 				const transicoesTrocas = [];
+				let paredeHomeRes = null;
 
-				const registrarEstadoComum = (tag, dom) => {
+				const registrarEstadoComum = (tag, dom, { ehObra = false } = {}) => {
 					// 1) Cabeçalho
 					const ord = verificarOrdemCabecalho(dom, vp);
 					if (!ord.ok) cabFalhas.push(`${tag}:${ord.motivos.join(';')}`);
@@ -2005,8 +2168,8 @@ async function main() {
 					if (!sv.ok) simFalhas.push(`${tag}:${sv.motivos.join(';')}`);
 					if (dom.simples) simPos.push({ tag, l: dom.simples.left, t: dom.simples.top });
 
-					// 3) Coluna (quando aberta em telas >= 600 px)
-					if (ehColuna && dom.aberto) {
+					// 3) Coluna (R5: exclusivamente DENTRO das obras em telas >= 600 px)
+					if (ehColuna && ehObra && dom.aberto) {
 						const cv = verificarColunaEstado(dom, vp);
 						colEstados.push({ tag, ...cv });
 						if (!cv.ok) colFalhas.push(`${tag}:${cv.motivos.join(';')}`);
@@ -2017,25 +2180,45 @@ async function main() {
 					await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
 					await aguardarQuarto(page);
 
-					// Home repouso
-					registrarEstadoComum('home-fechado', await coletarEstadoDom(page));
+					// Home repouso (sem lista no canto nem na parede)
+					const domHomeF = await coletarEstadoDom(page);
+					registrarEstadoComum('home-fechado', domHomeF, { ehObra: false });
 
-					// Home aberto + giros (-30, -20, -10, 0, +10, +20, +30)
+					// Home aberto (pose única da Home: modo parede 3D + medição por pixel)
 					await abrirMenu(page);
 					await esperarEstabilizarR4(page);
-					registrarEstadoComum('home-aberto', await coletarEstadoDom(page));
+					const domHomeA = await coletarEstadoDom(page);
+					registrarEstadoComum('home-aberto', domHomeA, { ehObra: false });
+					if (ehColuna) {
+						const caixasParede = domHomeA.itens
+							.filter((it) => it.textRect)
+							.map((it) => ({ label: `item:${it.id}`, fixoTransparente: false, minCr: 7.0, ...it.textRect }));
+						let pixParede = [];
+						if (caixasParede.length) {
+							const fgBuf = await page.screenshot();
+							await esconderNavbar(page, true);
+							const bgBuf = await page.screenshot();
+							await esconderNavbar(page, false);
+							pixParede = medirPixelsCaixas(await decodificar(fgBuf), await decodificar(bgBuf), caixasParede, vp.dpr);
+						}
+						paredeHomeRes = verificarParedeHomeEstado(domHomeA, vp, pixParede);
+						if (domHomeF.itens.length > 0) {
+							paredeHomeRes.ok = false;
+							paredeHomeRes.motivos.push(`home-fechado-com-itens(${domHomeF.itens.length})`);
+						}
+					}
 
 					for (const yaw of [-30, -20, -10, 0, 10, 20, 30]) {
 						await page.evaluate((y) => window.__wrPonte?.a?.[4](y, false), yaw);
 						await page.waitForTimeout(360);
 						await esperarEstabilizarR4(page);
-						registrarEstadoComum(`yaw${yaw}`, await coletarEstadoDom(page));
+						registrarEstadoComum(`yaw${yaw}`, await coletarEstadoDom(page), { ehObra: false });
 					}
 					await fecharMenuEsc(page);
 					await page.evaluate(() => window.__wrPonte?.a?.[4](0, false));
 					await page.waitForTimeout(320);
 
-					// 4 Obras + Porta (fechado e aberto)
+					// 4 Obras + Porta (fechado e aberto -> dentro das obras vigora modo coluna!)
 					for (const alvo of [...OBRAS, 'porta']) {
 						if (alvo === 'porta') {
 							await page.evaluate(() => window.__wrPonte?.a?.[1]());
@@ -2045,11 +2228,11 @@ async function main() {
 							await page.waitForTimeout(180);
 						}
 						await esperarEstabilizarR4(page);
-						registrarEstadoComum(`obra-${alvo}-f`, await coletarEstadoDom(page));
+						registrarEstadoComum(`obra-${alvo}-f`, await coletarEstadoDom(page), { ehObra: true });
 
 						await abrirMenu(page);
 						await esperarEstabilizarR4(page);
-						registrarEstadoComum(`obra-${alvo}-a`, await coletarEstadoDom(page));
+						registrarEstadoComum(`obra-${alvo}-a`, await coletarEstadoDom(page), { ehObra: true });
 						await fecharMenuEsc(page);
 					}
 
@@ -2140,8 +2323,9 @@ async function main() {
 					falhas: simFalhas.slice(0, 12),
 				};
 
-				// Consolida 2 Colunas (apenas >= 600 px)
+				// Consolida Modo Parede na Home + 2 Colunas nas Obras (apenas >= 600 px)
 				if (ehColuna) {
+					r5ParedePorVp[vp.id] = paredeHomeRes ?? { ok: false, motivos: ['sem-medicao-home-parede'] };
 					const xs = colEstados.map((e) => e.xCol).filter((v) => typeof v === 'number');
 					const clusters = [];
 					for (const x of xs) {
@@ -2181,8 +2365,11 @@ async function main() {
 				}
 
 				console.log(
-					`  [R4 ${vp.id}] cab=${r4CabPorVp[vp.id].ok ? 'PASS' : 'FAIL'}(salto=${r4CabPorVp[vp.id].maxSaltoCabPx}px)` +
-					(ehColuna ? ` · col=${r4ColPorVp[vp.id].ok ? 'PASS' : 'FAIL'}(xs=${JSON.stringify(r4ColPorVp[vp.id].colunasX)},maxTrocas=${r4ColPorVp[vp.id].maxTrocasPorMudanca})` : '') +
+					`  [R4/R5 ${vp.id}] cab=${r4CabPorVp[vp.id].ok ? 'PASS' : 'FAIL'}(salto=${r4CabPorVp[vp.id].maxSaltoCabPx}px)` +
+					(ehColuna
+						? ` · paredeHome=${r5ParedePorVp[vp.id].ok ? 'PASS' : 'FAIL'}(n=${r5ParedePorVp[vp.id].qtdItens ?? 0},cr=${r5ParedePorVp[vp.id].piorContraste ?? 0})` +
+						  ` · colObras=${r4ColPorVp[vp.id].ok ? 'PASS' : 'FAIL'}(xs=${JSON.stringify(r4ColPorVp[vp.id].colunasX)},maxTrocas=${r4ColPorVp[vp.id].maxTrocasPorMudanca})`
+						: '') +
 					` · simples=${r4SimPorVp[vp.id].ok ? 'PASS' : 'FAIL'}`,
 				);
 			}
@@ -2191,8 +2378,13 @@ async function main() {
 				ok: Object.values(r4CabPorVp).every((v) => v.ok),
 				porViewport: r4CabPorVp,
 			};
+			relatorio.checks.r5HomeParede = {
+				ok: Object.values(r5ParedePorVp).every((v) => v.ok),
+				porViewport: r5ParedePorVp,
+			};
 			relatorio.checks.r4ListaColunas = {
 				ok: Object.values(r4ColPorVp).every((v) => v.ok),
+				escopo: 'dentro-das-obras',
 				porViewport: r4ColPorVp,
 			};
 			relatorio.checks.r4VersaoSimples = {
@@ -2291,10 +2483,10 @@ async function main() {
 		}
 
 		// =====================================================================
-		// 5. SABOTAGENS REAIS (14/14 DEVEM SER REPROVADAS PELO GATE)
+		// 5. SABOTAGENS REAIS (15/15 DEVEM SER REPROVADAS PELO GATE)
 		// =====================================================================
 		if (!SEM_SABOTAGENS && !SOMENTE_CONTROLE && !SOMENTE_R2 && !SOMENTE_R3) {
-			console.log('[Navbar Gate] 6/6 Sabotagens reais (14/14 devem reprovar)...');
+			console.log('[Navbar Gate] 6/6 Sabotagens reais (15/15 devem reprovar)...');
 			const vp = VIEWPORTS_DESK[0];
 			const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, deviceScaleFactor: 1 });
 			const page = await ctx.newPage();
@@ -2365,25 +2557,32 @@ async function main() {
 				const domS5 = await coletarEstadoDom(page);
 				const sab5MiraPegou = !(domS5.miraAtiva && domS5.miraOp >= 0.9);
 
-				// Sab 6 (Item 2): OBRAS empurrado sobre a quina/Vitrine -> detector por pixel DEVE acusar cruzamento
+				// Sab 6 (Item 2 / R5): (a) baixa contraste de CONTATO fixo transparente (< 7:1) E (b) empurra item:tracefarm sobre a moldura/aresta 3D -> ambos DEVEM reprovar pixel.ok
 				await page.evaluate(() => {
-					const o = document.querySelector('[data-menu-obras-gatilho]');
-					if (o) o.style.transform = 'translate3d(-260px, 260px, 0)';
+					const c = document.querySelector('[data-navbar-contato]');
+					if (c) c.style.color = '#9e9e9e';
+					const a = document.querySelector('.wi[data-menu-obra="tracefarm"]');
+					if (a) a.style.transform = 'translate3d(900px, 140px, 0)';
 				});
 				await raf2(page);
-				const rS6 = await auditarEstado(page, vp, 'sab6-cruzamento', { medirPixel: true });
-				const sab6CruzPegou = !rS6.pixel.ok;
+				const rS6 = await auditarEstado(page, vp, 'sab6-contraste-e-cruzamento', { medirPixel: true });
+				const sab6CruzPegou =
+					!rS6.pixel.ok &&
+					rS6.pixel.baixoContraste.some((s) => s.startsWith('CONTATO(')) &&
+					rS6.pixel.cruzamentos.some((s) => s.startsWith('item:tracefarm('));
 
-				// Sab 7 (Item 3): encolhe TraceFarm na coluna para 8px -> legibilidade de coluna (fs >= 12, h >= 12, w >= 68) DEVE reprovar
+				// Sab 7 (Item 3 / R5): encolhe TraceFarm na parede (Home) para 8px -> tamanho mínimo na parede (fs >= 16, w >= 68, h >= 30) DEVE reprovar
+				await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuarto(page);
+				await abrirMenu(page);
 				await page.evaluate(() => {
 					const a = document.querySelector('[data-menu-obra="tracefarm"]');
 					if (a) a.style.fontSize = '8px';
 				});
 				await raf2(page);
 				const domS7 = await coletarEstadoDom(page);
-				const tfIt7 = domS7.itens.find((i) => i.id === 'tracefarm');
-				const tfS7 = tfIt7?.textRect;
-				const sab7TamPegou = !(tfIt7 && tfS7 && tfIt7.fontSize >= 12 && tfS7.width >= 68 && tfS7.height >= 12);
+				const parS7 = verificarParedeHomeEstado(domS7, vp, null);
+				const sab7TamPegou = !parS7.ok && !parS7.tamanhoV2Ok;
 
 				// Sab 8 (Item 3): duplica CONTATO visível -> detector de duplicata DEVE reprovar
 				await page.evaluate(() => {
@@ -2413,17 +2612,29 @@ async function main() {
 					return Math.hypot(r1.left - r0.left, r1.top - r0.top) > 8.0 && o.getAttribute('data-wr-dissolve') !== '1';
 				});
 
-				// Sab 11 (R3 Item 7): puxa círculo .wo do VOLTAR sobre a aresta (texto limpo) -> textRect com .wo DEVE pegar cruzamento
+				// Sab 11 (R3 Item 7): puxa .wo do VOLTAR (expande textRect) E puxa losango .wd de item:tracefarm sobre a aresta da janela -> textRect com .wd/.wo DEVE pegar cruzamento
 				await page.evaluate(() => window.__wrNavegacao?.aproximarObra('setac2', true));
 				await page.waitForTimeout(180);
 				await raf2(page);
+				const domS11Antes = await coletarEstadoDom(page);
 				await page.evaluate(() => {
 					const wo = document.querySelector('[data-nav-voltar] .wo');
 					if (wo) wo.style.transform = 'translate3d(-120px, 140px, 0)';
 				});
 				await raf2(page);
-				const rS11 = await auditarEstado(page, vp, 'sab11-wo-aresta', { medirPixel: true });
-				const sab11WoPegou = !rS11.pixel.ok;
+				const domS11Wo = await coletarEstadoDom(page);
+				const woExpandiu = Boolean(domS11Antes.voltarTxt && domS11Wo.voltarTxt && domS11Wo.voltarTxt.height > domS11Antes.voltarTxt.height + 80);
+
+				await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuarto(page);
+				await abrirMenu(page);
+				await page.evaluate(() => {
+					const wd = document.querySelector('.wi[data-menu-obra="tracefarm"] .wd');
+					if (wd) wd.style.transform = 'translate3d(200px, 0px, 0) rotate(45deg)';
+				});
+				await raf2(page);
+				const rS11 = await auditarEstado(page, vp, 'sab11-wd-aresta', { medirPixel: true });
+				const sab11WoPegou = woExpandiu && !rS11.pixel.ok && rS11.pixel.cruzamentos.some((s) => s.startsWith('item:tracefarm('));
 
 				// Sab 12 (R4 Cabeçalho fixo): desloca OBRAS 3px ou inverte ordem com CONTATO -> r4CabecalhoFixo DEVE reprovar
 				await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
@@ -2437,7 +2648,7 @@ async function main() {
 				const domS12Depois = await coletarEstadoDom(page);
 				const sab12CabPegou = Boolean(domS12Antes.obras && domS12Depois.obras && Math.abs(domS12Depois.obras.left - domS12Antes.obras.left) > 1.0);
 
-				// Sab 13 (R4 Coluna): move 1 item +20px (quebra alinhamento) e joga coluna sobre a vitrine em foco -> verificarColunaEstado DEVE reprovar
+				// Sab 13 (R4 Coluna nas obras): em obra-tracefarm aberto, joga coluna sobre a vitrine em foco -> verificarColunaEstado DEVE reprovar
 				await page.evaluate(() => {
 					const o = document.querySelector('[data-menu-obras-gatilho]');
 					if (o) o.style.transform = '';
@@ -2464,11 +2675,25 @@ async function main() {
 				const simS14 = verificarVersaoSimplesRecuo(await coletarEstadoDom(page), vp);
 				const sab14SimRecuoPegou = !simS14.ok;
 
+				// Sab 15 (R5 Modo Parede na Home): na Home aberta, move item na parede sobre a vitrine -> verificarParedeHomeEstado DEVE reprovar (cobreVitrine)
+				await page.goto(`${URL_BASE}/?quarto=parado&gate=1`, { waitUntil: 'load' });
+				await aguardarQuarto(page);
+				await abrirMenu(page);
+				const domS15Ref = await coletarEstadoDom(page);
+				const tfVitHome = domS15Ref.vitrines.find((v) => v.id === 'tracefarm')?.bbox;
+				await page.evaluate((vb) => {
+					const a = document.querySelector('.wi[data-menu-obra="tracefarm"]');
+					if (a && vb) a.style.transform = `translate3d(${Math.round((vb.minX + vb.maxX) * 0.5 - 40)}px, ${Math.round((vb.minY + vb.maxY) * 0.5)}px, 0)`;
+				}, tfVitHome);
+				await raf2(page);
+				const parS15 = verificarParedeHomeEstado(await coletarEstadoDom(page), vp, null);
+				const sab15ParedeVitPegou = !parS15.ok && parS15.cobreVitrine;
+
 				relatorio.checks.sabotagens = {
-					ok: sab1Pegou && sab2Pegou && sab3Pegou && sab4Pegou && sab5MiraPegou && sab6CruzPegou && sab7TamPegou && sab8DupPegou && sab9SimplesPegou && sab10SaltoPegou && sab11WoPegou && sab12CabPegou && sab13ColPegou && sab14SimRecuoPegou,
-					sab1Pegou, sab2Pegou, sab3Pegou, sab4Pegou, sab5MiraPegou, sab6CruzPegou, sab7TamPegou, sab8DupPegou, sab9SimplesPegou, sab10SaltoPegou, sab11WoPegou, sab12CabPegou, sab13ColPegou, sab14SimRecuoPegou,
+					ok: sab1Pegou && sab2Pegou && sab3Pegou && sab4Pegou && sab5MiraPegou && sab6CruzPegou && sab7TamPegou && sab8DupPegou && sab9SimplesPegou && sab10SaltoPegou && sab11WoPegou && sab12CabPegou && sab13ColPegou && sab14SimRecuoPegou && sab15ParedeVitPegou,
+					sab1Pegou, sab2Pegou, sab3Pegou, sab4Pegou, sab5MiraPegou, sab6CruzPegou, sab7TamPegou, sab8DupPegou, sab9SimplesPegou, sab10SaltoPegou, sab11WoPegou, sab12CabPegou, sab13ColPegou, sab14SimRecuoPegou, sab15ParedeVitPegou,
 				};
-				console.log(`  [Sabotagens] ${relatorio.checks.sabotagens.ok ? '14/14 PASS' : 'FAIL'}`, JSON.stringify(relatorio.checks.sabotagens));
+				console.log(`  [Sabotagens] ${relatorio.checks.sabotagens.ok ? '15/15 PASS' : 'FAIL'}`, JSON.stringify(relatorio.checks.sabotagens));
 			} finally {
 				await ctx.close();
 			}
