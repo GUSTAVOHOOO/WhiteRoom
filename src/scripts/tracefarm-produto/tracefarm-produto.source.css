@@ -743,11 +743,12 @@ html.tf-em-passagem .tf-passport-book {
 	.tf-passport-dims {
 		width: min(11rem, 58vw);
 		font-size: 0.5rem;
-		transform: none;
+		margin-bottom: 0.18rem;
+		transform: translateY(-0.3rem);
 	}
 	.tf-passport-book {
 		width: auto;
-		height: clamp(8rem, calc(100svh - 26.2rem), 12.2rem);
+		height: clamp(7.8rem, calc(100svh - 26.8rem), 11.8rem);
 		aspect-ratio: 242 / 340;
 		margin-block: 0.05rem;
 	}
@@ -2601,11 +2602,12 @@ html:not(.tf-scroll-ativo) .tf-panel-light-dev {
 	.tf-passport-dims {
 		width: min(10.5rem, 34vw);
 		font-size: 0.55rem;
-		transform: none;
+		margin-bottom: 0.2rem;
+		transform: translateY(-0.35rem);
 	}
 	.tf-passport-book {
 		width: auto;
-		height: clamp(7.5rem, calc(100svh - 9.6rem), 13.4rem);
+		height: clamp(7.2rem, calc(100svh - 10.1rem), 12.8rem);
 		aspect-ratio: 242 / 340;
 		margin-block: 0.1rem;
 		transform:
