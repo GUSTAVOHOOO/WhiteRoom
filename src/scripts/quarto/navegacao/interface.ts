@@ -69,9 +69,7 @@ export function criarControladorInterface(
 		const retrato = h > w && w <= 639;
 		const vv = visualViewport;
 		const nav = vv ? Math.max(0, innerHeight - (vv.height + vv.offsetTop)) : 0;
-		const br = retrato ? document.querySelector<HTMLElement>('[data-nav-barra-movel]') : null;
-		const brRect = br && !br.hidden ? br.getBoundingClientRect() : null;
-		const base = retrato ? (brRect && brRect.height > 0 ? Math.ceil(brRect.height) + 16 : 96) + nav : nav;
+		const base = (retrato ? 76 : 0) + nav;
 		return (auC = calcularAreaUtil(w, h, topo, base));
 	};
 
