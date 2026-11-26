@@ -64,6 +64,7 @@ html:not(.quarto-ativo) :is(.ws, .wv), .quarto-ativo.wr-js .wi[data-vis='0'], .w
 .quarto-ativo.wr-js .wp { inset: 0; z-index: 34; border: 0; background: none; padding: 0; }
 .quarto-ativo.wr-js :is(.wl, .wl > li) { display: contents; }
 .quarto-ativo.wr-js .wi { top: 0; left: 0; transform-origin: 0 0; justify-content: flex-start; font-size: .8125rem; font-weight: 600; letter-spacing: .1em; }
+.quarto-ativo.wr-js .wi[data-modo='parede'] { justify-content: center; font-size: 1.1875rem; font-weight: 700; letter-spacing: .09em; }
 .quarto-ativo.wr-js .wi[data-modo='piso'] { font-size: .75rem; }
 
 .wr { inset: 0; width: 100%; height: 100%; z-index: 32; }
@@ -82,8 +83,15 @@ html:not(.quarto-ativo) :is(.ws, .wv), .quarto-ativo.wr-js .wi[data-vis='0'], .w
 	.wn { gap: .25rem; }
 	.wt { font-size: .6875rem; letter-spacing: .1em; padding-inline: .25rem; }
 	.quarto-ativo .wv { position: fixed; top: auto; bottom: max(12px, env(safe-area-inset-bottom, 0)); left: 56px; padding-top: 0; }
+}
+@media (min-width: 360px) and (max-width: 599px) {
 	.ws { bottom: 104px; }
 	[data-obra='1'] .ws { bottom: 92px; }
 }
-@media (max-width: 359px) { .wtc { display: none; } .wc { display: list-item; } }
+@media (max-width: 359px) {
+	.wtc { display: none; }
+	.wc { display: list-item; }
+	.wn { padding-right: 68px; }
+	.ws { inset: 10px 8px auto auto; width: 60px; white-space: normal; letter-spacing: 0; text-transform: none; padding: 0; text-align: right; justify-content: flex-end; }
+}
 @media (prefers-reduced-motion: reduce) { header *, header *::after { transition: none !important; } }
