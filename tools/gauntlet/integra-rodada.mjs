@@ -1109,9 +1109,11 @@ async function testarItemC(browser, bucket) {
 					aposRot.h === 390 &&
 					aposRot.nivel === 'obra' &&
 					aposRot.obra === 'tracefarm' &&
-					aposRot.voltarX >= 0 &&
-					aposRot.voltarX <= 24 &&
-					aposRot.headerPadLeft === '50px' &&
+					aposRot.rBtn !== null &&
+					aposRot.rBtn.left >= 0 &&
+					aposRot.rBtn.right <= 844 &&
+					aposRot.rHdr !== null &&
+					aposRot.rBtn.left > aposRot.rHdr.right &&
 					overlap === 0,
 				aposRot,
 				overlap,
