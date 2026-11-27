@@ -530,7 +530,17 @@ async function coletarEstadoDom(page) {
 		const miraLinhaOp = miraLinha ? parseFloat(getComputedStyle(miraLinha).opacity) : 0;
 		const miraD = miraLinha?.getAttribute('d') || (miraLinha ? `M${miraLinha.getAttribute('x1') || 0},${miraLinha.getAttribute('y1') || 0}L${miraLinha.getAttribute('x2') || 0},${miraLinha.getAttribute('y2') || 0}` : '');
 
-		// Contagem de CONTATO visível na tela (header vs folha/gaveta vs total)
+		const clicavel = (el) => {
+			const r = norm(el);
+			if (!r) return false;
+			if (getComputedStyle(el).pointerEvents === 'none') return false;
+			const x = Math.min(window.innerWidth - 1, Math.max(0, (r.left + r.right) * 0.5));
+			const y = Math.min(window.innerHeight - 1, Math.max(0, (r.top + r.bottom) * 0.5));
+			const topo = document.elementFromPoint(x, y);
+			return Boolean(topo && (el === topo || el.contains(topo)));
+		};
+
+		// Contagem de CONTATO visível e clicável na tela (header vs folha/gaveta vs total)
 		const contatosEls = Array.from(document.querySelectorAll('header a, header button, [data-wr-nav] a, [data-wr-nav] button'))
 			.filter((el) => {
 				if (el.hasAttribute('data-nav-nome-movel')) return false;
@@ -540,6 +550,10 @@ async function coletarEstadoDom(page) {
 		const contatosVis = contatosEls.length;
 		const contatosHeaderVis = contatosEls.filter((el) => !el.closest('.wp')).length;
 		const contatosFolhaVis = contatosEls.filter((el) => Boolean(el.closest('.wp'))).length;
+		const contatosClicaveisEls = contatosEls.filter(clicavel);
+		const contatosClicaveis = contatosClicaveisEls.length;
+		const contatosHeaderClicaveis = contatosClicaveisEls.filter((el) => !el.closest('.wp')).length;
+		const contatosFolhaClicaveis = contatosClicaveisEls.filter((el) => Boolean(el.closest('.wp'))).length;
 
 		const hdrEl = document.querySelector('header');
 		const ehObra = hdrEl?.getAttribute('data-obra') === '1';
@@ -549,6 +563,15 @@ async function coletarEstadoDom(page) {
 		const folhaContatoEl = document.querySelector('[data-folha-contato]');
 		const folhaSimplesEl = document.querySelector('[data-folha-simples]');
 		const folhaKickerEl = document.querySelector('.wmf-kicker');
+		const headerAtrasScrim = [logoA, obrasBtn, contatoEl, voltarBtn].every((el) => {
+			const r = norm(el);
+			if (!r) return true;
+			if (getComputedStyle(el).pointerEvents === 'none') return true;
+			const x = Math.min(window.innerWidth - 1, Math.max(0, (r.left + r.right) * 0.5));
+			const y = Math.min(window.innerHeight - 1, Math.max(0, (r.top + r.bottom) * 0.5));
+			const topo = document.elementFromPoint(x, y);
+			return Boolean(topo && (topo === folhaScrimEl || Boolean(topo.closest('[data-folha-scrim], .wp'))));
+		});
 		const folhaRect = aberto ? norm(folhaEl) : null;
 		const folhaSimplesRect = aberto ? norm(folhaSimplesEl) : null;
 		const folhaSimplesClipped = Boolean(
@@ -585,6 +608,8 @@ async function coletarEstadoDom(page) {
 			obrasAriaExpanded: obrasBtn?.getAttribute('aria-expanded') ?? null,
 			obrasAriaControls: obrasBtn?.getAttribute('aria-controls') ?? null,
 			painelId: folhaEl?.id ?? null,
+			painelRole: folhaEl?.getAttribute('role') ?? null,
+			painelAriaModal: folhaEl?.getAttribute('aria-modal') ?? null,
 			contato: norm(contatoEl),
 			contatoTxt: textRect(contatoEl),
 			voltar: voltarVis || null,
@@ -602,6 +627,10 @@ async function coletarEstadoDom(page) {
 			contatosVis,
 			contatosHeaderVis,
 			contatosFolhaVis,
+			contatosClicaveis,
+			contatosHeaderClicaveis,
+			contatosFolhaClicaveis,
+			headerAtrasScrim: aberto ? headerAtrasScrim : true,
 			temRegua,
 			reguaVis,
 			dAtivo,
@@ -610,6 +639,7 @@ async function coletarEstadoDom(page) {
 			folhaScrim: aberto ? norm(folhaScrimEl) : null,
 			folhaFechar: aberto ? norm(folhaFecharEl) : null,
 			folhaContato: aberto ? norm(folhaContatoEl) : null,
+			folhaContatoClicavel: aberto ? clicavel(folhaContatoEl) : false,
 			folhaContatoTxt: aberto ? textRect(folhaContatoEl) : null,
 			folhaSimples: folhaSimplesRect,
 			folhaSimplesTxt: aberto ? textRect(folhaSimplesEl) : null,
@@ -709,6 +739,8 @@ function verificarFolhaMovelDom(dom, vp) {
 		if (!dom.obrasAriaControls || dom.obrasAriaControls !== dom.painelId) {
 			motivos.push(`aria-controls-invalido(${dom.obrasAriaControls}!=${dom.painelId})`);
 		}
+		if (dom.painelRole !== null) motivos.push(`role-fechado=${dom.painelRole}`);
+		if (dom.painelAriaModal !== null) motivos.push(`aria-modal-fechado=${dom.painelAriaModal}`);
 		if (dom.folha) motivos.push('folha-visivel-fechada');
 		if (dom.simples) motivos.push('simples-solta-no-celular');
 		if (dom.mobBarra) motivos.push('regua-antiga-visivel');
@@ -762,10 +794,17 @@ function verificarFolhaMovelDom(dom, vp) {
 	if (!dom.obrasAriaControls || dom.obrasAriaControls !== dom.painelId) {
 		motivos.push(`aria-controls-invalido(${dom.obrasAriaControls}!=${dom.painelId})`);
 	}
+	if (dom.painelRole !== 'dialog') motivos.push(`role=${dom.painelRole}(esperado=dialog)`);
+	if (dom.painelAriaModal !== 'true') motivos.push(`aria-modal=${dom.painelAriaModal}(esperado=true)`);
 	if (!dom.folha) motivos.push('folha-ausente-aberta');
 	if (!dom.folhaScrim) motivos.push('scrim-ausente');
+	if (!dom.headerAtrasScrim) motivos.push('cabecalho-acima-do-scrim');
 	if (!dom.folhaFechar) motivos.push('botao-fechar-ausente');
 	if (!dom.folhaContato) motivos.push('contato-folha-ausente');
+	if (!dom.folhaContatoClicavel) motivos.push('contato-folha-nao-clicavel');
+	if (dom.contatosClicaveis !== 1 || dom.contatosFolhaClicaveis !== 1 || dom.contatosHeaderClicaveis !== 0) {
+		motivos.push(`contatos-clicaveis=${dom.contatosClicaveis}(header=${dom.contatosHeaderClicaveis},folha=${dom.contatosFolhaClicaveis})`);
+	}
 	if (!dom.folhaSimples) motivos.push('simples-folha-ausente');
 	if (dom.folhaSimplesClipped) motivos.push('simples-folha-cortado');
 	if (dom.simples) motivos.push('simples-solta-no-celular');
@@ -838,7 +877,15 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		if (baselineDiffPx > 4.5) baselineOk = false;
 	}
 
-	const folhaCheck = mob ? verificarFolhaMovelDom(dom, vp) : { ok: true, motivos: [] };
+	const folhaCheck = mob
+		? verificarFolhaMovelDom(dom, vp)
+		: {
+			ok: dom.painelRole === null && dom.painelAriaModal === null,
+			motivos: [
+				...(dom.painelRole !== null ? [`role-desktop=${dom.painelRole}`] : []),
+				...(dom.painelAriaModal !== null ? [`aria-modal-desktop=${dom.painelAriaModal}`] : []),
+			],
+		};
 
 	// Sobreposições entre textos e logo / entre textos / bordas do viewport (R3: inclui SIMPLES e .wd/.wo)
 	// R5: cabeçalho fixo (OBRAS, CONTATO, VOLTAR) e Versão simples (SIMPLES) são elementos fixos transparentes aprovados;
@@ -895,14 +942,6 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		for (let j = i + 1; j < caixasFolha.length; j++) {
 			if (areaInter(caixasFolha[i], caixasFolha[j]) > 1) {
 				colisoes.push(`${caixasFolha[i].label} x ${caixasFolha[j].label}`);
-			}
-		}
-	}
-	if (!mob) {
-		// No desktop, itens na parede/coluna nunca colidem com header
-		for (const a of caixasHeader) {
-			for (const b of caixasHeader) {
-				if (a === b) continue;
 			}
 		}
 	}
@@ -1008,8 +1047,11 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 		const fg = await decodificar(fgBuf);
 		const medidas = [];
 
-		// 1) Elementos transparentes sobre a cena 3D (ou desktop completo)
-		const caixas3d = caixasHeader.filter((c) => !(mob && dom.aberto && dom.folha && areaInter(c, dom.folha) > 1));
+		const cobertoPorFolhaOuScrim = (c) =>
+			mob && dom.aberto && ((dom.folha && areaInter(c, dom.folha) > 1) || (dom.folhaScrim && dom.headerAtrasScrim));
+
+		// 1) Elementos transparentes sobre a cena 3D (ou desktop completo; no celular aberto o cabeçalho fica atrás do scrim modal)
+		const caixas3d = caixasHeader.filter((c) => !cobertoPorFolhaOuScrim(c));
 		if (caixas3d.length) {
 			await esconderNavbar(page, true);
 			const bgBuf = await page.screenshot();
@@ -1017,8 +1059,8 @@ async function auditarEstado(page, vp, label, opcoes = {}) {
 			medidas.push(...medirPixelsCaixas(fg, await decodificar(bgBuf), caixas3d, vp.dpr));
 		}
 
-		// 2) Pílula OBRAS no celular dentro da obra (quando não coberta pela gaveta)
-		const caixasPilVis = caixasPilula.filter((c) => !(mob && dom.aberto && dom.folha && areaInter(c, dom.folha) > 1));
+		// 2) Pílula OBRAS no celular dentro da obra (quando não coberta pela gaveta/scrim modal)
+		const caixasPilVis = caixasPilula.filter((c) => !cobertoPorFolhaOuScrim(c));
 		if (caixasPilVis.length) {
 			await esconderConteudoPilulaObras(page, true);
 			const bgPil = await page.screenshot();
@@ -1964,7 +2006,7 @@ async function main() {
 				reguaContatoOk: item1ReguaContatoOk, regua: item1ReguaInfo,
 				enterContatoOk: item1EnterContatoOk, enter: item1EnterInfo,
 			};
-			console.log(`  [R2 Item 1] ${relatorio.checks.r2Item1.ok ? 'PASS' : 'FAIL'} · mira=${item1MiraOk}(op=${item1MiraInfo.op},px=${item1MiraInfo.pxMiraDiff}) · reguaContato=${item1ReguaContatoOk}(${item1ReguaInfo.stContato?.nome}) · enterContato=${item1EnterContatoOk}`);
+			console.log(`  [R2 Item 1] ${relatorio.checks.r2Item1.ok ? 'PASS' : 'FAIL'} · mira=${item1MiraOk}(op=${item1MiraInfo.op},px=${item1MiraInfo.pxMiraDiff}) · reguaContato=${item1ReguaContatoOk} · enterContato=${item1EnterContatoOk}`);
 
 			// --- ITEM 2 + ITEM 3: Varredura completa (5 viewports × yaw -30..+30 passo 5° + 4 Obras + Porta) + salto 0 do cabeçalho + legibilidade/sem duplicata ---
 			const VPS_VAR = [
@@ -1998,7 +2040,13 @@ async function main() {
 					await abrirMenu(page);
 					if (vp.id === '390x844') {
 						const d390 = await coletarEstadoDom(page);
-						contatosVis390Aberto = d390.contatosFolhaVis === 1 && d390.contatosHeaderVis === 1 ? 1 : 0;
+						contatosVis390Aberto =
+							d390.contatosHeaderClicaveis === 0 &&
+							d390.contatosFolhaVis === 1 &&
+							d390.contatosFolhaClicaveis === 1 &&
+							d390.contatosClicaveis === 1
+								? 1
+								: d390.contatosClicaveis;
 					}
 					let prevObrasX = null, prevContX = null;
 					for (let yaw = -30; yaw <= 30; yaw += 5) {
@@ -2059,7 +2107,15 @@ async function main() {
 						}
 						if (vp.id === '390x844' && alvo === 'tracefarm') {
 							const d390Ob = await coletarEstadoDom(page);
-							contatosVis390ObraAberto = d390Ob.contatosHeaderVis === 0 && d390Ob.contatosFolhaVis === 1 && d390Ob.contatosVis === 1 ? 1 : d390Ob.contatosVis;
+							contatosVis390ObraAberto =
+								d390Ob.contatosHeaderVis === 0 &&
+								d390Ob.contatosHeaderClicaveis === 0 &&
+								d390Ob.contatosFolhaVis === 1 &&
+								d390Ob.contatosFolhaClicaveis === 1 &&
+								d390Ob.contatosVis === 1 &&
+								d390Ob.contatosClicaveis === 1
+									? 1
+									: d390Ob.contatosVis;
 						}
 						const rA = await auditarEstado(page, vp, `${vp.id}:aprox-${alvo}-aberto`, { medirPixel: true });
 						varTotal++;
@@ -3256,17 +3312,26 @@ async function main() {
 						if (a) a.style.color = '';
 					});
 
-					// Sab 20 (Folha: aria-expanded / aria-controls + destaque da obra atual): adultera aria-expanded e apaga data-ativa -> DEVE reprovar
+					// Sab 20 (Folha: aria-expanded / aria-controls + role="dialog" / aria-modal="true" + destaque da obra atual): adultera ARIA e apaga data-ativa -> DEVE reprovar
 					await pageMob.evaluate(() => {
 						document.querySelector('[data-menu-obras-gatilho]')?.setAttribute('aria-expanded', 'false');
+						const wp = document.querySelector('.wp');
+						if (wp) { wp.removeAttribute('role'); wp.removeAttribute('aria-modal'); }
 						const a = document.querySelector('.wp .wi[data-menu-obra="tracefarm"]');
 						if (a) a.dataset.ativa = '0';
 					});
 					await raf2(pageMob);
 					const rS20 = await auditarEstado(pageMob, vpMob, 'sab20-folha-aria-atual', { medirPixel: false });
-					sab20FolhaAriaAtualPegou = !rS20.ok && rS20.folhaCheck.motivos.some((m) => m.includes('aria-expanded')) && rS20.folhaCheck.motivos.some((m) => m.includes('obra-atual-nao-destacada'));
+					sab20FolhaAriaAtualPegou =
+						!rS20.ok &&
+						rS20.folhaCheck.motivos.some((m) => m.includes('aria-expanded')) &&
+						rS20.folhaCheck.motivos.some((m) => m.includes('role=')) &&
+						rS20.folhaCheck.motivos.some((m) => m.includes('aria-modal=')) &&
+						rS20.folhaCheck.motivos.some((m) => m.includes('obra-atual-nao-destacada'));
 					await pageMob.evaluate(() => {
 						document.querySelector('[data-menu-obras-gatilho]')?.setAttribute('aria-expanded', 'true');
+						const wp = document.querySelector('.wp');
+						if (wp) { wp.setAttribute('role', 'dialog'); wp.setAttribute('aria-modal', 'true'); }
 						const a = document.querySelector('.wp .wi[data-menu-obra="tracefarm"]');
 						if (a) a.dataset.ativa = '1';
 					});

@@ -16,25 +16,25 @@ const CSS_FOLHA = `
 	.wmf-scrim, .wmf-grab, .wmf-head, .wmf-foot, .wmf-meta, .wmf-dia, .wmf-chev, .wmf-seta { display: none !important; }
 }
 @media (max-width: 599px), (max-height: 440px) {
-	header { height: 3.75rem; }
-	header > div { padding-inline: 1rem; gap: .5rem; }
-	header > div > a { min-height: 2.75rem; gap: .5625rem; padding-right: .25rem; z-index: 39; }
-	header > div > a > [data-splash-alvo] { width: 2.125rem; height: 2.125rem; }
-	header > div > a > span:last-child { font-size: 1.0625rem; letter-spacing: -.02em; color: #000; }
+	body > header { height: 3.75rem; }
+	body > header > div { padding-inline: 1rem; gap: .5rem; }
+	body > header > div > a { min-height: 2.75rem; gap: .5625rem; padding-right: .25rem; }
+	body > header > div > a > [data-splash-alvo] { width: 2.125rem; height: 2.125rem; }
+	body > header > div > a > span:last-child { font-size: 1.0625rem; letter-spacing: -.02em; color: #000; }
 	.wn { gap: .25rem; }
-	.wt, .wtc, .wv { z-index: 39; gap: .375rem; padding: 0 .625rem; font-size: .71875rem; font-weight: 700; letter-spacing: .13em; color: #000; }
+	.wt, .wtc, .wv { gap: .375rem; padding: 0 .625rem; font-size: .71875rem; font-weight: 700; letter-spacing: .13em; color: #000; }
 	.wt::after { left: .625rem; right: .625rem; bottom: 9px; height: 2px; background: #000; }
 	.wmf-dia { display: none; width: 7px; height: 7px; border: 1.5px solid #000; background: #ffe100; transform: rotate(45deg); flex-shrink: 0; }
 	.wmf-chev { display: inline-flex; transition: transform .16s ease; }
 	[data-menu-obras][open] .wmf-chev { transform: rotate(180deg); }
 	.wv .wo { display: none; }
 	.wv .wmf-seta { display: inline-flex; }
-	header[data-obra='1'] .wv { padding: 0 .625rem 0 .25rem; position: relative; inset: auto; }
-	header[data-obra='1'] [data-menu-obras] { order: 2; }
-	header[data-obra='1'] .wt[data-menu-obras-gatilho] { padding: 0 .75rem; border-radius: 3px; background: rgba(250,250,248,.78); border: 1px solid rgba(23,23,23,.18); backdrop-filter: blur(8px); }
-	header[data-obra='1'] .wt[data-menu-obras-gatilho]::after { display: none; }
-	header[data-obra='1'] [data-menu-obras][open] > .wt[data-menu-obras-gatilho] { background: var(--color-papel); border-color: #000; }
-	header[data-obra='1'] .wmf-dia { display: inline-block; }
+	body > header[data-obra='1'] .wv { padding: 0 .625rem 0 .25rem; position: relative; inset: auto; }
+	body > header[data-obra='1'] [data-menu-obras] { order: 2; }
+	body > header[data-obra='1'] .wt[data-menu-obras-gatilho] { padding: 0 .75rem; border-radius: 3px; background: rgba(250,250,248,.78); border: 1px solid rgba(23,23,23,.18); backdrop-filter: blur(8px); }
+	body > header[data-obra='1'] .wt[data-menu-obras-gatilho]::after { display: none; }
+	body > header[data-obra='1'] [data-menu-obras][open] > .wt[data-menu-obras-gatilho] { background: var(--color-papel); border-color: #000; }
+	body > header[data-obra='1'] .wmf-dia { display: inline-block; }
 	[data-menu-obras]:not([open]) .wmf-scrim { display: none !important; }
 	.wmf-scrim { position: fixed; inset: 0; z-index: 38; background: rgba(23,23,23,.18); backdrop-filter: blur(2px); animation: wmfFade .14s ease-out; }
 	html:not(.quarto-entrada-header) [data-menu-obras][open] :is(.wmf-scrim, .wp) { pointer-events: auto !important; }
@@ -88,14 +88,14 @@ const CSS_FOLHA = `
 	@keyframes wmfSide { from { opacity: 0; transform: translate3d(18px,0,0); } to { opacity: 1; transform: none; } }
 }
 @media (max-width: 359px) {
-	header > div { padding-inline: .75rem; }
-	header > div > a > [data-splash-alvo] { width: 1.875rem; height: 1.875rem; }
-	header > div > a > span:last-child { font-size: 1rem; }
+	body > header > div { padding-inline: .75rem; }
+	body > header > div > a > [data-splash-alvo] { width: 1.875rem; height: 1.875rem; }
+	body > header > div > a > span:last-child { font-size: 1rem; }
 	.wt, .wtc { padding: 0 .375rem; font-size: .6875rem; letter-spacing: .1em; }
 	.wmf-foot a { padding: 0 6px; font-size: 10.5px; letter-spacing: .07em; }
 }
 @media (min-width: 600px) and (max-height: 440px) {
-	header[data-obra='1'] .wtc { order: 1; display: inline-flex; }
+	body > header[data-obra='1'] .wtc { order: 1; display: inline-flex; }
 	.wp, .quarto-ativo.wr-js .wp {
 		top: 0 !important; right: 0; bottom: 0; left: auto !important; width: min(304px, 86vw); max-height: none;
 		border-top: 0; border-left: 1px solid rgba(23,23,23,.28); border-radius: 0;
@@ -254,7 +254,14 @@ export function criarFolhaMovel(
 			abertoAtual = aberto;
 			const h = lS.getAttribute('href');
 			if (h && aSimples.getAttribute('href') !== h) aSimples.setAttribute('href', h);
-			if (!ativo || !aberto) limparArrasto();
+			if (ativo && aberto) {
+				pnl.setAttribute('role', 'dialog');
+				pnl.setAttribute('aria-modal', 'true');
+			} else {
+				pnl.removeAttribute('role');
+				pnl.removeAttribute('aria-modal');
+				limparArrasto();
+			}
 		},
 	};
 }
