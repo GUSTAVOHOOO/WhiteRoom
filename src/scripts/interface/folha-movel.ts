@@ -74,6 +74,8 @@ const CSS_FOLHA = `
 	.wi:is([data-ativa='1'], [aria-current='page']) .wmf-num { display: none; }
 	.wi:is([data-ativa='1'], [aria-current='page']) .wmf-atual { display: inline-flex; }
 	.wmf-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+	html:not(.quarto-ativo) .wmf-foot { grid-template-columns: 1fr; }
+	html:not(.quarto-ativo) [data-folha-simples] { display: none; }
 	.wmf-foot a {
 		width: 100%; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px;
 		border: 1px solid rgba(23,23,23,.16); border-radius: 3px; background: var(--color-papel);
@@ -237,7 +239,7 @@ export function criarFolhaMovel(
 	// Trava de foco por teclado dentro da folha aberta no celular
 	det.addEventListener('keydown', (e) => {
 		if (!ativoAtual || !abertoAtual || e.key !== 'Tab') return;
-		const focaveis: HTMLElement[] = [btnX, ...obrasIts, aContato, aSimples];
+		const focaveis: HTMLElement[] = [btnX, ...obrasIts, aContato, aSimples].filter((el) => el.offsetParent !== null);
 		const i = focaveis.indexOf(document.activeElement as HTMLElement);
 		e.preventDefault();
 		const prox = e.shiftKey

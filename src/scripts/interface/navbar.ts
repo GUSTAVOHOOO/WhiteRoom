@@ -91,7 +91,7 @@ function projAlvoBox(m: ArrayLike<number>, a: AlvoSala3D, w: number, h: number):
 }
 
 function rst(s: Sl) {
-	clearTimeout(s[3]); s[3] = s[2] = s[6] = 0; s[1] = s[4] = ''; s[5] = null;
+	cancelAnimationFrame(s[3]); s[3] = s[2] = s[6] = 0; s[1] = s[4] = ''; s[5] = null;
 	for (const e of s[0]) { e.style.opacity = ''; e.dataset.wrDissolve = '0'; }
 }
 
@@ -100,17 +100,44 @@ function go(s: Sl, k: string, fn: () => void, urg: boolean) {
 	if (s[2] === 1) { s[4] = k; s[5] = fn; return; }
 	if (k === s[1]) { s[6] = 0; return fn(); }
 	if (!urg && (s[2] === 2 || ++s[6] < 4)) return;
-	s[6] = 0; s[4] = k; s[5] = fn; clearTimeout(s[3]);
+	s[6] = 0; s[4] = k; s[5] = fn; cancelAnimationFrame(s[3]);
 	s[2] = 1;
-	for (const e of s[0]) { e.dataset.wrDissolve = '1'; e.style.opacity = '0'; }
-	s[3] = setTimeout(() => {
-		s[1] = s[4]; s[5]?.(); s[5] = null; s[2] = 2;
-		for (const e of s[0]) e.style.opacity = '';
-		s[3] = setTimeout(() => {
-			s[3] = s[2] = 0;
-			for (const e of s[0]) e.dataset.wrDissolve = '0';
-		}, 115);
-	}, 100);
+	const els = s[0];
+	for (const e of els) { e.dataset.wrDissolve = '1'; e.style.opacity = '0'; }
+	const opDe = (e: HTMLElement) => {
+		const cs = getComputedStyle(e);
+		return cs.display === 'none' ? -1 : parseFloat(cs.opacity);
+	};
+	let stg = 0, t0 = 0, fr = 0;
+	const step = (now: number) => {
+		fr++;
+		if (stg === 0) {
+			if (fr === 1) t0 = now;
+			else if (now - t0 >= 250 || els.every((e) => opDe(e) <= 0.05)) {
+				s[1] = s[4]; s[5]?.(); s[5] = null;
+				stg = 1; fr = 0;
+			}
+			s[3] = requestAnimationFrame(step);
+			return;
+		}
+		if (stg === 1) {
+			s[2] = 2; stg = 2; fr = 0;
+			for (const e of els) e.style.opacity = '';
+			s[3] = requestAnimationFrame(step);
+			return;
+		}
+		if (stg === 2) {
+			if (fr === 1) t0 = now;
+			else if (now - t0 >= 250 || els.every((e) => { const o = opDe(e); return o < 0 || o >= 0.98; })) {
+				stg = 3;
+			}
+			s[3] = requestAnimationFrame(step);
+			return;
+		}
+		s[3] = s[2] = 0;
+		for (const e of els) e.dataset.wrDissolve = '0';
+	};
+	s[3] = requestAnimationFrame(step);
 }
 
 function segs3(m: ArrayLike<number>, w: number, h: number, pts: readonly (readonly [number, number, number, number, number, number])[]): Sg[] {
@@ -385,7 +412,7 @@ export function iniciarNavbar(): void {
 		const sE = clip3(mvp, mn, Y_T, mx, mn, Y_T, mn, w, h);
 		const sD = clip3(mvp, mn, Y_T, mn, mx, Y_T, mn, w, h);
 		const inB = (p: Pt | null) => Boolean(p && p[0] >= 8 && p[0] <= w - 8 && p[1] >= 2 && p[1] <= h - 8);
-		const lS2 = (sg: Sg | null) => (sg ? abs(sg[1][0] - sg[0][0]) + abs(sg[1][1] - sg[0][1]) : 0);
+		const lS2 = (sg: Sg | null) => (sg ? Math.hypot(sg[1][0] - sg[0][0], sg[1][1] - sg[0][1]) : 0);
 		const paredeDe = (a: AlvoSala3D): readonly [0 | 1, number] => {
 			const par: 0 | 1 = a[3] - mn < a[1] - mn ? 1 : 0;
 			return [par, cl(par ? a[1] : a[3], mn, mx)];

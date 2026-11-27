@@ -304,9 +304,11 @@ async function testarItemA(browser, bucket) {
 
 			const splashAntes = await page.evaluate(() => window.__wrRotas?.obterTelemetria()?.splash?.execucoesNaPagina ?? 0);
 
-			// 1. Aproximar TraceFarm (régua deslizante no retrato; lista acessível na paisagem/desktop)
+			// 1. Aproximar TraceFarm (folha de galeria no retrato; lista acessível na paisagem/desktop)
 			if (vp.isMobile && vp.height > vp.width) {
-				await page.locator('[data-nav-nome-movel]').click();
+				await page.click('[data-menu-obras-gatilho]');
+				await raf2(page);
+				await page.click('[data-menu-obra="tracefarm"]');
 				await aguardarAssentarNav(page, 'obra', 'tracefarm');
 			} else {
 				await aproximarViaLista(page, 'tracefarm');
@@ -1068,7 +1070,9 @@ async function testarItemC(browser, bucket) {
 		try {
 			await page.goto(`${URL_BASE}/?quarto=parado&gate`, { waitUntil: 'load' });
 			await aguardarQuartoENavProntos(page);
-			await page.locator('[data-nav-nome-movel]').click();
+			await page.click('[data-menu-obras-gatilho]');
+			await raf2(page);
+			await page.click('[data-menu-obra="tracefarm"]');
 			await aguardarAssentarNav(page, 'obra', 'tracefarm');
 			await entrarViaLista(page, 'tracefarm');
 
@@ -1086,11 +1090,13 @@ async function testarItemC(browser, bucket) {
 			const aposRot = await page.evaluate(() => {
 				const canvas = document.querySelector('[data-palco]');
 				const btn = document.querySelector('[data-nav-voltar]');
-				const headerA = document.querySelector('header a');
+				const obrasBtn = document.querySelector('[data-menu-obras-gatilho]');
+				const contatoBtn = document.querySelector('[data-navbar-contato]');
 				const headerDiv = document.querySelector('header > div');
 				const st = window.__wrNavegacao?.obterEstado();
 				const rBtn = btn?.getBoundingClientRect();
-				const rHdr = headerA?.getBoundingClientRect();
+				const rObras = obrasBtn?.getBoundingClientRect();
+				const rContato = contatoBtn && getComputedStyle(contatoBtn).display !== 'none' ? contatoBtn.getBoundingClientRect() : null;
 				return {
 					w: canvas?.clientWidth ?? 0,
 					h: canvas?.clientHeight ?? 0,
@@ -1099,10 +1105,13 @@ async function testarItemC(browser, bucket) {
 					voltarX: rBtn ? Math.round(rBtn.left) : -1,
 					headerPadLeft: headerDiv ? getComputedStyle(headerDiv).paddingLeft : '',
 					rBtn: rBtn ? { left: rBtn.left, right: rBtn.right, top: rBtn.top, bottom: rBtn.bottom } : null,
-					rHdr: rHdr ? { left: rHdr.left, right: rHdr.right, top: rHdr.top, bottom: rHdr.bottom } : null,
+					rObras: rObras ? { left: rObras.left, right: rObras.right, top: rObras.top, bottom: rObras.bottom } : null,
+					rContato: rContato ? { left: rContato.left, right: rContato.right, top: rContato.top, bottom: rContato.bottom } : null,
 				};
 			});
-			const overlap = areaIntersecao(aposRot.rBtn, aposRot.rHdr);
+			const overlapObras = areaIntersecao(aposRot.rBtn, aposRot.rObras);
+			const overlapContato = areaIntersecao(aposRot.rBtn, aposRot.rContato);
+			const overlap = overlapObras + overlapContato;
 			return {
 				ok:
 					aposRot.w === 844 &&
@@ -1112,8 +1121,9 @@ async function testarItemC(browser, bucket) {
 					aposRot.rBtn !== null &&
 					aposRot.rBtn.left >= 0 &&
 					aposRot.rBtn.right <= 844 &&
-					aposRot.rHdr !== null &&
-					aposRot.rBtn.left > aposRot.rHdr.right &&
+					aposRot.rObras !== null &&
+					aposRot.rBtn.right < aposRot.rObras.left &&
+					(!aposRot.rContato || aposRot.rBtn.right < aposRot.rContato.left) &&
 					overlap === 0,
 				aposRot,
 				overlap,
@@ -2322,6 +2332,7 @@ async function testarItemI(browser, bucket) {
 				const obras = document.querySelectorAll('[data-menu-obras-lista] a[data-menu-obra]').length;
 				const navContato = document.querySelector('[data-navbar-contato]');
 				const menuContato = document.querySelector('[data-menu-contato]');
+				const folhaContato = document.querySelector('[data-folha-contato]');
 				const vis = (el) => {
 					if (!el) return false;
 					const cs = getComputedStyle(el);
@@ -2329,7 +2340,7 @@ async function testarItemI(browser, bucket) {
 					return cs.display !== 'none' && r.width > 0 && r.height > 0;
 				};
 				const overflowX = document.documentElement.scrollWidth > window.innerWidth + 1;
-				return { obras, contatoAcessivel: vis(navContato) || vis(menuContato), overflowX };
+				return { obras, contatoAcessivel: vis(navContato) || vis(menuContato) || vis(folhaContato), overflowX };
 			});
 			await page.keyboard.press('Escape');
 			await raf2(page);
@@ -2355,11 +2366,11 @@ async function testarItemI(browser, bucket) {
 				return { nivel: st?.nivel ?? null, obra: st?.obraAtual ?? null, fraseOculta, voltarVis };
 			});
 
-			// Entra em /contato/ (celular topo abre direto; desktop aproxima a porta primeiro) e volta ao Quarto
-			if (vp.width < 380) {
+			// Entra em /contato/ (celular < 600 px dentro da obra: CONTATO fica na folha; paisagem 844x390 / desktop: header) e volta ao Quarto
+			if (vp.width < 600) {
 				await page.click('[data-menu-obras-gatilho]');
 				await raf2(page);
-				await page.click('[data-menu-contato]');
+				await page.click('[data-folha-contato]');
 			} else {
 				await page.click('[data-navbar-contato]');
 			}
