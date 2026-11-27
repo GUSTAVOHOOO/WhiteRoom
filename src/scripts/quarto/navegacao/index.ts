@@ -721,9 +721,9 @@ export function criarNavegacaoQuarto(
 		girarPorRegua,
 		enquadrarMovel,
 	] as const;
-	const regPonte = (a: typeof acoesPonte | null): void => {
+	const regPonte = (a: typeof acoesPonte | null, silencioso = false): void => {
 		pg.a = a;
-		if (a || pg.s?.[0]) emitir(Boolean(a));
+		if (!silencioso && (a || pg.s?.[0])) emitir(Boolean(a));
 	};
 
 	const aplicarAlvoPendenteSeHouver = (): void => {
@@ -770,7 +770,7 @@ export function criarNavegacaoQuarto(
 		teclado.limpar();
 		historico.pausar();
 		ui.pausar(total);
-		regPonte(null);
+		regPonte(null, !total && emPassagem());
 	};
 
 	st.e = st.a[0]?.spec.id ?? null;
@@ -795,7 +795,10 @@ export function criarNavegacaoQuarto(
 		pausar() {
 			if (dest) return;
 			if (pausada) {
-				if (!emPassagem()) ui.pausar(false);
+				if (!emPassagem()) {
+					ui.pausar(false);
+					regPonte(null);
+				}
 				return;
 			}
 			pausada = true;

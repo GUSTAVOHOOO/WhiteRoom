@@ -346,7 +346,7 @@ export function iniciarNavbar(): void {
 		const [ativa, w, h, ehOb, obAt, obEnq, pAp, emV, yaw, px, pz, ax, az, mvp, sala, alvos] = s;
 		const noQ = ativa && root.classList.contains('quarto-ativo') && norm(location.pathname) === '/';
 		const mob = isMob(w), vVis = noQ && ehOb, vv = vVis ? '1' : '0';
-		if (btnV.dataset.visivel !== vv) { btnV.dataset.visivel = nav.dataset.obra = vv; btnV.tabIndex = vVis ? 0 : -1; sa(btnV, 'aria-hidden', !vVis); }
+		if (btnV.dataset.visivel !== vv && (vVis || root.dataset.wrPassagem !== '1')) { btnV.dataset.visivel = nav.dataset.obra = vv; btnV.tabIndex = vVis ? 0 : -1; sa(btnV, 'aria-hidden', !vVis); }
 		const atId: AlvoNavbarId | null = vVis ? (pAp ? 'porta' : obAt) : null;
 		if (mob) loadM();
 		let yAlt = 0;
