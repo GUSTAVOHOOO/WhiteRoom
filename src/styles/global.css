@@ -81,19 +81,14 @@ html:not(.quarto-ativo) :is(.ws, .wv), .quarto-ativo.wr-js .wi[data-vis='0'], .w
 .wr polygon { fill: var(--color-ocre); stroke: var(--color-carbono); stroke-width: 1; }
 .wml { stroke-width: 1.1; stroke-dasharray: 4 3; }
 
+@media (max-width: 599px), (max-height: 440px) {
+	header > div { padding-inline: 1rem; }
+	.ws, .wr, .wv[data-visivel='0'] { display: none !important; }
+	header[data-obra='1'] > div > a { display: none; }
+	header[data-obra='1'] .wn { flex: 1; justify-content: space-between; }
+	header[data-obra='1'] .wv { order: -1; margin-right: auto; }
+}
 @media (max-width: 599px) {
-	.wn { gap: .25rem; }
-	.wt { font-size: .6875rem; letter-spacing: .1em; padding-inline: .25rem; }
-	.quarto-ativo .wv { position: fixed; top: auto; bottom: max(12px, env(safe-area-inset-bottom, 0)); left: 56px; padding-top: 0; }
-}
-@media (min-width: 360px) and (max-width: 599px) {
-	.ws { bottom: 104px; }
-	[data-obra='1'] .ws { bottom: 92px; }
-}
-@media (max-width: 359px) {
-	.wtc { display: none; }
-	.wc { display: list-item; }
-	.wn { padding-right: 68px; }
-	.ws { inset: 10px 8px auto auto; width: 60px; white-space: normal; letter-spacing: 0; text-transform: none; padding: 0; text-align: right; justify-content: flex-end; }
+	header[data-obra='1'] .wtc { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { header *, header *::after { transition: none !important; } }

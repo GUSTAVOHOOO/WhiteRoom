@@ -1,6 +1,6 @@
 import type { IdObra } from '../quarto/vitrines/medidas';
 import type { AlvoNavbarId, AlvoSala3D, PonteQuartoGlobal, SnapshotCameraQuarto } from './ponte-quarto';
-import type { ReguaMovelApi } from './regua-movel';
+import type { FolhaMovelApi } from './folha-movel';
 
 type Pt = readonly [number, number];
 type Sg = readonly [Pt, Pt];
@@ -11,7 +11,6 @@ type AncP = readonly [AlvoNavbarId, 0 | 1, number, number, number, number];
 const { abs, min, max, round: rd } = Math;
 const Y_T = 0.5, Y_P = -0.5, DIA = '0,-4.5 4,0 0,4.5 -4,0', HYST_PX = 48;
 const MARG_Q = 0.04, JAN_MEIA = 0.22, PEN_SOL = 0.07;
-const ORDEM_ALVOS: readonly AlvoNavbarId[] = ['pde', 'porta', 'setac2', 'tracefarm', 'clipes'];
 let init = false;
 
 const norm = (p: string) => (p || '/').replace(/\/(index\.html)?$/, '/');
@@ -194,20 +193,24 @@ export function iniciarNavbar(): void {
 	let hdrObs: Bx[] = [];
 	let homeMvp: Float32Array | null = null;
 	let wallAnc: AncP[] | null = null;
-	let prevModo: '' | 'parede' | 'coluna' | 'piso' = '';
+	let prevModo: '' | 'parede' | 'coluna' | 'folha' = '';
 	let colLock: '' | 'L' | 'R' = '';
 	const dimsW: Partial<Record<AlvoNavbarId, readonly [number, number, number]>> = {};
 	const dimsP: Partial<Record<AlvoNavbarId, number>> = {};
 	let ab = false, hov: AlvoNavbarId | null = null, sn: SnapshotCameraQuarto | null = null;
-	let regM: ReguaMovelApi | null = null, carM = false, medIt = false;
-	const isMob = (w = bW) => w < 600;
+	let folM: FolhaMovelApi | null = null, carM = false, medIt = false;
+	const isMob = (w = bW, h = bH) => w < 600 || h <= 440;
 	const re = () => { if (sn) upd(sn); };
 	const rstAll = () => { rst(sCol); sW.forEach(rst); prevModo = ''; colLock = ''; };
 
 	const loadM = () => {
-		if (!regM && !carM) {
+		if (!folM && !carM) {
 			carM = true;
-			void import('./regua-movel').then(({ criarReguaMovel }) => { regM = criarReguaMovel(nav, pg, ORDEM_ALVOS, (id) => its.find((a) => idDe(a) === id)!, escolher); medir(); re(); });
+			void import('./folha-movel').then(({ criarFolhaMovel }) => {
+				folM = criarFolhaMovel(det, sum, pnl, btnV, lS, obrasIts, (f) => setAb(false, f), escolher);
+				folM.sync(isMob(), ab);
+				re();
+			});
 		}
 	};
 
@@ -225,6 +228,7 @@ export function iniciarNavbar(): void {
 		wsT = rs.height > 0 ? rs.top : bH - 60;
 		wsR = rt.width > 1 ? rt.right : 150;
 		if (isMob()) loadM();
+		folM?.sync(isMob(), ab);
 	};
 
 	const syncAria = (p: string) => {
@@ -233,20 +237,20 @@ export function iniciarNavbar(): void {
 			norm(a.getAttribute('href') || '') === at ? sa(a, 'aria-current', 'page') : a.removeAttribute('aria-current');
 	};
 
-	const visIts = () => its.filter((a) => a.dataset.vis !== '0');
+	const visIts = () => (isMob() ? obrasIts : its.filter((a) => a.dataset.vis !== '0'));
 	const setM = (v: boolean) => (mG.dataset.wrMiraAtiva = v ? '1' : '0');
 
 	const medirItens = () => {
-		if (medIt) return;
+		if (medIt || isMob()) return;
 		medIt = true;
 		for (const a of its) {
 			const id = idDe(a); pre(id);
 			stA(a, 'parede', '1', 'none');
 			if (a.offsetWidth > 20) {
-				const bh = max(44, a.offsetHeight), th = a.lastElementChild ? trc(a.lastElementChild).height : 24;
+				const bh = max(44, a.offsetHeight), lbl = a.children[1], th = lbl ? trc(lbl).height : 24;
 				dimsW[id] = [a.offsetWidth, bh, cl(th / bh, 0.55, 1)];
 			}
-			stA(a, isMob() ? 'piso' : 'coluna', '1', 'none');
+			stA(a, 'coluna', '1', 'none');
 			if (a.offsetWidth > 20) dimsP[id] = a.offsetWidth;
 		}
 		wallAnc = null;
@@ -255,8 +259,18 @@ export function iniciarNavbar(): void {
 	const setAb = (v: boolean, f = false) => {
 		ab = v; nav.dataset.aberto = v ? '1' : '0'; det.open = v; sa(sum, 'aria-expanded', v);
 		rstAll();
-		if (v) { medirItens(); hdrObs = medirHdrObs(); }
-		else { if (hov) { hov = null; pg.a?.[3](null); } setM(false); if (f) fc(sum); }
+		const mob = isMob();
+		if (v) {
+			if (mob) {
+				loadM();
+				if (!sn) for (const a of obrasIts) a.dataset.ativa = a.getAttribute('aria-current') === 'page' ? '1' : '0';
+			} else {
+				medirItens(); hdrObs = medirHdrObs();
+			}
+		} else {
+			if (hov) { hov = null; pg.a?.[3](null); } setM(false); if (f) fc(sum);
+		}
+		folM?.sync(mob, v);
 		re();
 	};
 
@@ -345,29 +359,24 @@ export function iniciarNavbar(): void {
 		sn = s;
 		const [ativa, w, h, ehOb, obAt, obEnq, pAp, emV, yaw, px, pz, ax, az, mvp, sala, alvos] = s;
 		const noQ = ativa && root.classList.contains('quarto-ativo') && norm(location.pathname) === '/';
-		const mob = isMob(w), vVis = noQ && ehOb, vv = vVis ? '1' : '0';
-		if (btnV.dataset.visivel !== vv && (vVis || root.dataset.wrPassagem !== '1')) { btnV.dataset.visivel = nav.dataset.obra = vv; btnV.tabIndex = vVis ? 0 : -1; sa(btnV, 'aria-hidden', !vVis); }
+		const mob = isMob(w, h), vVis = noQ && ehOb, vv = vVis ? '1' : '0';
+		if (btnV.dataset.visivel !== vv && (vVis || root.dataset.wrPassagem !== '1')) { btnV.dataset.visivel = nav.dataset.obra = hdr.dataset.obra = vv; btnV.tabIndex = vVis ? 0 : -1; sa(btnV, 'aria-hidden', !vVis); }
 		const atId: AlvoNavbarId | null = vVis ? (pAp ? 'porta' : obAt) : null;
 		if (mob) loadM();
-		let yAlt = 0;
-		if (noQ && mob && ab && vVis && w >= 360) {
-			const pt = alvos.find((a) => a[0] === 'porta');
-			if (pt) {
-				const p0 = pt[3] - 0.132, p1 = pt[3] + 0.132, yp = pt[4];
-				if (segs3(mvp, w, h, [[sala[0], Y_P, p0, sala[0], yp, p0], [sala[0], Y_P, p1, sala[0], yp, p1]]).some((sg) => clip2(sg[0], sg[1], 0, h - 106, w, h))) {
-					yAlt = (gr(lS).top || wsT || h - 136) - 8;
-				}
-			}
-		}
-		regM?.sync(noQ && mob && !ab && !ehOb, obEnq, yaw, noQ && mob && ab, vVis, noQ && mob && pAp && !emV && !ab, w, h, its, dimsP, yAlt);
+		folM?.sync(mob, ab);
 
 		if (!noQ) {
 			svgR.dataset.vis = '0'; rstAll();
-			for (const a of its) stA(a, 'lista', '1', '');
+			for (const a of its) { a.dataset.ativa = a.getAttribute('aria-current') === 'page' ? '1' : '0'; stA(a, 'lista', '1', ''); }
 			return setM(false);
 		}
 		if (ab) for (const a of its) a.dataset.ativa = a.getAttribute('aria-current') === 'page' || atId === idDe(a) ? '1' : '0';
-		if (mob) { nav.dataset.modo = 'piso'; prevModo = 'piso'; svgR.dataset.vis = '0'; return setM(false); }
+		if (mob) {
+			nav.dataset.modo = prevModo = 'folha';
+			svgR.dataset.vis = '0';
+			for (const a of obrasIts) stA(a, 'folha', '1', '');
+			return setM(false);
+		}
 
 		if (!ehOb && !emV && abs(yaw) < 0.5 && !homeMvp) homeMvp = Float32Array.from(mvp);
 
@@ -533,7 +542,7 @@ export function iniciarNavbar(): void {
 		}
 	};
 
-	on(sum, 'click', (e) => { e.preventDefault(); setAb(!ab); if (ab && !(e as MouseEvent).detail) fc(visIts()[0]); });
+	on(sum, 'click', (e) => { e.preventDefault(); setAb(!ab); if (ab && !(e as MouseEvent).detail) fc(visIts().find((a) => a.dataset.ativa === '1') ?? visIts()[0]); });
 	on(det, 'keydown', (ev) => {
 		const ds = ev.target === sum;
 		if (!ds && !ab) return;
