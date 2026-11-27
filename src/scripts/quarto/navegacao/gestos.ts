@@ -1,5 +1,5 @@
 import type { PortaInterativa } from '../porta';
-import { emPassagem, ouvir } from './interface';
+import { menuBloq, ouvir } from './interface';
 import { escolherAlvoQuartoPorRaio } from './poses';
 import type { AlvoQuarto, EstadoInternoNav, PonteiroPreCarga } from './tipos';
 
@@ -70,7 +70,7 @@ export function criarControladorGestos(
 		cancelar();
 	};
 
-	// Ponto único de raycast do Quarto: inclui a porta "Contato" somente no nível geral ('quarto')
+	// Ponto único de raycast do Quarto: inclui a porta "Contato" no nível geral ou quando aproximada da porta
 	const hitDe = (e: PointerEvent): AlvoQuarto | null =>
 		escolherAlvoQuartoPorRaio(
 			e.clientX,
@@ -78,12 +78,11 @@ export function criarControladorGestos(
 			sup.getBoundingClientRect(),
 			st.c,
 			st.a,
-			st.n === 'quarto' ? porta : null,
+			st.n === 'quarto' || st.p ? porta : null,
 		);
 
-	const bloqueado = (): boolean => emPassagem() || Boolean(document.querySelector('[data-menu-obras][open]'));
 	const onDown = (ev: Event): void => {
-		if (bloqueado()) return;
+		if (menuBloq()) return;
 		const e = ev as PointerEvent;
 		if (e.pointerType === 'mouse' && e.button !== 0) return;
 		ativos.add(e.pointerId);
@@ -102,7 +101,7 @@ export function criarControladorGestos(
 	};
 
 	const onMove = (ev: Event): void => {
-		if (bloqueado()) return;
+		if (menuBloq()) return;
 		const e = ev as PointerEvent;
 		if (pinca || ativos.size >= 2) return;
 		const tc = e.pointerType === 'touch';
@@ -155,7 +154,7 @@ export function criarControladorGestos(
 		}
 		const alvoOk =
 			e.target === sup ||
-			(eraPre && !(e.target instanceof Element && e.target.closest('header, [data-nav-voltar], [data-nav-barra-movel]')));
+			(eraPre && !(e.target instanceof Element && e.target.closest('header, [data-wr-nav], [data-nav-voltar], [data-nav-barra-movel]')));
 		if (!moveu && alvoOk && Math.hypot(dx, dy) <= (tc ? 14 : 10)) {
 			const h = hitDe(e);
 			if (h) clk(h);
@@ -166,7 +165,7 @@ export function criarControladorGestos(
 	};
 
 	const onWheel = (ev: Event): void => {
-		if (bloqueado()) return;
+		if (menuBloq()) return;
 		const e = ev as WheelEvent;
 		e.preventDefault();
 		const mag = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;

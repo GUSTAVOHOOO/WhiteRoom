@@ -1,4 +1,4 @@
-import type { IdObra, TipoPagina } from './tipos';
+import type { IdObra } from './tipos';
 
 export interface TelemetriaCicloPagina {
 	readonly paginaMontada: boolean;
@@ -32,26 +32,21 @@ export function criarCicloPagina(prebuscarObra: (id: IdObra) => void): Gerenciad
 		desmontarAtual();
 		ac = new AbortController();
 		const { signal } = ac;
-		const tipo = (mainEl.dataset.wrPagina ?? 'desconhecida') as TipoPagina | 'desconhecida';
 		const vincular = (el: HTMLAnchorElement, id: IdObra): void => {
 			const fn = (): void => prebuscarObra(id);
 			el.addEventListener('focus', fn, { signal });
 			el.addEventListener('pointerenter', fn, { signal });
-			recursosAtivos += 1;
+			recursosAtivos++;
 		};
-
+		const tipo = mainEl.dataset.wrPagina;
 		if (tipo === 'quarto') {
 			const links = mainEl.querySelectorAll<HTMLAnchorElement>('[data-quarto-obras] a[data-obra-link]');
-			const primeira = links[0]?.dataset.obraLink as IdObra | undefined;
-			if (primeira) prebuscarObra(primeira);
-			for (const l of links) {
-				const id = l.dataset.obraLink as IdObra | undefined;
-				if (id) vincular(l, id);
-			}
+			const p = links[0]?.dataset.obraLink as IdObra | undefined;
+			if (p) prebuscarObra(p);
+			for (const l of links) if (l.dataset.obraLink) vincular(l, l.dataset.obraLink as IdObra);
 		} else if (tipo === 'exposicao') {
 			const prox = mainEl.querySelector<HTMLAnchorElement>('a[data-proxima-obra]');
-			const id = prox?.dataset.proximaObra as IdObra | undefined;
-			if (prox && id) vincular(prox, id);
+			if (prox?.dataset.proximaObra) vincular(prox, prox.dataset.proximaObra as IdObra);
 
 			if (mainEl.dataset.obraId === 'tracefarm') {
 				document.documentElement.classList.add('tf-exposicao-ativa');
@@ -63,10 +58,7 @@ export function criarCicloPagina(prebuscarObra: (id: IdObra) => void): Gerenciad
 		} else if (tipo === '404') {
 			const slot = mainEl.querySelector<HTMLElement>('[data-wr-caminho-404]');
 			const wrap = mainEl.querySelector<HTMLElement>('[data-wr-caminho-404-wrap]');
-			if (slot) {
-				slot.textContent = pathnameAtual;
-				if (wrap) wrap.hidden = false;
-			}
+			if (slot) { slot.textContent = pathnameAtual; if (wrap) wrap.hidden = false; }
 		}
 	};
 

@@ -1,0 +1,322 @@
+{
+  "urlBase": "http://127.0.0.1:4433",
+  "modoControle": false,
+  "checks": {
+    "bytes": {
+      "indexHtml": 5870,
+      "baseCss": 5171,
+      "baseJs": 130,
+      "splashJs": 31915,
+      "rotasJs": 7682,
+      "navbarJs": 5402,
+      "animJs": 4298,
+      "pecasJs": 162205,
+      "modoQuartoJs": 50669,
+      "navJs": 10677,
+      "criticoDireto": 43086,
+      "criticoTransitivo": 50768,
+      "totalHome3d": 284019,
+      "baseTotal3d": 279986,
+      "deltaVsBase": 4033,
+      "ok": true
+    },
+    "r2Item1": {
+      "ok": false,
+      "miraOk": false,
+      "mira": {
+        "ativa": true,
+        "op": 0,
+        "lenPx": 69.4,
+        "pxMiraDiff": 0
+      },
+      "reguaContatoOk": false,
+      "regua": {
+        "nm1": "SETAC² 2026",
+        "stContato": {
+          "nome": "SETAC² 2026",
+          "yaw": 19
+        },
+        "nm3": "SETAC² 2026"
+      },
+      "enterContatoOk": false,
+      "enter": {
+        "apos1": {
+          "path": "/",
+          "pAp": true,
+          "voltarVis": true
+        },
+        "apos2": {
+          "path": "/"
+        }
+      }
+    },
+    "r2Item2Varredura": {
+      "ok": false,
+      "pass": 67,
+      "total": 115,
+      "maxSaltoHeaderPx": 468,
+      "passosNaoMultiplo12": 0,
+      "continuoOk": false,
+      "falhas": [
+        {
+          "label": "1440x900:yaw-30",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "item:porta(g=20.1,s=45.5)"
+          ],
+          "cr": 9.81
+        },
+        {
+          "label": "1440x900:yaw-25",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "CONTATO(g=31.5,s=15.5)"
+          ],
+          "cr": 9.18
+        },
+        {
+          "label": "1440x900:yaw-20",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "CONTATO(g=73.5,s=58.6)"
+          ],
+          "cr": 8.23
+        },
+        {
+          "label": "1440x900:yaw-15",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "CONTATO(g=58.6,s=7.7)"
+          ],
+          "cr": 10.45
+        },
+        {
+          "label": "1440x900:aprox-porta-aberto",
+          "regua": "oculta-sem-quina",
+          "col": [],
+          "cruz": [
+            "item:tracefarm(g=101,s=88.9)"
+          ],
+          "cr": 6.99
+        },
+        {
+          "label": "1635x664:yaw-25",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "CONTATO(g=79.5,s=67.6)"
+          ],
+          "cr": 10.04
+        },
+        {
+          "label": "1635x664:yaw-20",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "item:porta(g=15.4,s=45.4)"
+          ],
+          "cr": 10.11
+        },
+        {
+          "label": "1635x664:yaw-15",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "OBRAS(g=58.8,s=48.3)",
+            "CONTATO(g=54.3,s=41.4)",
+            "item:porta(g=11.1,s=43.4)"
+          ],
+          "cr": 8.04
+        },
+        {
+          "label": "1635x664:yaw-10",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "CONTATO(g=58.3,s=50.3)"
+          ],
+          "cr": 9.69
+        },
+        {
+          "label": "1635x664:yaw-5",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "CONTATO(g=56.1,s=46.7)"
+          ],
+          "cr": 10.22
+        },
+        {
+          "label": "1635x664:yaw25",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "CONTATO(g=116.7,s=43.1)"
+          ],
+          "cr": 9.39
+        },
+        {
+          "label": "1635x664:aprox-tracefarm-fechado",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "CONTATO(g=57.4,s=47.3)"
+          ],
+          "cr": 15.02
+        },
+        {
+          "label": "1635x664:aprox-tracefarm-aberto",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "CONTATO(g=57.4,s=47.3)"
+          ],
+          "cr": 10.86
+        },
+        {
+          "label": "1635x664:aprox-clipes-fechado",
+          "regua": "oculta-sem-quina",
+          "col": [],
+          "cruz": [
+            "OBRAS(g=59.2,s=66)"
+          ],
+          "cr": 10.33
+        },
+        {
+          "label": "1635x664:aprox-clipes-aberto",
+          "regua": "oculta-sem-quina",
+          "col": [],
+          "cruz": [
+            "OBRAS(g=59.2,s=66)",
+            "item:clipes(g=5,s=22.6)",
+            "item:pde(g=5,s=23.3)",
+            "item:setac2(g=6,s=36)"
+          ],
+          "cr": 10.33
+        },
+        {
+          "label": "1635x664:aprox-porta-fechado",
+          "regua": "oculta-sem-quina",
+          "col": [],
+          "cruz": [
+            "VOLTAR(g=100.9,s=95.1)"
+          ],
+          "cr": 14.24
+        },
+        {
+          "label": "1635x664:aprox-porta-aberto",
+          "regua": "oculta-sem-quina",
+          "col": [],
+          "cruz": [
+            "VOLTAR(g=100.9,s=95.1)",
+            "item:clipes(g=71.8,s=71.4)",
+            "item:setac2(g=83.1,s=63.1)"
+          ],
+          "cr": 12.29
+        },
+        {
+          "label": "1103x848:yaw-30",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "OBRAS(g=46.3,s=21.9)",
+            "item:porta(g=20.2,s=45.8)"
+          ],
+          "cr": 9.2
+        },
+        {
+          "label": "1103x848:yaw-25",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "OBRAS(g=73.9,s=59.6)",
+            "CONTATO(g=31,s=14.6)",
+            "item:porta(g=16.9,s=38.6)"
+          ],
+          "cr": 9.18
+        },
+        {
+          "label": "1103x848:yaw-20",
+          "regua": "ok",
+          "col": [],
+          "cruz": [
+            "CONTATO(g=73.5,s=58.6)"
+          ],
+          "cr": 8.22
+        }
+      ]
+    },
+    "r2Item3Encanto": {
+      "ok": false,
+      "tamanhoV2Ok": false,
+      "tfBox1440": {
+        "w": 46,
+        "h": 21,
+        "modo": "parede"
+      },
+      "setacBox1440": {
+        "w": 48,
+        "h": 22,
+        "modo": "parede"
+      },
+      "paredeMaioriaOk": false,
+      "paredeCount1440": 2,
+      "semDuplicataOk": false,
+      "contatosVis390Aberto": 2
+    },
+    "r2Item4CelularContato": {
+      "ok": false,
+      "topoDiretoOk": false,
+      "regua2ToquesOk": false,
+      "conviteOk": false,
+      "info": {
+        "parouNaPorta": false,
+        "convite": null,
+        "abriuApos2": true
+      }
+    },
+    "r2Item5VersaoSimples": {
+      "ok": false,
+      "porViewport": {
+        "1440x900": {
+          "ok": false,
+          "fs": 0,
+          "cr": 0,
+          "semCx": true,
+          "posOk": false,
+          "overflowX": false,
+          "rect": null
+        },
+        "390x844": {
+          "ok": false,
+          "fs": 0,
+          "cr": 0,
+          "semCx": true,
+          "posOk": false,
+          "overflowX": false,
+          "rect": null
+        },
+        "320x568": {
+          "ok": false,
+          "fs": 0,
+          "cr": 0,
+          "semCx": true,
+          "posOk": false,
+          "overflowX": false,
+          "rect": null
+        }
+      }
+    },
+    "consoleLimpo": {
+      "ok": true,
+      "erros": []
+    }
+  },
+  "consoleErros": [],
+  "ok": false,
+  "duracaoMs": 235776
+}

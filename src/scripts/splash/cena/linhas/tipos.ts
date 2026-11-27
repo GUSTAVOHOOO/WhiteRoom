@@ -101,6 +101,5 @@ export interface LinhasHLR {
 	atualizar: () => void;
 	definirDimensoes: (largura: number, altura: number) => void;
 	definirEstadoAnimacao: (estado: EstadoAnimacaoHlr) => void;
-	paraSvgString: () => string;
 	destruir: () => void;
 }

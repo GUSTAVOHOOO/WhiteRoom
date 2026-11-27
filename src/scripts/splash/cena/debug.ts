@@ -3,13 +3,71 @@ import refJpgUrl from '../../../../75bd2ea1-dad6-4791-aad9-9eb8a08a2b09.jpg?url'
 import {
 	criarAnimacaoControlavel,
 	DURACAO_SPLASH_S,
+	type AnimacaoSplashControlavel,
+	type TelemetriaPecaPose,
 	type TelemetriaPosePecas,
 } from '../animacao';
 import { aplicarVisualBarraNoDom, type FaseBarra } from '../barra';
 import { atualizarEnquadramentoCamera } from './camera';
-import { REFERENCIA_PX } from './constantes';
-import { criarCena, type CenaCubo } from './cubo';
+import { CORES, REFERENCIA_PX } from './constantes';
+import { criarCena as criarCenaBase, type CenaCubo as CenaCuboBase } from './cubo';
 import { POSICOES_FINAIS } from './pecas';
+
+type CenaCubo = CenaCuboBase & {
+	renderizar: () => void;
+	redimensionar: (largura: number, altura: number, dpr?: number) => void;
+};
+
+function criarCena(canvas: HTMLCanvasElement, svgLinhas: SVGSVGElement): CenaCubo {
+	const base = criarCenaBase(canvas, svgLinhas);
+	const desenhar = (): void => {
+		if (base.palco.estaContextoPerdido()) return;
+		base.renderer.shadowMap.autoUpdate = true;
+		base.renderer.render(base.scene, base.camera);
+		base.linhas.atualizar();
+	};
+	const cenaPalco = {
+		nome: 'splash-estatica',
+		quadro: desenhar,
+		redimensionar: (w: number, h: number) => {
+			atualizarEnquadramentoCamera(base.camera, w, h);
+			base.linhas.definirDimensoes(w, h);
+			desenhar();
+		},
+		aoRestaurarContexto: () => {
+			base.renderer.shadowMap.autoUpdate = true;
+			base.renderer.shadowMap.needsUpdate = true;
+		},
+		destruir: () => base.destruir(),
+	};
+	base.palco.definirCena(cenaPalco, { redimensionar: false });
+	return {
+		...base,
+		renderizar: () => (base.palco.obterCenaAtiva() === cenaPalco ? base.palco.desenharAgora() : desenhar()),
+		redimensionar: (largura: number, altura: number, dpr?: number) => {
+			const w = Math.max(1, Math.round(largura));
+			const h = Math.max(1, Math.round(altura));
+			const ratio = Math.min(dpr ?? (window.devicePixelRatio || 1), 3);
+			base.palco.aplicarTamanho(w, h, ratio);
+			atualizarEnquadramentoCamera(base.camera, w, h);
+			base.linhas.definirDimensoes(w, h);
+			desenhar();
+		},
+	};
+}
+
+function paraSvgStringDebug(svg: SVGSVGElement): string {
+	const w = svg.getAttribute('width') ?? String(REFERENCIA_PX);
+	const h = svg.getAttribute('height') ?? String(REFERENCIA_PX);
+	const pC = svg.querySelector('[data-hlr-camada="construcao"]');
+	const pO = svg.querySelector('[data-hlr-camada="contorno"]');
+	return [
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" shape-rendering="geometricPrecision">`,
+		`\t<path fill="none" stroke="${CORES.linhaConstrucao}" stroke-width="${pC?.getAttribute('stroke-width') ?? '1.15'}" stroke-linejoin="miter" stroke-miterlimit="4" stroke-linecap="butt" vector-effect="non-scaling-stroke" d="${pC?.getAttribute('d') ?? ''}" />`,
+		`\t<path fill="none" stroke="${CORES.contorno}" stroke-width="${pO?.getAttribute('stroke-width') ?? '3.50'}" stroke-linejoin="miter" stroke-miterlimit="4" stroke-linecap="butt" vector-effect="non-scaling-stroke" d="${pO?.getAttribute('d') ?? ''}" />`,
+		'</svg>',
+	].join('\n');
+}
 
 export interface ElementosDebugSplash {
 	overlayEl: HTMLElement;
@@ -79,6 +137,66 @@ function calcularSquash(p: number): { sx: number; sy: number; sz: number } {
 	const onda = Math.sin(fase * Math.PI);
 	const amp = 0.035 * onda;
 	return { sx: 1 + amp * 0.5, sy: 1 - amp, sz: 1 + amp * 0.5 };
+}
+
+function lerPosePecasDebug(anim: AnimacaoSplashControlavel): TelemetriaPosePecas {
+	const [raizCubo, camera, estado, layout, camRight, camUp, pecas, meshRSolido, meshRCorpo, meshRLamina, timeline] =
+		anim._d();
+	raizCubo.updateMatrixWorld(true);
+	camera.updateMatrixWorld(true);
+	const totalShakeX = estado.shakeX + estado.shakeCenaX;
+	const totalShakeY = estado.shakeY + estado.shakeCenaY;
+	const shakeMundo = new THREE.Vector3()
+		.addScaledVector(camRight, totalShakeX / layout.pixelsPorUnidade)
+		.addScaledVector(camUp, totalShakeY / layout.pixelsPorUnidade);
+	const projetar = (pontoMundo: THREE.Vector3): { x: number; y: number } => {
+		const v = pontoMundo.clone().project(camera);
+		return {
+			x: Number(((v.x + 1) * 0.5 * layout.largura).toFixed(4)),
+			y: Number(((1 - v.y) * 0.5 * layout.altura).toFixed(4)),
+		};
+	};
+	const lerPeca = (grupo: THREE.Object3D): TelemetriaPecaPose => {
+		const mundoComTremor = new THREE.Vector3(0, 0, 0).applyMatrix4(grupo.matrixWorld);
+		const mundoSemTremor = mundoComTremor.clone().sub(shakeMundo);
+		return {
+			visivel: grupo.visible,
+			posLocal: {
+				x: Number(grupo.position.x.toFixed(6)),
+				y: Number(grupo.position.y.toFixed(6)),
+				z: Number(grupo.position.z.toFixed(6)),
+			},
+			escala: {
+				x: Number(grupo.scale.x.toFixed(6)),
+				y: Number(grupo.scale.y.toFixed(6)),
+				z: Number(grupo.scale.z.toFixed(6)),
+			},
+			projComTremorPx: projetar(mundoComTremor),
+			projSemTremorPx: projetar(mundoSemTremor),
+		};
+	};
+	return {
+		tempo: Number(timeline.time().toFixed(4)),
+		tremorCenaPx: {
+			x: Number(estado.shakeCenaX.toFixed(4)),
+			y: Number(estado.shakeCenaY.toFixed(4)),
+		},
+		tremorQuartoPx: {
+			x: Number(estado.shakeX.toFixed(4)),
+			y: Number(estado.shakeY.toFixed(4)),
+		},
+		pulsoLinhas: Number(estado.pulsoLinhas.toFixed(5)),
+		linhasAcompanhamTremorCena: Math.abs(estado.shakeCenaX) > 1e-5 || Math.abs(estado.shakeCenaY) > 1e-5,
+		escalaRaiz3D: Number(raizCubo.scale.x.toFixed(6)),
+		w: lerPeca(pecas.w),
+		r: {
+			...lerPeca(pecas.r),
+			malhaSolidoVisivel: Boolean(meshRSolido?.visible),
+			malhaCorpoVisivel: Boolean(meshRCorpo?.visible),
+			malhaLaminaVisivel: Boolean(meshRLamina?.visible),
+		},
+		quarto: lerPeca(pecas.quarto),
+	};
 }
 
 function calcularPercentil(valores: readonly number[], p: number): number {
@@ -330,16 +448,17 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 
 		anim.seek(tAlvo);
 
+		const d0 = anim._d();
 		window.__wrT4Bench = {
 			passagemCompleta: false,
 			tempoAtual: tAlvo,
 			duracao: anim.duracao,
-			dimensoes: anim.obterDimensoes(),
+			dimensoes: { largura: d0[3].largura, altura: d0[3].altura },
 			quadroDeltaMs: resumirAmostrasMs([]),
-			trabalhoQuadroMs: resumirAmostrasMs([anim.obterUltimoTrabalhoMs()]),
-			hlrMs: resumirAmostrasMs([anim.obterUltimoHlrMs()]),
+			trabalhoQuadroMs: resumirAmostrasMs([d0[12]]),
+			hlrMs: resumirAmostrasMs([d0[11]]),
 			seek: (novoT: number) => anim.seek(novoT),
-			obterPosePecas: () => anim.obterPosePecas(),
+			obterPosePecas: () => lerPosePecasDebug(anim),
 		};
 
 		window.requestAnimationFrame(() => {
@@ -423,11 +542,12 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 			scrub.value = tempo.toFixed(2);
 		}
 
+		const lay = animRef._d()[3];
 		window.__wrT4Bench = {
 			passagemCompleta,
 			tempoAtual: tempo,
 			duracao: animRef.duracao,
-			dimensoes: animRef.obterDimensoes(),
+			dimensoes: { largura: lay.largura, altura: lay.altura },
 			quadroDeltaMs: resDelta,
 			trabalhoQuadroMs: resTrabalho,
 			hlrMs: resHlr,
@@ -436,7 +556,7 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 				if (btnToggle) btnToggle.textContent = 'Tocar';
 				atualizarPainel(novoT, animRef);
 			},
-			obterPosePecas: () => animRef.obterPosePecas(),
+			obterPosePecas: () => lerPosePecasDebug(animRef),
 		};
 	};
 
@@ -463,7 +583,7 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 		},
 		onPassagemCompleta: () => {
 			passagemCompleta = true;
-			atualizarPainel(anim.obterTempo(), anim);
+			atualizarPainel(anim._d()[10].time(), anim);
 		},
 	});
 
@@ -475,12 +595,13 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 	});
 
 	btnToggle?.addEventListener('click', () => {
-		if (anim.estaPausada()) {
+		const tl = anim._d()[10];
+		if (tl.paused()) {
 			ultimoTick = performance.now();
-			anim.retomar();
+			tl.time() >= DURACAO_SPLASH_S - 1e-4 ? tl.restart() : tl.play();
 			btnToggle.textContent = 'Pausar';
 		} else {
-			anim.pausar();
+			tl.pause();
 			btnToggle.textContent = 'Tocar';
 		}
 	});
@@ -491,7 +612,7 @@ function iniciarModoT4(elementos: ElementosDebugSplash): void {
 		amostrasHlr.length = 0;
 		passagemCompleta = false;
 		ultimoTick = 0;
-		anim.reiniciar();
+		anim._d()[10].restart();
 		if (btnToggle) btnToggle.textContent = 'Pausar';
 	});
 
@@ -543,7 +664,7 @@ function iniciarModoExportSvg(elementos: ElementosDebugSplash): void {
 
 	window.requestAnimationFrame(() => {
 		cena.renderizar();
-		const hlrSvgString = cena.linhas.paraSvgString();
+		const hlrSvgString = paraSvgStringDebug(linhasEl);
 		const pathConstrucao = linhasEl.querySelector('[data-hlr-camada="construcao"]');
 		const pathContorno = linhasEl.querySelector('[data-hlr-camada="contorno"]');
 		const dConstrucao = pathConstrucao?.getAttribute('d') ?? '';

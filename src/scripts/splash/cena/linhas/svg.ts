@@ -43,7 +43,6 @@ export interface CamadaSvgHlr {
 		dContorno: string,
 		escalaCubo?: number,
 	) => void;
-	paraSvgString: () => string;
 	destruir: () => void;
 }
 
@@ -128,24 +127,8 @@ export function criarCamadaSvgHlr(svg: SVGSVGElement): CamadaSvgHlr {
 	pathConstrucao.setAttribute('stroke-width', ESPESSURA_LINHA_CONSTRUCAO_1024_PX.toFixed(2));
 	pathContorno.setAttribute('stroke-width', ESPESSURA_CONTORNO_1024_PX.toFixed(2));
 
-	const paraSvgString = (): string => {
-		const w = ultimaLargura;
-		const h = ultimaAltura;
-		return [
-			`<svg xmlns="${SVG_NS}" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" shape-rendering="geometricPrecision">`,
-			`\t<path fill="none" stroke="${CORES.linhaConstrucao}" stroke-width="${ultimaEspConstrucao.toFixed(2)}" stroke-linejoin="miter" stroke-miterlimit="4" stroke-linecap="butt" vector-effect="non-scaling-stroke" d="${ultimoDConstrucao}" />`,
-			`\t<path fill="none" stroke="${CORES.contorno}" stroke-width="${ultimaEspContorno.toFixed(2)}" stroke-linejoin="miter" stroke-miterlimit="4" stroke-linecap="butt" vector-effect="non-scaling-stroke" d="${ultimoDContorno}" />`,
-			'</svg>',
-		].join('\n');
-	};
-
-	const destruir = (): void => {
-		svg.replaceChildren();
-	};
-
 	return {
 		escrever,
-		paraSvgString,
-		destruir,
+		destruir: () => svg.replaceChildren(),
 	};
 }

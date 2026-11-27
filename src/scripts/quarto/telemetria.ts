@@ -9,11 +9,15 @@ import {
 	avaliar,
 	BORDA_INTERNA,
 	criarQuarto,
+	JANELA_ALTURA,
 	JANELA_LARGURA,
+	PORTA_ALTURA,
 	PORTA_LARGURA,
 	type EstadoLuz,
 	type InstanciaQuarto,
 } from './index';
+import type { ControladorModoQuarto } from './modo-quarto';
+import type { ControladorNavegacaoQuarto } from './navegacao/tipos';
 
 import { anexarTelemetriaVitrines } from './vitrines/telemetria';
 
@@ -729,4 +733,65 @@ export function anexarTelemetriaQuarto(
 	};
 
 	window.__wrQuarto = api;
+}
+
+export function ligarTelemetriaModo(
+	tempoUrl: number | null,
+	root: HTMLElement,
+	obterRefs: () => readonly [
+		InstanciaQuarto | null,
+		SVGSVGElement,
+		boolean,
+		boolean,
+		ControladorNavegacaoQuarto | null,
+		ControladorModoQuarto,
+		typeof import('./navegacao/navegacao')._m | null,
+	],
+	trocarQuarto: (novo: InstanciaQuarto | null) => void,
+	pararEntrada: () => void,
+	aplicarLogo: (tSeg: number) => void,
+	pularAnimacao: () => Promise<number>,
+	reiniciarNav: () => boolean,
+	aguardarDetalheTf = false,
+): void {
+	const obterQuarto = () => obterRefs()[0];
+	const q0 = obterQuarto();
+	void Promise.all([
+		import('./porta-telemetria'),
+		q0?.vitrines?.aguardarFuturas() ?? Promise.resolve(),
+		aguardarDetalheTf ? (q0?.vitrines?.aguardarDetalheTraceFarm() ?? Promise.resolve(false)) : Promise.resolve(false),
+	]).then(([{ anexarTelemetriaPorta }]) => {
+		anexarTelemetriaQuarto(
+			obterQuarto,
+			trocarQuarto,
+			() => obterRefs()[1],
+			() => {
+				const r = obterRefs();
+				return [r[2], r[3], false];
+			},
+			pararEntrada,
+			aplicarLogo,
+			pularAnimacao,
+		);
+		anexarTelemetriaPorta(obterQuarto, {
+			portaLargura: PORTA_LARGURA,
+			portaAltura: PORTA_ALTURA,
+			janelaLargura: JANELA_LARGURA,
+			janelaAltura: JANELA_ALTURA,
+		});
+		root.dataset.quartoPronto = '1';
+	});
+	if (tempoUrl === null) {
+		void import('./navegacao/telemetria')
+			.then(({ anexarTelemetriaNavegacao }) =>
+				anexarTelemetriaNavegacao(
+					obterQuarto,
+					() => obterRefs()[4],
+					() => obterRefs()[5],
+					reiniciarNav,
+					() => obterRefs()[6],
+				),
+			)
+			.catch(() => {});
+	}
 }

@@ -40,10 +40,9 @@ export function criarControladorHistorico(aoPop: (n: NivelQuarto, o: IdObra | nu
 		}
 	};
 
+	const ehHome = (): boolean => location.pathname === '/' || location.pathname === '/index.html';
 	const onPop = (ev: PopStateEvent): void => {
-		if (paus || emPassagem() || (location.pathname !== '/' && location.pathname !== '/index.html')) {
-			return;
-		}
+		if (paus || emPassagem() || !ehHome()) return;
 		volt = false;
 		clr();
 		const w = ler(ev.state);
@@ -52,80 +51,51 @@ export function criarControladorHistorico(aoPop: (n: NivelQuarto, o: IdObra | nu
 	};
 
 	const repQ = (): void => history.replaceState(env('quarto', null), '', location.href);
+	const ligarPop = (s: AbortSignal): void => { paus = false; addEventListener('popstate', onPop, { signal: s }); };
 
 	return {
 		iniciar(s) {
-			paus = false;
-			addEventListener('popstate', onPop, { signal: s });
+			ligarPop(s);
 			try {
 				const w = ler(history.state);
 				if (!iniciado) {
 					iniciado = true;
-					if (w?.[0] === 'obra') {
-						repQ();
-						if (history.length > 1) history.back();
-					} else if (!w) repQ();
+					if (w?.[0] === 'obra') { repQ(); if (history.length > 1) history.back(); }
+					else if (!w) repQ();
 					emp = false;
 				} else {
 					if (!w) repQ();
 					emp = w?.[0] === 'obra';
 				}
-			} catch {
-				emp = false;
-			}
+			} catch { emp = false; }
 		},
 		marcar(obra) {
 			if (paus) return;
 			try {
 				const e = env('obra', obra);
 				if (emp) history.replaceState(e, '', location.href);
-				else {
-					history.pushState(e, '', location.href);
-					emp = true;
-				}
-			} catch {
-				// ignora
-			}
+				else { history.pushState(e, '', location.href); emp = true; }
+			} catch {}
 		},
 		voltar(pular = false) {
 			if (paus || !emp) return false;
 			if (volt) return true;
-			volt = true;
-			emp = false;
-			clr();
-			try {
-				if (pular) history.go(-2);
-				else history.back();
-			} catch {
-				volt = false;
-				return false;
-			}
-			tm = setTimeout(() => {
-				if (!volt || paus) return;
-				volt = false;
-				tm = null;
-				aoPop('quarto', null);
-			}, 120);
+			volt = true; emp = false; clr();
+			try { pular ? history.go(-2) : history.back(); } catch { volt = false; return false; }
+			tm = setTimeout(() => { if (!volt || paus) return; volt = false; tm = null; aoPop('quarto', null); }, 120);
 			return true;
 		},
 		tem: () => emp,
-		pausar() {
-			paus = true;
-			volt = false;
-			clr();
-		},
+		pausar() { paus = true; volt = false; clr(); },
 		retomar(s) {
-			paus = false;
-			addEventListener('popstate', onPop, { signal: s });
-			if (location.pathname !== '/' && location.pathname !== '/index.html') return null;
+			ligarPop(s);
+			if (!ehHome()) return null;
 			try {
 				const w = ler(history.state);
 				if (!w) repQ();
 				emp = Boolean(w?.[0] === 'obra' && w[1]);
 				return w;
-			} catch {
-				return null;
-			}
+			} catch { return null; }
 		},
 	};
 }

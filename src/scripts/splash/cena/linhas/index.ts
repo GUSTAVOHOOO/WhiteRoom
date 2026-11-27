@@ -77,61 +77,39 @@ export function criarLinhasHLR(
 	let cacheEscala = -1;
 	let cacheTemMatConstrucao = false;
 
+	const eq16 = (a: Float64Array, b: ArrayLike<number>, o = 0): boolean => {
+		for (let k = 0; k < 16; k++) if (a[o + k] !== b[k]) return false;
+		return true;
+	};
 	const poseMudou = (w: number, h: number): boolean => {
 		if (
-			!cacheValido ||
-			w !== cacheLargura ||
-			h !== cacheAltura ||
+			!cacheValido || w !== cacheLargura || h !== cacheAltura ||
 			estadoAnimacao.progressoConstrucao !== cacheProgresso ||
 			estadoAnimacao.progressoPonteW !== cacheProgressoPonteW ||
 			estadoAnimacao.pulsoConstrucao !== cachePulso ||
 			estadoAnimacao.escalaCubo !== cacheEscala
-		) {
-			return true;
-		}
-		const temMat = estadoAnimacao.matrizConstrucao !== null;
-		if (temMat !== cacheTemMatConstrucao) return true;
-		if (temMat && estadoAnimacao.matrizConstrucao) {
-			const mc = estadoAnimacao.matrizConstrucao.elements;
-			for (let k = 0; k < 16; k++) {
-				if (cacheMatConstrucao[k] !== mc[k]) return true;
-			}
-		}
+		) return true;
+		const mc = estadoAnimacao.matrizConstrucao;
+		if ((mc !== null) !== cacheTemMatConstrucao || (mc && !eq16(cacheMatConstrucao, mc.elements))) return true;
 		for (let m = 0; m < malhas.length; m++) {
 			const vis = objetoVisivelNaCena(malhas[m].malha) ? 1 : 0;
-			if (cacheVisivel[m] !== vis) return true;
-			if (vis === 0) continue;
-			const e = malhas[m].malha.matrixWorld.elements;
-			const off = m * 16;
-			for (let k = 0; k < 16; k++) {
-				if (cacheMatrizes[off + k] !== e[k]) return true;
-			}
+			if (cacheVisivel[m] !== vis || (vis && !eq16(cacheMatrizes, malhas[m].malha.matrixWorld.elements, m * 16))) return true;
 		}
 		return false;
 	};
 
 	const salvarCache = (w: number, h: number): void => {
-		cacheLargura = w;
-		cacheAltura = h;
+		cacheLargura = w; cacheAltura = h;
 		cacheProgresso = estadoAnimacao.progressoConstrucao;
 		cacheProgressoPonteW = estadoAnimacao.progressoPonteW;
 		cachePulso = estadoAnimacao.pulsoConstrucao;
 		cacheEscala = estadoAnimacao.escalaCubo;
-		cacheTemMatConstrucao = estadoAnimacao.matrizConstrucao !== null;
-		if (estadoAnimacao.matrizConstrucao) {
-			const mc = estadoAnimacao.matrizConstrucao.elements;
-			for (let k = 0; k < 16; k++) {
-				cacheMatConstrucao[k] = mc[k];
-			}
-		}
+		const mc = estadoAnimacao.matrizConstrucao;
+		cacheTemMatConstrucao = mc !== null;
+		if (mc) cacheMatConstrucao.set(mc.elements);
 		for (let m = 0; m < malhas.length; m++) {
-			const vis = objetoVisivelNaCena(malhas[m].malha) ? 1 : 0;
-			cacheVisivel[m] = vis;
-			const e = malhas[m].malha.matrixWorld.elements;
-			const off = m * 16;
-			for (let k = 0; k < 16; k++) {
-				cacheMatrizes[off + k] = e[k];
-			}
+			cacheVisivel[m] = objetoVisivelNaCena(malhas[m].malha) ? 1 : 0;
+			cacheMatrizes.set(malhas[m].malha.matrixWorld.elements, m * 16);
 		}
 		cacheValido = true;
 	};
@@ -143,20 +121,8 @@ export function criarLinhasHLR(
 	};
 
 	const definirEstadoAnimacao = (estado: EstadoAnimacaoHlr): void => {
-		if (estado.progressoConstrucao !== undefined) {
-			estadoAnimacao.progressoConstrucao = estado.progressoConstrucao;
-		}
-		if (estado.progressoPonteW !== undefined) {
-			estadoAnimacao.progressoPonteW = estado.progressoPonteW;
-		}
-		if (estado.pulsoConstrucao !== undefined) {
-			estadoAnimacao.pulsoConstrucao = estado.pulsoConstrucao;
-		}
-		if (estado.matrizConstrucao !== undefined) {
-			estadoAnimacao.matrizConstrucao = estado.matrizConstrucao;
-		}
-		if (estado.escalaCubo !== undefined) {
-			estadoAnimacao.escalaCubo = estado.escalaCubo;
+		for (const k of ['progressoConstrucao', 'progressoPonteW', 'pulsoConstrucao', 'matrizConstrucao', 'escalaCubo'] as const) {
+			if (estado[k] !== undefined) (estadoAnimacao as Record<string, unknown>)[k] = estado[k];
 		}
 	};
 
@@ -208,13 +174,6 @@ export function criarLinhasHLR(
 		camadaSvg.escrever(larguraAtual, alturaAtual, dConstrucao, dContorno, escala);
 	};
 
-	const paraSvgString = (): string => {
-		if (!cacheValido && !destruido) {
-			atualizar();
-		}
-		return camadaSvg.paraSvgString();
-	};
-
 	const destruir = (): void => {
 		if (destruido) return;
 		destruido = true;
@@ -225,7 +184,6 @@ export function criarLinhasHLR(
 		atualizar,
 		definirDimensoes,
 		definirEstadoAnimacao,
-		paraSvgString,
 		destruir,
 	};
 }

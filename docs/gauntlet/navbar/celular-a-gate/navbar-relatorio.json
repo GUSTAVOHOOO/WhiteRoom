@@ -1,0 +1,1431 @@
+{
+  "urlBase": "http://127.0.0.1:4433",
+  "modoControle": false,
+  "checks": {
+    "bytes": {
+      "indexHtml": 5926,
+      "baseCss": 5013,
+      "baseJs": 196,
+      "splashJs": 31911,
+      "rotasJs": 7977,
+      "navbarJs": 6751,
+      "animJs": 3655,
+      "pecasJs": 161095,
+      "modoQuartoJs": 49743,
+      "navJs": 10670,
+      "criticoDireto": 43046,
+      "criticoTransitivo": 51023,
+      "totalHome3d": 282937,
+      "baseTotal3d": 279986,
+      "deltaVsBase": 2951,
+      "ok": true
+    },
+    "desktop": {
+      "ok": true,
+      "total": 40,
+      "falhas": []
+    },
+    "regraNova": {
+      "ok": true,
+      "hoverDestaque3d": true,
+      "mouseParaNaVitrineOk": true,
+      "segundoCliqueNomeFicaNoQuarto": true,
+      "vitrineAbrePaginaOk": true,
+      "exposicaoParaNaVitrineOk": {
+        "ok": true,
+        "splashExecs": 0
+      },
+      "hoverPortaAcende": true,
+      "contatoParaNaPortaOk": true,
+      "portaAbreContatoOk": true,
+      "tecladoOk": true,
+      "erroRegra": null
+    },
+    "celular": {
+      "ok": true,
+      "total": 33,
+      "falhas": []
+    },
+    "r2Item1": {
+      "ok": true,
+      "miraOk": true,
+      "mira": {
+        "ativa": true,
+        "op": 1,
+        "lenPx": 85.4,
+        "pxMiraDiff": 155
+      },
+      "reguaContatoOk": true,
+      "regua": {
+        "stFolha": {
+          "ativa": true,
+          "badgeAtualVis": true,
+          "headerContatoOculto": true
+        },
+        "pathFinal": "/contato/"
+      },
+      "enterContatoOk": true,
+      "enter": {
+        "apos1": {
+          "path": "/",
+          "pAp": true,
+          "voltarVis": true
+        },
+        "apos2": {
+          "path": "/contato/"
+        }
+      }
+    },
+    "r2Item2Varredura": {
+      "ok": true,
+      "pass": 115,
+      "total": 115,
+      "maxSaltoHeaderPx": 0,
+      "cabecalhoSaltoZeroOk": true,
+      "falhas": []
+    },
+    "r2Item3ColunaSemDuplicata": {
+      "ok": true,
+      "escopo": "dentro-das-obras (1440x900:aprox-tracefarm-aberto)",
+      "legibilidadeColunaOk": true,
+      "tfBox1440": {
+        "w": 93,
+        "h": 16,
+        "fs": 12,
+        "modo": "coluna"
+      },
+      "setacBox1440": {
+        "w": 96,
+        "h": 16,
+        "fs": 12,
+        "modo": "coluna"
+      },
+      "semDuplicataOk": true,
+      "contatosVis390Aberto": 1,
+      "contatosVis390ObraAberto": 1
+    },
+    "r2Item4CelularContato": {
+      "ok": true,
+      "topoDiretoOk": true,
+      "folhaObraOk": true,
+      "folha320Ok": true,
+      "info": {
+        "semContatoHeaderObra": true,
+        "folhaContato": {
+          "left": 16,
+          "top": 780,
+          "right": 191,
+          "bottom": 824,
+          "width": 175,
+          "height": 44,
+          "bg": "rgb(250, 250, 248)",
+          "borderW": 4,
+          "shadow": "none"
+        },
+        "abriuFolha": true,
+        "porta320Ok": true
+      }
+    },
+    "r2Item5VersaoSimples": {
+      "ok": true,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "fs": 12,
+          "cr": 10.31,
+          "semCx": true,
+          "posOk": true,
+          "overflowX": false,
+          "rect": {
+            "l": 24,
+            "t": 840,
+            "w": 131,
+            "h": 44
+          }
+        },
+        "390x844": {
+          "ok": true,
+          "semSolta": true,
+          "alvoOk": true,
+          "hrefOk": true,
+          "cr": 19.58,
+          "overflowX": false,
+          "rect": {
+            "l": 199,
+            "t": 780,
+            "w": 175,
+            "h": 44
+          }
+        },
+        "320x568": {
+          "ok": true,
+          "semSolta": true,
+          "alvoOk": true,
+          "hrefOk": true,
+          "cr": 19.58,
+          "overflowX": false,
+          "rect": {
+            "l": 164,
+            "t": 504,
+            "w": 140,
+            "h": 44
+          }
+        }
+      }
+    },
+    "r3Varredura1Grau": {
+      "ok": true,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "pass": 71,
+          "total": 71,
+          "falhas": []
+        },
+        "1280x720": {
+          "ok": true,
+          "pass": 71,
+          "total": 71,
+          "falhas": []
+        },
+        "1635x664": {
+          "ok": true,
+          "pass": 71,
+          "total": 71,
+          "falhas": []
+        },
+        "1103x848": {
+          "ok": true,
+          "pass": 71,
+          "total": 71,
+          "falhas": []
+        },
+        "390x844": {
+          "ok": true,
+          "pass": 71,
+          "total": 71,
+          "falhas": []
+        },
+        "844x390": {
+          "ok": true,
+          "pass": 71,
+          "total": 71,
+          "falhas": []
+        },
+        "320x568": {
+          "ok": true,
+          "pass": 71,
+          "total": 71,
+          "falhas": []
+        }
+      }
+    },
+    "r3SaltoPorQuadro": {
+      "ok": true,
+      "maxSaltoForaDissolvePx": 6.8,
+      "maxSaltoHeaderSweepPx": 0,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "maxSaltoForaPx": 6.8,
+          "maxSaltoHeaderSweepPx": 0,
+          "pior": {
+            "aberto": true,
+            "id": "wi:clipes",
+            "f": 156,
+            "yaw": 14.6,
+            "dist": 6.8,
+            "dx": 6.6,
+            "dy": 1.5
+          },
+          "swapsVisiveis": 0,
+          "totalDissolves": 2
+        },
+        "1280x720": {
+          "ok": true,
+          "maxSaltoForaPx": 4.5,
+          "maxSaltoHeaderSweepPx": 0,
+          "pior": {
+            "aberto": true,
+            "id": "wi:tracefarm",
+            "f": 206,
+            "yaw": 28.9,
+            "dist": 4.5,
+            "dx": 4.4,
+            "dy": 0.7
+          },
+          "swapsVisiveis": 0,
+          "totalDissolves": 5
+        },
+        "1635x664": {
+          "ok": true,
+          "maxSaltoForaPx": 6.2,
+          "maxSaltoHeaderSweepPx": 0,
+          "pior": {
+            "aberto": true,
+            "id": "wi:pde",
+            "f": 134,
+            "yaw": 8.3,
+            "dist": 6.2,
+            "dx": 6.2,
+            "dy": 0.7
+          },
+          "swapsVisiveis": 0,
+          "totalDissolves": 5
+        },
+        "1103x848": {
+          "ok": true,
+          "maxSaltoForaPx": 5.3,
+          "maxSaltoHeaderSweepPx": 0,
+          "pior": {
+            "aberto": true,
+            "id": "wi:tracefarm",
+            "f": 205,
+            "yaw": 28.6,
+            "dist": 5.3,
+            "dx": 5.2,
+            "dy": 0.8
+          },
+          "swapsVisiveis": 0,
+          "totalDissolves": 4
+        }
+      }
+    },
+    "r3Item4SimplesSoQuarto": {
+      "ok": true,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "visHome": true,
+          "visObra": false,
+          "visCont": false
+        },
+        "390x844": {
+          "ok": true,
+          "semSoltaHome": true,
+          "visFolhaHome": true,
+          "visFolhaObra": false,
+          "visFolhaCont": false
+        }
+      }
+    },
+    "r3Item6ArrastoRapido": {
+      "ok": true,
+      "retrato390": {
+        "ok": true,
+        "ficouAbertoCurto": true,
+        "fechouNoFlick": true
+      },
+      "paisagem844": {
+        "ok": true,
+        "ficouAbertoCurto": true,
+        "fechouNoFlick": true
+      }
+    },
+    "r4CabecalhoFixo": {
+      "ok": true,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "maxSaltoCabPx": 0,
+          "deltas": {
+            "logo": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            }
+          },
+          "falhas": []
+        },
+        "1635x664": {
+          "ok": true,
+          "maxSaltoCabPx": 0,
+          "deltas": {
+            "logo": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            }
+          },
+          "falhas": []
+        },
+        "1103x848": {
+          "ok": true,
+          "maxSaltoCabPx": 0,
+          "deltas": {
+            "logo": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            }
+          },
+          "falhas": []
+        },
+        "1920x1080": {
+          "ok": true,
+          "maxSaltoCabPx": 0,
+          "deltas": {
+            "logo": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            }
+          },
+          "falhas": []
+        },
+        "1280x720": {
+          "ok": true,
+          "maxSaltoCabPx": 0,
+          "deltas": {
+            "logo": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            }
+          },
+          "falhas": []
+        },
+        "900x460": {
+          "ok": true,
+          "maxSaltoCabPx": 0,
+          "deltas": {
+            "logo": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            }
+          },
+          "falhas": []
+        },
+        "2560x1080": {
+          "ok": true,
+          "maxSaltoCabPx": 0,
+          "deltas": {
+            "logo": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            },
+            "voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 19
+            }
+          },
+          "falhas": []
+        },
+        "844x390": {
+          "ok": true,
+          "maxSaltoCabPx": 0,
+          "deltas": {
+            "logo": {
+              "dx": 0,
+              "dy": 0,
+              "n": 9
+            },
+            "obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 9
+            },
+            "contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 9
+            },
+            "voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 0
+            },
+            "obra:obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 10
+            },
+            "obra:contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 10
+            },
+            "obra:voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 10
+            }
+          },
+          "falhas": []
+        },
+        "390x844": {
+          "ok": true,
+          "maxSaltoCabPx": 0,
+          "deltas": {
+            "logo": {
+              "dx": 0,
+              "dy": 0,
+              "n": 9
+            },
+            "obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 9
+            },
+            "contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 9
+            },
+            "voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 0
+            },
+            "obra:obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 10
+            },
+            "obra:contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 0
+            },
+            "obra:voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 10
+            }
+          },
+          "falhas": []
+        },
+        "320x568": {
+          "ok": true,
+          "maxSaltoCabPx": 0,
+          "deltas": {
+            "logo": {
+              "dx": 0,
+              "dy": 0,
+              "n": 9
+            },
+            "obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 9
+            },
+            "contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 9
+            },
+            "voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 0
+            },
+            "obra:obras": {
+              "dx": 0,
+              "dy": 0,
+              "n": 10
+            },
+            "obra:contato": {
+              "dx": 0,
+              "dy": 0,
+              "n": 0
+            },
+            "obra:voltar": {
+              "dx": 0,
+              "dy": 0,
+              "n": 10
+            }
+          },
+          "falhas": []
+        }
+      }
+    },
+    "r5HomeParede": {
+      "ok": true,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "motivos": [],
+          "qtdItens": 4,
+          "tamanhoV2Ok": true,
+          "cobreVitrine": false,
+          "piorContraste": 14.6,
+          "cruzamentos": [],
+          "dims": {
+            "tracefarm": {
+              "w": 100,
+              "h": 46,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "clipes": {
+              "w": 114,
+              "h": 56,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "pde": {
+              "w": 163,
+              "h": 75,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "setac2": {
+              "w": 107,
+              "h": 47,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            }
+          }
+        },
+        "1635x664": {
+          "ok": true,
+          "motivos": [],
+          "qtdItens": 4,
+          "tamanhoV2Ok": true,
+          "cobreVitrine": false,
+          "piorContraste": 14.48,
+          "cruzamentos": [],
+          "dims": {
+            "tracefarm": {
+              "w": 74,
+              "h": 33,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.278
+            },
+            "clipes": {
+              "w": 84,
+              "h": 40,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.278
+            },
+            "pde": {
+              "w": 125,
+              "h": 56,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.278
+            },
+            "setac2": {
+              "w": 79,
+              "h": 34,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.278
+            }
+          }
+        },
+        "1103x848": {
+          "ok": true,
+          "motivos": [],
+          "qtdItens": 4,
+          "tamanhoV2Ok": true,
+          "cobreVitrine": false,
+          "piorContraste": 14.61,
+          "cruzamentos": [],
+          "dims": {
+            "tracefarm": {
+              "w": 95,
+              "h": 43,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "clipes": {
+              "w": 107,
+              "h": 53,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "pde": {
+              "w": 151,
+              "h": 70,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "setac2": {
+              "w": 101,
+              "h": 44,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            }
+          }
+        },
+        "1920x1080": {
+          "ok": true,
+          "motivos": [],
+          "qtdItens": 4,
+          "tamanhoV2Ok": true,
+          "cobreVitrine": false,
+          "piorContraste": 14.61,
+          "cruzamentos": [],
+          "dims": {
+            "tracefarm": {
+              "w": 120,
+              "h": 55,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "clipes": {
+              "w": 136,
+              "h": 67,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "pde": {
+              "w": 207,
+              "h": 94,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "setac2": {
+              "w": 128,
+              "h": 56,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            }
+          }
+        },
+        "1280x720": {
+          "ok": true,
+          "motivos": [],
+          "qtdItens": 4,
+          "tamanhoV2Ok": true,
+          "cobreVitrine": false,
+          "piorContraste": 14.61,
+          "cruzamentos": [],
+          "dims": {
+            "tracefarm": {
+              "w": 80,
+              "h": 37,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "clipes": {
+              "w": 91,
+              "h": 45,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "pde": {
+              "w": 128,
+              "h": 60,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "setac2": {
+              "w": 86,
+              "h": 37,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            }
+          }
+        },
+        "900x460": {
+          "ok": true,
+          "motivos": [],
+          "qtdItens": 4,
+          "tamanhoV2Ok": true,
+          "cobreVitrine": false,
+          "piorContraste": 14.47,
+          "cruzamentos": [],
+          "dims": {
+            "tracefarm": {
+              "w": 46,
+              "h": 20,
+              "fs": 19,
+              "altM": 0.09,
+              "yM": 0.234
+            },
+            "clipes": {
+              "w": 51,
+              "h": 24,
+              "fs": 19,
+              "altM": 0.09,
+              "yM": 0.234
+            },
+            "pde": {
+              "w": 85,
+              "h": 36,
+              "fs": 19,
+              "altM": 0.09,
+              "yM": 0.234
+            },
+            "setac2": {
+              "w": 49,
+              "h": 20,
+              "fs": 19,
+              "altM": 0.09,
+              "yM": 0.234
+            }
+          }
+        },
+        "2560x1080": {
+          "ok": true,
+          "motivos": [],
+          "qtdItens": 4,
+          "tamanhoV2Ok": true,
+          "cobreVitrine": false,
+          "piorContraste": 14.61,
+          "cruzamentos": [],
+          "dims": {
+            "tracefarm": {
+              "w": 120,
+              "h": 55,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "clipes": {
+              "w": 136,
+              "h": 67,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "pde": {
+              "w": 207,
+              "h": 94,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            },
+            "setac2": {
+              "w": 128,
+              "h": 56,
+              "fs": 19,
+              "altM": 0.1,
+              "yM": 0.3
+            }
+          }
+        }
+      }
+    },
+    "r4ListaColunas": {
+      "ok": true,
+      "escopo": "dentro-das-obras",
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "colunasX": [
+            1267
+          ],
+          "dyTopPx": 0,
+          "dyBotPx": 0,
+          "dAlignPx": 0,
+          "maxTrocasPorMudanca": 0,
+          "transicoes": [
+            {
+              "de": "home",
+              "para": "tracefarm",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "tracefarm",
+              "para": "clipes",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "clipes",
+              "para": "pde",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "pde",
+              "para": "setac2",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "setac2",
+              "para": "home",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            }
+          ],
+          "falhas": []
+        },
+        "1635x664": {
+          "ok": true,
+          "colunasX": [
+            152,
+            1459
+          ],
+          "dyTopPx": 0,
+          "dyBotPx": 0,
+          "dAlignPx": 0,
+          "maxTrocasPorMudanca": 1,
+          "transicoes": [
+            {
+              "de": "home",
+              "para": "tracefarm",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "tracefarm",
+              "para": "clipes",
+              "sides": [
+                "R",
+                "L"
+              ],
+              "trocas": 1
+            },
+            {
+              "de": "clipes",
+              "para": "pde",
+              "sides": [
+                "L",
+                "R"
+              ],
+              "trocas": 1
+            },
+            {
+              "de": "pde",
+              "para": "setac2",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "setac2",
+              "para": "home",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            }
+          ],
+          "falhas": []
+        },
+        "1103x848": {
+          "ok": true,
+          "colunasX": [
+            935
+          ],
+          "dyTopPx": 0,
+          "dyBotPx": 0,
+          "dAlignPx": 0,
+          "maxTrocasPorMudanca": 0,
+          "transicoes": [
+            {
+              "de": "home",
+              "para": "tracefarm",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "tracefarm",
+              "para": "clipes",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "clipes",
+              "para": "pde",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "pde",
+              "para": "setac2",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "setac2",
+              "para": "home",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            }
+          ],
+          "falhas": []
+        },
+        "1920x1080": {
+          "ok": true,
+          "colunasX": [
+            1740
+          ],
+          "dyTopPx": 0,
+          "dyBotPx": 0,
+          "dAlignPx": 0,
+          "maxTrocasPorMudanca": 0,
+          "transicoes": [
+            {
+              "de": "home",
+              "para": "tracefarm",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "tracefarm",
+              "para": "clipes",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "clipes",
+              "para": "pde",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "pde",
+              "para": "setac2",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "setac2",
+              "para": "home",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            }
+          ],
+          "falhas": []
+        },
+        "1280x720": {
+          "ok": true,
+          "colunasX": [
+            1109
+          ],
+          "dyTopPx": 0,
+          "dyBotPx": 0,
+          "dAlignPx": 0,
+          "maxTrocasPorMudanca": 0,
+          "transicoes": [
+            {
+              "de": "home",
+              "para": "tracefarm",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "tracefarm",
+              "para": "clipes",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "clipes",
+              "para": "pde",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "pde",
+              "para": "setac2",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "setac2",
+              "para": "home",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            }
+          ],
+          "falhas": []
+        },
+        "900x460": {
+          "ok": true,
+          "colunasX": [
+            152,
+            734
+          ],
+          "dyTopPx": 0,
+          "dyBotPx": 0,
+          "dAlignPx": 0,
+          "maxTrocasPorMudanca": 1,
+          "transicoes": [
+            {
+              "de": "home",
+              "para": "tracefarm",
+              "sides": [
+                "L"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "tracefarm",
+              "para": "clipes",
+              "sides": [
+                "L"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "clipes",
+              "para": "pde",
+              "sides": [
+                "L",
+                "R"
+              ],
+              "trocas": 1
+            },
+            {
+              "de": "pde",
+              "para": "setac2",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "setac2",
+              "para": "home",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            }
+          ],
+          "falhas": []
+        },
+        "2560x1080": {
+          "ok": true,
+          "colunasX": [
+            2375
+          ],
+          "dyTopPx": 0,
+          "dyBotPx": 0,
+          "dAlignPx": 0,
+          "maxTrocasPorMudanca": 0,
+          "transicoes": [
+            {
+              "de": "home",
+              "para": "tracefarm",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "tracefarm",
+              "para": "clipes",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "clipes",
+              "para": "pde",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "pde",
+              "para": "setac2",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            },
+            {
+              "de": "setac2",
+              "para": "home",
+              "sides": [
+                "R"
+              ],
+              "trocas": 0
+            }
+          ],
+          "falhas": []
+        }
+      }
+    },
+    "r4VersaoSimples": {
+      "ok": true,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "dx": 0,
+          "dy": 0,
+          "amostras": 19,
+          "falhas": []
+        },
+        "1635x664": {
+          "ok": true,
+          "dx": 0,
+          "dy": 0,
+          "amostras": 19,
+          "falhas": []
+        },
+        "1103x848": {
+          "ok": true,
+          "dx": 0,
+          "dy": 0,
+          "amostras": 19,
+          "falhas": []
+        },
+        "1920x1080": {
+          "ok": true,
+          "dx": 0,
+          "dy": 0,
+          "amostras": 19,
+          "falhas": []
+        },
+        "1280x720": {
+          "ok": true,
+          "dx": 0,
+          "dy": 0,
+          "amostras": 19,
+          "falhas": []
+        },
+        "900x460": {
+          "ok": true,
+          "dx": 0,
+          "dy": 0,
+          "amostras": 19,
+          "falhas": []
+        },
+        "2560x1080": {
+          "ok": true,
+          "dx": 0,
+          "dy": 0,
+          "amostras": 19,
+          "falhas": []
+        },
+        "844x390": {
+          "ok": true,
+          "dx": 0,
+          "dy": 0,
+          "amostras": 0,
+          "falhas": []
+        },
+        "390x844": {
+          "ok": true,
+          "dx": 0,
+          "dy": 0,
+          "amostras": 0,
+          "falhas": []
+        },
+        "320x568": {
+          "ok": true,
+          "dx": 0,
+          "dy": 0,
+          "amostras": 0,
+          "falhas": []
+        }
+      }
+    },
+    "semJsWebglPerf": {
+      "ok": true,
+      "noJsObraOk": true,
+      "noJsContOk": true,
+      "noGlOk": true,
+      "perfVoo": {
+        "quadros": 186,
+        "medMs": 0.4,
+        "p95Ms": 0.9,
+        "maxMs": 1.3
+      },
+      "perfParado": {
+        "quadros": 0,
+        "medMs": 0,
+        "p95Ms": 0,
+        "maxMs": 0
+      }
+    },
+    "sabotagens": {
+      "ok": true,
+      "sab1Pegou": true,
+      "sab2Pegou": true,
+      "sab3Pegou": true,
+      "sab4Pegou": true,
+      "sab5MiraPegou": true,
+      "sab6CruzPegou": true,
+      "sab7TamPegou": true,
+      "sab8DupPegou": true,
+      "sab9SimplesPegou": true,
+      "sab10SaltoPegou": true,
+      "sab11WoPegou": true,
+      "sab12CabPegou": true,
+      "sab13ColPegou": true,
+      "sab14SimRecuoPegou": true,
+      "sab15ParedeVitPegou": true,
+      "sab16ObraHeaderBasePegou": true,
+      "sab17MobVitrinePegou": true,
+      "sab18FolhaAlvoPegou": true,
+      "sab19FolhaContrastePegou": true,
+      "sab20FolhaAriaAtualPegou": true,
+      "sab21FolhaFocoTrapPegou": true,
+      "sab22FolhaReducedMotionPegou": true
+    },
+    "consoleLimpo": {
+      "ok": true,
+      "erros": []
+    }
+  },
+  "consoleErros": [],
+  "ok": true,
+  "duracaoMs": 1045945
+}

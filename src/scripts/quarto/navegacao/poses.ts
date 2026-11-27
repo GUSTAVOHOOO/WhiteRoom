@@ -264,6 +264,20 @@ export function calcularPoseAproximacaoObra(
 	return { p: posF, a: alvF, f: fov };
 }
 
+export function calcularPoseAproximacaoPorta(
+	porta: PortaInterativa,
+	au: AreaUtilQuarto,
+	ativas: readonly InstanciaVitrine[],
+): PoseCameraNavegacao {
+	const { x: px, z: pz } = porta.grupo.position, r = au[5] > au[4], f = r ? cfg[6] : cfg[5];
+	const dTopo = r
+		? 0.335 / (Math.tan(MU.degToRad(f) * 0.5) * Math.max(0.45, 1 - (2 * au[1]) / Math.max(1, au[5]))) - 0.04
+		: 0;
+	const x = px + Math.min(cfg[1] - MARGEM_PAREDE * cfg[2] - px, Math.max(r ? 0.44 : 0.41, dTopo)), y = Y_PISO + 0.28;
+	const z = calcularFolgaCameraMetros(_pT.set(x, y, pz), ativas)[0] < 0.34 ? pz + 0.05 : pz;
+	return { p: new V3(x, y, z), a: new V3(px, Y_PISO + 0.34, pz), f };
+}
+
 /**
  * Raycast único do Quarto: testa as Vitrines (OBB) e, opcionalmente, a porta "Contato"
  * pelo mesmo raio e mesma ordem de profundidade (Vitrine na frente oclui a porta).

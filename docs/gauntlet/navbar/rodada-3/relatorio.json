@@ -1,0 +1,578 @@
+{
+  "urlBase": "http://127.0.0.1:4433",
+  "modoControle": false,
+  "checks": {
+    "checkBuild": {
+      "ok": true,
+      "checkMs": 19588,
+      "buildMs": 22627
+    },
+    "bytes": {
+      "indexHtml": 5919,
+      "baseCss": 5022,
+      "baseJs": 196,
+      "splashJs": 31890,
+      "rotasJs": 7594,
+      "navbarJs": 6865,
+      "animJs": 3532,
+      "pecasJs": 161996,
+      "modoQuartoJs": 50464,
+      "navJs": 10598,
+      "criticoDireto": 43027,
+      "criticoTransitivo": 50621,
+      "totalHome3d": 284076,
+      "baseTotal3d": 279986,
+      "deltaVsBase": 4090,
+      "ok": true
+    },
+    "desktop": {
+      "ok": false,
+      "total": 40,
+      "falhas": [
+        {
+          "label": "1440x900:obra-clipes",
+          "ok": false,
+          "regua": {
+            "ok": true,
+            "motivo": "oculta-sem-quina",
+            "quinaVisivel": false,
+            "reguaVisivel": false,
+            "maxDistPx": 0
+          },
+          "distVoltarLogo": 40.4,
+          "voltarRect": {
+            "x": 417,
+            "y": 10
+          },
+          "baselineDiffPx": 2.5,
+          "baselineOk": true,
+          "colisoes": [],
+          "alvosPequenos": [],
+          "caixasProibidas": [],
+          "paredeUniformeOk": true,
+          "overflowX": false,
+          "pixel": {
+            "piorContraste": 4.39,
+            "cruzamentos": [],
+            "ok": false
+          }
+        },
+        {
+          "label": "1440x900:obra-pde",
+          "ok": false,
+          "regua": {
+            "ok": true,
+            "motivo": "oculta-sem-quina",
+            "quinaVisivel": false,
+            "reguaVisivel": false,
+            "maxDistPx": 0
+          },
+          "distVoltarLogo": 40.4,
+          "voltarRect": {
+            "x": 417,
+            "y": 10
+          },
+          "baselineDiffPx": 2.5,
+          "baselineOk": true,
+          "colisoes": [],
+          "alvosPequenos": [],
+          "caixasProibidas": [],
+          "paredeUniformeOk": true,
+          "overflowX": false,
+          "pixel": {
+            "piorContraste": 2.71,
+            "cruzamentos": [],
+            "ok": false
+          }
+        },
+        {
+          "label": "1635x664:obra-setac2",
+          "ok": false,
+          "regua": {
+            "ok": true,
+            "motivo": "ok",
+            "quinaVisivel": true,
+            "reguaVisivel": true,
+            "maxDistPx": 0.03
+          },
+          "distVoltarLogo": 109.9,
+          "voltarRect": {
+            "x": 584,
+            "y": 10
+          },
+          "baselineDiffPx": 2.5,
+          "baselineOk": true,
+          "colisoes": [],
+          "alvosPequenos": [],
+          "caixasProibidas": [],
+          "paredeUniformeOk": true,
+          "overflowX": false,
+          "pixel": {
+            "piorContraste": 6,
+            "cruzamentos": [],
+            "ok": false
+          }
+        },
+        {
+          "label": "1103x848:obra-clipes",
+          "ok": false,
+          "regua": {
+            "ok": true,
+            "motivo": "oculta-sem-quina",
+            "quinaVisivel": false,
+            "reguaVisivel": false,
+            "maxDistPx": 0
+          },
+          "distVoltarLogo": 39.9,
+          "voltarRect": {
+            "x": 248,
+            "y": 10
+          },
+          "baselineDiffPx": 2.5,
+          "baselineOk": true,
+          "colisoes": [],
+          "alvosPequenos": [],
+          "caixasProibidas": [],
+          "paredeUniformeOk": true,
+          "overflowX": false,
+          "pixel": {
+            "piorContraste": 4.39,
+            "cruzamentos": [],
+            "ok": false
+          }
+        },
+        {
+          "label": "1103x848:obra-pde",
+          "ok": false,
+          "regua": {
+            "ok": true,
+            "motivo": "oculta-sem-quina",
+            "quinaVisivel": false,
+            "reguaVisivel": false,
+            "maxDistPx": 0
+          },
+          "distVoltarLogo": 39.9,
+          "voltarRect": {
+            "x": 248,
+            "y": 10
+          },
+          "baselineDiffPx": 2.5,
+          "baselineOk": true,
+          "colisoes": [],
+          "alvosPequenos": [],
+          "caixasProibidas": [],
+          "paredeUniformeOk": true,
+          "overflowX": false,
+          "pixel": {
+            "piorContraste": 2.68,
+            "cruzamentos": [],
+            "ok": false
+          }
+        }
+      ]
+    },
+    "regraNova": {
+      "ok": true,
+      "hoverDestaque3d": true,
+      "mouseParaNaVitrineOk": true,
+      "segundoCliqueNomeFicaNoQuarto": true,
+      "vitrineAbrePaginaOk": true,
+      "exposicaoParaNaVitrineOk": {
+        "ok": true,
+        "splashExecs": 0
+      },
+      "hoverPortaAcende": true,
+      "contatoParaNaPortaOk": true,
+      "portaAbreContatoOk": true,
+      "tecladoOk": true,
+      "erroRegra": null
+    },
+    "celular": {
+      "ok": true,
+      "total": 7,
+      "falhas": []
+    },
+    "r2Item1": {
+      "ok": true,
+      "miraOk": true,
+      "mira": {
+        "ativa": true,
+        "op": 1,
+        "lenPx": 69.7,
+        "pxMiraDiff": 142
+      },
+      "reguaContatoOk": true,
+      "regua": {
+        "nm1": "SETAC² 2026",
+        "stContato": {
+          "nome": "Contato",
+          "yaw": 19
+        },
+        "nm3": "PDE Solver Studio"
+      },
+      "enterContatoOk": true,
+      "enter": {
+        "apos1": {
+          "path": "/",
+          "pAp": true,
+          "voltarVis": true
+        },
+        "apos2": {
+          "path": "/contato/"
+        }
+      }
+    },
+    "r2Item2Varredura": {
+      "ok": false,
+      "pass": 113,
+      "total": 115,
+      "maxSaltoHeaderPx": 587,
+      "passosNaoMultiplo12": 28,
+      "continuoOk": false,
+      "falhas": [
+        {
+          "label": "1440x900:aprox-pde-fechado",
+          "regua": "oculta-sem-quina",
+          "col": [],
+          "cruz": [],
+          "cr": 4.93
+        },
+        {
+          "label": "1635x664:aprox-setac2-fechado",
+          "regua": "ok",
+          "col": [],
+          "cruz": [],
+          "cr": 6
+        }
+      ]
+    },
+    "r2Item3Encanto": {
+      "ok": false,
+      "tamanhoV2Ok": true,
+      "tfBox1440": {
+        "w": 84,
+        "h": 40,
+        "modo": "parede"
+      },
+      "setacBox1440": {
+        "w": 87,
+        "h": 41,
+        "modo": "parede"
+      },
+      "paredeMaioriaOk": false,
+      "paredeCount1440": 3,
+      "semDuplicataOk": true,
+      "contatosVis390Aberto": 1
+    },
+    "r2Item4CelularContato": {
+      "ok": true,
+      "topoDiretoOk": true,
+      "regua2ToquesOk": true,
+      "conviteOk": true,
+      "info": {
+        "parouNaPorta": true,
+        "convite": {
+          "left": 135,
+          "top": 349.359375,
+          "right": 255,
+          "bottom": 393.359375,
+          "width": 120,
+          "height": 44,
+          "bg": "rgba(0, 0, 0, 0)",
+          "borderW": 0,
+          "shadow": "none"
+        },
+        "abriuApos2": true
+      }
+    },
+    "r2Item5VersaoSimples": {
+      "ok": true,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "fs": 12,
+          "cr": 10.98,
+          "semCx": true,
+          "posOk": true,
+          "overflowX": false,
+          "rect": {
+            "l": 655,
+            "t": 844,
+            "w": 131,
+            "h": 44
+          }
+        },
+        "390x844": {
+          "ok": true,
+          "fs": 12,
+          "cr": 10.98,
+          "semCx": true,
+          "posOk": true,
+          "overflowX": false,
+          "rect": {
+            "l": 130,
+            "t": 696,
+            "w": 131,
+            "h": 44
+          }
+        },
+        "320x568": {
+          "ok": true,
+          "fs": 12,
+          "cr": 17.15,
+          "semCx": true,
+          "posOk": true,
+          "overflowX": false,
+          "rect": {
+            "l": 256,
+            "t": 10,
+            "w": 58,
+            "h": 44
+          }
+        }
+      }
+    },
+    "r3Varredura1Grau": {
+      "ok": false,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "pass": 71,
+          "total": 71,
+          "falhas": []
+        },
+        "1280x720": {
+          "ok": false,
+          "pass": 70,
+          "total": 71,
+          "falhas": [
+            {
+              "label": "1280x720:y-23",
+              "regua": "ok",
+              "col": [],
+              "cruz": [],
+              "cr": 5.24
+            }
+          ]
+        },
+        "1635x664": {
+          "ok": false,
+          "pass": 70,
+          "total": 71,
+          "falhas": [
+            {
+              "label": "1635x664:y-29",
+              "regua": "ok",
+              "col": [],
+              "cruz": [],
+              "cr": 1.41
+            }
+          ]
+        },
+        "1103x848": {
+          "ok": false,
+          "pass": 70,
+          "total": 71,
+          "falhas": [
+            {
+              "label": "1103x848:y27",
+              "regua": "ok",
+              "col": [],
+              "cruz": [],
+              "cr": 1.88
+            }
+          ]
+        },
+        "390x844": {
+          "ok": true,
+          "pass": 71,
+          "total": 71,
+          "falhas": []
+        },
+        "844x390": {
+          "ok": false,
+          "pass": 70,
+          "total": 71,
+          "falhas": [
+            {
+              "label": "844x390:y-27",
+              "regua": "ok",
+              "col": [],
+              "cruz": [],
+              "cr": 5.24
+            }
+          ]
+        },
+        "320x568": {
+          "ok": true,
+          "pass": 71,
+          "total": 71,
+          "falhas": []
+        }
+      }
+    },
+    "r3ParedeMaioria": {
+      "ok": true,
+      "porViewport": {
+        "1440x900": {
+          "olharesMaioria": "61/61",
+          "olharesTodos": "13/61",
+          "fracOlhares": 1,
+          "fracItens": 0.793,
+          "ok": true
+        },
+        "1280x720": {
+          "olharesMaioria": "61/61",
+          "olharesTodos": "4/61",
+          "fracOlhares": 1,
+          "fracItens": 0.764,
+          "ok": true
+        },
+        "1635x664": {
+          "olharesMaioria": "61/61",
+          "olharesTodos": "0/61",
+          "fracOlhares": 1,
+          "fracItens": 0.751,
+          "ok": true
+        },
+        "1103x848": {
+          "olharesMaioria": "59/61",
+          "olharesTodos": "11/61",
+          "fracOlhares": 0.967,
+          "fracItens": 0.77,
+          "ok": true
+        }
+      }
+    },
+    "r3SaltoPorQuadro": {
+      "ok": true,
+      "maxSaltoForaDissolvePx": 6,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "maxSaltoForaPx": 5.7,
+          "pior": {
+            "aberto": true,
+            "id": "wi:clipes",
+            "f": 128,
+            "yaw": 6.6,
+            "dist": 5.7,
+            "dx": 5.6,
+            "dy": 1
+          },
+          "swapsVisiveis": 0,
+          "totalDissolves": 23
+        },
+        "1280x720": {
+          "ok": true,
+          "maxSaltoForaPx": 6,
+          "pior": {
+            "aberto": true,
+            "id": "wi:setac2",
+            "f": 143,
+            "yaw": 10.9,
+            "dist": 6,
+            "dx": 6,
+            "dy": 0
+          },
+          "swapsVisiveis": 0,
+          "totalDissolves": 28
+        },
+        "1635x664": {
+          "ok": true,
+          "maxSaltoForaPx": 3.9,
+          "pior": {
+            "aberto": true,
+            "id": "wi:tracefarm",
+            "f": 207,
+            "yaw": 29.1,
+            "dist": 3.9,
+            "dx": 3.8,
+            "dy": 0.5
+          },
+          "swapsVisiveis": 0,
+          "totalDissolves": 19
+        },
+        "1103x848": {
+          "ok": true,
+          "maxSaltoForaPx": 5.4,
+          "pior": {
+            "aberto": true,
+            "id": "wi:clipes",
+            "f": 126,
+            "yaw": 6,
+            "dist": 5.4,
+            "dx": 5.3,
+            "dy": 0.9
+          },
+          "swapsVisiveis": 0,
+          "totalDissolves": 22
+        }
+      }
+    },
+    "r3Item4SimplesSoQuarto": {
+      "ok": true,
+      "porViewport": {
+        "1440x900": {
+          "ok": true,
+          "visHome": true,
+          "visObra": false,
+          "visCont": false
+        },
+        "390x844": {
+          "ok": true,
+          "visHome": true,
+          "visObra": false,
+          "visCont": false
+        }
+      }
+    },
+    "r3Item6ArrastoRapido": {
+      "ok": true,
+      "antes": "SETAC² 2026",
+      "depois": {
+        "nome": "Contato",
+        "yaw": 19
+      }
+    },
+    "semJsWebglPerf": {
+      "ok": true,
+      "noJsObraOk": true,
+      "noJsContOk": true,
+      "noGlOk": true,
+      "perfVoo": {
+        "quadros": 211,
+        "medMs": 0.5,
+        "p95Ms": 0.9,
+        "maxMs": 1.6
+      },
+      "perfParado": {
+        "quadros": 0,
+        "medMs": 0,
+        "p95Ms": 0,
+        "maxMs": 0
+      }
+    },
+    "sabotagens": {
+      "ok": true,
+      "sab1Pegou": true,
+      "sab2Pegou": true,
+      "sab3Pegou": true,
+      "sab4Pegou": true,
+      "sab5MiraPegou": true,
+      "sab6CruzPegou": true,
+      "sab7TamPegou": true,
+      "sab8DupPegou": true,
+      "sab9SimplesPegou": true,
+      "sab10SaltoPegou": true,
+      "sab11WoPegou": true
+    },
+    "consoleLimpo": {
+      "ok": true,
+      "erros": []
+    }
+  },
+  "consoleErros": [],
+  "ok": false,
+  "duracaoMs": 728503
+}
