@@ -24,6 +24,20 @@ Você é o **orquestrador**. Não implemente: escreva briefings, despache worker
 
 Material do dono, fora do git e das worktrees: `C:/Users/Windows 11/Documents/WhiteRoom/ideias` (caminho absoluto nos briefings).
 
+## Merge da Navbar nova na `main` (2026-11-27)
+- **Navbar nova na `main`:** entrou em **27/11** pelo merge `--no-ff` `8d8297f` (integrando `4603af5` da branch `GUSTAVOHOOO/galeria-navbar-celular`, crítica final PASS `9,5/10` em `docs/gauntlet/navbar/critica-celular-a-fix.md`, com a integração 7 e a Opção A no celular).
+  - **Computador:** direção aprovada pelo dono ("perfeita") — cabeçalho fixo, nomes das 4 obras na parede na visão geral (Home) e lista em coluna lateral dentro da obra.
+  - **Celular (Opção A — "Folha de Galeria"):** cabeçalho transparente com `VOLTAR` e `OBRAS`, folha de baixo com as 4 obras, `CONTATO` e `VERSÃO SIMPLES`; com o celular deitado, vira gaveta lateral.
+- **Pendentes menores da crítica final (não bloqueantes):**
+  1. Em `tools/gauntlet/navbar-rodada.mjs` (~linha 569), `pointerEvents === 'none'` conta como "atrás do scrim" — endurecer depois checando só visibilidade.
+  2. O `CONTATO` do topo fica como vulto sob o scrim sem `inert` nos irmãos do cabeçalho.
+- **Próximas frentes, esperando o dono:**
+  1. Versão simples no site (aprovada, falta implementar).
+  2. Melhorias de arquitetura (plano v2 pronto na branch `galeria-arquitetura`, precisa rebasear).
+  3. Refazer página e transição da TraceFarm (após conversa com o dono).
+  4. Teste em celular físico (túnel — iPhone 13 e Redmi Note 9S).
+  5. Fase 5 (PDE, SETAC², Clipes), Fase 6 (acabamento e deploy) e tipografia.
+
 ## Encerramento da Fase 4 — TraceFarm (2026-11-26)
 - **Fase 4 encerrada na `main`:** em **26/11**, a integração parte 6 entrou na `main` pelo merge `898b909` (a partir de `12c2099` em `GUSTAVOHOOO/galeria-integra`, crítica PASS `8,9/10`). A Fase 3 já havia sido mergeada antes em `e450c7c` (parte 5).
 - **Aprovado pelo dono:** a Home, as sombras, os efeitos, as vitrines e a vitrine da TraceFarm (com o mini-mundo completo e o passaporte em código).
@@ -31,12 +45,7 @@ Material do dono, fora do git e das worktrees: `C:/Users/Windows 11/Documents/Wh
 - **Pendente:**
   - Teste em **iPhone 13** e **Redmi Note 9S** físicos (precisa de túnel; ainda não há túnel no ar).
   - **3 pontos menores da crítica 6:** (1) `docs/gauntlet/integra/parte-6.md` tinha afirmação desatualizada sobre `poseFinalParada` (corrigida no fechamento da fase; falta só atualizar o gate depois); (2) pico isolado de `67–75 ms` em CPU 4× na chegada do pedaço (`detalhado.*.js`); (3) folga líquida de bytes de `+1.153 B` até o teto da Fase 3 (`292.149 B`).
-- **Navbar nova:** segue em branch própria (`galeria-navbar`), fora da `main`, em etapas pequenas.
-- **Próximas frentes (todas esperando o dono):**
-  1. Refazer a página e a transição da TraceFarm (após conversa com o dono).
-  2. Fase 5 (PDE, SETAC², Clipes).
-  3. Fase 6 (acabamento e deploy).
-  4. Tipografia.
+- **Navbar nova:** já mergeada na `main` em **27/11** (`8d8297f`, ver seção acima).
 
 ## Atualização anterior (sexto orquestrador, 2026-11-25 — histórico)
 - **Feito:** as 9 worktrees da seção 1 foram apagadas (git limpo, sem junction, sem processo); as branches estão todas lá.
@@ -47,15 +56,17 @@ Material do dono, fora do git e das worktrees: `C:/Users/Windows 11/Documents/Wh
 - O PC dormiu da 01:02 às 02:09 (25/11) e a rede caiu: só a pedra parou; a tentativa foi encerrada e reaberta com worker novo.
 - **Pedra rodada 3 (`5351062`) revisada:** boa de todo lado, limites de volta; aceita para a montagem. Rodada 4 curta na mesma worktree (`ctx_bb044c8ff3fa`): corte menos dominante (6,34x para 1,6 a 3,0x), cunha mais alta, pequenas do tamanho da A3, pontilhado em `apoio-2`.
 
-## Estado agora (2026-11-26)
+## Estado agora (2026-11-27)
 | Frente / Fase | Estado |
 |---|---|
 | Fase 1 (P1–P4), Fase 2 (A1–A5) e Fase 3 (Q1–Q6, Q24, Qualidade) | Mergeadas na `main` (integração parte 5 em `e450c7c`) |
 | **Fase 4 — Vitrine, mini-mundo e passaporte da TraceFarm** | **Encerrada e aprovada na `main`** (integração parte 6 em `898b909`, `12c2099`) |
 | **Fase 4 — Página da TraceFarm e transição da vitrine para ela** | **Reprovadas pelo dono ("não fazem sentido")**; ficam para refazer em etapa futura, após conversa com o dono |
-| **Navbar nova** | Em branch própria (`galeria-navbar`), fora da `main`, em etapas pequenas |
+| **Navbar nova (computador + celular Folha de Galeria)** | **Mergeada e aprovada na `main`** em **27/11** (`8d8297f`, integrando `4603af5` da branch `GUSTAVOHOOO/galeria-navbar-celular`) |
+| **Versão simples no site** | Aprovada pelo dono, falta implementar |
+| **Melhorias de arquitetura** | Plano v2 pronto na branch `galeria-arquitetura`, precisa rebasear na `main` |
 | **Testes físicos (iPhone 13 e Redmi Note 9S)** | Pendentes (precisam de túnel) |
-| **Refazer TraceFarm (página e transição), Fase 5 (PDE, SETAC², Clipes), Fase 6 (acabamento e deploy), Tipografia** | Próximas frentes, todas esperando o dono |
+| **Refazer TraceFarm (página e transição), Fase 5 (PDE, SETAC², Clipes), Fase 6 (acabamento e deploy), Tipografia** | Próximas frentes, esperando o dono |
 
 *(Histórico da 6ª passagem em 2026-11-25 preservado abaixo apenas como referência de decisões antigas e armadilhas.)*
 
@@ -98,7 +109,9 @@ Nesta ordem, conforme a memória (2,6 GB livres às 00:25, com 3 workers; apagar
 - Q2: `tempo3dProntoMs` 1350 ms com CPU 4x (a T6 pedia 800) e a rotação em 1,0 s da T6 reprovam; segundo o worker, a segunda já reprovava antes.
 - `#0f1012` do Clipes apaga facetas; o verde da TraceFarm e o teal do SETAC² têm matiz parecido. SETAC²: sem logo da Microsoft nem BonziBuddy. TraceFarm: nada dos repositórios privados. Nenhuma imagem de terceiro nem estudo no git.
 
-## Pendências do dono (em 2026-11-26)
+## Pendências do dono (em 2026-11-27)
+- Versão simples no site (aprovada, falta implementar).
+- Melhorias de arquitetura (plano v2 pronto na branch `galeria-arquitetura`, precisa rebasear).
 - Teste em iPhone 13 e Redmi Note 9S físicos (precisa de túnel).
 - Conversa com o dono antes de refazer a página da TraceFarm e a transição da vitrine para ela.
 - Decisão/liberação para as próximas frentes: Fase 5 (PDE, SETAC², Clipes), Fase 6 (acabamento e deploy) e tipografia.

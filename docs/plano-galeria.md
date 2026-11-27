@@ -2,14 +2,21 @@
 
 Ponto de partida para o orquestrador. O que foi decidido está em `docs/decisoes-galeria.md`, os termos em `GLOSSARY.md` e os porquês em `docs/adr/`. Este plano pode mudar: ideia melhor no meio do caminho é proposta ao dono.
 
-## Andamento (atualizado em 2026-11-26)
+## Andamento (atualizado em 2026-11-27)
+- **Navbar nova na `main` (27/11):** merge `--no-ff` `8d8297f` (integrando `4603af5` da branch `GUSTAVOHOOO/galeria-navbar-celular`, crítica final PASS `9,5/10` em `docs/gauntlet/navbar/critica-celular-a-fix.md`).
+  - No **computador**, entrou a direção aprovada pelo dono ("perfeita"): cabeçalho fixo, nomes na parede na Home e lista em coluna lateral dentro das obras.
+  - No **celular**, entrou a Opção A ("Folha de Galeria"): cabeçalho transparente com `VOLTAR` e `OBRAS`, folha de baixo com as 4 obras, `CONTATO` e `VERSÃO SIMPLES`, virando gaveta lateral quando o celular está deitado.
+  - **Pendentes menores da crítica final (não bloqueantes):** em `tools/gauntlet/navbar-rodada.mjs` (~linha 569), `pointerEvents === 'none'` conta como "atrás do scrim" (endurecer checando só visibilidade); o `CONTATO` do topo fica como vulto sob o scrim sem `inert` nos irmãos do cabeçalho.
 - **Fase 4 (TraceFarm) encerrada na `main`:** fechada em **26/11** com o merge da integração parte 6 na `main` (commit `898b909`, integrando `12c2099` de `GUSTAVOHOOO/galeria-integra`, crítica PASS `8,9/10`). O dono aprovou a Home, as sombras, os efeitos, as vitrines e a vitrine da TraceFarm.
 - **O que ficou para refazer:** o dono **não gostou** da página da TraceFarm nem da transição da vitrine para ela ("não fazem sentido"). As duas ficam marcadas para refazer numa etapa futura, depois de conversa com o dono (sem propor desenho novo antes dessa conversa).
-- **Pendências abertas:**
-  - Teste em **iPhone 13** e **Redmi Note 9S** físicos (precisa de túnel).
+- **Pendências abertas da Fase 4:**
   - **3 pontos menores da crítica 6:** (1) afirmação desatualizada de `poseFinalParada` em `docs/gauntlet/integra/parte-6.md` (já corrigida no commit de encerramento, restando ajustar o gate de `q24-rodada.mjs` depois); (2) pico de `67–75 ms` em CPU 4× na chegada do pedaço (`detalhado.*.js`); (3) folga líquida de bytes de `+1.153 B` até o teto da Fase 3.
-- **Navbar nova:** segue em branch própria (`galeria-navbar`), fora da `main`, avançando em etapas pequenas.
-- **Próximas frentes (todas esperando o dono):** refazer a página e a transição da TraceFarm; Fase 5 (PDE, SETAC², Clipes); Fase 6 (acabamento e deploy); tipografia.
+- **Próximas frentes, esperando o dono:**
+  - Versão simples no site (aprovada, falta implementar).
+  - Melhorias de arquitetura (plano v2 pronto na branch `galeria-arquitetura`, precisa rebasear).
+  - Refazer a página e a transição da TraceFarm (após conversa com o dono).
+  - Teste em celular físico — iPhone 13 e Redmi Note 9S (precisa de túnel).
+  - Fase 5 (PDE, SETAC², Clipes), Fase 6 (acabamento e deploy) e tipografia.
 
 ## Regras do processo
 - Claude orquestra. Workers Antigravity `gemini-4-neon-high` implementam (ordem do dono em 2026-11-24, que trocou o `xhigh`; a coluna "Esforço" das tabelas vale só como indicação de dificuldade). Crítico `gemini-4-hydrogen-xhigh` novo por rodada. Contexto de worker até 45%. Um agente por tarefa, em paralelo (ordem do dono em 2026-11-24, com a memória liberada); 1 túnel por vez.
