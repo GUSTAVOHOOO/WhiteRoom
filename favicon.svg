@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="geometricPrecision">
+	<rect data-favicon-placa="clara" x="1" y="1" width="30" height="30" rx="5.72" fill="#FAFAF8" stroke="#D6D5D0" stroke-width="2"/>
+	<path data-logo-camada="contorno-topo" fill="#171717" d="M4 7.5L16 1.5L28 7.5L28 10L16 4L4 10Z"/>
+	<path data-logo-face="interna-simplificada" fill="#C6C5C1" d="M14 13.5L16 12.5L21 10L16 7.5L11 10L6 11L6 20L10 16L14 24Z"/>
+	<path data-logo-face="topo" fill="#FFFFFF" d="M16 4L28 10L16 16L14 15L14 13.5L16 12.5L21 10L16 7.5L11 10L6 11L4 10Z"/>
+	<path data-logo-face="w-externa" fill="#171717" d="M4 10L6 11L6 20L10 16L14 24L14 15L16 16L16 30L13 28.5L10 22L7 25.5L4 24Z"/>
+	<path data-logo-face="r-externa" fill="#CD9016" fill-rule="evenodd" d="M16 16L26 11Q28 10.5 28 14L28 16.5Q28 19 25 20.5L28 24L24 26L22 22.5L18 24.5L18 29L16 30ZM18 18L18 21.5L22.5 19.25Q24 18.5 24 16.75Q24 15 22.5 15.75Z"/>
+</svg>
